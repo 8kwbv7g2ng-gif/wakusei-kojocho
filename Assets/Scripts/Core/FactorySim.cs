@@ -404,7 +404,7 @@ namespace WakuseiKojocho.Core
             return earned;
         }
 
-        /// <summary>製品を自動出荷してクレジット化する。ロケット部品・船体パネルは開拓率にも加算。</summary>
+        /// <summary>製品を自動出荷してクレジット化する。船の部品 (惑星専用部品を含む) は開拓率にも加算。</summary>
         public static double ShipProducts(GameState s, double dt, Dictionary<ResourceId, double> shippedSink = null)
         {
             int ports = 0;
@@ -413,15 +413,13 @@ namespace WakuseiKojocho.Core
             double budget = ports * 0.5 * dt;
             double earned = 0;
             // 出荷優先は動的: 必要数に届いていない船の部品を先にし、その中では
-            // 進捗率の低い (遅れている) 側を先にする。届いた側は通常製品と同じ扱い
-            double need = ShipRequirement(s);
-            double Progress(ResourceId id) => id == ResourceId.RocketPart ? s.ShippedRocketParts / need
-                : id == ResourceId.HullPanel ? s.ShippedHullPanels / need : 1.0;
-            int ShipGroup(ResourceDef d)
-            {
-                bool isShipPart = d.Id == ResourceId.RocketPart || d.Id == ResourceId.HullPanel;
-                return isShipPart && Progress(d.Id) < 1.0 ? 0 : 1;
-            }
+            // 進捗率の低い (遅れている) ものを先にする。惑星専用部品も内訳の1項目として同じ規則で並ぶ。
+            // 届いた部品と、この惑星で必要ない部品は通常製品と同じ扱い
+            var pending = new Dictionary<ResourceId, double>(); // 未完成の船の部品 -> 進捗率
+            foreach (var part in ShipRequirementBreakdown(s))
+                if (!part.Done) pending[part.Part] = part.Progress;
+            double Progress(ResourceId id) => pending.TryGetValue(id, out var p) ? p : 1.0;
+            int ShipGroup(ResourceDef d) => pending.ContainsKey(d.Id) ? 0 : 1;
             var ordered = new List<ResourceDef>(ResourceCatalog.All.Values);
             ordered.Sort((a, b) =>
             {
@@ -448,8 +446,7 @@ namespace WakuseiKojocho.Core
                     shippedSink[def.Id] = (shippedSink.TryGetValue(def.Id, out var sh0) ? sh0 : 0) + ship;
                 earned += ship * def.SellPrice;
                 s.TotalShippedProducts += ship;
-                if (def.Id == ResourceId.RocketPart) s.ShippedRocketParts += ship;
-                if (def.Id == ResourceId.HullPanel) s.ShippedHullPanels += ship;
+                s.AddShipped(def.Id, ship); // 船の部品なら開拓率の分子に足す (それ以外は何もしない)
                 budget -= ship;
                 if (budget <= 0) break;
             }
@@ -467,21 +464,85 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// 船の完成度 0..1 (UI表示名は「船の完成度」。内部名は開拓率のまま)。
-        /// 両方の部品の平均で、片方だけ進んでもゲージが動く。脱出条件は両方100%。
+        /// 内訳の全項目の合算 (各項目は自分の必要数で頭打ち) で、どれか1つだけ進んでもゲージが動く。
+        /// 惑星0 では「ロケット部品と船体パネルの進捗の平均」と同じ値になる。脱出条件は全項目100%。
         /// </summary>
         public static double DevelopmentRate(GameState s)
         {
-            double need = ShipRequirement(s);
-            double r = Math.Min(s.ShippedRocketParts / need, 1.0);
-            double h = Math.Min(s.ShippedHullPanels / need, 1.0);
-            return (r + h) / 2.0;
+            if (CanEscape(s)) return 1.0;
+            double done = 0, total = 0;
+            foreach (var part in ShipRequirementBreakdown(s))
+            {
+                done += Math.Min(part.Shipped, part.Need);
+                total += part.Need;
+            }
+            return total > 0 ? done / total : 1.0;
         }
 
-        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。惑星ごとの伸びは x1.2、ツリー「船体設計の最適化」で -4%/回。</summary>
+        /// <summary>
+        /// 船の完成に必要な出荷数 (ロケット側・船体側それぞれの総数)。惑星ごとの伸びは x1.2、ツリー「船体設計の最適化」で -4%/回。
+        /// 惑星専用部品はこの総数を「分ける」だけで、総数は増やさない (内訳は ShipRequirementBreakdown)。
+        /// </summary>
         public static double ShipRequirement(GameState s)
             => 1300.0 * Math.Pow(1.2, s.PlanetIndex) * FrontierTree.ShipRequirementMultiplier(s);
 
-        public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
+        /// <summary>惑星専用部品が受け持つ割合 (ロケット側・船体側それぞれの総数に対して)。残りは従来の部品。</summary>
+        public const double ExclusivePartShare = 0.3;
+
+        /// <summary>船の部品1種類ぶんの必要数と出荷数 (ShipRequirementBreakdown の1項目)。</summary>
+        public readonly struct ShipPartRequirement
+        {
+            public readonly ResourceId Part;
+            public readonly double Need;
+            public readonly double Shipped;
+            public ShipPartRequirement(ResourceId part, double need, double shipped) { Part = part; Need = need; Shipped = shipped; }
+            /// <summary>進捗率 (1 を超えることもある)。</summary>
+            public double Progress => Need > 0 ? Shipped / Need : 1.0;
+            public bool Done => Shipped >= Need;
+        }
+
+        /// <summary>
+        /// 船の必要数の内訳。並びはロケット側 (ロケット部品 → 耐熱ロケット部品)、船体側 (船体パネル → 耐寒船体パネル)。
+        /// 惑星専用部品がある側は、その側の総数の 30% (整数に丸める) を専用部品、残りを従来の部品に分ける
+        /// (総数は ShipRequirement のまま。専用部品を整数にすると、画面の数字の和が総数と合う)。
+        /// この惑星で必要ない部品は項目に入らない。
+        /// </summary>
+        public static List<ShipPartRequirement> ShipRequirementBreakdown(GameState s)
+        {
+            double need = ShipRequirement(s);
+            var list = new List<ShipPartRequirement>(4);
+            AddSide(list, s, ResourceId.RocketPart, PlanetSetup.ExclusiveRocketPart(s.PlanetIndex), need);
+            AddSide(list, s, ResourceId.HullPanel, PlanetSetup.ExclusiveHullPart(s.PlanetIndex), need);
+            return list;
+        }
+
+        private static void AddSide(List<ShipPartRequirement> list, GameState s, ResourceId standard, ResourceId? exclusive, double sideNeed)
+        {
+            if (exclusive == null)
+            {
+                list.Add(new ShipPartRequirement(standard, sideNeed, s.ShippedOf(standard)));
+                return;
+            }
+            double exclusiveNeed = Math.Floor(sideNeed * ExclusivePartShare + 0.5);
+            list.Add(new ShipPartRequirement(standard, sideNeed - exclusiveNeed, s.ShippedOf(standard)));
+            list.Add(new ShipPartRequirement(exclusive.Value, exclusiveNeed, s.ShippedOf(exclusive.Value)));
+        }
+
+        /// <summary>船の部品か (ロケット部品・船体パネル・惑星専用部品)。</summary>
+        public static bool IsShipPart(ResourceId id)
+            => id == ResourceId.RocketPart || id == ResourceId.HullPanel || IsExclusivePart(id);
+
+        /// <summary>惑星専用の船部品か (耐寒船体パネル・耐熱ロケット部品)。</summary>
+        public static bool IsExclusivePart(ResourceId id)
+            => id == ResourceId.ColdHullPanel || id == ResourceId.HeatRocketPart;
+
+        /// <summary>脱出できるか: 内訳の全項目が必要数に届いていること。</summary>
+        public static bool CanEscape(GameState s)
+        {
+            foreach (var part in ShipRequirementBreakdown(s))
+                if (!part.Done) return false;
+            return true;
+        }
 
         /// <summary>脱出で得られる開拓データ (UIのプレビュー表示用)。</summary>
         public static double EscapeGainPreview(GameState s)
@@ -501,6 +562,8 @@ namespace WakuseiKojocho.Core
             s.Credits = FrontierTree.StartCredits(s); // 開拓ツリー「着陸資金」
             s.ShippedRocketParts = 0;
             s.ShippedHullPanels = 0;
+            s.ShippedColdHullPanels = 0;
+            s.ShippedHeatRocketParts = 0;
             s.TotalShippedProducts = 0;
             s.GridSize = 5;
             s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
@@ -575,6 +638,28 @@ namespace WakuseiKojocho.Core
                 (2, FacilityKind.Miner) => 0.7,
                 _ => 1.0
             };
+        }
+
+        /// <summary>
+        /// その惑星の船体側の専用部品 (船体側の必要数の 30% を受け持つ)。無ければ null。
+        /// 1 グレイシアと 3 テンペスト以降は耐寒船体パネル。0 プロメテウスには専用部品を入れない (序盤の分かりやすさ)。
+        /// </summary>
+        public static ResourceId? ExclusiveHullPart(int planetIndex)
+            => planetIndex == 1 || planetIndex >= 3 ? ResourceId.ColdHullPanel : (ResourceId?)null;
+
+        /// <summary>その惑星のロケット側の専用部品 (ロケット側の必要数の 30%)。2 ヴォルカン以降は耐熱ロケット部品。無ければ null。</summary>
+        public static ResourceId? ExclusiveRocketPart(int planetIndex)
+            => planetIndex >= 2 ? ResourceId.HeatRocketPart : (ResourceId?)null;
+
+        /// <summary>
+        /// そのレシピをこの惑星で選べるか。惑星専用部品は、それを必要とする惑星でだけ作れる
+        /// (「その惑星でしか作れない部品」)。それ以外のレシピは常に true。
+        /// </summary>
+        public static bool IsRecipeAvailable(int planetIndex, ResourceId id)
+        {
+            if (id == ResourceId.ColdHullPanel) return ExclusiveHullPart(planetIndex) == id;
+            if (id == ResourceId.HeatRocketPart) return ExclusiveRocketPart(planetIndex) == id;
+            return true;
         }
 
         /// <summary>新規ゲーム / 転生直後の初期配置: 鉱脈を蒔き、出荷ポートを1基無料で置く。</summary>

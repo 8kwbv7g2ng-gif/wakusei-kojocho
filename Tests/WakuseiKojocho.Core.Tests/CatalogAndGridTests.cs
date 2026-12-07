@@ -71,12 +71,17 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void HullAndRocketChains_AreBuildableOnEveryPlanetAtMaxGrid()
         {
-            for (int planet = 0; planet < 4; planet++)
+            // 惑星専用部品を含め、その惑星の必要数の内訳に出る部品はすべて作れること
+            for (int planet = 0; planet < 6; planet++)
             {
                 var pool = new HashSet<ResourceId>(PlanetSetup.VeinPool(planet, FactorySim.GridSizeLimit));
-                foreach (var target in new[] { ResourceId.RocketPart, ResourceId.HullPanel })
-                    foreach (var raw in RawInputs(target))
-                        Assert.True(pool.Contains(raw), $"planet {planet}: {target} needs {raw}");
+                var s = TestWorld.Empty(planet: planet);
+                foreach (var part in FactorySim.ShipRequirementBreakdown(s))
+                {
+                    Assert.True(PlanetSetup.IsRecipeAvailable(planet, part.Part), $"planet {planet}: {part.Part} is needed but not available");
+                    foreach (var raw in RawInputs(part.Part))
+                        Assert.True(pool.Contains(raw), $"planet {planet}: {part.Part} needs {raw}");
+                }
             }
         }
 
