@@ -463,8 +463,13 @@ namespace WakuseiKojocho.UnitySide
             int mins = (int)(r.SecondsApplied % 3600 / 60);
             sb.AppendLine($"おかえり！ {(hours > 0 ? hours + "時間" : "")}{mins}分の間に");
             sb.AppendLine($"クレジット +{NumFormat.Jp(r.CreditsEarned)} Cr");
-            if (r.RocketShipped > 0 || r.HullShipped > 0)
-                sb.AppendLine($"出荷: ロケット部品 +{NumFormat.Jp(r.RocketShipped)} / 船体パネル +{NumFormat.Jp(r.HullShipped)}");
+            if (r.RocketShipped > 0 || r.HullShipped > 0 || r.HeatRocketShipped > 0 || r.ColdHullShipped > 0)
+            {
+                string line = $"出荷: ロケット部品 +{NumFormat.Jp(r.RocketShipped)} / 船体パネル +{NumFormat.Jp(r.HullShipped)}";
+                if (r.HeatRocketShipped > 0) line += $" / 耐熱ロケット部品 +{NumFormat.Jp(r.HeatRocketShipped)}";
+                if (r.ColdHullShipped > 0) line += $" / 耐寒船体パネル +{NumFormat.Jp(r.ColdHullShipped)}";
+                sb.AppendLine(line);
+            }
             var produced = new List<KeyValuePair<ResourceId, double>>(r.Produced);
             produced.Sort((a, b) => b.Value.CompareTo(a.Value));
             int shown = 0;
@@ -936,6 +941,8 @@ namespace WakuseiKojocho.UnitySide
                 foreach (var def in ResourceCatalog.All.Values)
                 {
                     if (def.MadeBy != fac.Kind) continue;
+                    // 惑星専用部品は、それを必要とする惑星でだけ選べる (プロメテウスでは出さない)
+                    if (!PlanetSetup.IsRecipeAvailable(s.PlanetIndex, def.Id)) continue;
                     if (fac.Kind == FacilityKind.Miner && (!s.Veins.TryGetValue(cell, out var vr) || vr != def.Id)) continue;
                     var captured = def.Id;
                     var chip = MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
@@ -975,7 +982,6 @@ namespace WakuseiKojocho.UnitySide
             if (s == null) return;
             _planetText.text = $"惑星工場長 — {PlanetSetup.PlanetNames[Mathf.Min(s.PlanetIndex, PlanetSetup.PlanetNames.Length - 1)]}";
             _creditsText.text = $"{NumFormat.Jp(s.Credits)} Cr   ★{NumFormat.Jp(s.StarFragments)}   開拓データ {NumFormat.Jp(s.FrontierData)}";
-            double need = FactorySim.ShipRequirement(s);
             if (_devGaugeFill != null)
             {
                 float dev = Mathf.Clamp01((float)FactorySim.DevelopmentRate(s));
@@ -983,7 +989,7 @@ namespace WakuseiKojocho.UnitySide
                 bool showFill = dev >= 0.005f; // 0% のときは角丸の点が残らないように消す
                 if (_devGaugeFill.gameObject.activeSelf != showFill) _devGaugeFill.gameObject.SetActive(showFill);
             }
-            _devText.text = $"船の完成度 {FactorySim.DevelopmentRate(s) * 100:F0}%  (ロケット部品 {NumFormat.Jp(s.ShippedRocketParts)}/{NumFormat.Jp(need)} ・ 船体パネル {NumFormat.Jp(s.ShippedHullPanels)}/{NumFormat.Jp(need)})";
+            _devText.text = DevelopmentText(s);
             bool can = FactorySim.CanEscape(s);
             // 一括整備は組立機の解放 (部品500個生産) 後にだけ出す
             if (_maintainAllButton != null)
@@ -991,6 +997,24 @@ namespace WakuseiKojocho.UnitySide
             _escapeButton.interactable = can;
             if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
                 _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
+        }
+
+        /// <summary>
+        /// 船の完成度と必要数の内訳。惑星専用部品はその側の従来部品の下に「＋」で並べる
+        /// (例: 船体パネル 600/1092 の下に ＋耐寒船体パネル 120/468)。必要数に届いた項目は色を変える。
+        /// 完成度 (ゲージと %) は内訳の合算。
+        /// </summary>
+        private static string DevelopmentText(GameState s)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"船の完成度 {FactorySim.DevelopmentRate(s) * 100:F0}%");
+            foreach (var part in FactorySim.ShipRequirementBreakdown(s))
+            {
+                string line = $"{ResourceCatalog.All[part.Part].Name} {NumFormat.Jp(part.Shipped)}/{NumFormat.Jp(part.Need)}";
+                if (FactorySim.IsExclusivePart(part.Part)) line = "  ＋" + line;
+                sb.Append('\n').Append(part.Done ? $"<color=#8FD6CF>{line}</color>" : line);
+            }
+            return sb.ToString();
         }
 
         private void RefreshResources(bool force = false)

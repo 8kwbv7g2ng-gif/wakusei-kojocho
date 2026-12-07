@@ -17,7 +17,9 @@ namespace WakuseiKojocho.Core
         IronPlate, Screw, Bolt, Spring, Pipe, Gear, Bearing, Wire, Coil, Motor,
         CircuitBoard, Chip, Sensor, Battery, SolarPanel, FuelTank,
         // 製品 (6)
-        IndustrialMachine, MiningDrone, RobotArm, Generator, RocketPart, HullPanel
+        IndustrialMachine, MiningDrone, RobotArm, Generator, RocketPart, HullPanel,
+        // 惑星専用の船部品 (2)。セーブは資源を int で持つので、既存の値を動かさないよう末尾に足す
+        ColdHullPanel, HeatRocketPart
     }
 
     public sealed class ResourceDef
@@ -104,6 +106,14 @@ namespace WakuseiKojocho.Core
                 new ResourceDef(ResourceId.Generator,   "発電機",     ResourceTier.Product, FacilityKind.Assembler, 420, R((ResourceId.Coil, 2), (ResourceId.FuelTank, 1), (ResourceId.UraniumOre, 1))),
                 new ResourceDef(ResourceId.RocketPart,  "ロケット部品", ResourceTier.Product, FacilityKind.Assembler, 600, R((ResourceId.Steel, 2), (ResourceId.FuelTank, 1), (ResourceId.Chip, 1), (ResourceId.Fuel, 2))),
                 new ResourceDef(ResourceId.HullPanel,   "船体パネル", ResourceTier.Product, FacilityKind.Assembler, 650, R((ResourceId.Titanium, 1), (ResourceId.Aluminum, 1), (ResourceId.IronPlate, 1), (ResourceId.Bolt, 4))),
+                // ---- 惑星専用の船部品 (PlanetSetup.ExclusiveHullPart / ExclusiveRocketPart の惑星でだけ作れる) ----
+                // 耐寒船体パネル: 船体パネルのチタン1 (= チタン鉱石2) を氷結水2 に、ボルト4 のうち2 (= 鉄1) を鉄板1 (= 鉄1) にしたもの。
+                // 原料の個数 (7) と加工機の工程数 (3) は船体パネルと同じで、チタンの精錬1工程が氷結水の採掘に移る
+                // (グレイシアは採掘 x1.5 / 精錬 x0.8)。鉄板を2枚使うのは、取り合いになりやすい鉄板の負荷を船体パネル並みに保つため
+                new ResourceDef(ResourceId.ColdHullPanel, "耐寒船体パネル", ResourceTier.Product, FacilityKind.Assembler, 650, R((ResourceId.IceWater, 2), (ResourceId.Aluminum, 1), (ResourceId.IronPlate, 2), (ResourceId.Bolt, 2))),
+                // 耐熱ロケット部品: ロケット部品の鋼鉄2 のうち1 をチタン1 にしたもの (耐熱合金)。
+                // 原料は 18 -> 17 個、精錬は 2工程減る (鋼鉄の二段精錬1回ぶん -> チタン1回)。ほぼ同じ重さ
+                new ResourceDef(ResourceId.HeatRocketPart, "耐熱ロケット部品", ResourceTier.Product, FacilityKind.Assembler, 600, R((ResourceId.Titanium, 1), (ResourceId.Steel, 1), (ResourceId.FuelTank, 1), (ResourceId.Chip, 1), (ResourceId.Fuel, 2))),
             };
             var map = new Dictionary<ResourceId, ResourceDef>();
             foreach (var d in list)

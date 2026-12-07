@@ -46,6 +46,9 @@ namespace WakuseiKojocho.UnitySide
             public int planetIndex;
             public double shippedRocketParts;
             public double shippedHullPanels;
+            // 惑星専用部品の出荷数 (後から追加。古いセーブには無く、JsonUtility が 0 で読む = まだ1つも出荷していない)
+            public double shippedColdHullPanels;
+            public double shippedHeatRocketParts;
             public double totalPartsProduced;
             public long totalTaps;
             public List<ManualEntry> manualCounts = new List<ManualEntry>();
@@ -71,6 +74,8 @@ namespace WakuseiKojocho.UnitySide
                 planetIndex = s.PlanetIndex,
                 shippedRocketParts = s.ShippedRocketParts,
                 shippedHullPanels = s.ShippedHullPanels,
+                shippedColdHullPanels = s.ShippedColdHullPanels,
+                shippedHeatRocketParts = s.ShippedHeatRocketParts,
                 totalPartsProduced = s.TotalPartsProduced,
                 totalTaps = s.TotalTaps,
                 totalShippedProducts = s.TotalShippedProducts,
@@ -120,6 +125,8 @@ namespace WakuseiKojocho.UnitySide
                 PlanetIndex = d.planetIndex,
                 ShippedRocketParts = d.shippedRocketParts,
                 ShippedHullPanels = d.shippedHullPanels,
+                ShippedColdHullPanels = d.shippedColdHullPanels,
+                ShippedHeatRocketParts = d.shippedHeatRocketParts,
                 TotalPartsProduced = d.totalPartsProduced,
                 TotalTaps = d.totalTaps,
                 TotalShippedProducts = d.totalShippedProducts,

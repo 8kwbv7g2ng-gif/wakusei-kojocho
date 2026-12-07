@@ -67,6 +67,8 @@ namespace WakuseiKojocho.Core
         public int PlanetIndex;         // 0 = 最初の惑星
         public double ShippedRocketParts; // 開拓率の分子 (ロケット部品の出荷数)
         public double ShippedHullPanels;  // 開拓率の分子 (船体パネルの出荷数)
+        public double ShippedColdHullPanels;  // 開拓率の分子 (耐寒船体パネルの出荷数。惑星専用部品)
+        public double ShippedHeatRocketParts; // 開拓率の分子 (耐熱ロケット部品の出荷数。惑星専用部品)
         public double TotalPartsProduced; // 部品の累計生産数 (組立機の解放条件に使う)
         public long TotalTaps;
         public Dictionary<ResourceId, long> ManualCounts = new Dictionary<ResourceId, long>();
@@ -101,6 +103,28 @@ namespace WakuseiKojocho.Core
             return true;
         }
 
+        /// <summary>船の部品の出荷数 (開拓率の分子)。船の部品でなければ 0。</summary>
+        public double ShippedOf(ResourceId id) => id switch
+        {
+            ResourceId.RocketPart => ShippedRocketParts,
+            ResourceId.HullPanel => ShippedHullPanels,
+            ResourceId.ColdHullPanel => ShippedColdHullPanels,
+            ResourceId.HeatRocketPart => ShippedHeatRocketParts,
+            _ => 0
+        };
+
+        /// <summary>船の部品の出荷数に加える。船の部品でなければ何もしない。</summary>
+        public void AddShipped(ResourceId id, double amount)
+        {
+            switch (id)
+            {
+                case ResourceId.RocketPart: ShippedRocketParts += amount; break;
+                case ResourceId.HullPanel: ShippedHullPanels += amount; break;
+                case ResourceId.ColdHullPanel: ShippedColdHullPanels += amount; break;
+                case ResourceId.HeatRocketPart: ShippedHeatRocketParts += amount; break;
+            }
+        }
+
         public int CellIndex(int x, int y) => x + y * MaxGridSize;
         public static (int x, int y) CellXY(int index) => (index % MaxGridSize, index / MaxGridSize);
         public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < GridSize && y < GridSize;
@@ -119,6 +143,8 @@ namespace WakuseiKojocho.Core
                 PlanetIndex = PlanetIndex,
                 ShippedRocketParts = ShippedRocketParts,
                 ShippedHullPanels = ShippedHullPanels,
+                ShippedColdHullPanels = ShippedColdHullPanels,
+                ShippedHeatRocketParts = ShippedHeatRocketParts,
                 TotalPartsProduced = TotalPartsProduced,
                 TotalTaps = TotalTaps,
                 TotalShippedProducts = TotalShippedProducts,
