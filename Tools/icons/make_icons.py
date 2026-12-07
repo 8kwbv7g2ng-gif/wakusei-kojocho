@@ -688,6 +688,43 @@ def res_hull_panel():
     return s
 
 
+# ---- 惑星専用の船部品 (従来の部品の形を引き継ぎ、色と印で見分ける) ----
+
+def res_cold_hull_panel():
+    # 耐寒船体パネル: 船体パネルの形を氷の色にし、中央に雪の結晶
+    s = P("M36,74 Q128,40 220,74 L220,196 Q128,162 36,196 Z", "#8fc7dc")
+    s += P("M36,74 Q128,40 220,74 L220,104 Q128,70 36,104 Z", "#cdeef7", sw=0)
+    s += P("M36,74 Q128,40 220,74 L220,196 Q128,162 36,196 Z", "none")
+    for (x, y) in ((56, 92), (56, 176), (202, 92), (202, 176)):
+        s += C(x, y, 6, DARK, sw=0)
+    cx, cy, r = 128, 124, 40
+    for k in range(3):
+        a = math.pi / 3 * k
+        dx, dy = r * math.cos(a), r * math.sin(a)
+        s += L(cx - dx, cy - dy, cx + dx, cy + dy, "#ffffff", 9)
+        for sgn in (-1, 1):  # 枝先の小さな V
+            ex, ey = cx + sgn * dx * 0.62, cy + sgn * dy * 0.62
+            for b in (-0.6, 0.6):
+                bx, by = math.cos(a + b) * 13 * sgn, math.sin(a + b) * 13 * sgn
+                s += L(ex, ey, ex + bx, ey + by, "#ffffff", 6)
+    return s
+
+
+def res_heat_rocket_part():
+    # 耐熱ロケット部品: ロケット部品の形をチタン色にし、ノズルに耐熱の帯と熱の揺らぎ
+    s = R(84, 26, 88, 54, "#5f7482", rx=10)
+    s += R(62, 40, 26, 28, "#d9533b", rx=5) + R(168, 40, 26, 28, "#d9533b", rx=5)
+    s += R(104, 76, 48, 30, "#7d90a0", rx=4)
+    s += P("M104,104 L152,104 Q164,170 212,226 L44,226 Q92,170 104,104 Z", "#a9bac7")
+    s += P("M128,104 L152,104 Q164,170 212,226 L128,226 Z", "#8fa2b3", sw=0)
+    # ノズルの下半分が赤熱している (小さく表示しても従来のロケット部品と見分けられるように)
+    s += P("M74,176 Q128,186 182,176 Q192,204 212,226 L44,226 Q64,204 74,176 Z", "#e0603f", sw=0)
+    s += P("M58,206 Q128,218 198,206 Q204,216 212,226 L44,226 Q50,216 58,206 Z", YELLOW, sw=0)
+    s += P("M104,104 L152,104 Q164,170 212,226 L44,226 Q92,170 104,104 Z", "none")
+    s += P("M92,146 Q128,156 164,146", "none", sw=8, stroke="#d9533b")
+    return s
+
+
 FACILITIES = {
     "facility_miner": facility_miner, "facility_smelter": facility_smelter,
     "facility_processor": facility_processor, "facility_assembler": facility_assembler,
@@ -711,6 +748,8 @@ RESOURCES = {
     # 製品
     "industrial_machine": res_industrial_machine, "mining_drone": res_mining_drone, "robot_arm": res_robot_arm,
     "generator": res_generator, "rocket_part": res_rocket_part, "hull_panel": res_hull_panel,
+    # 惑星専用の船部品
+    "cold_hull_panel": res_cold_hull_panel, "heat_rocket_part": res_heat_rocket_part,
 }
 
 

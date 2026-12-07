@@ -119,12 +119,15 @@ namespace WakuseiKojocho.Core
             public System.Collections.Generic.Dictionary<ResourceId, double> Produced =
                 new System.Collections.Generic.Dictionary<ResourceId, double>();
             /// <summary>整備のおかげで余分に生産できた推定量 (資源ごと)。</summary>
-            // 整備の寄与: 船の部品 (ロケット部品+船体パネル) の生産差分 (反実仮想との差引き、マイナスも含む)
+            // 整備の寄与: 船の部品 (ロケット部品+船体パネル+惑星専用部品) の生産差分 (反実仮想との差引き、マイナスも含む)
             public double MaintenanceShipParts;
             // 整備なし比 (%)。反実仮想側の船部品生産が 0 のときは 0
             public double MaintenanceShipPercent;
             public double RocketShipped;
             public double HullShipped;
+            /// <summary>惑星専用部品の出荷数 (耐寒船体パネル・耐熱ロケット部品)。</summary>
+            public double ColdHullShipped;
+            public double HeatRocketShipped;
         }
 
         public static Report Apply(GameState s, double awaySeconds)
@@ -134,6 +137,8 @@ namespace WakuseiKojocho.Core
             double creditsBefore = s.Credits;
             double rocketBefore = s.ShippedRocketParts;
             double hullBefore = s.ShippedHullPanels;
+            double coldHullBefore = s.ShippedColdHullPanels;
+            double heatRocketBefore = s.ShippedHeatRocketParts;
             const double step = 60.0; // 1分刻み (実時間)。効率は Tick 側の offlineMode で設備ごとに掛かる
 
             // 「整備の寄与分」は反実仮想で測る: 整備を全部切った複製でも同じ時間を回し、
@@ -152,8 +157,11 @@ namespace WakuseiKojocho.Core
             }
             // 寄与は船の部品だけを、段階またぎの合算やプラス分だけの切り取りなしで差引きする
             double ShipOf(System.Collections.Generic.Dictionary<ResourceId, double> d)
-                => (d.TryGetValue(ResourceId.RocketPart, out var r) ? r : 0)
-                 + (d.TryGetValue(ResourceId.HullPanel, out var h) ? h : 0);
+            {
+                double sum = 0;
+                foreach (var kv in d) if (FactorySim.IsShipPart(kv.Key)) sum += kv.Value;
+                return sum;
+            }
             double shipActual = ShipOf(report.Produced);
             double shipCf = ShipOf(cfProduced);
             report.MaintenanceShipParts = shipActual - shipCf;
@@ -161,6 +169,8 @@ namespace WakuseiKojocho.Core
             report.CreditsEarned = s.Credits - creditsBefore;
             report.RocketShipped = s.ShippedRocketParts - rocketBefore;
             report.HullShipped = s.ShippedHullPanels - hullBefore;
+            report.ColdHullShipped = s.ShippedColdHullPanels - coldHullBefore;
+            report.HeatRocketShipped = s.ShippedHeatRocketParts - heatRocketBefore;
             return report;
         }
     }

@@ -63,6 +63,8 @@ namespace WakuseiKojocho.Core.Tests
             }
             AssertClose(exp.GetProperty("shipped_hull").GetDouble(), s.ShippedHullPanels, $"{name}: shipped hull");
             AssertClose(exp.GetProperty("shipped_rocket").GetDouble(), s.ShippedRocketParts, $"{name}: shipped rocket");
+            AssertClose(exp.GetProperty("shipped_cold_hull").GetDouble(), s.ShippedColdHullPanels, $"{name}: shipped cold hull");
+            AssertClose(exp.GetProperty("shipped_heat_rocket").GetDouble(), s.ShippedHeatRocketParts, $"{name}: shipped heat rocket");
             AssertClose(exp.GetProperty("shipped_total").GetDouble(), s.TotalShippedProducts, $"{name}: shipped total");
             AssertClose(exp.GetProperty("credits").GetDouble(), s.Credits, $"{name}: credits");
             AssertClose(exp.GetProperty("parts_produced").GetDouble(), s.TotalPartsProduced, $"{name}: parts produced");

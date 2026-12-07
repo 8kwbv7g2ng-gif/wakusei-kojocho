@@ -43,17 +43,25 @@ R = {
     "Generator": ("Product", 420, {"Coil": 2, "FuelTank": 1, "UraniumOre": 1}, 1),
     "RocketPart": ("Product", 600, {"Steel": 2, "FuelTank": 1, "Chip": 1, "Fuel": 2}, 1),
     "HullPanel": ("Product", 650, {"Titanium": 1, "Aluminum": 1, "IronPlate": 1, "Bolt": 4}, 1),
+    # 惑星専用の船部品 (C# の ResourceId 末尾と同じ順)
+    "ColdHullPanel": ("Product", 650, {"IceWater": 2, "Aluminum": 1, "IronPlate": 2, "Bolt": 2}, 1),
+    "HeatRocketPart": ("Product", 600, {"Titanium": 1, "Steel": 1, "FuelTank": 1, "Chip": 1, "Fuel": 2}, 1),
 }
 RATE = {"Raw": 0.5, "Material": 0.2, "Part": 0.1, "Product": 0.05}
 MADE_BY = {}
 for rid, (tier, *_rest) in R.items():
     MADE_BY[rid] = {"Raw": "Miner", "Material": "Smelter", "Part": "Processor", "Product": "Assembler"}[tier]
-# 出荷は船の部品が最優先 (C# の ShipPriority と一致)
-PRODUCT_ORDER = ["RocketPart", "HullPanel"] + [r for r, v in R.items() if v[0] == "Product" and r not in ("RocketPart", "HullPanel")]
+# カタログ順 (= C# の ResourceId の値の順)。出荷の同順位はこの順で決める
+CATALOG_INDEX = {rid: i for i, rid in enumerate(R)}
+PRODUCTS = [r for r, v in R.items() if v[0] == "Product"]
+SHIP_PARTS = ("RocketPart", "HullPanel", "ColdHullPanel", "HeatRocketPart")
+EXCLUSIVE_SHARE = 0.3  # 惑星専用部品が受け持つ割合 (C# の FactorySim.ExclusivePartShare)
+# False にすると惑星専用部品なし (分割前の仕様) で回す。--compare の比較用
+EXCLUSIVE_PARTS = True
 
 BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
 MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
-SHIP_NEED = 1300         # ロケット部品・船体パネル それぞれ (現実的な時刻モデルで再調整)
+SHIP_NEED = 1300         # ロケット側・船体側 それぞれの総数 (現実的な時刻モデルで再調整)
 ASSEMBLER_UNLOCK_PARTS = 500
 
 UNLOCK_ORDER = ["Bauxite", "TitaniumOre", "IceWater", "CrudeOil", "UraniumOre"]
@@ -79,7 +87,7 @@ class State:
         self.multi_lv = 0
         self.total_taps = 0
         self.parts_produced = 0.0
-        self.shipped = {"RocketPart": 0.0, "HullPanel": 0.0}
+        self.shipped = {p: 0.0 for p in SHIP_PARTS}
         self.shipped_total = 0.0
         self.planet = 0
         self.tree = {}  # 開拓ツリー: node id -> level
@@ -98,6 +106,43 @@ PLANET_MOD = {1: {"Miner": 1.5, "Smelter": 0.8}, 2: {"Smelter": 1.5, "Miner": 0.
 def ship_need(planet, tree=None):
     mult = 0.96 ** (tree or {}).get("ship_optimization", 0)
     return SHIP_NEED * 1.2 ** planet * mult
+
+def exclusive_hull_part(planet):
+    """C# の PlanetSetup.ExclusiveHullPart: 1 グレイシアと 3 テンペスト以降。"""
+    if not EXCLUSIVE_PARTS:
+        return None
+    return "ColdHullPanel" if planet == 1 or planet >= 3 else None
+
+def exclusive_rocket_part(planet):
+    """C# の PlanetSetup.ExclusiveRocketPart: 2 ヴォルカン以降。"""
+    if not EXCLUSIVE_PARTS:
+        return None
+    return "HeatRocketPart" if planet >= 2 else None
+
+def recipe_available(planet, rid):
+    """C# の PlanetSetup.IsRecipeAvailable: 惑星専用部品はそれを必要とする惑星でだけ作れる。"""
+    if rid == "ColdHullPanel":
+        return exclusive_hull_part(planet) == rid
+    if rid == "HeatRocketPart":
+        return exclusive_rocket_part(planet) == rid
+    return True
+
+def ship_breakdown(s):
+    """C# の FactorySim.ShipRequirementBreakdown: [(部品, 必要数), ...]。総数は ship_need のまま分ける。"""
+    need = ship_need(s.planet, s.tree)
+    out = []
+    for standard, exclusive in (("RocketPart", exclusive_rocket_part(s.planet)),
+                                ("HullPanel", exclusive_hull_part(s.planet))):
+        if exclusive is None:
+            out.append((standard, need))
+        else:
+            ex = math.floor(need * EXCLUSIVE_SHARE + 0.5)  # 専用部品は整数に丸め、残りを従来の部品へ
+            out.append((standard, need - ex))
+            out.append((exclusive, ex))
+    return out
+
+def can_escape(s):
+    return all(s.shipped[p] >= n for p, n in ship_breakdown(s))
 
 def start_level(s, kind):
     """開拓ツリー「熟練工」: 採掘機・精錬炉が Lv2 で建つ。"""
@@ -142,9 +187,14 @@ def produce(s, dt):
         if tier == "Part":
             s.parts_produced += made
 
+def ship_order(s):
+    """C# の ShipProducts の並び: 未完成の船の部品 (進捗率の低い順) -> それ以外 (カタログ順)。"""
+    pending = {p: s.shipped[p] / n for p, n in ship_breakdown(s) if s.shipped[p] < n}
+    return sorted(PRODUCTS, key=lambda r: (0, pending[r], CATALOG_INDEX[r]) if r in pending else (1, 0, CATALOG_INDEX[r]))
+
 def ship(s, dt):
     budget = s.ports * 0.5 * dt
-    for rid in PRODUCT_ORDER:
+    for rid in ship_order(s):
         have = s.inv[rid]
         if have <= 0 or budget <= 0:
             continue
@@ -161,7 +211,7 @@ def ship(s, dt):
 CHAIN = ["Iron", "Copper", "Glass", "Silicon", "Steel", "Aluminum", "Titanium", "Fuel", "Plastic",
          "IronPlate", "Screw", "Bolt", "Spring", "Pipe", "Gear", "Wire", "Coil", "Motor",
          "CircuitBoard", "Chip", "Sensor", "Battery", "SolarPanel", "FuelTank", "Bearing",
-         "IndustrialMachine", "RocketPart", "HullPanel"]
+         "IndustrialMachine", "RocketPart", "HullPanel", "HeatRocketPart", "ColdHullPanel"]
 
 def raw_available(s, rid):
     """その資源 (の原料) が現在の鉱脈プールで手に入るか"""
@@ -207,7 +257,7 @@ def bot_buy(s, scale):
             return True
     # 4) チェーン設備 (目標数まで)
     for rid in CHAIN:
-        if not raw_available(s, rid):
+        if not recipe_available(s.planet, rid) or not raw_available(s, rid):
             continue
         kind = MADE_BY[rid]
         if kind == "Miner":
@@ -215,7 +265,7 @@ def bot_buy(s, scale):
         if kind == "Assembler" and s.parts_produced < ASSEMBLER_UNLOCK_PARTS:
             continue
         want = scale if R[rid][0] in ("Material", "Part") else max(1, scale - 1)
-        if rid in ("RocketPart", "HullPanel"):
+        if rid in SHIP_PARTS:
             want = max(1, scale - 1)
         cost = 0 if s.free_left > 0 else s.fac_cost(kind, rid)
         if s.count(kind, rid) < want and s.credits >= cost:
@@ -235,7 +285,7 @@ def bot_buy(s, scale):
                 f["level"] += 1
                 return True
     # 6) ポート追加 (出荷が詰まっているとき)
-    if s.inv["RocketPart"] + s.inv["HullPanel"] > 20 and s.credits >= s.fac_cost("Port"):
+    if sum(s.inv[p] for p in SHIP_PARTS) > 20 and s.credits >= s.fac_cost("Port"):
         s.credits -= s.fac_cost("Port")
         s.ports += 1
         return True
@@ -281,7 +331,7 @@ def reset_for_planet(s, planet):
     s.facilities = []
     s.mined_veins = set()
     s.ports = 1
-    s.shipped = {"RocketPart": 0.0, "HullPanel": 0.0}
+    s.shipped = {p: 0.0 for p in SHIP_PARTS}
     s.shipped_total = 0.0
     s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
     s.grid = 5
@@ -301,7 +351,6 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
     dt = 10.0
     day_len = 86400.0
     session_len = session_minutes * 60
-    need = ship_need(s.planet, s.tree)
     t = 0.0
     end = max_days * day_len
     scale = 1
@@ -347,31 +396,56 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
                     break
             if s.count("Assembler", "RocketPart") >= scale and s.count("Assembler", "HullPanel") >= scale:
                 scale += 1
-        if s.shipped["RocketPart"] >= need and s.shipped["HullPanel"] >= need:
+        if can_escape(s):
             return t
         t += dt
     return None
 
-def run_campaign(kind="standard", planets=4):
-    """複数惑星の連続実行。ツリーは惑星の合間に自動で買う。"""
+def run_campaign(kind="standard", planets=4, quiet=False):
+    """複数惑星の連続実行。ツリーは惑星の合間に自動で買う。惑星ごとの脱出時間 (時間) のリストを返す。"""
     s = State()
     frontier = 0.0
     total = 0.0
-    print(f"=== キャンペーン ({kind}: 現実的な時刻, 整備あり) ===")
+    hours = []
+    if not quiet:
+        print(f"=== キャンペーン ({kind}: 現実的な時刻, 整備あり) ===")
     for p in range(planets):
         if p > 0:
             reset_for_planet(s, p)
         t = run_planet(s, SCHEDULES[kind])
         if t is None:
-            print(f"  惑星{p}: 未達")
+            if not quiet:
+                print(f"  惑星{p}: 未達")
+            hours.append(None)
             break
         gain = math.floor(math.sqrt(s.shipped_total) * 2)
         frontier += gain
         frontier = buy_tree(s, frontier)
         total += t
-        print(f"  惑星{p}: 脱出 {t/3600:.1f}h (累計 {total/3600:.1f}h), 開拓データ +{gain:.0f} (残 {frontier:.0f}), ツリー {s.tree}")
-    return total
+        hours.append(t / 3600)
+        if not quiet:
+            print(f"  惑星{p}: 脱出 {t/3600:.1f}h (累計 {total/3600:.1f}h), 開拓データ +{gain:.0f} (残 {frontier:.0f}), ツリー {s.tree}")
+    return hours
+
+def compare(planets=4):
+    """惑星専用部品の有無で脱出時間を比べる (必要数の分割の影響確認用)。"""
+    global EXCLUSIVE_PARTS
+    print("=== 惑星専用部品 なし(分割前) / あり(分割後) の脱出時間 ===")
+    for kind in SCHEDULES:
+        EXCLUSIVE_PARTS = False
+        before = run_campaign(kind, planets, quiet=True)
+        EXCLUSIVE_PARTS = True
+        after = run_campaign(kind, planets, quiet=True)
+        for p, (b, a) in enumerate(zip(before, after)):
+            if b is None or a is None:
+                print(f"  {kind:8s} 惑星{p}: 分割前 {b} / 分割後 {a} (未達あり)")
+                continue
+            print(f"  {kind:8s} 惑星{p}: 分割前 {b:5.1f}h  分割後 {a:5.1f}h  ({(a / b - 1) * 100:+.0f}%)")
 
 if __name__ == "__main__":
-    run_campaign("standard")
-    run_campaign("heavy")
+    import sys
+    if "--compare" in sys.argv:
+        compare()
+    else:
+        run_campaign("standard")
+        run_campaign("heavy")

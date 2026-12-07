@@ -67,11 +67,42 @@ ROCKET_LINE = [
     ("Assembler", "RocketPart", 1),
 ]
 
+# 惑星専用部品のライン (テンペスト: 耐寒船体パネルと耐熱ロケット部品の両方が必要)。櫛形の枠 24 をちょうど使う。
+# 生産がポートの出荷能力 (0.5個/秒) を上回るようにして、内訳に沿った動的な出荷優先を通す:
+# 遅れている部品から出す / 専用部品が必要数 (674) に届いたら後回しになる / 届いた部品同士はカタログ順
+EXCLUSIVE_LINE = [
+    ("Miner", "IronOre", 24),
+    ("Miner", "Coal", 12),
+    ("Miner", "Bauxite", 8),
+    ("Miner", "TitaniumOre", 12),
+    ("Miner", "CopperOre", 8),
+    ("Miner", "Quartz", 12),
+    ("Miner", "IceWater", 12),
+    ("Miner", "CrudeOil", 12),
+    ("Smelter", "Iron", 24),
+    ("Smelter", "Steel", 8),
+    ("Smelter", "Aluminum", 8),
+    ("Smelter", "Titanium", 8),
+    ("Smelter", "Copper", 8),
+    ("Smelter", "Silicon", 12),
+    ("Smelter", "Fuel", 12),
+    ("Processor", "IronPlate", 16),
+    ("Processor", "Bolt", 8),
+    ("Processor", "Pipe", 8),
+    ("Processor", "FuelTank", 8),
+    ("Processor", "Chip", 8),
+    ("Assembler", "HullPanel", 8),
+    ("Assembler", "ColdHullPanel", 8),
+    ("Assembler", "RocketPart", 8),
+    ("Assembler", "HeatRocketPart", 8),
+]
+
 SCENARIOS = [
     {"name": "planet0_hull_line", "planet": 0, "dt": 1.0, "steps": 3600, "facilities": LINE},
     {"name": "planet1_modifiers", "planet": 1, "dt": 1.0, "steps": 3600, "facilities": LINE},
     {"name": "planet0_coarse_steps", "planet": 0, "dt": 60.0, "steps": 60, "facilities": LINE},
     {"name": "planet0_rocket_assembler_bound", "planet": 0, "dt": 1.0, "steps": 7200, "facilities": ROCKET_LINE},
+    {"name": "planet3_exclusive_parts", "planet": 3, "dt": 1.0, "steps": 7200, "facilities": EXCLUSIVE_LINE},
 ]
 
 
@@ -94,6 +125,8 @@ def run(sc):
             "credits": s.credits,
             "shipped_rocket": s.shipped["RocketPart"],
             "shipped_hull": s.shipped["HullPanel"],
+            "shipped_cold_hull": s.shipped["ColdHullPanel"],
+            "shipped_heat_rocket": s.shipped["HeatRocketPart"],
             "shipped_total": s.shipped_total,
             "parts_produced": s.parts_produced,
         },
