@@ -53,15 +53,15 @@ PRODUCT_ORDER = ["RocketPart", "HullPanel"] + [r for r, v in R.items() if v[0] =
 
 BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
 MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
-SHIP_NEED = 500          # ロケット部品・船体パネル それぞれ
+SHIP_NEED = 1000         # ロケット部品・船体パネル それぞれ (解禁順入れ替え後に再調整)
 ASSEMBLER_UNLOCK_PARTS = 500
 
-UNLOCK_ORDER = ["IceWater", "Bauxite", "CrudeOil", "TitaniumOre", "UraniumOre"]
+UNLOCK_ORDER = ["Bauxite", "TitaniumOre", "IceWater", "CrudeOil", "UraniumOre"]
 
 def vein_pool(planet, size):
     pool = ["IronOre", "CopperOre", "Coal", "Quartz"]
     pre = {0: 0, 1: 2}.get(planet, len(UNLOCK_ORDER))
-    by_size = {5: 0, 6: 2, 7: 3}.get(size, len(UNLOCK_ORDER))
+    by_size = {5: 0, 6: 2, 7: 4}.get(size, len(UNLOCK_ORDER))
     for i in range(max(pre, by_size)):
         pool.append(UNLOCK_ORDER[i])
     return pool

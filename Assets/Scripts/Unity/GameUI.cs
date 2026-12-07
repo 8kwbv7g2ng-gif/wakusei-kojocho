@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -55,8 +56,8 @@ namespace WakuseiKojocho.UnitySide
         private float _escapeArmUntil = -1;
         private string _bannerText = "";
         private float _bannerUntil;
-        // 手伝い直後の復旧ウォッチ: cell -> 手伝った時刻 (赤→緑で「ライン復旧！」を出す)
-        private readonly Dictionary<int, float> _helpWatch = new Dictionary<int, float>();
+        // 材料不足だった設備の最終観測時刻: cell -> 時刻 (不足解消の瞬間に「ライン復旧！」を出す)
+        private readonly Dictionary<int, float> _shortageSeen = new Dictionary<int, float>();
         private int _selectedCell = -1;
         private bool _gridDirty = true;
         private float _refreshTimer;
@@ -342,11 +343,16 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
             var connected = FactorySim.ConnectedCells(s);
-            // ボトルネックになっている原料 (どこかの設備が不足させている原料) の鉱脈を脈動させる
+            // ボトルネックを上流へ辿り、原因の原料 (鉱脈) と原因の設備 (能力不足) を脈動させる
             var bottleneck = new HashSet<ResourceId>();
+            var bottleneckCells = new HashSet<int>();
             foreach (var kv in s.Facilities)
-                if (kv.Value.Stall == StallReason.InputShortage && kv.Value.MissingInput.HasValue)
-                    bottleneck.Add(kv.Value.MissingInput.Value);
+            {
+                if (kv.Value.Stall != StallReason.InputShortage) continue;
+                var trace = FactorySim.TraceBottleneck(s, kv.Key);
+                if (trace.RawResource.HasValue) bottleneck.Add(trace.RawResource.Value);
+                if (trace.FacilityCell >= 0) bottleneckCells.Add(trace.FacilityCell);
+            }
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
             foreach (var kv in _cellLabels)
             {
@@ -360,7 +366,12 @@ namespace WakuseiKojocho.UnitySide
                 var img = kv.Value.transform.parent.GetComponent<Image>();
                 if (img != null)
                 {
-                    if (hasFacility) img.color = CellTint(s, cell, fac, connected.Contains(cell));
+                    if (hasFacility)
+                    {
+                        var tint = CellTint(s, cell, fac, connected.Contains(cell));
+                        if (bottleneckCells.Contains(cell)) tint = Color.Lerp(tint, AccentOrange, pulse);
+                        img.color = tint;
+                    }
                     else if (hasVein && bottleneck.Contains(veinRes)) img.color = Color.Lerp(VeinColor, AccentOrange, pulse);
                     else if (hasVein) img.color = VeinColor;
                     else img.color = CellColor;
@@ -368,24 +379,30 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        /// <summary>手伝った設備が3秒以内に稼働率90%以上へ戻ったら「ライン復旧！」を出す。</summary>
+        /// <summary>
+        /// 復旧の検出 (全設備が対象): 直前まで材料不足だった設備が稼働率90%以上へ戻ったら
+        /// 「ライン復旧！」を出す。手伝いに限らず、鉱脈タップや上流の増強でも出る。
+        /// </summary>
         private void CheckRecovery()
         {
             var s = State;
-            if (s == null || _helpWatch.Count == 0) return;
+            if (s == null) return;
             var done = new List<int>();
-            foreach (var kv in _helpWatch)
+            foreach (var kv in s.Facilities)
             {
-                if (!s.Facilities.TryGetValue(kv.Key, out var f)) { done.Add(kv.Key); continue; }
-                if (f.Utilization >= 0.9 && Time.time - kv.Value <= 3.5f)
+                var f = kv.Value;
+                if (f.Stall == StallReason.InputShortage) _shortageSeen[kv.Key] = Time.time;
+                else if (_shortageSeen.TryGetValue(kv.Key, out var seenAt))
                 {
-                    _bannerText = "ライン復旧！";
-                    _bannerUntil = Time.time + 1.5f;
+                    if (f.Utilization >= 0.9f && Time.time - seenAt <= 1.3f)
+                    {
+                        _bannerText = "ライン復旧！";
+                        _bannerUntil = Time.time + 1.5f;
+                    }
                     done.Add(kv.Key);
                 }
-                else if (Time.time - kv.Value > 3.5f) done.Add(kv.Key);
             }
-            foreach (var c in done) _helpWatch.Remove(c);
+            foreach (var c in done) _shortageSeen.Remove(c);
         }
 
         private void OnCellTapped(int cell)
@@ -401,12 +418,12 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
 
-            // 設備があるセルは選択 + 生産設備なら「手伝い」も発動する
+            // 設備があるセルは選択 + 生産設備なら「手伝い」も発動する (コンボにも数える)
             if (s.Facilities.TryGetValue(cell, out var fac))
             {
                 _selectedCell = cell;
-                if (fac.Recipe.HasValue && FactorySim.HelpFacility(s, cell) && fac.Utilization < 0.9f)
-                    _helpWatch[cell] = Time.time; // 止まっていた設備が復旧したら演出を出す
+                if (fac.Recipe.HasValue && FactorySim.HelpFacility(s, cell))
+                    TapSystem.RegisterTapCombo(s);
                 RefreshInfo();
                 return;
             }
@@ -494,7 +511,20 @@ namespace WakuseiKojocho.UnitySide
                     if (fac.Kind == FacilityKind.Miner && (!s.Veins.TryGetValue(cell, out var vr) || vr != def.Id)) continue;
                     var captured = def.Id;
                     var chip = MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
-                        () => { fac.Recipe = captured; _gridDirty = true; RefreshInfo(); }, 16);
+                        () =>
+                        {
+                            if (captured == fac.Recipe) return;
+                            // レシピ切替は有料: 新レシピの現在価格と支払済み額の差額を払う
+                            // (安い既定レシピで置いてから切り替える価格すり抜けを防ぐ)
+                            double newPrice = FactorySim.FacilityCost(fac.Kind, captured, FactorySim.CountOwned(s, fac.Kind, captured));
+                            double charge = Math.Max(0, newPrice - fac.PaidAmount);
+                            if (s.Credits < charge) return;
+                            s.Credits -= charge;
+                            fac.PaidAmount += charge;
+                            fac.Recipe = captured;
+                            _gridDirty = true;
+                            RefreshInfo();
+                        }, 16);
                     // その惑星で手に入らない原料を使うレシピはグレーアウト
                     foreach (var input in def.Recipe)
                     {

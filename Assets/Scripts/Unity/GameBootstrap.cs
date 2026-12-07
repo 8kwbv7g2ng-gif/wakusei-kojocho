@@ -21,7 +21,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 State = loaded;
                 double away = SaveSystem.SecondsSinceLastSave();
-                if (away > 60) OfflineProgress.Apply(State, away);
+                if (away > 10) OfflineProgress.Apply(State, away);
             }
             else
             {
@@ -62,7 +62,7 @@ namespace WakuseiKojocho.UnitySide
         {
             double away = (DateTimeOffset.UtcNow - _lastSeenUtc).TotalSeconds;
             _lastSeenUtc = DateTimeOffset.UtcNow;
-            if (away > 60)
+            if (away > 10)
             {
                 OfflineProgress.Apply(State, away);
                 SaveSystem.Save(State);

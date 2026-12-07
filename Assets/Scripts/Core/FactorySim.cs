@@ -109,10 +109,13 @@ namespace WakuseiKojocho.Core
         /// - 自分の入力を作る設備 (上流) と辺で接するごとに +25%、上限 +50%
         /// - 自分の出力を消費する設備 (下流) と接しても同じく数える (ラインを固める意味)
         /// - 組立機が出荷ポートと接すると追加で +25%
+        /// ただし数えるのは「ポートに繋がっていて、実際に稼働している (前tickの稼働率 > 0)」
+        /// 隣だけ。止まった設備を隣に置くだけでボーナスを稼ぐ「お飾りの隣人」を防ぐ。
         /// </summary>
-        public static double AdjacencyBonus(GameState s, int cell)
+        public static double AdjacencyBonus(GameState s, int cell, HashSet<int> connected = null)
         {
             if (!s.Facilities.TryGetValue(cell, out var self) || self.Recipe == null) return 0;
+            connected ??= ConnectedCells(s);
             var selfDef = ResourceCatalog.All[self.Recipe.Value];
             var (x, y) = GameState.CellXY(cell);
             int[] dx = { 1, -1, 0, 0 };
@@ -123,13 +126,16 @@ namespace WakuseiKojocho.Core
             {
                 int nx = x + dx[i], ny = y + dy[i];
                 if (!s.InBounds(nx, ny)) continue;
-                if (!s.Facilities.TryGetValue(s.CellIndex(nx, ny), out var other)) continue;
+                int ncell = s.CellIndex(nx, ny);
+                if (!s.Facilities.TryGetValue(ncell, out var other)) continue;
                 if (other.Kind == FacilityKind.Port)
                 {
                     if (self.Kind == FacilityKind.Assembler) portAdjacent = true;
                     continue;
                 }
                 if (other.Recipe == null) continue;
+                if (!connected.Contains(ncell)) continue;   // 繋がっていない隣は数えない
+                if (other.Utilization <= 0) continue;        // 止まっている隣は数えない
                 var otherDef = ResourceCatalog.All[other.Recipe.Value];
                 bool upstream = selfDef.Recipe.ContainsKey(otherDef.Id);   // 隣が自分の材料を作る
                 bool downstream = otherDef.Recipe.ContainsKey(selfDef.Id); // 隣が自分の出力を消費する
@@ -138,6 +144,51 @@ namespace WakuseiKojocho.Core
             double bonus = Math.Min(0.50, edges * 0.25);
             if (portAdjacent) bonus += 0.25;
             return bonus;
+        }
+
+        /// <summary>ボトルネック追跡の結果。どちらか一方が入る。</summary>
+        public sealed class BottleneckTrace
+        {
+            /// <summary>原因が原料の不足なら、その原料 (鉱脈を光らせる)。</summary>
+            public ResourceId? RawResource;
+            /// <summary>原因が特定の設備 (能力不足・未接続など) なら、そのセル。</summary>
+            public int FacilityCell = -1;
+        }
+
+        /// <summary>
+        /// 材料不足の原因を上流へ辿る: 足りない材料 → それを作る設備 → その設備の不足…と繰り返し、
+        /// 原料に着けばその原料を、途中で「材料はあるのに能力が足りない/止まっている設備」に
+        /// 着けばその設備を返す。UI の誘導 (どこを掘る/どこを手伝う) に使う。
+        /// </summary>
+        public static BottleneckTrace TraceBottleneck(GameState s, int startCell)
+        {
+            var result = new BottleneckTrace { FacilityCell = startCell };
+            int cell = startCell;
+            for (int depth = 0; depth < 12; depth++)
+            {
+                if (!s.Facilities.TryGetValue(cell, out var f)) break;
+                if (f.Stall != StallReason.InputShortage || !f.MissingInput.HasValue)
+                {
+                    result.FacilityCell = cell;
+                    return result;
+                }
+                var missing = f.MissingInput.Value;
+                if (ResourceCatalog.All[missing].Tier == ResourceTier.Raw)
+                {
+                    result.RawResource = missing;
+                    result.FacilityCell = -1;
+                    return result;
+                }
+                int producer = -1;
+                foreach (var kv in s.Facilities)
+                    if (kv.Value.Recipe == missing && (producer < 0 || kv.Key < producer)) producer = kv.Key;
+                if (producer < 0) { result.FacilityCell = cell; return result; } // 作る設備自体がない
+                if (s.Facilities[producer].Stall == StallReason.InputShortage) { cell = producer; continue; }
+                result.FacilityCell = producer; // 稼働中なのに足りない = 能力不足。その設備が原因
+                return result;
+            }
+            result.FacilityCell = cell;
+            return result;
         }
 
         /// <summary>全体ブースト倍率 (恒久アップグレード等)。</summary>
@@ -218,15 +269,17 @@ namespace WakuseiKojocho.Core
 
             // 1パス目: 希望サイクル数と、資源ごとの総需要を出す
             var wants = new Dictionary<int, double>();
+            var baseWants = new Dictionary<int, double>(); // 手伝い抜きの希望量 (表示用稼働率の分母)
             var demand = new Dictionary<ResourceId, double>();
             foreach (var kv in producers)
             {
                 var f = kv.Value;
                 var def = ResourceCatalog.All[f.Recipe.Value];
-                double want = def.BaseRate * f.Level * boost
-                    * (1.0 + AdjacencyBonus(s, kv.Key))
-                    * HelpMultiplier(s, f)
+                double baseWant = def.BaseRate * f.Level * boost
+                    * (1.0 + AdjacencyBonus(s, kv.Key, connected))
                     * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id) * dt;
+                baseWants[kv.Key] = baseWant;
+                double want = baseWant * HelpMultiplier(s, f);
                 wants[kv.Key] = want;
                 foreach (var input in def.Recipe)
                 {
@@ -257,8 +310,10 @@ namespace WakuseiKojocho.Core
                     cycles = Math.Min(cycles, want * r);
                     if (r < bindingRatio) { bindingRatio = r; binding = input.Key; }
                 }
-                // 稼働率の記録 (フレーム単位の tick では平滑化してチラつきを抑える)
-                double instant = want > 0 ? cycles / want : 1.0;
+                // 稼働率の記録 (フレーム単位の tick では平滑化してチラつきを抑える)。
+                // 分母は「手伝い抜き」の希望量: 手伝った瞬間に表示が下がって見えるのを防ぐ
+                double baseWant = baseWants[kv.Key];
+                double instant = baseWant > 0 ? Math.Min(1.0, cycles / baseWant) : 1.0;
                 f.Utilization = dt <= 1.0 ? f.Utilization * 0.7 + instant * 0.3 : instant;
                 if (instant >= 0.999) { f.Stall = StallReason.None; f.MissingInput = null; }
                 else { f.Stall = StallReason.InputShortage; f.MissingInput = binding; }
@@ -322,8 +377,8 @@ namespace WakuseiKojocho.Core
             return (r + h) / 2.0;
         }
 
-        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。シミュレーションで 2〜3日に調整。</summary>
-        public static double ShipRequirement(int planetIndex) => 500.0 * Math.Pow(2.0, planetIndex);
+        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。解禁順の入れ替え後、シミュレーションで標準約2.7日・ヘビー約2.1日に再調整 (1000)。</summary>
+        public static double ShipRequirement(int planetIndex) => 1000.0 * Math.Pow(2.0, planetIndex);
 
         public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
 
@@ -402,11 +457,14 @@ namespace WakuseiKojocho.Core
             SeedVeins(s, excludeCell: portCell);
         }
 
-        /// <summary>グリッド拡張で解禁される原料の順番 (序盤は種類を絞り、広げるたびに増える)。</summary>
+        /// <summary>
+        /// グリッド拡張で解禁される原料の順番。船体側 (ボーキサイト→チタン) を先にし、
+        /// エンジン側 (氷結水・原油) を後にする (ロケット部品だけが先行して余るのを防ぐ)。
+        /// </summary>
         private static readonly ResourceId[] UnlockOrder =
         {
-            ResourceId.IceWater, ResourceId.Bauxite, ResourceId.CrudeOil,
-            ResourceId.TitaniumOre, ResourceId.UraniumOre
+            ResourceId.Bauxite, ResourceId.TitaniumOre, ResourceId.IceWater,
+            ResourceId.CrudeOil, ResourceId.UraniumOre
         };
 
         /// <summary>その惑星・そのグリッドサイズで出現する原料プール。</summary>
@@ -418,8 +476,8 @@ namespace WakuseiKojocho.Core
             };
             // 惑星が進むほど初期プールが広い
             int preUnlocked = planetIndex switch { 0 => 0, 1 => 2, _ => UnlockOrder.Length };
-            // グリッド拡張でも広がる: 6x6で+2種, 7x7で+1種, 8x8で+2種
-            int bySize = gridSize switch { 5 => 0, 6 => 2, 7 => 3, _ => UnlockOrder.Length };
+            // グリッド拡張でも広がる: 6x6で+2種 (ボーキサイト・チタン), 7x7で+2種 (氷結水・原油), 8x8で全種
+            int bySize = gridSize switch { 5 => 0, 6 => 2, 7 => 4, _ => UnlockOrder.Length };
             int unlock = Math.Max(preUnlocked, bySize);
             for (int i = 0; i < unlock && i < UnlockOrder.Length; i++) pool.Add(UnlockOrder[i]);
             return pool.ToArray();

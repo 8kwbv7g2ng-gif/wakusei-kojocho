@@ -82,6 +82,14 @@ namespace WakuseiKojocho.Core
             };
         }
 
+        /// <summary>設備タップ (手伝い) など、採掘以外のタップでもコンボを数える。</summary>
+        public static void RegisterTapCombo(GameState s)
+        {
+            s.ComboCount++;
+            s.ComboTimer = 0;
+            s.ComboDecayAcc = 0;
+        }
+
         /// <summary>
         /// 毎フレーム呼ぶ。コンボは一気に消えず、猶予を過ぎたら段が少しずつ落ちる
         /// (設備を置く操作の合間に全部消えてストレスにならないように)。
