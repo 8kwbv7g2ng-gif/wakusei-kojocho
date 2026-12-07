@@ -19,7 +19,7 @@ namespace WakuseiKojocho.Core.Tests
         private static bool SwitchRecipe(GameState s, PlacedFacility f, ResourceId newRecipe)
         {
             if (f.Recipe == newRecipe) return false;
-            double newPrice = FactorySim.FacilityCost(f.Kind, newRecipe, FactorySim.CountOwned(s, f.Kind, newRecipe), s);
+            double newPrice = FactorySim.FacilityCost(f.Kind, newRecipe, FactorySim.CountOwned(s, f.Kind, newRecipe));
             double charge = Math.Max(0, newPrice - f.PaidAmount);
             if (s.Credits < charge) return false;
             s.Credits -= charge;
@@ -31,7 +31,7 @@ namespace WakuseiKojocho.Core.Tests
         /// <summary>GameUI.cs の設置と同じ手順。</summary>
         private static PlacedFacility Buy(GameState s, int x, int y, FacilityKind kind, ResourceId recipe)
         {
-            double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe), s);
+            double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
             Assert.True(s.Credits >= cost, "test setup: not enough credits");
             s.Credits -= cost;
             var f = new PlacedFacility { Kind = kind, Recipe = recipe, PaidAmount = cost };
@@ -64,7 +64,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(180, f.PaidAmount);
 
             double steelPrice = FactorySim.FacilityCost(FacilityKind.Smelter, ResourceId.Steel,
-                FactorySim.CountOwned(s, FacilityKind.Smelter, ResourceId.Steel), s);
+                FactorySim.CountOwned(s, FacilityKind.Smelter, ResourceId.Steel));
             double before = s.Credits;
             Assert.True(SwitchRecipe(s, f, ResourceId.Steel));
             Assert.Equal(steelPrice - 180, before - s.Credits, 6);
@@ -82,7 +82,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 1e9;
             for (int i = 0; i < 4; i++) Buy(s, i, 0, FacilityKind.Assembler, ResourceId.HullPanel);
             double direct = FactorySim.FacilityCost(FacilityKind.Assembler, ResourceId.HullPanel,
-                FactorySim.CountOwned(s, FacilityKind.Assembler, ResourceId.HullPanel), s);
+                FactorySim.CountOwned(s, FacilityKind.Assembler, ResourceId.HullPanel));
 
             double before = s.Credits;
             var f = Buy(s, 5, 5, FacilityKind.Assembler, ResourceId.IndustrialMachine);
