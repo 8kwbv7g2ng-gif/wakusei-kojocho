@@ -29,6 +29,10 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color VeinColor = new Color(0.55f, 0.42f, 0.25f);
         private static readonly Color AccentTeal = new Color(0.25f, 0.65f, 0.63f);
         private static readonly Color AccentOrange = new Color(0.88f, 0.54f, 0.30f);
+        // 稼働率の色分け (緑=順調 / 黄=一部不足 / 赤=停止気味)
+        private static readonly Color UtilGood = new Color(0.30f, 0.62f, 0.38f);
+        private static readonly Color UtilWarn = new Color(0.72f, 0.62f, 0.25f);
+        private static readonly Color UtilBad = new Color(0.72f, 0.34f, 0.30f);
         private static readonly Color TextColor = new Color(0.91f, 0.89f, 0.85f);
 
         private TextMeshProUGUI _creditsText;
@@ -49,6 +53,10 @@ namespace WakuseiKojocho.UnitySide
         private FacilityKind _paletteKind = FacilityKind.Miner;
         private bool _buildMode; // 建設モード中だけ空きマスへの設置が起きる (連打の誤設置防止)
         private float _escapeArmUntil = -1;
+        private string _bannerText = "";
+        private float _bannerUntil;
+        // 手伝い直後の復旧ウォッチ: cell -> 手伝った時刻 (赤→緑で「ライン復旧！」を出す)
+        private readonly Dictionary<int, float> _helpWatch = new Dictionary<int, float>();
         private int _selectedCell = -1;
         private bool _gridDirty = true;
         private float _refreshTimer;
@@ -75,6 +83,9 @@ namespace WakuseiKojocho.UnitySide
                 RefreshTutorial();
                 if (_gridDirty) RebuildGrid();
                 else RefreshCellLabels();
+                CheckRecovery();
+                if (Time.time < _bannerUntil) _infoText.text = _bannerText;
+                else UpdateInfoText();
                 if (_upgradePanel.activeSelf) RefreshUpgradePanel();
             }
 
@@ -281,7 +292,7 @@ namespace WakuseiKojocho.UnitySide
                     if (hasVein && !hasFacility) { color = VeinColor; label = ResourceCatalog.All[veinRes].Name + "\n鉱脈"; }
                     else if (hasFacility)
                     {
-                        color = connected.Contains(cell) ? AccentTeal : CellColor;
+                        color = CellTint(s, cell, fac, connected.Contains(cell));
                         label = FacilityLabel(s, cell, fac);
                     }
                     int captured = cell;
@@ -307,7 +318,23 @@ namespace WakuseiKojocho.UnitySide
             string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $"\nLv{f.Level}" : "";
             double bonus = s != null ? FactorySim.AdjacencyBonus(s, cell) : 0;
             string bonusText = bonus > 0 ? $"\n+{bonus * 100:F0}%" : "";
-            return kind + recipe + lv + bonusText;
+            string state = "";
+            if (f.HelpSecondsLeft > 0) state = "\n⚡手伝い中";
+            else if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
+                state = $"\n⚠{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
+            else if (f.Stall == StallReason.NotConnected) state = "\n⚠未接続";
+            else if (f.Stall == StallReason.WrongVein) state = "\n⚠鉱脈違い";
+            return kind + recipe + lv + bonusText + state;
+        }
+
+        /// <summary>セルの色: 生産設備は稼働率で色分け、その他は接続状態で決める。</summary>
+        private Color CellTint(GameState s, int cell, PlacedFacility fac, bool connected)
+        {
+            if (!connected) return CellColor;
+            if (fac.Recipe == null) return AccentTeal; // ポート・ベルト
+            if (fac.Utilization >= 0.9) return UtilGood;
+            if (fac.Utilization >= 0.4) return UtilWarn;
+            return UtilBad;
         }
 
         private void RefreshCellLabels()
@@ -315,6 +342,12 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
             var connected = FactorySim.ConnectedCells(s);
+            // ボトルネックになっている原料 (どこかの設備が不足させている原料) の鉱脈を脈動させる
+            var bottleneck = new HashSet<ResourceId>();
+            foreach (var kv in s.Facilities)
+                if (kv.Value.Stall == StallReason.InputShortage && kv.Value.MissingInput.HasValue)
+                    bottleneck.Add(kv.Value.MissingInput.Value);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
             foreach (var kv in _cellLabels)
             {
                 int cell = kv.Key;
@@ -326,8 +359,33 @@ namespace WakuseiKojocho.UnitySide
                 if (kv.Value.text != label) kv.Value.text = label;
                 var img = kv.Value.transform.parent.GetComponent<Image>();
                 if (img != null)
-                    img.color = hasFacility && connected.Contains(cell) ? AccentTeal : (hasVein && !hasFacility ? VeinColor : CellColor);
+                {
+                    if (hasFacility) img.color = CellTint(s, cell, fac, connected.Contains(cell));
+                    else if (hasVein && bottleneck.Contains(veinRes)) img.color = Color.Lerp(VeinColor, AccentOrange, pulse);
+                    else if (hasVein) img.color = VeinColor;
+                    else img.color = CellColor;
+                }
             }
+        }
+
+        /// <summary>手伝った設備が3秒以内に稼働率90%以上へ戻ったら「ライン復旧！」を出す。</summary>
+        private void CheckRecovery()
+        {
+            var s = State;
+            if (s == null || _helpWatch.Count == 0) return;
+            var done = new List<int>();
+            foreach (var kv in _helpWatch)
+            {
+                if (!s.Facilities.TryGetValue(kv.Key, out var f)) { done.Add(kv.Key); continue; }
+                if (f.Utilization >= 0.9 && Time.time - kv.Value <= 3.5f)
+                {
+                    _bannerText = "ライン復旧！";
+                    _bannerUntil = Time.time + 1.5f;
+                    done.Add(kv.Key);
+                }
+                else if (Time.time - kv.Value > 3.5f) done.Add(kv.Key);
+            }
+            foreach (var c in done) _helpWatch.Remove(c);
         }
 
         private void OnCellTapped(int cell)
@@ -343,10 +401,12 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
 
-            // 設備があるセルは選択
-            if (s.Facilities.ContainsKey(cell))
+            // 設備があるセルは選択 + 生産設備なら「手伝い」も発動する
+            if (s.Facilities.TryGetValue(cell, out var fac))
             {
                 _selectedCell = cell;
+                if (fac.Recipe.HasValue && FactorySim.HelpFacility(s, cell) && fac.Utilization < 0.9f)
+                    _helpWatch[cell] = Time.time; // 止まっていた設備が復旧したら演出を出す
                 RefreshInfo();
                 return;
             }
@@ -379,6 +439,28 @@ namespace WakuseiKojocho.UnitySide
             RefreshInfo();
         }
 
+        /// <summary>選択中設備の情報テキスト (名前・強化費・稼働状態) だけを更新する軽い版。</summary>
+        private void UpdateInfoText()
+        {
+            var s = State;
+            if (s == null || _selectedCell < 0 || !s.Facilities.TryGetValue(_selectedCell, out var fac))
+            {
+                _infoText.text = "設備を選ぶか、空きマスに設備を置こう (止まった設備のタップで「手伝い」ブースト)";
+                return;
+            }
+            string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
+            double upCost = FactorySim.FacilityLevelUpCost(fac);
+            string status;
+            if (fac.HelpSecondsLeft > 0) status = $"⚡手伝い中 あと{Mathf.Ceil(fac.HelpSecondsLeft)}秒";
+            else if (fac.Recipe == null) status = "";
+            else if (fac.Stall == StallReason.NotConnected) status = "⚠ ポートに繋がっていない";
+            else if (fac.Stall == StallReason.WrongVein) status = "⚠ 鉱脈の上にない";
+            else if (fac.Stall == StallReason.InputShortage && fac.MissingInput.HasValue)
+                status = $"⚠ {ResourceCatalog.All[fac.MissingInput.Value].Name}不足 (稼働率 {fac.Utilization * 100:F0}%)";
+            else status = $"稼働率 {fac.Utilization * 100:F0}%";
+            _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr  {status}";
+        }
+
         private void RefreshInfo()
         {
             foreach (Transform child in _recipeChips) Destroy(child.gameObject);
@@ -388,9 +470,7 @@ namespace WakuseiKojocho.UnitySide
                 _infoText.text = "設備を選ぶか、空きマスに設備を置こう";
                 return;
             }
-            string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
-            double upCost = FactorySim.FacilityLevelUpCost(fac);
-            _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr";
+            UpdateInfoText();
 
             int cell = _selectedCell;
             MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);

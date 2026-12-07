@@ -3,6 +3,15 @@ using System.Collections.Generic;
 
 namespace WakuseiKojocho.Core
 {
+    /// <summary>設備が止まっている理由 (稼働率API)。</summary>
+    public enum StallReason
+    {
+        None,           // 順調 (または生産設備でない)
+        NotConnected,   // ポートに繋がっていない
+        InputShortage,  // 材料不足 (MissingInput が不足している資源)
+        WrongVein       // 採掘機が鉱脈の上にない / 鉱脈の種類と合っていない
+    }
+
     /// <summary>グリッドに置かれた設備1つ分。</summary>
     public sealed class PlacedFacility
     {
@@ -12,6 +21,16 @@ namespace WakuseiKojocho.Core
         public int Level = 1;
         /// <summary>設置時に実際に払った額。撤去の返金はこの50% (レシピ切替で返金が増える抜け道を塞ぐ)。</summary>
         public double PaidAmount;
+
+        // --- 稼働率API (Tick が毎回更新する実行時情報。セーブ対象外) ---
+        /// <summary>稼働率 0..1 (実際の生産サイクル / 希望サイクル)。</summary>
+        public double Utilization = 1.0;
+        /// <summary>止まっている理由。</summary>
+        public StallReason Stall = StallReason.None;
+        /// <summary>Stall が InputShortage のとき、不足している資源。</summary>
+        public ResourceId? MissingInput;
+        /// <summary>「手伝い」ブーストの残り秒数。0より大きい間、この設備は高速で動く。</summary>
+        public double HelpSecondsLeft;
     }
 
     /// <summary>

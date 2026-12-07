@@ -149,14 +149,51 @@ namespace WakuseiKojocho.Core
             return boost;
         }
 
+        /// <summary>「手伝い」ブーストの持続秒数。</summary>
+        public const double HelpDurationSeconds = 10.0;
+
+        /// <summary>
+        /// 設備をタップして「手伝う」: その設備が10秒間 x2 で動く (コンボ最大時は x2.5)。
+        /// 重ねがけはしない (発動中は再発動できない)。戻り値は発動したかどうか。
+        /// </summary>
+        public static bool HelpFacility(GameState s, int cell)
+        {
+            if (!s.Facilities.TryGetValue(cell, out var f)) return false;
+            if (f.Recipe == null || f.HelpSecondsLeft > 0) return false;
+            f.HelpSecondsLeft = HelpDurationSeconds;
+            return true;
+        }
+
+        /// <summary>手伝い中の生産倍率。</summary>
+        public static double HelpMultiplier(GameState s, PlacedFacility f)
+        {
+            if (f.HelpSecondsLeft <= 0) return 1.0;
+            return TapSystem.ComboMultiplier(s) >= 2.0 ? 2.5 : 2.0;
+        }
+
         /// <summary>
         /// dt 秒ぶん生産を進める。戻り値はこの tick で出荷された製品のクレジット収入。
+        /// あわせて各設備の稼働率 (Utilization / Stall / MissingInput) を更新する。
         /// </summary>
         public static double Tick(GameState s, double dt)
         {
             if (dt <= 0) return 0;
             var connected = ConnectedCells(s);
             double boost = GlobalBoost(s);
+
+            // 稼働診断のリセット: まず全設備を「止まっている」側に倒し、動けた設備だけ回復させる
+            foreach (var kv in s.Facilities)
+            {
+                var f = kv.Value;
+                if (f.HelpSecondsLeft > 0) f.HelpSecondsLeft = Math.Max(0, f.HelpSecondsLeft - dt);
+                if (f.Recipe == null) { f.Utilization = 1.0; f.Stall = StallReason.None; f.MissingInput = null; continue; }
+                if (!connected.Contains(kv.Key)) { f.Utilization = 0; f.Stall = StallReason.NotConnected; f.MissingInput = null; continue; }
+                if (f.Kind == FacilityKind.Miner &&
+                    (!s.Veins.TryGetValue(kv.Key, out var vr) || vr != f.Recipe.Value))
+                { f.Utilization = 0; f.Stall = StallReason.WrongVein; f.MissingInput = null; continue; }
+                // ここに残った設備はこの tick で生産判定される (Utilization は2パス目で平滑化して更新)
+                f.Stall = StallReason.InputShortage; f.MissingInput = null;
+            }
 
             // 稼働可能な設備を集める (決定的な順序: Tier降順 -> セル番号昇順)
             var producers = new List<KeyValuePair<int, PlacedFacility>>();
@@ -188,6 +225,7 @@ namespace WakuseiKojocho.Core
                 var def = ResourceCatalog.All[f.Recipe.Value];
                 double want = def.BaseRate * f.Level * boost
                     * (1.0 + AdjacencyBonus(s, kv.Key))
+                    * HelpMultiplier(s, f)
                     * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id) * dt;
                 wants[kv.Key] = want;
                 foreach (var input in def.Recipe)
@@ -209,9 +247,21 @@ namespace WakuseiKojocho.Core
             {
                 var f = kv.Value;
                 var def = ResourceCatalog.All[f.Recipe.Value];
-                double cycles = wants[kv.Key];
+                double want = wants[kv.Key];
+                double cycles = want;
+                ResourceId? binding = null;
+                double bindingRatio = 1.0;
                 foreach (var input in def.Recipe)
-                    cycles = Math.Min(cycles, wants[kv.Key] * supplyRatio[input.Key]);
+                {
+                    double r = supplyRatio[input.Key];
+                    cycles = Math.Min(cycles, want * r);
+                    if (r < bindingRatio) { bindingRatio = r; binding = input.Key; }
+                }
+                // 稼働率の記録 (フレーム単位の tick では平滑化してチラつきを抑える)
+                double instant = want > 0 ? cycles / want : 1.0;
+                f.Utilization = dt <= 1.0 ? f.Utilization * 0.7 + instant * 0.3 : instant;
+                if (instant >= 0.999) { f.Stall = StallReason.None; f.MissingInput = null; }
+                else { f.Stall = StallReason.InputShortage; f.MissingInput = binding; }
                 if (cycles <= 0) continue;
                 foreach (var input in def.Recipe) s.Add(input.Key, -input.Value * cycles);
                 double produced = def.OutputCount * cycles;
