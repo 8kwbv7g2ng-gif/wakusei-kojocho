@@ -96,6 +96,8 @@ def grid_expand_cost(size):
 def tap_power_cost(lv):
     return math.floor(30 * 3 ** lv)
 
+ADJ_FACTOR = 1.25  # 隣接ボーナスの平均見積もり (プレイヤーが平均1辺ぶん確保する想定)
+
 def produce(s, dt):
     """FactorySim.Tick の生産部分 (需要比例配分)。dt は効率適用済みの秒数。"""
     producers = [f for f in s.facilities if f["recipe"]]
@@ -106,7 +108,7 @@ def produce(s, dt):
     wants, demand = {}, {}
     for i, f in enumerate(producers):
         tier, _p, recipe, _o = R[f["recipe"]]
-        want = RATE[tier] * f["level"] * dt
+        want = RATE[tier] * f["level"] * ADJ_FACTOR * dt
         wants[i] = want
         for inp, n in recipe.items():
             demand[inp] = demand.get(inp, 0.0) + n * want

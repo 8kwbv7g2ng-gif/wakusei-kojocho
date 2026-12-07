@@ -282,7 +282,7 @@ namespace WakuseiKojocho.UnitySide
                     else if (hasFacility)
                     {
                         color = connected.Contains(cell) ? AccentTeal : CellColor;
-                        label = FacilityLabel(fac);
+                        label = FacilityLabel(s, cell, fac);
                     }
                     int captured = cell;
                     var btn = MakeButton(_gridRoot, label, color, () => OnCellTapped(captured), 16);
@@ -291,7 +291,7 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        private string FacilityLabel(PlacedFacility f)
+        private string FacilityLabel(GameState s, int cell, PlacedFacility f)
         {
             string kind = f.Kind switch
             {
@@ -304,7 +304,10 @@ namespace WakuseiKojocho.UnitySide
                 _ => "?"
             };
             string recipe = f.Recipe.HasValue ? "\n" + ResourceCatalog.All[f.Recipe.Value].Name : "";
-            return kind + recipe + (f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $"\nLv{f.Level}" : "");
+            string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $"\nLv{f.Level}" : "";
+            double bonus = s != null ? FactorySim.AdjacencyBonus(s, cell) : 0;
+            string bonusText = bonus > 0 ? $"\n+{bonus * 100:F0}%" : "";
+            return kind + recipe + lv + bonusText;
         }
 
         private void RefreshCellLabels()
@@ -319,7 +322,7 @@ namespace WakuseiKojocho.UnitySide
                 bool hasVein = s.Veins.TryGetValue(cell, out var veinRes);
                 string label = "";
                 if (hasVein && !hasFacility) label = ResourceCatalog.All[veinRes].Name + "\n鉱脈";
-                else if (hasFacility) label = FacilityLabel(fac);
+                else if (hasFacility) label = FacilityLabel(s, cell, fac);
                 if (kv.Value.text != label) kv.Value.text = label;
                 var img = kv.Value.transform.parent.GetComponent<Image>();
                 if (img != null)
@@ -385,7 +388,7 @@ namespace WakuseiKojocho.UnitySide
                 _infoText.text = "設備を選ぶか、空きマスに設備を置こう";
                 return;
             }
-            string name = FacilityLabel(fac).Replace("\n", " ");
+            string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
             double upCost = FactorySim.FacilityLevelUpCost(fac);
             _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr";
 

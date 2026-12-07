@@ -104,6 +104,42 @@ namespace WakuseiKojocho.Core
             return connected;
         }
 
+        /// <summary>
+        /// 隣接ボーナス (配置パズル)。戻り値は倍率の加算分 (0.25 = +25%)。
+        /// - 自分の入力を作る設備 (上流) と辺で接するごとに +25%、上限 +50%
+        /// - 自分の出力を消費する設備 (下流) と接しても同じく数える (ラインを固める意味)
+        /// - 組立機が出荷ポートと接すると追加で +25%
+        /// </summary>
+        public static double AdjacencyBonus(GameState s, int cell)
+        {
+            if (!s.Facilities.TryGetValue(cell, out var self) || self.Recipe == null) return 0;
+            var selfDef = ResourceCatalog.All[self.Recipe.Value];
+            var (x, y) = GameState.CellXY(cell);
+            int[] dx = { 1, -1, 0, 0 };
+            int[] dy = { 0, 0, 1, -1 };
+            int edges = 0;
+            bool portAdjacent = false;
+            for (int i = 0; i < 4; i++)
+            {
+                int nx = x + dx[i], ny = y + dy[i];
+                if (!s.InBounds(nx, ny)) continue;
+                if (!s.Facilities.TryGetValue(s.CellIndex(nx, ny), out var other)) continue;
+                if (other.Kind == FacilityKind.Port)
+                {
+                    if (self.Kind == FacilityKind.Assembler) portAdjacent = true;
+                    continue;
+                }
+                if (other.Recipe == null) continue;
+                var otherDef = ResourceCatalog.All[other.Recipe.Value];
+                bool upstream = selfDef.Recipe.ContainsKey(otherDef.Id);   // 隣が自分の材料を作る
+                bool downstream = otherDef.Recipe.ContainsKey(selfDef.Id); // 隣が自分の出力を消費する
+                if (upstream || downstream) edges++;
+            }
+            double bonus = Math.Min(0.50, edges * 0.25);
+            if (portAdjacent) bonus += 0.25;
+            return bonus;
+        }
+
         /// <summary>全体ブースト倍率 (恒久アップグレード等)。</summary>
         public static double GlobalBoost(GameState s)
         {
@@ -151,6 +187,7 @@ namespace WakuseiKojocho.Core
                 var f = kv.Value;
                 var def = ResourceCatalog.All[f.Recipe.Value];
                 double want = def.BaseRate * f.Level * boost
+                    * (1.0 + AdjacencyBonus(s, kv.Key))
                     * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id) * dt;
                 wants[kv.Key] = want;
                 foreach (var input in def.Recipe)
