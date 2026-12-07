@@ -13,9 +13,18 @@ namespace WakuseiKojocho.UnitySide
 
         private void Awake()
         {
-            State = new GameState();
-            PlanetSetup.InitNewGame(State);
-            // TODO: セーブがあれば読み込む / オフライン進行を適用する
+            if (SaveSystem.TryLoad(out var loaded))
+            {
+                State = loaded;
+                // オフライン進行 (上限8時間・効率50%)
+                double away = SaveSystem.SecondsSinceLastSave();
+                if (away > 60) OfflineProgress.Apply(State, away);
+            }
+            else
+            {
+                State = new GameState();
+                PlanetSetup.InitNewGame(State);
+            }
         }
 
         private void Update()
