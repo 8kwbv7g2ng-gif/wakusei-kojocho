@@ -135,11 +135,39 @@ namespace WakuseiKojocho.Core.Tests
         {
             foreach (var n in FrontierTree.Nodes) Assert.Equal(n.MaxLevel, n.Costs.Length);
 
-            var s = new GameState { FrontierData = 30 };
-            Assert.True(FrontierTree.TryBuy(s, "offline_efficiency"));   // 20
-            Assert.False(FrontierTree.TryBuy(s, "offline_efficiency"));  // 次は 40、残り 10
-            Assert.Equal(10, s.FrontierData);
+            var s = new GameState { FrontierData = 90 };
+            Assert.True(FrontierTree.TryBuy(s, "offline_efficiency"));   // 60
+            Assert.False(FrontierTree.TryBuy(s, "offline_efficiency"));  // 次は 120、残り 30
+            Assert.Equal(30, s.FrontierData);
             Assert.Equal(1, FrontierTree.LevelOf(s, "offline_efficiency"));
+        }
+
+        /// <summary>
+        /// ツリー価格のペーシング (2026-12-07 に一律 x3)。惑星0の脱出直後の開拓データ (シムで約430) で
+        /// 買えるのは非反復ノードの合計の3分の1程度まで、船体設計の最適化は全部つぎ込んでも数回まで。
+        /// </summary>
+        [Fact]
+        public void TreePrices_PaceAgainstFirstEscapeIncome()
+        {
+            const double firstEscapeData = 430;
+            double nonRepeat = 0;
+            foreach (var n in FrontierTree.Nodes)
+            {
+                if (n.Id == "ship_optimization") continue;
+                foreach (var c in n.Costs) nonRepeat += c;
+                for (int i = 1; i < n.Costs.Length; i++) Assert.True(n.Costs[i] > n.Costs[i - 1]); // 段が上がるほど高い
+            }
+            Assert.Equal(1440, nonRepeat);
+            Assert.True(firstEscapeData / nonRepeat <= 0.34, "惑星0の脱出直後に非反復の 1/3 を超えて買えてしまう");
+
+            var opt = FrontierTree.Find("ship_optimization");
+            Assert.Equal(300, opt.Costs[0]);
+            int levels = 0;
+            double left = firstEscapeData;
+            while (levels < opt.MaxLevel && left >= opt.Costs[levels]) left -= opt.Costs[levels++];
+            Assert.InRange(levels, 1, 3); // 惑星0の直後に全部つぎ込んでも 1〜3 回
+            for (int i = 1; i < opt.Costs.Length; i++)
+                Assert.InRange(opt.Costs[i] / opt.Costs[i - 1], 1.59, 1.61); // 300 x 1.6^回 (端数は四捨五入)
         }
     }
 }
