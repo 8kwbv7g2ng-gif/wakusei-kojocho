@@ -18,15 +18,18 @@ namespace WakuseiKojocho.Core
             public double[] Costs; // レベルごとの価格 (Costs[lv] = lv -> lv+1 の価格)
         }
 
+        // 価格は 2026-12-07 に一律 x3 (船の必要数 16,000 化で開拓データ収入が約3倍になったのに合わせる)。
+        // 目安: 惑星0の脱出直後 (約430) で買えるのは非反復ノードの合計 1,440 の3割程度、非反復の買い切りは惑星4前後。
+        // 効果量・解放条件・構成は変えていない。balance_sim.py の TREE_COSTS と同じ値にしておくこと
         public static readonly Node[] Nodes =
         {
-            new Node { Id = "start_credits", Name = "着陸資金", Description = "脱出後の開始クレジット 20,000 Cr", MaxLevel = 1, Costs = new[] { 20.0 } },
-            new Node { Id = "blueprint_carryover", Name = "設計図の持ち越し", Description = "次の惑星で設備12基まで無料で置き直せる", MaxLevel = 1, Costs = new[] { 40.0 } },
-            new Node { Id = "offline_efficiency", Name = "自律制御", Description = "オフライン効率 +10% (最大+30%)", MaxLevel = 3, Costs = new[] { 20.0, 40.0, 80.0 } },
-            new Node { Id = "offline_cap", Name = "留守番", Description = "オフラインと整備の上限 +2時間 (最大+4時間)", MaxLevel = 2, Costs = new[] { 40.0, 80.0 } },
-            new Node { Id = "product_rate", Name = "製品ライン高速化", Description = "製品の生産レート +25% (最大+50%)", MaxLevel = 2, Costs = new[] { 40.0, 80.0 } },
-            new Node { Id = "skilled_workers", Name = "熟練工", Description = "採掘機・精錬炉が Lv2 で建つ", MaxLevel = 1, Costs = new[] { 40.0 } },
-            new Node { Id = "ship_optimization", Name = "船体設計の最適化", Description = "船の必要数 -4% (何度でも購入可・最大10回)", MaxLevel = 10, Costs = new[] { 100.0, 160.0, 256.0, 410.0, 655.0, 1049.0, 1678.0, 2684.0, 4295.0, 6872.0 } },
+            new Node { Id = "start_credits", Name = "着陸資金", Description = "脱出後の開始クレジット 20,000 Cr", MaxLevel = 1, Costs = new[] { 60.0 } },
+            new Node { Id = "blueprint_carryover", Name = "設計図の持ち越し", Description = "次の惑星で設備12基まで無料で置き直せる", MaxLevel = 1, Costs = new[] { 120.0 } },
+            new Node { Id = "offline_efficiency", Name = "自律制御", Description = "オフライン効率 +10% (最大+30%)", MaxLevel = 3, Costs = new[] { 60.0, 120.0, 240.0 } },
+            new Node { Id = "offline_cap", Name = "留守番", Description = "オフラインと整備の上限 +2時間 (最大+4時間)", MaxLevel = 2, Costs = new[] { 120.0, 240.0 } },
+            new Node { Id = "product_rate", Name = "製品ライン高速化", Description = "製品の生産レート +25% (最大+50%)", MaxLevel = 2, Costs = new[] { 120.0, 240.0 } },
+            new Node { Id = "skilled_workers", Name = "熟練工", Description = "採掘機・精錬炉が Lv2 で建つ", MaxLevel = 1, Costs = new[] { 120.0 } },
+            new Node { Id = "ship_optimization", Name = "船体設計の最適化", Description = "船の必要数 -4% (何度でも購入可・最大10回)", MaxLevel = 10, Costs = new[] { 300.0, 480.0, 768.0, 1230.0, 1965.0, 3147.0, 5034.0, 8052.0, 12885.0, 20616.0 } },
         };
 
         public static Node Find(string id)

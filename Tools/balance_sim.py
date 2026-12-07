@@ -441,11 +441,12 @@ def sell_surplus(s, buffer=100):
             s.inv[rid] -= sell
             s.credits += sell * price * MANUAL_SELL_FACTOR
 
+# 価格は 2026-12-07 に一律 x3 (開拓データ収入の増加に合わせる。C# の FrontierTree.Nodes と同じ値)
 TREE_COSTS = {
-    "start_credits": [20], "blueprint_carryover": [40],
-    "offline_efficiency": [20, 40, 80], "offline_cap": [40, 80],
-    "product_rate": [40, 80], "skilled_workers": [40],
-    "ship_optimization": [100, 160, 256, 410, 655, 1049, 1678, 2684, 4295, 6872],
+    "start_credits": [60], "blueprint_carryover": [120],
+    "offline_efficiency": [60, 120, 240], "offline_cap": [120, 240],
+    "product_rate": [120, 240], "skilled_workers": [120],
+    "ship_optimization": [300, 480, 768, 1230, 1965, 3147, 5034, 8052, 12885, 20616],
 }
 # ツリーの自動購入方針: 製品ライン高速化の直後に船体設計の最適化を置き、以後も交互に伸ばす。
 # 上から順に見て、買えるものはその場で買う (開拓データを寝かせない)。
