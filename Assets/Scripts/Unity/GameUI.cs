@@ -12,6 +12,9 @@ namespace WakuseiKojocho.UnitySide
     /// 左 = 資源・売却、中央 = 工場グリッド + 設備パレット、右 = ステータス・出荷・脱出。
     /// UI はコードで組み立てる (シーンに Canvas を置き、このコンポーネントを付けるだけで動く)。
     ///
+    /// 見た目: 設備・資源・鉱脈はアイコン (Resources/Icons) で描き、背面に惑星の背景を敷く。
+    /// アイコンや背景が読み込めないときは、そのマスだけ従来の色ボックス + 文字表示に戻る (IconLibrary 参照)。
+    ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること
     /// - そのフォントアセットに ⚡・⚠・⬆・★ の記号グリフが含まれているか確認すること (無いと豆腐になる)
@@ -21,6 +24,8 @@ namespace WakuseiKojocho.UnitySide
     {
         [SerializeField] private GameBootstrap bootstrap;
         [SerializeField] private TMP_FontAsset fontAsset;
+        [Tooltip("外すとアイコン・背景を使わない従来表示になる (フォールバックの確認用)")]
+        [SerializeField] private bool useIcons = true;
 
         private GameState State => bootstrap != null ? bootstrap.State : null;
 
@@ -36,6 +41,14 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color UtilWarn = new Color(0.72f, 0.62f, 0.25f);
         private static readonly Color UtilBad = new Color(0.72f, 0.34f, 0.30f);
         private static readonly Color TextColor = new Color(0.91f, 0.89f, 0.85f);
+        // 鉱脈マスの下地 (暗い岩の色。原料ごとのアクセント色を薄く混ぜる)
+        private static readonly Color VeinRock = new Color(0.22f, 0.19f, 0.17f);
+        // パネルの不透明度 (背面の惑星がうっすら透ける。文字の多い左右は濃く、グリッドの中央は少し薄く)
+        private const float SidePanelAlpha = 0.90f;
+        private const float CenterPanelAlpha = 0.80f;
+        private const float OverlayPanelAlpha = 0.97f;
+        // 資源の行のボタンの高さ (行を詰めて、40種類の資源が縦に並びやすくする)
+        private const float RowButtonHeight = 26f;
 
         private TextMeshProUGUI _creditsText;
         private TextMeshProUGUI _devText;
@@ -72,7 +85,24 @@ namespace WakuseiKojocho.UnitySide
         private bool _gridDirty = true;
         private float _refreshTimer;
         private float _saveTimer;
-        private readonly Dictionary<int, TextMeshProUGUI> _cellLabels = new Dictionary<int, TextMeshProUGUI>();
+        private readonly Dictionary<int, CellView> _cells = new Dictionary<int, CellView>();
+        private readonly Dictionary<FacilityKind, Button> _paletteButtons = new Dictionary<FacilityKind, Button>();
+        private Button _buildModeButton;
+        private RectTransform _devGaugeFill;
+
+        /// <summary>グリッド1マスの表示部品。</summary>
+        private sealed class CellView
+        {
+            public Button Button;
+            public Image Bg;
+            public TextMeshProUGUI Label;
+            public bool IconMode;            // アイコン表示 (false なら従来の文字表示)
+            public bool RecipeAsIcon;        // レシピをアイコンで出しているか
+            public string Signature;         // 作ったときの中身 (設備の種類・レシピ / 鉱脈)。変わったら作り直す
+            public Image Icon;
+            public GameObject Badge;
+            public TextMeshProUGUI BadgeText;
+        }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
 
         private void Start()
@@ -99,6 +129,7 @@ namespace WakuseiKojocho.UnitySide
                 if (Time.time < _bannerUntil) _infoText.text = _bannerText;
                 else UpdateInfoText();
                 if (_upgradePanel.activeSelf) RefreshUpgradePanel();
+                RefreshSelectionVisuals();
             }
 
             _saveTimer -= Time.deltaTime;
@@ -129,7 +160,8 @@ namespace WakuseiKojocho.UnitySide
             return tmp;
         }
 
-        private Button MakeButton(Transform parent, string label, Color color, UnityEngine.Events.UnityAction onClick, float fontSize = 20)
+        private Button MakeButton(Transform parent, string label, Color color, UnityEngine.Events.UnityAction onClick,
+            float fontSize = 20, float height = 56)
         {
             var go = new GameObject("Button");
             go.transform.SetParent(parent, false);
@@ -139,10 +171,94 @@ namespace WakuseiKojocho.UnitySide
             btn.targetGraphic = img;
             var tmp = MakeText(go.transform, label, fontSize, TextAlignmentOptions.Center);
             tmp.raycastTarget = false;
+            // ラベルはボタンいっぱいに広げる (長い文言がボタンの幅で折り返すように)
+            var lrt = (RectTransform)tmp.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(4, 2);
+            lrt.offsetMax = new Vector2(-4, -2);
             var rt = (RectTransform)go.transform;
-            rt.sizeDelta = new Vector2(0, 56);
+            rt.sizeDelta = new Vector2(0, height);
+            // レイアウトグループが子の大きさを決める設定でも、ボタンの高さが 0 にならないようにする
+            var le = go.AddComponent<LayoutElement>();
+            le.minHeight = height;
+            le.preferredHeight = height;
+            UiSkin.StyleButton(btn);
             btn.onClick.AddListener(onClick);
             return btn;
+        }
+
+        /// <summary>UI 用の Image を作る (クリックは拾わない)。</summary>
+        private static Image MakeImage(Transform parent, string name, Sprite sprite, Color color,
+            Vector2 anchorMin, Vector2 anchorMax, bool preserveAspect = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = color;
+            img.preserveAspect = preserveAspect;
+            img.raycastTarget = false;
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            return img;
+        }
+
+        /// <summary>
+        /// ボタンの左側にアイコンを置き、ラベルを右へ寄せる (パレット・レシピ切替のチップ)。
+        /// アイコンが無ければ何もしない (文字だけの従来表示のまま)。
+        /// </summary>
+        private static void AttachIcon(Button btn, Sprite icon, float size)
+        {
+            if (btn == null || icon == null) return;
+            var img = MakeImage(btn.transform, "Icon", icon, Color.white, new Vector2(0, 0.5f), new Vector2(0, 0.5f));
+            var rt = (RectTransform)img.transform;
+            rt.pivot = new Vector2(0, 0.5f);
+            rt.sizeDelta = new Vector2(size, size);
+            rt.anchoredPosition = new Vector2(8, 0);
+            var label = btn.GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null)
+            {
+                var lrt = (RectTransform)label.transform;
+                lrt.offsetMin = new Vector2(size + 12, 2);
+            }
+        }
+
+        /// <summary>
+        /// チップ用: アイコンを上に、名前を下に置く (レシピの数が多くてチップが細くても読めるように)。
+        /// アイコンが無ければ何もせず null を返す (文字だけの従来表示のまま)。
+        /// </summary>
+        private static Image AttachIconTop(Button btn, Sprite icon, float size = 34)
+        {
+            if (btn == null || icon == null) return null;
+            var img = MakeImage(btn.transform, "Icon", icon, Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f));
+            var rt = (RectTransform)img.transform;
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.sizeDelta = new Vector2(size, size);
+            rt.anchoredPosition = new Vector2(0, -4);
+            var label = btn.GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null)
+            {
+                var lrt = (RectTransform)label.transform;
+                lrt.offsetMax = new Vector2(-2, -(size + 4));
+                lrt.offsetMin = new Vector2(2, 2);
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 9;
+                label.fontSizeMax = 15;
+            }
+            return img;
+        }
+
+        /// <summary>レイアウトの中でボタンが細くなりすぎないように最小幅を決める。</summary>
+        private static void SetMinWidth(Button btn, float width, bool flexible = true)
+        {
+            var le = btn.GetComponent<LayoutElement>();
+            le.minWidth = width;
+            le.preferredWidth = width;
+            if (!flexible) le.flexibleWidth = 0;
         }
 
         private GameObject MakePanel(Transform parent, Color color)
@@ -173,13 +289,29 @@ namespace WakuseiKojocho.UnitySide
                 cgo.AddComponent<GraphicRaycaster>();
             }
             var root = canvas.transform;
+            IconLibrary.ForceFallback = !useIcons;
 
             var bg = MakePanel(root, BgColor);
             SetAnchors((RectTransform)bg.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // 背景: 大きな惑星の弧と岩肌の地面 (画像が無ければ単色の背景のまま)
+            var bgTex = IconLibrary.Background();
+            if (bgTex != null)
+            {
+                var art = new GameObject("PlanetBackdrop");
+                art.transform.SetParent(bg.transform, false);
+                var raw = art.AddComponent<RawImage>();
+                raw.texture = bgTex;
+                raw.raycastTarget = false;
+                // 画面の縦横比が変わっても歪ませず、はみ出す側を切る
+                var fit = art.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                fit.aspectRatio = (float)bgTex.width / bgTex.height;
+            }
 
             // 左カラム: 資源
             var left = MakePanel(root, PanelColor);
             SetAnchors((RectTransform)left.transform, new Vector2(0, 0), new Vector2(0.24f, 1), new Vector2(8, 8), new Vector2(-4, -8));
+            UiSkin.StylePanel(left, PanelColor, SidePanelAlpha);
             MakeText(left.transform, "資源 & 生産レーン", 26);
             var leftLayout = left.AddComponent<VerticalLayoutGroup>();
             leftLayout.padding = new RectOffset(12, 12, 12, 12);
@@ -192,11 +324,12 @@ namespace WakuseiKojocho.UnitySide
             var keepLayout = keepRow.AddComponent<HorizontalLayoutGroup>();
             keepLayout.spacing = 6; keepLayout.childForceExpandHeight = false;
             _keepLabel = MakeText(keepRow.transform, "", 16);
-            MakeButton(keepRow.transform, "残量変更", CellColor, CycleAutoSellKeep, 16);
+            MakeButton(keepRow.transform, "残量変更", CellColor, CycleAutoSellKeep, 16, 30);
 
             // 中央カラム: グリッド
             var center = MakePanel(root, PanelColor);
             SetAnchors((RectTransform)center.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 1), new Vector2(4, 8), new Vector2(-4, -8));
+            UiSkin.StylePanel(center, PanelColor, CenterPanelAlpha);
             var gridGo = new GameObject("Grid");
             gridGo.transform.SetParent(center.transform, false);
             var gridLayout = gridGo.AddComponent<GridLayoutGroup>();
@@ -212,7 +345,7 @@ namespace WakuseiKojocho.UnitySide
             var palLayout = palette.AddComponent<HorizontalLayoutGroup>();
             palLayout.spacing = 6; palLayout.padding = new RectOffset(12, 12, 6, 6);
             SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f), new Vector2(1, 0.30f), Vector2.zero, Vector2.zero);
-            MakeButton(palette.transform, "建設モード", AccentOrange, () => { _buildMode = !_buildMode; }, 18);
+            _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, () => { _buildMode = !_buildMode; RefreshSelectionVisuals(); }, 18);
             AddPaletteButton(palette.transform, "採掘機", FacilityKind.Miner);
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
             AddPaletteButton(palette.transform, "加工機", FacilityKind.Processor);
@@ -233,6 +366,7 @@ namespace WakuseiKojocho.UnitySide
             // 右カラム: ステータス
             var right = MakePanel(root, PanelColor);
             SetAnchors((RectTransform)right.transform, new Vector2(0.75f, 0), new Vector2(1, 1), new Vector2(4, 8), new Vector2(-8, -8));
+            UiSkin.StylePanel(right, PanelColor, SidePanelAlpha);
             var rightLayout = right.AddComponent<VerticalLayoutGroup>();
             rightLayout.padding = new RectOffset(12, 12, 12, 12);
             rightLayout.spacing = 8;
@@ -240,6 +374,17 @@ namespace WakuseiKojocho.UnitySide
             _planetText = MakeText(right.transform, "", 24);
             _creditsText = MakeText(right.transform, "", 30);
             _devText = MakeText(right.transform, "", 20);
+            // 船の完成度ゲージ (文字の数値はそのまま残し、ひと目で分かるバーを足す)
+            var gauge = MakePanel(right.transform, new Color(0.09f, 0.13f, 0.17f));
+            UiSkin.Round(gauge.GetComponent<Image>(), 8);
+            var gaugeLe = gauge.AddComponent<LayoutElement>();
+            gaugeLe.minHeight = 18;
+            gaugeLe.preferredHeight = 18;
+            var gaugeFill = MakePanel(gauge.transform, AccentTeal);
+            UiSkin.Round(gaugeFill.GetComponent<Image>(), 8);
+            gaugeFill.GetComponent<Image>().raycastTarget = false;
+            _devGaugeFill = (RectTransform)gaugeFill.transform;
+            SetAnchors(_devGaugeFill, Vector2.zero, new Vector2(0, 1), Vector2.zero, Vector2.zero);
             MakeButton(right.transform, "⬆ アップグレード", AccentTeal, () => { _upgradePanel.SetActive(true); RefreshUpgradePanel(); });
             _escapeButton = MakeButton(right.transform, "脱出する", AccentOrange, OnEscape);
             _escapeLabel = _escapeButton.GetComponentInChildren<TextMeshProUGUI>();
@@ -255,18 +400,20 @@ namespace WakuseiKojocho.UnitySide
             // アップグレードパネル (オーバーレイ)
             _upgradePanel = MakePanel(root, PanelColor);
             SetAnchors((RectTransform)_upgradePanel.transform, new Vector2(0.2f, 0.1f), new Vector2(0.8f, 0.9f), Vector2.zero, Vector2.zero);
+            UiSkin.StylePanel(_upgradePanel, PanelColor, OverlayPanelAlpha);
             var upLayout = _upgradePanel.AddComponent<VerticalLayoutGroup>();
             upLayout.padding = new RectOffset(16, 16, 16, 16);
             upLayout.spacing = 6;
             upLayout.childForceExpandHeight = false;
             _upgradeList = _upgradePanel.transform;
             MakeText(_upgradeList, "アップグレード", 30);
-            MakeButton(_upgradeList, "閉じる", CellColor, () => _upgradePanel.SetActive(false));
+            MakeButton(_upgradeList, "閉じる", CellColor, () => _upgradePanel.SetActive(false), 20, 48);
             _upgradePanel.SetActive(false);
 
             // チュートリアルの吹き出し (下部)
             _tutorialBubble = MakePanel(root, new Color(0.98f, 0.85f, 0.55f));
             SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 0.10f), new Vector2(4, 8), new Vector2(-4, -4));
+            UiSkin.StylePanel(_tutorialBubble, new Color(0.98f, 0.85f, 0.55f), 1f);
             _tutorialText = MakeText(_tutorialBubble.transform, "", 20);
             _tutorialText.color = new Color(0.15f, 0.12f, 0.08f);
             SetAnchors((RectTransform)_tutorialText.transform, Vector2.zero, Vector2.one, new Vector2(16, 8), new Vector2(-140, -8));
@@ -279,6 +426,7 @@ namespace WakuseiKojocho.UnitySide
             // 不在中レポート (オーバーレイ)
             _reportPanel = MakePanel(root, PanelColor);
             SetAnchors((RectTransform)_reportPanel.transform, new Vector2(0.25f, 0.15f), new Vector2(0.75f, 0.85f), Vector2.zero, Vector2.zero);
+            UiSkin.StylePanel(_reportPanel, PanelColor, OverlayPanelAlpha);
             var repLayout = _reportPanel.AddComponent<VerticalLayoutGroup>();
             repLayout.padding = new RectOffset(16, 16, 16, 16);
             repLayout.spacing = 8;
@@ -289,6 +437,7 @@ namespace WakuseiKojocho.UnitySide
 
             RebuildGrid();
             RefreshResources(force: true);
+            RefreshSelectionVisuals();
         }
 
         private void CycleAutoSellKeep()
@@ -333,13 +482,35 @@ namespace WakuseiKojocho.UnitySide
 
         private void AddPaletteButton(Transform parent, string label, FacilityKind kind)
         {
-            MakeButton(parent, label, CellColor, () =>
+            var btn = MakeButton(parent, label, CellColor, () =>
             {
                 _paletteKind = kind;
                 _buildMode = true; // パレットを選んだら建設モードに入る
                 _selectedCell = -1;
                 RefreshInfo();
+                RefreshSelectionVisuals();
             }, 18);
+            AttachIcon(btn, IconLibrary.Facility(kind), 34);
+            _paletteButtons[kind] = btn;
+        }
+
+        /// <summary>
+        /// 選択状態の表示 (色 + 枠): 建設モード、パレットで選んでいる設備、選択中のマス。
+        /// </summary>
+        private void RefreshSelectionVisuals()
+        {
+            if (_buildModeButton != null)
+            {
+                ((Image)_buildModeButton.targetGraphic).color = _buildMode ? AccentOrange : CellColor;
+                UiSkin.SetSelected(_buildModeButton, _buildMode);
+            }
+            foreach (var kv in _paletteButtons)
+            {
+                bool sel = _buildMode && _paletteKind == kv.Key;
+                ((Image)kv.Value.targetGraphic).color = sel ? AccentTeal : CellColor;
+                UiSkin.SetSelected(kv.Value, sel);
+            }
+            foreach (var kv in _cells) UiSkin.SetSelected(kv.Value.Button, kv.Key == _selectedCell);
         }
 
         // ---------------- グリッド ----------------
@@ -350,12 +521,11 @@ namespace WakuseiKojocho.UnitySide
             if (s == null || _gridRoot == null) return;
             _gridDirty = false;
             foreach (Transform child in _gridRoot) Destroy(child.gameObject);
-            _cellLabels.Clear();
+            _cells.Clear();
 
             var layout = _gridRoot.GetComponent<GridLayoutGroup>();
             layout.constraintCount = s.GridSize;
-            float cellSize = Mathf.Min(880f / s.GridSize, 120f);
-            layout.cellSize = new Vector2(cellSize, cellSize);
+            layout.cellSize = new Vector2(GridCellSize(s.GridSize), GridCellSize(s.GridSize));
 
             var connected = FactorySim.ConnectedCells(s);
             for (int y = 0; y < s.GridSize; y++)
@@ -363,21 +533,198 @@ namespace WakuseiKojocho.UnitySide
                 for (int x = 0; x < s.GridSize; x++)
                 {
                     int cell = s.CellIndex(x, y);
-                    bool hasFacility = s.Facilities.TryGetValue(cell, out var fac);
-                    bool hasVein = s.Veins.TryGetValue(cell, out var veinRes);
-                    Color color = CellColor;
-                    string label = "";
-                    if (hasVein && !hasFacility) { color = VeinColor; label = ResourceCatalog.All[veinRes].Name + "\n鉱脈"; }
-                    else if (hasFacility)
-                    {
-                        color = CellTint(s, cell, fac, connected.Contains(cell));
-                        label = FacilityLabel(s, cell, fac);
-                    }
                     int captured = cell;
-                    var btn = MakeButton(_gridRoot, label, color, () => OnCellTapped(captured), 16);
-                    _cellLabels[cell] = btn.GetComponentInChildren<TextMeshProUGUI>();
+                    var btn = MakeButton(_gridRoot, "", CellColor, () => OnCellTapped(captured), 16);
+                    var view = new CellView
+                    {
+                        Button = btn,
+                        Bg = (Image)btn.targetGraphic,
+                        Label = btn.GetComponentInChildren<TextMeshProUGUI>(),
+                        Signature = CellSignature(s, cell)
+                    };
+                    SetupCellIcons(s, cell, view);
+                    UpdateCell(s, cell, view, connected, null, null, 0f);
+                    _cells[cell] = view;
                 }
             }
+            RefreshSelectionVisuals();
+        }
+
+        /// <summary>
+        /// マスの一辺: グリッドの枠 (中央パネルの上 70%) に縦横とも収まる大きさ。最大 120。
+        /// (以前は 880/マス数 で、6x6 以上だと下の設備パレットに食い込んでいた)
+        /// </summary>
+        private float GridCellSize(int gridSize)
+        {
+            var layout = _gridRoot.GetComponent<GridLayoutGroup>();
+            var rect = ((RectTransform)_gridRoot).rect;
+            // 起動直後でまだ大きさが決まっていないときは基準解像度 (1920x1080) での大きさを使う
+            float w = rect.width > 1f ? rect.width : 909f + layout.padding.horizontal;
+            float h = rect.height > 1f ? rect.height : 721f + layout.padding.vertical;
+            float availW = w - layout.padding.horizontal - layout.spacing.x * (gridSize - 1);
+            float availH = h - layout.padding.vertical - layout.spacing.y * (gridSize - 1);
+            return Mathf.Max(24f, Mathf.Min(Mathf.Min(availW, availH) / gridSize, 120f));
+        }
+
+        /// <summary>マスの中身の識別子。これが変わったマスは作り直す (アイコンの差し替えが要るため)。</summary>
+        private static string CellSignature(GameState s, int cell)
+        {
+            if (s.Facilities.TryGetValue(cell, out var f))
+                return "F" + (int)f.Kind + ":" + (f.Recipe.HasValue ? ((int)f.Recipe.Value).ToString() : "-");
+            if (s.Veins.TryGetValue(cell, out var r)) return "V" + (int)r;
+            return "E";
+        }
+
+        /// <summary>
+        /// アイコンが用意できたマスだけアイコン表示にする:
+        ///   設備 = 設備アイコン (大) + 左上にレシピの資源アイコン (小) + 右上に隣接ボーナス + 下に名前ラベル
+        ///   鉱脈 = 鉱石アイコン + 資源色の下地 + 下に資源名
+        /// アイコンが無ければ何もしない (従来の色ボックス + 文字表示のまま)。
+        /// </summary>
+        private void SetupCellIcons(GameState s, int cell, CellView view)
+        {
+            bool hasFacility = s.Facilities.TryGetValue(cell, out var fac);
+            bool hasVein = s.Veins.TryGetValue(cell, out var veinRes);
+            Sprite main = null;
+            if (hasFacility) main = IconLibrary.Facility(fac.Kind);
+            else if (hasVein) main = IconLibrary.Resource(veinRes);
+            if (main == null) return;
+
+            view.IconMode = true;
+            var root = view.Button.transform;
+            view.Icon = MakeImage(root, "Icon", main, Color.white, new Vector2(0.14f, 0.30f), new Vector2(0.86f, 0.95f));
+
+            // 名前ラベルの下敷き (稼働率の色の上でも文字が読めるように)
+            var strip = MakeImage(root, "LabelStrip", UiSkin.Rounded(8), new Color(0f, 0f, 0f, 0.32f),
+                new Vector2(0.04f, 0.03f), new Vector2(0.96f, 0.32f), preserveAspect: false);
+            strip.type = Image.Type.Sliced;
+            var lrt = (RectTransform)view.Label.transform;
+            lrt.anchorMin = new Vector2(0.05f, 0.03f);
+            lrt.anchorMax = new Vector2(0.95f, 0.32f);
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+            view.Label.enableAutoSizing = true;
+            view.Label.fontSizeMin = 9;
+            view.Label.fontSizeMax = 15;
+            view.Label.transform.SetAsLastSibling();
+
+            if (hasFacility && fac.Recipe.HasValue)
+            {
+                var recipeIcon = IconLibrary.Resource(fac.Recipe.Value);
+                if (recipeIcon != null)
+                {
+                    view.RecipeAsIcon = true;
+                    MakeImage(root, "RecipeBack", UiSkin.Circle(), new Color(0.08f, 0.12f, 0.15f, 0.88f),
+                        new Vector2(0.02f, 0.64f), new Vector2(0.36f, 0.98f));
+                    MakeImage(root, "RecipeIcon", recipeIcon, Color.white, new Vector2(0.05f, 0.67f), new Vector2(0.33f, 0.95f));
+                }
+            }
+            if (hasFacility)
+            {
+                var badge = MakeImage(root, "Badge", UiSkin.Rounded(6), new Color(0.10f, 0.28f, 0.17f, 0.92f),
+                    new Vector2(0.56f, 0.78f), new Vector2(0.98f, 0.98f), preserveAspect: false);
+                badge.type = Image.Type.Sliced;
+                view.Badge = badge.gameObject;
+                view.BadgeText = MakeText(badge.transform, "", 13, TextAlignmentOptions.Center);
+                view.BadgeText.fontStyle = FontStyles.Bold;
+                view.BadgeText.color = new Color(0.72f, 0.95f, 0.72f);
+                view.BadgeText.raycastTarget = false;
+                view.BadgeText.enableAutoSizing = true;
+                view.BadgeText.fontSizeMin = 8;
+                view.BadgeText.fontSizeMax = 13;
+                var brt = (RectTransform)view.BadgeText.transform;
+                brt.anchorMin = Vector2.zero;
+                brt.anchorMax = Vector2.one;
+                brt.offsetMin = Vector2.zero;
+                brt.offsetMax = Vector2.zero;
+                view.Badge.SetActive(false);
+            }
+        }
+
+        /// <summary>マスの表示を状態に合わせる (文字・下地の色・アイコンの濃さ・ボーナス)。</summary>
+        private void UpdateCell(GameState s, int cell, CellView v, HashSet<int> connected,
+            HashSet<ResourceId> bottleneck, HashSet<int> bottleneckCells, float pulse)
+        {
+            bool hasFacility = s.Facilities.TryGetValue(cell, out var fac);
+            bool hasVein = s.Veins.TryGetValue(cell, out var veinRes);
+            string label = "";
+            if (hasVein && !hasFacility)
+                label = v.IconMode ? ResourceCatalog.All[veinRes].Name : ResourceCatalog.All[veinRes].Name + "\n鉱脈";
+            else if (hasFacility)
+                label = v.IconMode ? CompactFacilityLabel(fac, v.RecipeAsIcon) : FacilityLabel(s, cell, fac);
+            if (v.Label.text != label) v.Label.text = label;
+
+            if (hasFacility)
+            {
+                bool isConnected = connected.Contains(cell);
+                var tint = CellTint(s, cell, fac, isConnected);
+                if (bottleneckCells != null && bottleneckCells.Contains(cell)) tint = Color.Lerp(tint, AccentOrange, pulse);
+                v.Bg.color = tint;
+                // ポートに繋がっていない設備はアイコンを薄くする (止まっていることが形でも分かる)
+                if (v.Icon != null) v.Icon.color = isConnected ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+            }
+            else if (hasVein)
+            {
+                var baseColor = v.IconMode ? VeinTint(veinRes) : VeinColor;
+                v.Bg.color = bottleneck != null && bottleneck.Contains(veinRes) ? Color.Lerp(baseColor, AccentOrange, pulse) : baseColor;
+            }
+            else v.Bg.color = CellColor;
+
+            if (v.Badge != null)
+            {
+                double bonus = hasFacility ? FactorySim.AdjacencyBonus(s, cell, connected) : 0;
+                bool show = bonus > 0;
+                if (v.Badge.activeSelf != show) v.Badge.SetActive(show);
+                if (show)
+                {
+                    string t = $"+{bonus * 100:F0}%";
+                    if (v.BadgeText.text != t) v.BadgeText.text = t;
+                }
+            }
+        }
+
+        /// <summary>鉱脈マスの下地: 暗い岩の色に原料のアクセント色を薄く混ぜる。</summary>
+        private static Color VeinTint(ResourceId res)
+        {
+            var accent = IconLibrary.ResourceAccent(res);
+            return accent.HasValue ? Color.Lerp(VeinRock, accent.Value, 0.35f) : VeinColor;
+        }
+
+        private static string KindName(FacilityKind kind) => kind switch
+        {
+            FacilityKind.Miner => "採掘機",
+            FacilityKind.Smelter => "精錬炉",
+            FacilityKind.Processor => "加工機",
+            FacilityKind.Assembler => "組立機",
+            FacilityKind.Port => "ポート",
+            FacilityKind.Belt => "ベルト",
+            _ => "?"
+        };
+
+        /// <summary>
+        /// アイコン表示のマスの名前ラベル (2行まで)。設備の種類はアイコンで分かるので、
+        /// 1行目は「作っている物の名前 + Lv」(ポート・ベルトは設備名)、2行目は状態。
+        /// 隣接ボーナスは右上のバッジに出す。
+        /// </summary>
+        private static string CompactFacilityLabel(PlacedFacility f, bool recipeAsIcon)
+        {
+            string name = f.Recipe.HasValue ? ResourceCatalog.All[f.Recipe.Value].Name : KindName(f.Kind);
+            if (f.Recipe.HasValue && !recipeAsIcon) name = KindName(f.Kind) + " " + name; // レシピのアイコンが無いときは種類も文字で
+            string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $" Lv{f.Level}" : "";
+            string state = StateText(f);
+            return state.Length > 0 ? name + lv + "\n" + state : name + lv;
+        }
+
+        /// <summary>設備の状態の一言 (手伝い中 / 材料不足 / 未接続 / 鉱脈違い / 整備の残り)。無ければ空文字。</summary>
+        private static string StateText(PlacedFacility f)
+        {
+            if (f.HelpSecondsLeft > 0) return "⚡手伝い中";
+            if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
+                return $"⚠{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
+            if (f.Stall == StallReason.NotConnected) return "⚠未接続";
+            if (f.Stall == StallReason.WrongVein) return "⚠鉱脈違い";
+            if (f.MaintainedSecondsLeft > 0) return $"整備 {FormatDuration(f.MaintainedSecondsLeft)}";
+            return "";
         }
 
         private string FacilityLabel(GameState s, int cell, PlacedFacility f)
@@ -396,13 +743,8 @@ namespace WakuseiKojocho.UnitySide
             string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $"\nLv{f.Level}" : "";
             double bonus = s != null ? FactorySim.AdjacencyBonus(s, cell) : 0;
             string bonusText = bonus > 0 ? $"\n+{bonus * 100:F0}%" : "";
-            string state = "";
-            if (f.HelpSecondsLeft > 0) state = "\n⚡手伝い中";
-            else if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
-                state = $"\n⚠{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
-            else if (f.Stall == StallReason.NotConnected) state = "\n⚠未接続";
-            else if (f.Stall == StallReason.WrongVein) state = "\n⚠鉱脈違い";
-            else if (f.MaintainedSecondsLeft > 0) state = $"\n整備 {FormatDuration(f.MaintainedSecondsLeft)}";
+            string st = StateText(f);
+            string state = st.Length > 0 ? "\n" + st : "";
             return kind + recipe + lv + bonusText + state;
         }
 
@@ -426,6 +768,12 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
+            // 中身が変わったマス (撤去・設置・レシピ変更・脱出・拡張) があれば作り直す
+            if (_cells.Count != s.GridSize * s.GridSize) { _gridDirty = true; return; }
+            foreach (var kv in _cells)
+            {
+                if (kv.Value.Signature != CellSignature(s, kv.Key)) { _gridDirty = true; return; }
+            }
             var connected = FactorySim.ConnectedCells(s);
             // ボトルネックを上流へ辿り、原因の原料 (鉱脈) と原因の設備 (能力不足) を脈動させる
             var bottleneck = new HashSet<ResourceId>();
@@ -438,29 +786,7 @@ namespace WakuseiKojocho.UnitySide
                 if (trace.FacilityCell >= 0) bottleneckCells.Add(trace.FacilityCell);
             }
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
-            foreach (var kv in _cellLabels)
-            {
-                int cell = kv.Key;
-                bool hasFacility = s.Facilities.TryGetValue(cell, out var fac);
-                bool hasVein = s.Veins.TryGetValue(cell, out var veinRes);
-                string label = "";
-                if (hasVein && !hasFacility) label = ResourceCatalog.All[veinRes].Name + "\n鉱脈";
-                else if (hasFacility) label = FacilityLabel(s, cell, fac);
-                if (kv.Value.text != label) kv.Value.text = label;
-                var img = kv.Value.transform.parent.GetComponent<Image>();
-                if (img != null)
-                {
-                    if (hasFacility)
-                    {
-                        var tint = CellTint(s, cell, fac, connected.Contains(cell));
-                        if (bottleneckCells.Contains(cell)) tint = Color.Lerp(tint, AccentOrange, pulse);
-                        img.color = tint;
-                    }
-                    else if (hasVein && bottleneck.Contains(veinRes)) img.color = Color.Lerp(VeinColor, AccentOrange, pulse);
-                    else if (hasVein) img.color = VeinColor;
-                    else img.color = CellColor;
-                }
-            }
+            foreach (var kv in _cells) UpdateCell(s, kv.Key, kv.Value, connected, bottleneck, bottleneckCells, pulse);
         }
 
         /// <summary>
@@ -512,6 +838,7 @@ namespace WakuseiKojocho.UnitySide
                     FactorySim.MaintainFacility(s, cell);
                 }
                 RefreshInfo();
+                RefreshSelectionVisuals();
                 return;
             }
 
@@ -565,7 +892,7 @@ namespace WakuseiKojocho.UnitySide
             string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
             double upCost = FactorySim.FacilityLevelUpCost(fac, s);
             string status;
-            if (fac.HelpSecondsLeft > 0) status = $"⚡手伝い中 あと{Mathf.Ceil(fac.HelpSecondsLeft)}秒";
+            if (fac.HelpSecondsLeft > 0) status = $"⚡手伝い中 あと{Mathf.Ceil((float)fac.HelpSecondsLeft)}秒";
             else if (fac.Recipe == null) status = "";
             else if (fac.Stall == StallReason.NotConnected) status = "⚠ ポートに繋がっていない";
             else if (fac.Stall == StallReason.WrongVein) status = "⚠ 鉱脈の上にない";
@@ -626,6 +953,8 @@ namespace WakuseiKojocho.UnitySide
                             _gridDirty = true;
                             RefreshInfo();
                         }, 16);
+                    var chipIcon = AttachIconTop(chip, IconLibrary.Resource(def.Id));
+                    UiSkin.SetSelected(chip, def.Id == fac.Recipe.Value);
                     // その惑星で手に入らない原料を使うレシピはグレーアウト
                     foreach (var input in def.Recipe)
                     {
@@ -633,6 +962,7 @@ namespace WakuseiKojocho.UnitySide
                         if (idef.Tier == ResourceTier.Raw && System.Array.IndexOf(pool, input.Key) < 0)
                             chip.interactable = false;
                     }
+                    if (!chip.interactable && chipIcon != null) chipIcon.color = new Color(1f, 1f, 1f, 0.35f);
                 }
             }
         }
@@ -646,6 +976,13 @@ namespace WakuseiKojocho.UnitySide
             _planetText.text = $"惑星工場長 — {PlanetSetup.PlanetNames[Mathf.Min(s.PlanetIndex, PlanetSetup.PlanetNames.Length - 1)]}";
             _creditsText.text = $"{NumFormat.Jp(s.Credits)} Cr   ★{NumFormat.Jp(s.StarFragments)}   開拓データ {NumFormat.Jp(s.FrontierData)}";
             double need = FactorySim.ShipRequirement(s);
+            if (_devGaugeFill != null)
+            {
+                float dev = Mathf.Clamp01((float)FactorySim.DevelopmentRate(s));
+                _devGaugeFill.anchorMax = new Vector2(dev, 1f);
+                bool showFill = dev >= 0.005f; // 0% のときは角丸の点が残らないように消す
+                if (_devGaugeFill.gameObject.activeSelf != showFill) _devGaugeFill.gameObject.SetActive(showFill);
+            }
             _devText.text = $"船の完成度 {FactorySim.DevelopmentRate(s) * 100:F0}%  (ロケット部品 {NumFormat.Jp(s.ShippedRocketParts)}/{NumFormat.Jp(need)} ・ 船体パネル {NumFormat.Jp(s.ShippedHullPanels)}/{NumFormat.Jp(need)})";
             bool can = FactorySim.CanEscape(s);
             // 一括整備は組立機の解放 (部品500個生産) 後にだけ出す
@@ -679,16 +1016,38 @@ namespace WakuseiKojocho.UnitySide
                     _catalogOrder[def.Id] = orderIdx++;
                     var row = new GameObject("Row");
                     row.transform.SetParent(_resourceList, false);
+                    // 行ごとのごく薄い下地 (行の区切りが分かるように)
+                    var rowBg = row.AddComponent<Image>();
+                    UiSkin.Round(rowBg, 6);
+                    rowBg.color = new Color(1f, 1f, 1f, 0.04f);
+                    rowBg.raycastTarget = false;
+                    row.AddComponent<LayoutElement>().minHeight = 32;
                     var hl = row.AddComponent<HorizontalLayoutGroup>();
                     hl.spacing = 6; hl.childForceExpandHeight = false;
+                    hl.childAlignment = TextAnchor.MiddleLeft;
+                    var resIcon = IconLibrary.Resource(def.Id);
+                    hl.padding = resIcon != null ? new RectOffset(38, 4, 2, 2) : new RectOffset(6, 4, 2, 2);
                     var label = MakeText(row.transform, "", 18);
+                    label.enableAutoSizing = true; // 長い数値でも折り返さず縮める
+                    label.fontSizeMin = 12;
+                    label.fontSizeMax = 18;
                     _resourceLabels[def.Id] = label;
+                    if (resIcon != null)
+                    {
+                        // 資源アイコン (行の左端・約30px)。レイアウトの計算からは外して左の余白に置く
+                        var ic = MakeImage(row.transform, "Icon", resIcon, Color.white, new Vector2(0, 0.5f), new Vector2(0, 0.5f));
+                        var icrt = (RectTransform)ic.transform;
+                        icrt.pivot = new Vector2(0, 0.5f);
+                        icrt.sizeDelta = new Vector2(30, 30);
+                        icrt.anchoredPosition = new Vector2(4, 0);
+                        ic.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                    }
                     // 製品は売却できない (開拓率に直結するため自動出荷専用)
                     if (def.Tier != ResourceTier.Product)
                     {
                         var captured = def.Id;
-                        MakeButton(row.transform, "x10", CellColor, () => { Economy.SellResource(s, captured, 10); }, 15);
-                        MakeButton(row.transform, "全部", CellColor, () =>
+                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { Economy.SellResource(s, captured, 10); }, 15, RowButtonHeight), 44);
+                        var sellAll = MakeButton(row.transform, "全部", CellColor, () =>
                         {
                             // 工場で使っている資源の全売却は確認を挟む (行の並べ替えで誤タップしやすいため)
                             bool usedByFactory = false;
@@ -705,12 +1064,14 @@ namespace WakuseiKojocho.UnitySide
                             }
                             _sellAllArmed = null;
                             Economy.SellResource(s, captured, s.Get(captured));
-                        }, 15);
+                        }, 15, RowButtonHeight);
+                        SetMinWidth(sellAll, 48);
                         var autoBtn = MakeButton(row.transform, "自動", CellColor, () =>
                         {
                             if (s.AutoSellKeep.ContainsKey(captured)) s.AutoSellKeep.Remove(captured);
                             else s.AutoSellKeep[captured] = s.AutoSellKeepDefault;
-                        }, 15);
+                        }, 15, RowButtonHeight);
+                        SetMinWidth(autoBtn, 64);
                         _autoSellButtons[def.Id] = autoBtn;
                     }
                 }
@@ -746,6 +1107,7 @@ namespace WakuseiKojocho.UnitySide
                     bool on = s.AutoSellKeep.ContainsKey(def.Id);
                     ab.GetComponent<Image>().color = on ? AccentTeal : CellColor;
                     ab.GetComponentInChildren<TextMeshProUGUI>().text = on ? "自動ON" : "自動";
+                    UiSkin.SetSelected(ab, on); // 自動売却ONは色に加えて枠でも示す
                 }
             }
         }
@@ -829,9 +1191,13 @@ namespace WakuseiKojocho.UnitySide
             row.transform.SetParent(_upgradeList, false);
             var hl = row.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childForceExpandHeight = false;
-            MakeText(row.transform, label, 20);
+            hl.childAlignment = TextAnchor.MiddleLeft;
+            hl.childForceExpandWidth = false; // 余った幅は説明文だけが使う (ボタンは固定幅)
+            var text = MakeText(row.transform, label, 20);
+            text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             var btn = MakeButton(row.transform, costLabel, affordable ? AccentTeal : CellColor,
-                () => { onBuy(); RefreshUpgradePanel(); }, 18);
+                () => { onBuy(); RefreshUpgradePanel(); }, 18, 44);
+            SetMinWidth(btn, 220, flexible: false);
             btn.interactable = affordable;
         }
 
