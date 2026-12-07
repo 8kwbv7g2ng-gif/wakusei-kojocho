@@ -27,9 +27,7 @@ namespace WakuseiKojocho.Core
                 FacilityKind.Port => 300,
                 _ => 100
             };
-            double cost = Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
-            if (kind == FacilityKind.Assembler && s != null) cost = Math.Floor(cost * FrontierTree.AssemblerPriceMultiplier(s));
-            return cost;
+            return Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
         }
 
         /// <summary>その設備・レシピを今何基持っているか (価格計算用)。</summary>
@@ -225,17 +223,16 @@ namespace WakuseiKojocho.Core
         }
 
         /// <summary>
-        /// 設備を「整備」する: 整備済みの間、その設備はオフラインでも高効率で動く。
-        /// 1回で MaintenanceDuration 秒ぶん付き、上限まで溜まる。戻り値は付けられたかどうか。
+        /// 設備を「整備」する: 1タップで上限まで満タンになる。
+        /// 整備済みの間、その設備はオフラインでも高効率で動く (整備時間はオフライン中だけ減る)。
         /// </summary>
         public static bool MaintainFacility(GameState s, int cell)
         {
             if (!s.Facilities.TryGetValue(cell, out var f)) return false;
             if (f.Recipe == null) return false;
-            if (f.MaintainedSecondsLeft >= FrontierTree.MaintenanceCapSeconds) return false;
-            f.MaintainedSecondsLeft = Math.Min(
-                FrontierTree.MaintenanceCapSeconds,
-                f.MaintainedSecondsLeft + FrontierTree.MaintenanceDuration(s));
+            double cap = FrontierTree.MaintenanceCap(s);
+            if (f.MaintainedSecondsLeft >= cap) return false;
+            f.MaintainedSecondsLeft = cap;
             return true;
         }
 
@@ -246,8 +243,7 @@ namespace WakuseiKojocho.Core
         /// producedSink / maintenanceBonusSink は不在中レポート用の集計 (任意)。
         /// </summary>
         public static double Tick(GameState s, double dt, bool offlineMode = false,
-            Dictionary<ResourceId, double> producedSink = null,
-            Dictionary<ResourceId, double> maintenanceBonusSink = null)
+            Dictionary<ResourceId, double> producedSink = null)
         {
             if (dt <= 0) return 0;
             var connected = ConnectedCells(s);
@@ -259,7 +255,8 @@ namespace WakuseiKojocho.Core
             {
                 var f = kv.Value;
                 if (f.HelpSecondsLeft > 0) f.HelpSecondsLeft = Math.Max(0, f.HelpSecondsLeft - dt);
-                if (f.MaintainedSecondsLeft > 0) f.MaintainedSecondsLeft = Math.Max(0, f.MaintainedSecondsLeft - dt);
+                // 整備時間はオフライン中だけ減る (オンラインで遊んでいる間に溶けない)
+                if (offlineMode && f.MaintainedSecondsLeft > 0) f.MaintainedSecondsLeft = Math.Max(0, f.MaintainedSecondsLeft - dt);
                 if (f.Recipe == null) { f.Utilization = 1.0; f.Stall = StallReason.None; f.MissingInput = null; continue; }
                 if (!connected.Contains(kv.Key)) { f.Utilization = 0; f.Stall = StallReason.NotConnected; f.MissingInput = null; continue; }
                 if (f.Kind == FacilityKind.Miner &&
@@ -358,12 +355,6 @@ namespace WakuseiKojocho.Core
                 delta[def.Id] = (delta.TryGetValue(def.Id, out var d1) ? d1 : 0) + produced;
                 if (producedSink != null)
                     producedSink[def.Id] = (producedSink.TryGetValue(def.Id, out var p0) ? p0 : 0) + produced;
-                // 整備の寄与分: 整備で上がった効率ぶんが生んだ生産を集計する (不在中レポート用)
-                if (offlineMode && maintenanceBonusSink != null && f.MaintainedSecondsLeft > 0)
-                {
-                    double share = (offlineMaintained - offlineBase) / offlineMaintained;
-                    maintenanceBonusSink[def.Id] = (maintenanceBonusSink.TryGetValue(def.Id, out var m0) ? m0 : 0) + produced * share;
-                }
                 if (def.Tier == ResourceTier.Part) s.TotalPartsProduced += produced;
             }
 
@@ -372,19 +363,29 @@ namespace WakuseiKojocho.Core
             foreach (var kv in shipped)
                 delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d2) ? d2 : 0) - kv.Value;
 
-            // 自動売却 (設定した資源の余剰を買取価格で売る)
+            // 自動売却 (設定した資源の余剰を買取価格で売る)。
+            // 残量は「この tick の需要量」を下回らない (ラインが細るのを防ぐ)
             var sold = new Dictionary<ResourceId, double>();
-            Economy.AutoSell(s, sold);
+            Economy.AutoSell(s, sold, demand);
             foreach (var kv in sold)
                 delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d3) ? d3 : 0) - kv.Value;
 
-            // レート (個/秒) の平滑化更新
+            // レート (個/秒) の平滑化更新。増減のなかった資源は 0 へ減衰させる
             double alpha = dt <= 1.0 ? 0.1 : 1.0;
-            foreach (var kv in delta)
+            foreach (var def in ResourceCatalog.All.Values)
             {
-                double inst = kv.Value / dt;
-                s.NetRates[kv.Key] = s.NetRates.TryGetValue(kv.Key, out var cur)
-                    ? cur * (1 - alpha) + inst * alpha : inst;
+                if (delta.TryGetValue(def.Id, out var dv))
+                {
+                    double inst = dv / dt;
+                    s.NetRates[def.Id] = s.NetRates.TryGetValue(def.Id, out var cur)
+                        ? cur * (1 - alpha) + inst * alpha : inst;
+                }
+                else if (s.NetRates.TryGetValue(def.Id, out var cur2))
+                {
+                    double decayed = cur2 * (1 - alpha);
+                    if (Math.Abs(decayed) < 0.001) s.NetRates.Remove(def.Id);
+                    else s.NetRates[def.Id] = decayed;
+                }
             }
             return earned;
         }
@@ -397,9 +398,24 @@ namespace WakuseiKojocho.Core
             if (ports == 0) return 0;
             double budget = ports * 0.5 * dt;
             double earned = 0;
-            // 船の部品を最優先で出荷する (他の製品が予算を食って開拓率が止まるのを防ぐ)
+            // 出荷優先は動的: 必要数に届いていない船の部品を先にし、その中では
+            // 進捗率の低い (遅れている) 側を先にする。届いた側は通常製品と同じ扱い
+            double need = ShipRequirement(s.PlanetIndex);
+            double Progress(ResourceId id) => id == ResourceId.RocketPart ? s.ShippedRocketParts / need
+                : id == ResourceId.HullPanel ? s.ShippedHullPanels / need : 1.0;
+            int ShipGroup(ResourceDef d)
+            {
+                bool isShipPart = d.Id == ResourceId.RocketPart || d.Id == ResourceId.HullPanel;
+                return isShipPart && Progress(d.Id) < 1.0 ? 0 : 1;
+            }
             var ordered = new List<ResourceDef>(ResourceCatalog.All.Values);
-            ordered.Sort((a, b) => ShipPriority(a.Id).CompareTo(ShipPriority(b.Id)));
+            ordered.Sort((a, b) =>
+            {
+                int g = ShipGroup(a).CompareTo(ShipGroup(b));
+                if (g != 0) return g;
+                if (ShipGroup(a) == 0) return Progress(a.Id).CompareTo(Progress(b.Id));
+                return ShipPriority(a.Id).CompareTo(ShipPriority(b.Id));
+            });
             foreach (var def in ordered)
             {
                 if (def.Tier != ResourceTier.Product) continue;
@@ -441,8 +457,8 @@ namespace WakuseiKojocho.Core
             return (r + h) / 2.0;
         }
 
-        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。整備モデル込みのシミュレーションで標準約2.6日・ヘビー約1.9日 (1500)。</summary>
-        public static double ShipRequirement(int planetIndex) => 1500.0 * Math.Pow(2.0, planetIndex);
+        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。惑星ごとの伸びは x1.3。現実的なプレイモデルで標準 70h/62h/49h と周回ごとに縮む。</summary>
+        public static double ShipRequirement(int planetIndex) => 1300.0 * Math.Pow(1.3, planetIndex);
 
         public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
 
@@ -459,12 +475,13 @@ namespace WakuseiKojocho.Core
             s.PlanetIndex++;
             s.Inventory.Clear();
             s.Facilities.Clear();
-            s.AutoSellKeep.Clear();
+            s.NetRates.Clear();
+            // 自動売却の設定は脱出後も持ち越す
             s.Credits = FrontierTree.StartCredits(s); // 開拓ツリー「着陸資金」
             s.ShippedRocketParts = 0;
             s.ShippedHullPanels = 0;
             s.TotalShippedProducts = 0;
-            s.GridSize = 5;
+            s.GridSize = FrontierTree.StartGridSize(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
             return gain;
         }
@@ -496,15 +513,19 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// 自動売却: AutoSellKeep に登録された資源について、残量を超えた分を買取価格で売る。
-        /// soldSink には資源ごとの売却数が入る (レート表示用)。
+        /// 残量の実効値は max(設定値, この tick の需要量) で、生産ラインが在庫不足で
+        /// 細るのを防ぐ。soldSink には資源ごとの売却数が入る (レート表示用)。
         /// </summary>
-        public static double AutoSell(GameState s, Dictionary<ResourceId, double> soldSink = null)
+        public static double AutoSell(GameState s, Dictionary<ResourceId, double> soldSink = null,
+            Dictionary<ResourceId, double> demand = null)
         {
             if (s.AutoSellKeep.Count == 0) return 0;
             double earned = 0;
             foreach (var kv in new List<KeyValuePair<ResourceId, double>>(s.AutoSellKeep))
             {
-                double surplus = s.Get(kv.Key) - kv.Value;
+                double keep = kv.Value;
+                if (demand != null && demand.TryGetValue(kv.Key, out var dem)) keep = Math.Max(keep, dem);
+                double surplus = s.Get(kv.Key) - keep;
                 if (surplus <= 0) continue;
                 double before = s.Get(kv.Key);
                 earned += SellResource(s, kv.Key, surplus);

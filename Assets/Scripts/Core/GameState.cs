@@ -102,5 +102,56 @@ namespace WakuseiKojocho.Core
         public int CellIndex(int x, int y) => x + y * MaxGridSize;
         public static (int x, int y) CellXY(int index) => (index % MaxGridSize, index / MaxGridSize);
         public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < GridSize && y < GridSize;
+
+        /// <summary>深いコピー (不在中レポートの反実仮想計算などに使う)。</summary>
+        public GameState Clone()
+        {
+            var c = new GameState
+            {
+                Credits = Credits,
+                FrontierData = FrontierData,
+                StarFragments = StarFragments,
+                GridSize = GridSize,
+                TapPowerLevel = TapPowerLevel,
+                MultiTapLevel = MultiTapLevel,
+                PlanetIndex = PlanetIndex,
+                ShippedRocketParts = ShippedRocketParts,
+                ShippedHullPanels = ShippedHullPanels,
+                TotalPartsProduced = TotalPartsProduced,
+                TotalTaps = TotalTaps,
+                TotalShippedProducts = TotalShippedProducts,
+                TutorialStep = TutorialStep,
+                TutorialAcknowledged = TutorialAcknowledged,
+                EscapeExplained = EscapeExplained,
+                AutoSellKeepDefault = AutoSellKeepDefault,
+                ComboTimer = ComboTimer,
+                ComboDecayAcc = ComboDecayAcc,
+                ComboCount = ComboCount
+            };
+            foreach (var kv in Inventory) c.Inventory[kv.Key] = kv.Value;
+            foreach (var kv in Veins) c.Veins[kv.Key] = kv.Value;
+            foreach (var kv in StarUpgrades) c.StarUpgrades[kv.Key] = kv.Value;
+            foreach (var kv in FrontierUpgrades) c.FrontierUpgrades[kv.Key] = kv.Value;
+            foreach (var kv in ManualCounts) c.ManualCounts[kv.Key] = kv.Value;
+            foreach (var kv in AutoSellKeep) c.AutoSellKeep[kv.Key] = kv.Value;
+            foreach (var kv in NetRates) c.NetRates[kv.Key] = kv.Value;
+            foreach (var kv in Facilities)
+            {
+                var f = kv.Value;
+                c.Facilities[kv.Key] = new PlacedFacility
+                {
+                    Kind = f.Kind,
+                    Recipe = f.Recipe,
+                    Level = f.Level,
+                    PaidAmount = f.PaidAmount,
+                    Utilization = f.Utilization,
+                    Stall = f.Stall,
+                    MissingInput = f.MissingInput,
+                    HelpSecondsLeft = f.HelpSecondsLeft,
+                    MaintainedSecondsLeft = f.MaintainedSecondsLeft
+                };
+            }
+            return c;
+        }
     }
 }

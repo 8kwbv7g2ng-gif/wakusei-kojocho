@@ -55,6 +55,9 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _reportText;
         private readonly Dictionary<ResourceId, Button> _autoSellButtons = new Dictionary<ResourceId, Button>();
         private readonly Dictionary<ResourceId, int> _catalogOrder = new Dictionary<ResourceId, int>();
+        private float _lastSortAt = -10f;
+        private ResourceId? _sellAllArmed;
+        private float _sellAllArmUntil = -1;
 
         private FacilityKind _paletteKind = FacilityKind.Miner;
         private bool _buildMode; // 建設モード中だけ空きマスへの設置が起きる (連打の誤設置防止)
@@ -282,9 +285,12 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
-            double[] options = { 0, 50, 100, 500, 1000 };
+            double[] options = { 50, 100, 500, 1000 };
             int idx = Array.IndexOf(options, s.AutoSellKeepDefault);
             s.AutoSellKeepDefault = options[(idx + 1) % options.Length];
+            // 既定値の変更は、すでに自動ONの資源にも反映する
+            var keys = new List<ResourceId>(s.AutoSellKeep.Keys);
+            foreach (var k in keys) s.AutoSellKeep[k] = s.AutoSellKeepDefault;
         }
 
         /// <summary>起動・復帰で届いた不在中レポートを表示する。</summary>
@@ -523,7 +529,13 @@ namespace WakuseiKojocho.UnitySide
             double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe), s);
             if (s.Credits < cost) return;
             s.Credits -= cost;
-            s.Facilities[cell] = new PlacedFacility { Kind = kind, Recipe = recipe, Level = 1, PaidAmount = cost };
+            s.Facilities[cell] = new PlacedFacility
+            {
+                Kind = kind,
+                Recipe = recipe,
+                Level = FrontierTree.StartLevelFor(s, kind), // 開拓ツリー「熟練工」
+                PaidAmount = cost
+            };
             _selectedCell = cell;
             _gridDirty = true;
             RefreshInfo();
@@ -551,7 +563,7 @@ namespace WakuseiKojocho.UnitySide
             if (fac.Recipe.HasValue)
                 status += fac.MaintainedSecondsLeft > 0
                     ? $"  /  整備あと {FormatDuration(fac.MaintainedSecondsLeft)} (オフラインでも高効率)"
-                    : "  /  タップで整備 (+30分)";
+                    : "  /  タップで整備 (上限まで満タン)";
             _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr  {status}";
         }
 
@@ -661,7 +673,24 @@ namespace WakuseiKojocho.UnitySide
                     {
                         var captured = def.Id;
                         MakeButton(row.transform, "x10", CellColor, () => { Economy.SellResource(s, captured, 10); }, 15);
-                        MakeButton(row.transform, "全部", CellColor, () => { Economy.SellResource(s, captured, s.Get(captured)); }, 15);
+                        MakeButton(row.transform, "全部", CellColor, () =>
+                        {
+                            // 工場で使っている資源の全売却は確認を挟む (行の並べ替えで誤タップしやすいため)
+                            bool usedByFactory = false;
+                            foreach (var fk in s.Facilities.Values)
+                                if (fk.Recipe.HasValue && ResourceCatalog.All[fk.Recipe.Value].Recipe.ContainsKey(captured))
+                                { usedByFactory = true; break; }
+                            if (usedByFactory && !(_sellAllArmed == captured && Time.time <= _sellAllArmUntil))
+                            {
+                                _sellAllArmed = captured;
+                                _sellAllArmUntil = Time.time + 3f;
+                                _bannerText = $"{ResourceCatalog.All[captured].Name}は工場で使用中。もう一度「全部」で本当に売る";
+                                _bannerUntil = Time.time + 2f;
+                                return;
+                            }
+                            _sellAllArmed = null;
+                            Economy.SellResource(s, captured, s.Get(captured));
+                        }, 15);
                         var autoBtn = MakeButton(row.transform, "自動", CellColor, () =>
                         {
                             if (s.AutoSellKeep.ContainsKey(captured)) s.AutoSellKeep.Remove(captured);
@@ -682,6 +711,9 @@ namespace WakuseiKojocho.UnitySide
                 if (ga == 0 && ra != rb) return ra.CompareTo(rb);
                 return _catalogOrder[a.Id].CompareTo(_catalogOrder[b.Id]);
             });
+            // 並べ替えは5秒に1回まで (行が動いて誤タップするのを防ぐ)
+            bool doSort = Time.time - _lastSortAt >= 5f;
+            if (doSort) _lastSortAt = Time.time;
             int sibling = 2;
             foreach (var def in ordered)
             {
@@ -692,7 +724,7 @@ namespace WakuseiKojocho.UnitySide
                 label.text = $"{def.Name}  {NumFormat.Jp(amount)}{rateText}";
                 label.color = rate < -0.01 ? UtilBad : TextColor;
                 var rowGo = label.transform.parent.gameObject;
-                rowGo.transform.SetSiblingIndex(sibling++);
+                if (doSort) rowGo.transform.SetSiblingIndex(sibling++);
                 rowGo.SetActive(amount > 0 || def.Tier == ResourceTier.Raw);
                 if (_autoSellButtons.TryGetValue(def.Id, out var ab))
                 {

@@ -133,12 +133,26 @@ namespace WakuseiKojocho.Core
             double rocketBefore = s.ShippedRocketParts;
             double hullBefore = s.ShippedHullPanels;
             const double step = 60.0; // 1分刻み (実時間)。効率は Tick 側の offlineMode で設備ごとに掛かる
+
+            // 「整備の寄与分」は反実仮想で測る: 整備を全部切った複製でも同じ時間を回し、
+            // 生産量の差を寄与とする (止まっている設備や配分の奪い合いを誤って数えない)
+            var counterfactual = s.Clone();
+            foreach (var kv in counterfactual.Facilities) kv.Value.MaintainedSecondsLeft = 0;
+            var cfProduced = new System.Collections.Generic.Dictionary<ResourceId, double>();
+
             double remaining = applied;
             while (remaining > 0)
             {
                 double dt = Math.Min(step, remaining);
-                FactorySim.Tick(s, dt, offlineMode: true, report.Produced, report.MaintenanceBonus);
+                FactorySim.Tick(s, dt, offlineMode: true, report.Produced);
+                FactorySim.Tick(counterfactual, dt, offlineMode: true, cfProduced);
                 remaining -= dt;
+            }
+            foreach (var kv in report.Produced)
+            {
+                double cf = cfProduced.TryGetValue(kv.Key, out var v) ? v : 0;
+                double diff = kv.Value - cf;
+                if (diff > 0) report.MaintenanceBonus[kv.Key] = diff;
             }
             report.CreditsEarned = s.Credits - creditsBefore;
             report.RocketShipped = s.ShippedRocketParts - rocketBefore;

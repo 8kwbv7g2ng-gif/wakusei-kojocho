@@ -53,7 +53,7 @@ PRODUCT_ORDER = ["RocketPart", "HullPanel"] + [r for r, v in R.items() if v[0] =
 
 BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
 MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
-SHIP_NEED = 1500         # ロケット部品・船体パネル それぞれ (整備モデル込みで再調整)
+SHIP_NEED = 1300         # ロケット部品・船体パネル それぞれ (現実的な時刻モデルで再調整)
 ASSEMBLER_UNLOCK_PARTS = 500
 
 UNLOCK_ORDER = ["Bauxite", "TitaniumOre", "IceWater", "CrudeOil", "UraniumOre"]
@@ -81,6 +81,8 @@ class State:
         self.parts_produced = 0.0
         self.shipped = {"RocketPart": 0.0, "HullPanel": 0.0}
         self.shipped_total = 0.0
+        self.planet = 0
+        self.tree = {}  # 開拓ツリー: node id -> level
 
     def count(self, kind, recipe=None):
         return sum(1 for f in self.facilities if f["kind"] == kind and (recipe is None or f["recipe"] == recipe))
@@ -89,6 +91,15 @@ class State:
         # 価格上昇は「同じ設備・同じレシピ」の所有数で数える (C#側と一致)
         n = self.count(kind) if recipe is None else self.count(kind, recipe)
         return math.floor(BASE_COST[kind] * 1.9 ** n)
+
+PLANET_MOD = {1: {"Miner": 1.5, "Smelter": 0.6}, 2: {"Smelter": 1.5, "Miner": 0.7}}
+
+def ship_need(planet):
+    return SHIP_NEED * 1.3 ** planet
+
+def start_level(s, kind):
+    """開拓ツリー「熟練工」: 採掘機・精錬炉が Lv2 で建つ。"""
+    return 2 if kind in ("Miner", "Smelter") and s.tree.get("skilled_workers") else 1
 
 def grid_expand_cost(size):
     return math.floor(20000 * 3 ** (size - 5))
@@ -108,7 +119,9 @@ def produce(s, dt):
     wants, demand = {}, {}
     for i, f in enumerate(producers):
         tier, _p, recipe, _o = R[f["recipe"]]
-        want = RATE[tier] * f["level"] * ADJ_FACTOR * dt
+        mod = PLANET_MOD.get(s.planet, {}).get(f["kind"], 1.0)
+        pr = (1 + 0.25 * s.tree.get("product_rate", 0)) if tier == "Product" else 1.0
+        want = RATE[tier] * f["level"] * ADJ_FACTOR * mod * pr * dt
         wants[i] = want
         for inp, n in recipe.items():
             demand[inp] = demand.get(inp, 0.0) + n * want
@@ -150,7 +163,7 @@ CHAIN = ["Iron", "Copper", "Glass", "Silicon", "Steel", "Aluminum", "Titanium", 
 
 def raw_available(s, rid):
     """その資源 (の原料) が現在の鉱脈プールで手に入るか"""
-    pool = vein_pool(0, s.grid)
+    pool = vein_pool(s.planet, s.grid)
     seen, stack = set(), [rid]
     while stack:
         cur = stack.pop()
@@ -168,7 +181,7 @@ def bot_buy(s, scale):
     for vi, vres in enumerate(s.veins):
         if vi not in s.mined_veins and s.credits >= s.fac_cost("Miner", vres):
             s.credits -= s.fac_cost("Miner", vres)
-            s.facilities.append({"kind": "Miner", "recipe": vres, "level": 1})
+            s.facilities.append({"kind": "Miner", "recipe": vres, "level": start_level(s, "Miner")})
             s.mined_veins.add(vi)
             return True
     # 2) タップ強化 (序盤のみ)
@@ -182,7 +195,7 @@ def bot_buy(s, scale):
         if need_expand and s.credits >= grid_expand_cost(s.grid):
             s.credits -= grid_expand_cost(s.grid)
             s.grid += 1
-            pool = vein_pool(0, s.grid)
+            pool = vein_pool(s.planet, s.grid)
             for res in pool:
                 if res not in s.veins:
                     s.veins.append(res)  # 拡張で新規鉱脈が1つずつ出る想定
@@ -202,7 +215,7 @@ def bot_buy(s, scale):
         cost = s.fac_cost(kind, rid)
         if s.count(kind, rid) < want and s.credits >= cost:
             s.credits -= cost
-            s.facilities.append({"kind": kind, "recipe": rid, "level": 1})
+            s.facilities.append({"kind": kind, "recipe": rid, "level": start_level(s, kind)})
             return True
     # 5) 設備レベル強化 (安い順: 採掘機 -> 組立機)
     for kind in ("Miner", "Assembler", "Processor", "Smelter"):
@@ -229,74 +242,125 @@ def sell_surplus(s, buffer=100):
             s.inv[rid] -= sell
             s.credits += sell * price * MANUAL_SELL_FACTOR
 
-def run(days=5.0, sessions_per_day=3, session_minutes=20, verbose=True):
-    s = State()
+TREE_COSTS = {
+    "start_credits": [20], "blueprint_carryover": [40],
+    "offline_efficiency": [20, 40, 80], "offline_cap": [40, 80],
+    "maintenance_duration": [20, 40], "product_rate": [40, 80],
+    "skilled_workers": [80],
+}
+# ツリーの自動購入方針 (製品レートと自律制御を優先する買い方)
+BUY_ORDER = ["product_rate", "offline_efficiency", "product_rate",
+             "offline_efficiency", "offline_efficiency", "blueprint_carryover",
+             "skilled_workers", "start_credits", "offline_cap",
+             "maintenance_duration", "offline_cap", "maintenance_duration"]
+
+def buy_tree(s, frontier):
+    """開拓データを BUY_ORDER の順に使ってツリーを買う。使った額を引いた残りを返す。"""
+    for node in BUY_ORDER:
+        lv = s.tree.get(node, 0)
+        costs = TREE_COSTS[node]
+        if lv < len(costs) and frontier >= costs[lv]:
+            frontier -= costs[lv]
+            s.tree[node] = lv + 1
+    return frontier
+
+def reset_for_planet(s, planet):
+    """脱出後のリセット (C# の Escape と一致: タップ強化・ツリーは持ち越し)。"""
+    s.planet = planet
+    s.inv = {k: 0.0 for k in R}
+    s.facilities = []
+    s.mined_veins = set()
+    s.ports = 1
+    s.shipped = {"RocketPart": 0.0, "HullPanel": 0.0}
+    s.shipped_total = 0.0
+    s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
+    s.grid = 6 if s.tree.get("blueprint_carryover") else 5
+    pool = vein_pool(planet, s.grid)
+    count = max(5 + planet, len(pool))
+    s.veins = list(pool) + [pool[i % len(pool)] for i in range(count - len(pool))]
+
+# 現実的なセッション時刻 (分: 0時起点)。標準は朝・昼・夜、ヘビーは6回
+SCHEDULES = {
+    "standard": [8 * 60, 12 * 60 + 30, 21 * 60],
+    "heavy": [7 * 60, 9 * 60 + 30, 12 * 60 + 30, 15 * 60, 18 * 60 + 30, 21 * 60 + 30],
+}
+
+def run_planet(s, schedule, session_minutes=20, max_days=6.0):
+    """1惑星ぶんを回し、脱出までの秒数を返す (未達は None)。"""
     dt = 10.0
     day_len = 86400.0
     session_len = session_minutes * 60
-    gap = day_len / sessions_per_day
+    need = ship_need(s.planet)
     t = 0.0
-    end = days * day_len
+    end = max_days * day_len
     scale = 1
-    escape_t = None
-    milestones = {}
-    maintained = 0.0  # 整備の残り時間 (ボットはセッション中に全設備を整備する想定)
+    maintained = 0.0
+    offline_elapsed = 0.0
+    base_eff = 0.5 + 0.1 * s.tree.get("offline_efficiency", 0)
+    maint_eff = min(1.0, base_eff + 0.25)
+    maint_cap = (8 + 2 * s.tree.get("maintenance_duration", 0)) * 3600.0
+    offline_cap = (8 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
     while t < end:
-        in_session = (t % gap) < session_len
+        tod = t % day_len
+        in_session = any(st * 60 <= tod < st * 60 + session_len for st in schedule)
         if in_session:
+            offline_elapsed = 0.0
+            maintained = maint_cap  # セッション中に全設備を整備 (1タップ満タン前提)
             eff = 1.0
-            maintained = 8 * 3600.0  # セッション中に上限まで整備する
-        elif maintained > 0:
-            eff = 0.75  # 整備済み設備のオフライン効率
-            maintained -= dt
         else:
-            eff = 0.5
-        produce(s, dt * eff)
-        ship(s, dt * eff)
+            offline_elapsed += dt
+            if offline_elapsed > offline_cap:
+                eff = 0.0  # オフライン上限を超えた分は進まない
+            elif maintained > 0:
+                eff = maint_eff
+                maintained -= dt
+            else:
+                eff = base_eff
+        if eff > 0:
+            produce(s, dt * eff)
+            ship(s, dt * eff)
         if in_session:
-            # タップ: 2回/秒、期待値 (コンボ平均x1.5, クリティカル期待値x1.45)
             taps = 2.0 * dt
             s.total_taps += taps
             power = (1 + s.tap_lv) * (1 + s.multi_lv)
             s.inv["IronOre"] += taps * power * 1.5 * 1.45
-            # マルチタップ解放
             for lv, req in [(1, 500), (2, 2500), (3, 10000), (4, 40000)]:
                 if s.total_taps >= req and s.multi_lv < lv:
                     cost = math.floor(250 * 6 ** (lv - 1))
                     if s.credits >= cost:
                         s.credits -= cost
                         s.multi_lv = lv
-            # 余剰を売ってから買い物を数回試す
             sell_surplus(s)
             for _ in range(5):
                 if not bot_buy(s, scale):
                     break
-            # スケール段階: 両製品の組立機が揃ったらチェーンを太くする
             if s.count("Assembler", "RocketPart") >= scale and s.count("Assembler", "HullPanel") >= scale:
                 scale += 1
-        if "assembler_unlock" not in milestones and s.parts_produced >= ASSEMBLER_UNLOCK_PARTS:
-            milestones["assembler_unlock"] = t
-        if "grid6" not in milestones and s.grid >= 6:
-            milestones["grid6"] = t
-        if "grid7" not in milestones and s.grid >= 7:
-            milestones["grid7"] = t
-        if "grid8" not in milestones and s.grid >= 8:
-            milestones["grid8"] = t
-        if s.shipped["RocketPart"] >= SHIP_NEED and s.shipped["HullPanel"] >= SHIP_NEED:
-            escape_t = t
-            break
+        if s.shipped["RocketPart"] >= need and s.shipped["HullPanel"] >= need:
+            return t
         t += dt
-    if verbose:
-        def h(sec):
-            return f"{sec/3600:.1f}h"
-        print(f"--- 結果 (セッション {sessions_per_day}回/日 x {session_minutes}分) ---")
-        for k, v in milestones.items():
-            print(f"  {k}: {h(v)}")
-        print(f"  出荷: ロケット部品 {s.shipped['RocketPart']:.0f}/{SHIP_NEED}, 船体パネル {s.shipped['HullPanel']:.0f}/{SHIP_NEED}")
-        print(f"  クレジット残高: {s.credits:,.0f}, 設備数: {len(s.facilities)}, グリッド: {s.grid}x{s.grid}")
-        print(f"  脱出: {h(escape_t) if escape_t else '未達 (' + h(end) + ' 時点)'}")
-    return escape_t
+    return None
+
+def run_campaign(kind="standard", planets=3):
+    """複数惑星の連続実行。ツリーは惑星の合間に自動で買う。"""
+    s = State()
+    frontier = 0.0
+    total = 0.0
+    print(f"=== キャンペーン ({kind}: 現実的な時刻, 整備あり) ===")
+    for p in range(planets):
+        if p > 0:
+            reset_for_planet(s, p)
+        t = run_planet(s, SCHEDULES[kind])
+        if t is None:
+            print(f"  惑星{p}: 未達")
+            break
+        gain = math.floor(math.sqrt(s.shipped_total) * 2)
+        frontier += gain
+        frontier = buy_tree(s, frontier)
+        total += t
+        print(f"  惑星{p}: 脱出 {t/3600:.1f}h (累計 {total/3600:.1f}h), 開拓データ +{gain:.0f} (残 {frontier:.0f}), ツリー {s.tree}")
+    return total
 
 if __name__ == "__main__":
-    run()
-    run(sessions_per_day=6, session_minutes=20)  # ヘビープレイヤー (2時間/日)
+    run_campaign("standard")
+    run_campaign("heavy")

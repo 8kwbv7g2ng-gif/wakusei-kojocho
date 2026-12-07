@@ -11,7 +11,8 @@ namespace WakuseiKojocho.Core
         ConnectLine,   // ベルトで出荷ポートまで繋ぐ
         FirstSmelt,    // 精錬炉で鉄を作る
         Done,          // 通常プレイへ
-        EscapeReady    // 転生ができるようになったら表示 (Done の後でも割り込む)
+        EscapeReady,   // 転生ができるようになったら表示 (Done の後でも割り込む)
+        MaintainIntro  // 整備の説明 (FirstSmelt の次。enum 末尾に追加して旧セーブの値をずらさない)
     }
 
     /// <summary>
@@ -37,6 +38,8 @@ namespace WakuseiKojocho.Core
                   "設備は出荷ポートまで繋がっているラインだけが流れる。隣り合っていれば繋がるし、離れた設備はベルトで繋ごう。さらに、材料を作る設備とくっつけると生産+25%のボーナスが付くよ。" },
                 { TutorialStep.FirstSmelt,
                   "精錬炉を置いてポートまで繋ぎ、レシピを「鉄」にすると鉄鉱石が鉄に変わる。素材ができると部品が作れるようになる。" },
+                { TutorialStep.MaintainIntro,
+                  "最後に大事なこと。設備をタップすると「整備」が満タンになって、出かける前のひと手間で留守中も効率75%で動き続ける。離れる前に工場をひと巡りするのがコツだよ。" },
                 { TutorialStep.Done,
                   "基礎は以上。ラインを伸ばして製品を出荷し、開拓率を100%にして船を完成させよう。" },
                 { TutorialStep.EscapeReady,
@@ -65,6 +68,9 @@ namespace WakuseiKojocho.Core
                     return false;
                 case TutorialStep.FirstSmelt:
                     return s.Get(ResourceId.Iron) > 0;
+                case TutorialStep.MaintainIntro:
+                    foreach (var kv in s.Facilities) if (kv.Value.MaintainedSecondsLeft > 0) return true;
+                    return false;
                 default:
                     return false;
             }
@@ -82,7 +88,8 @@ namespace WakuseiKojocho.Core
                 TutorialStep.UpgradeIntro => TutorialStep.PlaceMiner,
                 TutorialStep.PlaceMiner => TutorialStep.ConnectLine,
                 TutorialStep.ConnectLine => TutorialStep.FirstSmelt,
-                TutorialStep.FirstSmelt => TutorialStep.Done,
+                TutorialStep.FirstSmelt => TutorialStep.MaintainIntro,
+                TutorialStep.MaintainIntro => TutorialStep.Done,
                 _ => s.TutorialStep
             };
             return true;
