@@ -1,0 +1,454 @@
+{
+  "generator": "Tools/parity_scenario.py",
+  "note": "balance_sim.py の produce/ship を ADJ_FACTOR=1.0 で回した結果。手で編集しない。",
+  "scenarios": [
+    {
+      "name": "planet0_hull_line",
+      "planet": 0,
+      "dt": 1.0,
+      "steps": 3600,
+      "facilities": [
+        {
+          "kind": "Miner",
+          "recipe": "IronOre",
+          "level": 3
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Coal",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Bauxite",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "TitaniumOre",
+          "level": 2
+        },
+        {
+          "kind": "Miner",
+          "recipe": "CopperOre",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Iron",
+          "level": 2
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Steel",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Aluminum",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Titanium",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Copper",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "IronPlate",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Bolt",
+          "level": 2
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Pipe",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Wire",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Spring",
+          "level": 1
+        },
+        {
+          "kind": "Assembler",
+          "recipe": "HullPanel",
+          "level": 2
+        }
+      ],
+      "expected": {
+        "inventory": {
+          "IronOre": 3960.3999999997723,
+          "CopperOre": 1080.1999999999275,
+          "Coal": 1480.1777777777397,
+          "TitaniumOre": 2160.399999999855,
+          "Bauxite": 360.4000000000134,
+          "Iron": 0.4,
+          "Copper": 359.9999999999629,
+          "Steel": 0.08888888888888886,
+          "Aluminum": 559.9333333333369,
+          "Titanium": 559.9333333333369,
+          "IronPlate": 0.04444444444444443,
+          "Bolt": 0.17777777777777773,
+          "Spring": 319.73333333336285,
+          "Pipe": 159.91111111112588,
+          "Wire": 1079.3999999999278
+        },
+        "credits": 103913.33333333813,
+        "shipped_rocket": 0.0,
+        "shipped_hull": 159.86666666668143,
+        "shipped_total": 159.86666666668143,
+        "parts_produced": 2358.600000000041
+      }
+    },
+    {
+      "name": "planet1_modifiers",
+      "planet": 1,
+      "dt": 1.0,
+      "steps": 3600,
+      "facilities": [
+        {
+          "kind": "Miner",
+          "recipe": "IronOre",
+          "level": 3
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Coal",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Bauxite",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "TitaniumOre",
+          "level": 2
+        },
+        {
+          "kind": "Miner",
+          "recipe": "CopperOre",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Iron",
+          "level": 2
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Steel",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Aluminum",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Titanium",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Copper",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "IronPlate",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Bolt",
+          "level": 2
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Pipe",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Wire",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Spring",
+          "level": 1
+        },
+        {
+          "kind": "Assembler",
+          "recipe": "HullPanel",
+          "level": 2
+        }
+      ],
+      "expected": {
+        "inventory": {
+          "IronOre": 7236.240000000555,
+          "CopperOre": 2268.1200000002086,
+          "Coal": 2559.9697297296793,
+          "TitaniumOre": 4536.240000000417,
+          "Bauxite": 1836.2399999999702,
+          "Iron": 0.24,
+          "Copper": 72.07999999999727,
+          "Steel": 0.03891891891891892,
+          "Aluminum": 315.22054054055104,
+          "Titanium": 315.22054054055104,
+          "IronPlate": 0.032432432432432434,
+          "Bolt": 0.12972972972972974,
+          "Spring": 139.99135135135526,
+          "Pipe": 116.69189189188445,
+          "Wire": 1079.3999999999278
+        },
+        "credits": 75828.64864864554,
+        "shipped_rocket": 0.0,
+        "shipped_hull": 116.65945945945202,
+        "shipped_total": 116.65945945945202,
+        "parts_produced": 1919.5427027023352
+      }
+    },
+    {
+      "name": "planet0_coarse_steps",
+      "planet": 0,
+      "dt": 60.0,
+      "steps": 60,
+      "facilities": [
+        {
+          "kind": "Miner",
+          "recipe": "IronOre",
+          "level": 3
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Coal",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Bauxite",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "TitaniumOre",
+          "level": 2
+        },
+        {
+          "kind": "Miner",
+          "recipe": "CopperOre",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Iron",
+          "level": 2
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Steel",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Aluminum",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Titanium",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Copper",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "IronPlate",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Bolt",
+          "level": 2
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Pipe",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Wire",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Spring",
+          "level": 1
+        },
+        {
+          "kind": "Assembler",
+          "recipe": "HullPanel",
+          "level": 2
+        }
+      ],
+      "expected": {
+        "inventory": {
+          "IronOre": 3984.0,
+          "CopperOre": 1092.0,
+          "Coal": 1490.6666666666674,
+          "TitaniumOre": 2184.0,
+          "Bauxite": 384.0,
+          "Iron": 24.0,
+          "Copper": 360.0,
+          "Steel": 5.333333333333335,
+          "Aluminum": 555.9999999999998,
+          "Titanium": 555.9999999999998,
+          "IronPlate": 2.6666666666666674,
+          "Bolt": 10.66666666666667,
+          "Spring": 304.0,
+          "Pipe": 154.66666666666666,
+          "Wire": 1044.0
+        },
+        "credits": 98799.99999999994,
+        "shipped_rocket": 0.0,
+        "shipped_hull": 152.0,
+        "shipped_total": 152.0,
+        "parts_produced": 2276.0000000000014
+      }
+    },
+    {
+      "name": "planet0_rocket_assembler_bound",
+      "planet": 0,
+      "dt": 1.0,
+      "steps": 7200,
+      "facilities": [
+        {
+          "kind": "Miner",
+          "recipe": "IronOre",
+          "level": 8
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Coal",
+          "level": 6
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Quartz",
+          "level": 6
+        },
+        {
+          "kind": "Miner",
+          "recipe": "CopperOre",
+          "level": 4
+        },
+        {
+          "kind": "Miner",
+          "recipe": "IceWater",
+          "level": 4
+        },
+        {
+          "kind": "Miner",
+          "recipe": "CrudeOil",
+          "level": 4
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Iron",
+          "level": 10
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Steel",
+          "level": 6
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Silicon",
+          "level": 6
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Copper",
+          "level": 4
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Fuel",
+          "level": 6
+        },
+        {
+          "kind": "Processor",
+          "recipe": "IronPlate",
+          "level": 6
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Pipe",
+          "level": 6
+        },
+        {
+          "kind": "Processor",
+          "recipe": "FuelTank",
+          "level": 4
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Chip",
+          "level": 4
+        },
+        {
+          "kind": "Assembler",
+          "recipe": "RocketPart",
+          "level": 1
+        }
+      ],
+      "expected": {
+        "inventory": {
+          "IronOre": 14402.0,
+          "CopperOre": 8640.799999999395,
+          "Coal": 8848.057142857775,
+          "Quartz": 12961.199999998658,
+          "CrudeOil": 5761.200000000762,
+          "IceWater": 11520.800000001524,
+          "Iron": 2.0,
+          "Copper": 2879.999999999833,
+          "Steel": 3393.5428571430966,
+          "Silicon": 2880.399999999572,
+          "Fuel": 7919.1999999980635,
+          "IronPlate": 0.2857142857142857,
+          "Pipe": 1028.428571428803,
+          "Chip": 2519.4000000002848,
+          "FuelTank": 668.3428571428944
+        },
+        "credits": 215880.0,
+        "shipped_rocket": 359.80000000004753,
+        "shipped_hull": 0.0,
+        "shipped_total": 359.80000000004753,
+        "parts_produced": 8020.485714286499
+      }
+    }
+  ]
+}

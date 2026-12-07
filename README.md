@@ -24,6 +24,18 @@
   - `TapSystem.cs` — タップ強化・クリティカル・コンボ・星のかけら、オフライン進行、数値フォーマット
 - `Assets/Scripts/Unity/` — Unity 側の入口（MonoBehaviour）。画面と演出はここから足す
 
+## Core のビルド・テスト（Unity Editor 不要）
+
+`Assets/Scripts/Core/` は UnityEngine に依存しないので、.NET SDK 8 だけでビルド・テストできる。GitHub Actions（`.github/workflows/core-tests.yml`）が push / PR ごとに同じことを実行する。
+
+```bash
+dotnet build Core/WakuseiKojocho.Core.csproj          # netstandard2.1 / C# 9（Unity 6 と同じ言語バージョン）
+dotnet test Tests/WakuseiKojocho.Core.Tests          # xUnit
+```
+
+- `Core/WakuseiKojocho.Core.csproj` は `Assets/Scripts/Core/*.cs` をリンク参照する（ファイルの複製はしない）。Unity のビルドには関与しない
+- パリティテスト：`Tools/parity_scenario.py` が `Tools/balance_sim.py` の生産・出荷を回して `Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json` を作り、C# の `FactorySim.Tick` と比べる。`balance_sim.py` の数値を変えたら `python3 Tools/parity_scenario.py > Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json` で作り直す（CI はテスト前に自動で作り直す）
+
 ## 進め方
 
 - 実装は Muse が直接コードを書き、PR を出す（2026-12-07 決定の方式B）

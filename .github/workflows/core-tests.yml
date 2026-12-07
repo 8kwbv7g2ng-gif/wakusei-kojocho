@@ -1,0 +1,41 @@
+name: core-tests
+
+# Unity Editor なしで Assets/Scripts/Core のロジックをビルド・テストする。
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # balance_sim.py から期待値を作り直す。C# とシミュレーションがずれるとパリティテストが落ちる
+      - name: Regenerate parity fixture from balance_sim.py
+        run: |
+          python3 Tools/parity_scenario.py > Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json
+          if ! git diff --quiet -- Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json; then
+            echo "::warning file=Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json::コミット済みの fixture が balance_sim.py と一致しません。python3 Tools/parity_scenario.py で作り直してコミットしてください (テストは作り直した値で実行します)"
+          fi
+
+      - name: Build Core (netstandard2.1, C# 9)
+        run: dotnet build Core/WakuseiKojocho.Core.csproj -c Release
+
+      - name: Test
+        run: dotnet test Tests/WakuseiKojocho.Core.Tests/WakuseiKojocho.Core.Tests.csproj -c Release --logger "console;verbosity=normal"
