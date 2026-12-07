@@ -1,0 +1,227 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using WakuseiKojocho.Core;
+
+namespace WakuseiKojocho.UnitySide
+{
+    /// <summary>
+    /// 誤操作の防止と案内。GameUI の続き (partial)。
+    /// - 船部品が必要数に届いた瞬間のバナーと、その組立機へのレシピ切替の促し (生産は止めない)
+    /// - 高額設備の撤去の2段階確認 (右クリック・撤去ボタン共通)
+    /// - Esc / Android の戻るボタンの階層 (パネルを閉じる → モードを解除 → 終了の確認)
+    /// ルール (完了の判定・切替先・確認が要る設備) は Core にあり、ここは表示と入力だけ。
+    /// </summary>
+    public sealed partial class GameUI
+    {
+        // ---------------- 船部品の完成 ----------------
+
+        private const string SwitchFrameName = "SwitchFrame";
+        private static readonly Color SwitchFrameColor = new Color(0.56f, 0.84f, 0.81f, 1f); // 内訳の「完了」の色 (#8FD6CF)
+        private const float CompletionBannerSeconds = 6f;
+
+        private readonly ShipPartCompletionTracker _completionTracker = new ShipPartCompletionTracker();
+        // 必要数に届いた船部品 -> 切替先のおすすめ (0.25 秒ごとに作り直す。マスごとに内訳を計算し直さないため)
+        private readonly Dictionary<ResourceId, ResourceId> _switchSuggest = new Dictionary<ResourceId, ResourceId>();
+        private float _importantBannerUntil; // この時刻までは「ライン復旧！」などの軽いバナーで上書きしない
+
+        private void ShowBanner(string text, float seconds, bool important = false)
+        {
+            _bannerText = text;
+            _bannerUntil = Time.time + seconds;
+            if (important) _importantBannerUntil = _bannerUntil;
+        }
+
+        private void RefreshSwitchSuggestions(GameState s)
+        {
+            _switchSuggest.Clear();
+            foreach (var part in FactorySim.ShipRequirementBreakdown(s))
+            {
+                if (!part.Done) continue;
+                var to = FactorySim.SuggestRecipeSwitch(s, part.Part);
+                if (to.HasValue) _switchSuggest[part.Part] = to.Value;
+            }
+        }
+
+        /// <summary>この設備に勧めるレシピ切替先 (組立機が必要数に届いた船部品を作っているときだけ)。</summary>
+        private ResourceId? SwitchSuggestion(PlacedFacility f)
+        {
+            if (f == null || f.Kind != FacilityKind.Assembler || !f.Recipe.HasValue) return null;
+            return _switchSuggest.TryGetValue(f.Recipe.Value, out var to) ? to : (ResourceId?)null;
+        }
+
+        /// <summary>マスの状態欄に出す一言 (切替を勧めるときだけ)。</summary>
+        private string SwitchHint(PlacedFacility f) => SwitchSuggestion(f).HasValue ? "必要数到達→切替" : "";
+
+        /// <summary>
+        /// 船部品が必要数に届いた瞬間にバナーで知らせる。まだ未完成の部品があれば切替先も添える
+        /// (ロケット部品・船体パネルの片方だけが届いたときも同じ)。全部届いたら脱出の案内にする。
+        /// </summary>
+        private void CheckShipPartCompletion(GameState s)
+        {
+            var newly = _completionTracker.Poll(s);
+            if (newly.Count == 0) return;
+            if (FactorySim.CanEscape(s))
+            {
+                ShowBanner("船の部品がすべて揃った！「脱出する」で次の惑星へ", CompletionBannerSeconds, important: true);
+                return;
+            }
+            var names = new List<string>();
+            foreach (var id in newly) names.Add(ResourceCatalog.All[id].Name);
+            var to = FactorySim.SuggestRecipeSwitch(s, newly[0]);
+            string next = to.HasValue
+                ? $"作っている組立機は「{ResourceCatalog.All[to.Value].Name}」へのレシピ切替がおすすめ (枠の付いた組立機)。"
+                : "";
+            ShowBanner($"{string.Join("・", names)}が必要数に届いた！ {next}作り続けた分は通常の製品として出荷される",
+                CompletionBannerSeconds, important: true);
+        }
+
+        // ---------------- 撤去の確認 ----------------
+
+        private const float RemoveConfirmSeconds = 3f;
+        private int _removeArmCell = -1;
+        private float _removeArmUntil = -1f;
+
+        private bool IsRemoveArmed(int cell) => _removeArmCell == cell && Time.time <= _removeArmUntil;
+
+        /// <summary>確認待ちの時間切れ: 撤去ボタンの文言を戻す。</summary>
+        private void ExpireRemoveArm()
+        {
+            if (_removeArmCell < 0 || Time.time <= _removeArmUntil) return;
+            int cell = _removeArmCell;
+            _removeArmCell = -1;
+            if (_selectedCell == cell) RefreshInfo();
+        }
+
+        private void CancelRemoveArm()
+        {
+            if (_removeArmCell < 0) return;
+            int cell = _removeArmCell;
+            _removeArmCell = -1;
+            if (_selectedCell == cell) RefreshInfo();
+        }
+
+        /// <summary>
+        /// 撤去の入口 (右クリック・撤去ボタン共通)。高額な設備 (FactorySim.RemovalNeedsConfirm) は
+        /// 1回目で確認待ちにして、数秒以内に同じ設備へもう一度で撤去する。安い設備は即撤去。
+        /// again は確認の文言に入れる操作名 (例: 「もう一度右クリック」)。撤去したら true。
+        /// </summary>
+        private bool RequestRemove(int cell, string again)
+        {
+            var s = State;
+            if (s == null || !s.Facilities.TryGetValue(cell, out var fac)) return false;
+            string name = KindName(fac.Kind) + (fac.Recipe.HasValue ? $" ({ResourceCatalog.All[fac.Recipe.Value].Name})" : "");
+            if (FactorySim.RemovalNeedsConfirm(fac) && !IsRemoveArmed(cell))
+            {
+                _removeArmCell = cell;
+                _removeArmUntil = Time.time + RemoveConfirmSeconds;
+                ShowBanner($"{again}で撤去: {name}  戻るのは {NumFormat.Jp(fac.PaidAmount / 2)} Cr (払った額の50%。強化費は戻らない)",
+                    RemoveConfirmSeconds);
+                if (_selectedCell == cell) RefreshInfo(); // 撤去ボタンの文言を「もう一度で撤去」に
+                return false;
+            }
+            _removeArmCell = -1;
+            double refund = RemoveFacility(cell);
+            if (refund < 0) return false;
+            HideTooltip();
+            ShowBanner($"撤去: {name}  +{NumFormat.Jp(refund)} Cr (払った額の50%)", 2f);
+            return true;
+        }
+
+        // ---------------- Esc / 戻るボタン ----------------
+
+        /// <summary>Esc / 戻るボタン1回でやること (上から1つだけ)。</summary>
+        internal enum BackAction
+        {
+            CloseQuitDialog, CloseReport, CloseUpgrade,         // ① 開いているパネルを閉じる
+            CancelBuildMode, CancelConfirm, HideCursor,          // ② モードを解除する
+            AskQuit,                                             // ③ 終了の確認を出す
+            None                                                 // 終了できない環境 (WebGL・iOS) で何も開いていない
+        }
+
+        /// <summary>
+        /// Esc / 戻るの階層: ① パネル (終了の確認・不在中レポート・アップグレード) を閉じる
+        /// → ② 配置モード・撤去や脱出の確認待ち・キーボードのカーソルを解除 → ③ 終了の確認を出す。
+        /// </summary>
+        internal static BackAction ResolveBack(bool quitDialogOpen, bool reportOpen, bool upgradeOpen,
+            bool buildMode, bool confirmArmed, bool cursorVisible, bool quitSupported)
+        {
+            if (quitDialogOpen) return BackAction.CloseQuitDialog;
+            if (reportOpen) return BackAction.CloseReport;
+            if (upgradeOpen) return BackAction.CloseUpgrade;
+            if (buildMode) return BackAction.CancelBuildMode;
+            if (confirmArmed) return BackAction.CancelConfirm;
+            if (cursorVisible) return BackAction.HideCursor;
+            return quitSupported ? BackAction.AskQuit : BackAction.None;
+        }
+
+        /// <summary>
+        /// アプリを自分で閉じてよい環境か。WebGL は Application.Quit が効かず、iOS は自分で終了しない決まりなので出さない。
+        /// </summary>
+        private static bool QuitSupported()
+            => Application.platform != RuntimePlatform.WebGLPlayer && Application.platform != RuntimePlatform.IPhonePlayer;
+
+        private bool IsQuitDialogOpen() => _quitPanel != null && _quitPanel.activeSelf;
+
+        /// <summary>Esc (PC) / 戻るボタン (Android。旧 Input Manager では Esc として届く)。</summary>
+        private void OnEscapeKey()
+        {
+            bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil;
+            switch (ResolveBack(IsQuitDialogOpen(), _reportPanel != null && _reportPanel.activeSelf,
+                        _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported()))
+            {
+                case BackAction.CloseQuitDialog: _quitPanel.SetActive(false); break;
+                case BackAction.CloseReport: _reportPanel.SetActive(false); break;
+                case BackAction.CloseUpgrade: _upgradePanel.SetActive(false); break;
+                case BackAction.CancelBuildMode: CancelBuildMode(); break;
+                case BackAction.CancelConfirm:
+                    CancelRemoveArm();
+                    _escapeArmUntil = -1;
+                    ShowBanner("確認を取り消した", 1.5f);
+                    break;
+                case BackAction.HideCursor:
+                    _cursorVisible = false;
+                    RefreshSelectionVisuals();
+                    break;
+                case BackAction.AskQuit: OpenQuitDialog(); break;
+            }
+        }
+
+        private GameObject _quitPanel;
+
+        private void BuildQuitPanel(Transform root)
+        {
+            _quitPanel = MakePanel(root, PanelColor);
+            SetAnchors((RectTransform)_quitPanel.transform, new Vector2(0.33f, 0.35f), new Vector2(0.67f, 0.65f), Vector2.zero, Vector2.zero);
+            UiSkin.StylePanel(_quitPanel, PanelColor, OverlayPanelAlpha);
+            var layout = _quitPanel.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(20, 20, 20, 20);
+            layout.spacing = 10;
+            layout.childForceExpandHeight = false;
+            MakeText(_quitPanel.transform, "ゲームを終了しますか？", 28, TextAlignmentOptions.Center);
+            MakeText(_quitPanel.transform, "進行は保存されます。終了中も工場はオフラインで動きます", 18, TextAlignmentOptions.Center);
+            MakeButton(_quitPanel.transform, "終了する", AccentOrange, QuitGame, 20, 52);
+            MakeButton(_quitPanel.transform, "続ける", AccentTeal, () => _quitPanel.SetActive(false), 20, 52);
+            _quitPanel.SetActive(false);
+        }
+
+        private void OpenQuitDialog()
+        {
+            if (_quitPanel == null) return;
+            HideTooltip();
+            _quitPanel.SetActive(true);
+            _quitPanel.transform.SetAsLastSibling();
+        }
+
+        private void QuitGame()
+        {
+            if (State != null) SaveSystem.Save(State);
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+    }
+}
