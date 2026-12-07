@@ -183,17 +183,27 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>選択状態の枠を出す / 消す (無ければ作る)。</summary>
         public static void SetSelected(Component target, bool selected, int radius = 10)
+            => SetFrame(target, SelectFrameName, SelectFrameColor, selected, radius, 3);
+
+        /// <summary>
+        /// 名前つきの枠を出す / 消す (無ければ作る)。inset で内側へ寄せると、ほかの枠と重ねても両方見える。
+        /// </summary>
+        public static void SetFrame(Component target, string name, Color color, bool on, int radius = 10,
+            int thickness = 3, float inset = 0f)
         {
             if (target == null) return;
-            var t = target.transform.Find(SelectFrameName);
+            var t = target.transform.Find(name);
             if (t == null)
             {
-                if (!selected) return;
-                var frame = AddFrame(target.gameObject, SelectFrameName, SelectFrameColor, radius, 3);
+                if (!on) return;
+                var frame = AddFrame(target.gameObject, name, color, radius, thickness);
+                var rt = (RectTransform)frame.transform;
+                rt.offsetMin = new Vector2(inset, inset);
+                rt.offsetMax = new Vector2(-inset, -inset);
                 t = frame.transform;
             }
-            if (t.gameObject.activeSelf != selected) t.gameObject.SetActive(selected);
-            if (selected) t.SetAsLastSibling(); // 後から足したアイコンより手前に出す
+            if (t.gameObject.activeSelf != on) t.gameObject.SetActive(on);
+            if (on) t.SetAsLastSibling(); // 後から足したアイコンより手前に出す
         }
     }
 
@@ -209,6 +219,8 @@ namespace WakuseiKojocho.UnitySide
 
         public void OnPointerDown(PointerEventData eventData)
         {
+            // ボタンが反応するのは左クリック (タッチ) だけなので、押下の枠も左だけ (右クリックで枠が出ないように)
+            if (eventData.button != PointerEventData.InputButton.Left) return;
             if (Target != null && !Target.IsInteractable()) return;
             Show(true);
         }

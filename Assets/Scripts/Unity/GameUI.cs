@@ -19,8 +19,10 @@ namespace WakuseiKojocho.UnitySide
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること
     /// - そのフォントアセットに ⚡・⚠・⬆・★ の記号グリフが含まれているか確認すること (無いと豆腐になる)
     /// - 演出 (タップのポップアップ、ラインの流れ) は別コンポーネントで足す
+    ///
+    /// PC (Steam) 向けのキー・マウス操作は GameUI.PcInput.cs にある (同じクラスの続き)。
     /// </summary>
-    public sealed class GameUI : MonoBehaviour
+    public sealed partial class GameUI : MonoBehaviour
     {
         [SerializeField] private GameBootstrap bootstrap;
         [SerializeField] private TMP_FontAsset fontAsset;
@@ -115,6 +117,9 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
 
+            HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
+            UpdateTooltipPosition();
+
             _refreshTimer -= Time.deltaTime;
             if (_refreshTimer <= 0)
             {
@@ -130,6 +135,7 @@ namespace WakuseiKojocho.UnitySide
                 else UpdateInfoText();
                 if (_upgradePanel.activeSelf) RefreshUpgradePanel();
                 RefreshSelectionVisuals();
+                RefreshTooltip();
             }
 
             _saveTimer -= Time.deltaTime;
@@ -169,6 +175,9 @@ namespace WakuseiKojocho.UnitySide
             img.color = color;
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = img;
+            // クリックしたボタンが「選択中」として残らないようにする。残ると Enter/Space で同じボタンが
+            // もう一度押され、矢印キーでもボタン間を移動してしまい、グリッドのカーソル操作とぶつかる
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
             var tmp = MakeText(go.transform, label, fontSize, TextAlignmentOptions.Center);
             tmp.raycastTarget = false;
             // ラベルはボタンいっぱいに広げる (長い文言がボタンの幅で折り返すように)
@@ -435,6 +444,9 @@ namespace WakuseiKojocho.UnitySide
             MakeButton(_reportPanel.transform, "閉じる", AccentTeal, () => _reportPanel.SetActive(false));
             _reportPanel.SetActive(false);
 
+            // 設備のホバー情報 (PC 向け)。どのパネルよりも手前に出すので最後に作る
+            BuildTooltip(canvas);
+
             RebuildGrid();
             RefreshResources(force: true);
             RefreshSelectionVisuals();
@@ -482,16 +494,20 @@ namespace WakuseiKojocho.UnitySide
 
         private void AddPaletteButton(Transform parent, string label, FacilityKind kind)
         {
-            var btn = MakeButton(parent, label, CellColor, () =>
-            {
-                _paletteKind = kind;
-                _buildMode = true; // パレットを選んだら建設モードに入る
-                _selectedCell = -1;
-                RefreshInfo();
-                RefreshSelectionVisuals();
-            }, 18);
+            var btn = MakeButton(parent, label, CellColor, () => SelectPalette(kind), 18);
+            AttachKeyHint(btn, kind);
             AttachIcon(btn, IconLibrary.Facility(kind), 34);
             _paletteButtons[kind] = btn;
+        }
+
+        /// <summary>パレットで設備を選ぶ (ボタン・数字キー共通)。選んだら建設モードに入る。</summary>
+        private void SelectPalette(FacilityKind kind)
+        {
+            _paletteKind = kind;
+            _buildMode = true; // パレットを選んだら建設モードに入る
+            _selectedCell = -1;
+            RefreshInfo();
+            RefreshSelectionVisuals();
         }
 
         /// <summary>
@@ -511,6 +527,7 @@ namespace WakuseiKojocho.UnitySide
                 UiSkin.SetSelected(kv.Value, sel);
             }
             foreach (var kv in _cells) UiSkin.SetSelected(kv.Value.Button, kv.Key == _selectedCell);
+            RefreshCursorVisual(); // キーボードのカーソル (PC 向け)
         }
 
         // ---------------- グリッド ----------------
@@ -522,6 +539,9 @@ namespace WakuseiKojocho.UnitySide
             _gridDirty = false;
             foreach (Transform child in _gridRoot) Destroy(child.gameObject);
             _cells.Clear();
+            // 消したマスからはポインタの「出た」が届かないので、ホバーはここで切る (マウスが乗っていれば作り直したマスに入り直す)
+            _hoverCell = -1;
+            HideTooltip();
 
             var layout = _gridRoot.GetComponent<GridLayoutGroup>();
             layout.constraintCount = s.GridSize;
@@ -545,6 +565,7 @@ namespace WakuseiKojocho.UnitySide
                     SetupCellIcons(s, cell, view);
                     UpdateCell(s, cell, view, connected, null, null, 0f);
                     _cells[cell] = view;
+                    AttachCellPointer(btn, cell); // マウスホバー (ツールチップ・右クリック撤去の対象)
                 }
             }
             RefreshSelectionVisuals();
@@ -919,15 +940,7 @@ namespace WakuseiKojocho.UnitySide
 
             int cell = _selectedCell;
             MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);
-            MakeButton(_recipeChips, "撤去", AccentOrange, () =>
-            {
-                // 返金は「実際に払った額」の50% (レシピ切替で返金が増える抜け道を塞ぐ)
-                s.Credits += fac.PaidAmount / 2;
-                s.Facilities.Remove(cell);
-                _selectedCell = -1;
-                _gridDirty = true;
-                RefreshInfo();
-            }, 16);
+            MakeButton(_recipeChips, "撤去", AccentOrange, () => RemoveFacility(cell), 16);
 
             // レシピ切替チップ (生産設備のみ)
             if (fac.Recipe.HasValue)
@@ -965,6 +978,23 @@ namespace WakuseiKojocho.UnitySide
                     if (!chip.interactable && chipIcon != null) chipIcon.color = new Color(1f, 1f, 1f, 0.35f);
                 }
             }
+        }
+
+        /// <summary>
+        /// 設備を撤去する (撤去ボタン・右クリック共通)。返金は「実際に払った額」の50%
+        /// (レシピ切替で返金が増える抜け道を塞ぐ)。戻り値は返金額 (設備が無ければ -1)。
+        /// </summary>
+        private double RemoveFacility(int cell)
+        {
+            var s = State;
+            if (s == null || !s.Facilities.TryGetValue(cell, out var fac)) return -1;
+            double refund = fac.PaidAmount / 2;
+            s.Credits += refund;
+            s.Facilities.Remove(cell);
+            if (_selectedCell == cell) _selectedCell = -1;
+            _gridDirty = true;
+            RefreshInfo();
+            return refund;
         }
 
         // ---------------- HUD / 資源 ----------------
