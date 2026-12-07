@@ -55,6 +55,7 @@ namespace WakuseiKojocho.UnitySide
             public bool escapeExplained;
             public List<AutoSellEntry> autoSell = new List<AutoSellEntry>();
             public double autoSellKeepDefault = 100;
+            public int freePlacements;
         }
 
         public static void Save(GameState s)
@@ -76,7 +77,8 @@ namespace WakuseiKojocho.UnitySide
                 tutorialStep = (int)s.TutorialStep,
                 tutorialAcknowledged = s.TutorialAcknowledged,
                 escapeExplained = s.EscapeExplained,
-                autoSellKeepDefault = s.AutoSellKeepDefault
+                autoSellKeepDefault = s.AutoSellKeepDefault,
+                freePlacements = s.FreePlacements
             };
             foreach (var kv in s.AutoSellKeep) d.autoSell.Add(new AutoSellEntry { id = (int)kv.Key, keep = kv.Value });
             foreach (var kv in s.Inventory) d.inventory.Add(new InvEntry { id = (int)kv.Key, amount = kv.Value });
@@ -124,7 +126,8 @@ namespace WakuseiKojocho.UnitySide
                 TutorialStep = (TutorialStep)d.tutorialStep,
                 TutorialAcknowledged = d.tutorialAcknowledged,
                 EscapeExplained = d.escapeExplained,
-                AutoSellKeepDefault = d.autoSellKeepDefault > 0 ? d.autoSellKeepDefault : 100
+                AutoSellKeepDefault = d.autoSellKeepDefault > 0 ? d.autoSellKeepDefault : 100,
+                FreePlacements = d.freePlacements
             };
             if (d.autoSell != null) foreach (var e in d.autoSell) s.AutoSellKeep[(ResourceId)e.id] = e.keep;
             foreach (var e in d.inventory) s.Inventory[(ResourceId)e.id] = e.amount;

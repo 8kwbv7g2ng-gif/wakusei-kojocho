@@ -15,7 +15,7 @@ namespace WakuseiKojocho.Core
         /// 設備の価格。価格の上昇は「同じ設備・同じレシピ」の所有数で数える
         /// (カテゴリ全体で数えると多品種の工場が買えなくなるため)。
         /// </summary>
-        public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe, GameState s = null)
+        public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe)
         {
             if (kind == FacilityKind.Belt) return 15; // ベルトは固定価格 (延長ケーブル扱い)
             double baseCost = kind switch
@@ -50,7 +50,7 @@ namespace WakuseiKojocho.Core
 
         /// <summary>設備のレベル強化費: 基準価格 x 2^Lv。生産は Lv に比例して +100%/Lv。</summary>
         public static double FacilityLevelUpCost(PlacedFacility f, GameState s = null)
-            => Math.Floor(FacilityCost(f.Kind, f.Recipe, 0, s) * Math.Pow(2.0, f.Level));
+            => Math.Floor(FacilityCost(f.Kind, f.Recipe, 0) * Math.Pow(2.0, f.Level));
 
         public static bool TryLevelUp(GameState s, int cell)
         {
@@ -198,6 +198,20 @@ namespace WakuseiKojocho.Core
             if (s.FrontierUpgrades.TryGetValue("overclock", out var lv)) boost += 0.06 * lv;
             if (s.StarUpgrades.TryGetValue("star_production", out var slv)) boost += 0.06 * slv;
             return boost;
+        }
+
+        /// <summary>全設備を一括整備する (組立機の解放後に使える後半の手間対策)。戻り値は整備した基数。</summary>
+        public static int MaintainAll(GameState s)
+        {
+            double cap = FrontierTree.MaintenanceCap(s);
+            int n = 0;
+            foreach (var kv in s.Facilities)
+            {
+                var f = kv.Value;
+                if (f.Recipe == null) continue;
+                if (f.MaintainedSecondsLeft < cap) { f.MaintainedSecondsLeft = cap; n++; }
+            }
+            return n;
         }
 
         /// <summary>「手伝い」ブーストの持続秒数。</summary>
@@ -400,7 +414,7 @@ namespace WakuseiKojocho.Core
             double earned = 0;
             // 出荷優先は動的: 必要数に届いていない船の部品を先にし、その中では
             // 進捗率の低い (遅れている) 側を先にする。届いた側は通常製品と同じ扱い
-            double need = ShipRequirement(s.PlanetIndex);
+            double need = ShipRequirement(s);
             double Progress(ResourceId id) => id == ResourceId.RocketPart ? s.ShippedRocketParts / need
                 : id == ResourceId.HullPanel ? s.ShippedHullPanels / need : 1.0;
             int ShipGroup(ResourceDef d)
@@ -413,8 +427,14 @@ namespace WakuseiKojocho.Core
             {
                 int g = ShipGroup(a).CompareTo(ShipGroup(b));
                 if (g != 0) return g;
-                if (ShipGroup(a) == 0) return Progress(a.Id).CompareTo(Progress(b.Id));
-                return ShipPriority(a.Id).CompareTo(ShipPriority(b.Id));
+                if (ShipGroup(a) == 0)
+                {
+                    int p = Progress(a.Id).CompareTo(Progress(b.Id));
+                    if (p != 0) return p;
+                }
+                // 同順位はカタログ順 (Id) で決める (List.Sort は不安定なので決定的にする)。
+                // 完成済みの船部品は通常製品と同格になる
+                return a.Id.CompareTo(b.Id);
             });
             foreach (var def in ordered)
             {
@@ -451,14 +471,15 @@ namespace WakuseiKojocho.Core
         /// </summary>
         public static double DevelopmentRate(GameState s)
         {
-            double need = ShipRequirement(s.PlanetIndex);
+            double need = ShipRequirement(s);
             double r = Math.Min(s.ShippedRocketParts / need, 1.0);
             double h = Math.Min(s.ShippedHullPanels / need, 1.0);
             return (r + h) / 2.0;
         }
 
-        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。惑星ごとの伸びは x1.3。現実的なプレイモデルで標準 70h/62h/49h と周回ごとに縮む。</summary>
-        public static double ShipRequirement(int planetIndex) => 1300.0 * Math.Pow(1.3, planetIndex);
+        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。惑星ごとの伸びは x1.2、ツリー「船体設計の最適化」で -4%/回。</summary>
+        public static double ShipRequirement(GameState s)
+            => 1300.0 * Math.Pow(1.2, s.PlanetIndex) * FrontierTree.ShipRequirementMultiplier(s);
 
         public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
 
@@ -481,7 +502,8 @@ namespace WakuseiKojocho.Core
             s.ShippedRocketParts = 0;
             s.ShippedHullPanels = 0;
             s.TotalShippedProducts = 0;
-            s.GridSize = FrontierTree.StartGridSize(s); // 開拓ツリー「設計図の持ち越し」
+            s.GridSize = 5;
+            s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
             return gain;
         }
@@ -548,7 +570,7 @@ namespace WakuseiKojocho.Core
             return (planetIndex, ResourceCatalog.All[id].MadeBy) switch
             {
                 (1, FacilityKind.Miner) => 1.5,
-                (1, FacilityKind.Smelter) => 0.6,
+                (1, FacilityKind.Smelter) => 0.8,
                 (2, FacilityKind.Smelter) => 1.5,
                 (2, FacilityKind.Miner) => 0.7,
                 _ => 1.0

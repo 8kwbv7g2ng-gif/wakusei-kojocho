@@ -83,6 +83,7 @@ class State:
         self.shipped_total = 0.0
         self.planet = 0
         self.tree = {}  # 開拓ツリー: node id -> level
+        self.free_left = 0
 
     def count(self, kind, recipe=None):
         return sum(1 for f in self.facilities if f["kind"] == kind and (recipe is None or f["recipe"] == recipe))
@@ -92,10 +93,11 @@ class State:
         n = self.count(kind) if recipe is None else self.count(kind, recipe)
         return math.floor(BASE_COST[kind] * 1.9 ** n)
 
-PLANET_MOD = {1: {"Miner": 1.5, "Smelter": 0.6}, 2: {"Smelter": 1.5, "Miner": 0.7}}
+PLANET_MOD = {1: {"Miner": 1.5, "Smelter": 0.8}, 2: {"Smelter": 1.5, "Miner": 0.7}}
 
-def ship_need(planet):
-    return SHIP_NEED * 1.3 ** planet
+def ship_need(planet, tree=None):
+    mult = 0.96 ** (tree or {}).get("ship_optimization", 0)
+    return SHIP_NEED * 1.2 ** planet * mult
 
 def start_level(s, kind):
     """開拓ツリー「熟練工」: 採掘機・精錬炉が Lv2 で建つ。"""
@@ -179,8 +181,11 @@ def bot_buy(s, scale):
     """1回の買い物判定。買えたら True。"""
     # 1) 鉱脈に採掘機
     for vi, vres in enumerate(s.veins):
-        if vi not in s.mined_veins and s.credits >= s.fac_cost("Miner", vres):
-            s.credits -= s.fac_cost("Miner", vres)
+        cost = 0 if s.free_left > 0 else s.fac_cost("Miner", vres)
+        if vi not in s.mined_veins and s.credits >= cost:
+            s.credits -= cost
+            if cost == 0 and s.free_left > 0:
+                s.free_left -= 1
             s.facilities.append({"kind": "Miner", "recipe": vres, "level": start_level(s, "Miner")})
             s.mined_veins.add(vi)
             return True
@@ -212,9 +217,11 @@ def bot_buy(s, scale):
         want = scale if R[rid][0] in ("Material", "Part") else max(1, scale - 1)
         if rid in ("RocketPart", "HullPanel"):
             want = max(1, scale - 1)
-        cost = s.fac_cost(kind, rid)
+        cost = 0 if s.free_left > 0 else s.fac_cost(kind, rid)
         if s.count(kind, rid) < want and s.credits >= cost:
             s.credits -= cost
+            if cost == 0 and s.free_left > 0:
+                s.free_left -= 1
             s.facilities.append({"kind": kind, "recipe": rid, "level": start_level(s, kind)})
             return True
     # 5) 設備レベル強化 (安い順: 採掘機 -> 組立機)
@@ -245,14 +252,17 @@ def sell_surplus(s, buffer=100):
 TREE_COSTS = {
     "start_credits": [20], "blueprint_carryover": [40],
     "offline_efficiency": [20, 40, 80], "offline_cap": [40, 80],
-    "maintenance_duration": [20, 40], "product_rate": [40, 80],
-    "skilled_workers": [80],
+    "product_rate": [40, 80], "skilled_workers": [40],
+    "ship_optimization": [100, 160, 256, 410, 655, 1049, 1678, 2684, 4295, 6872],
 }
 # ツリーの自動購入方針 (製品レートと自律制御を優先する買い方)
 BUY_ORDER = ["product_rate", "offline_efficiency", "product_rate",
-             "offline_efficiency", "offline_efficiency", "blueprint_carryover",
-             "skilled_workers", "start_credits", "offline_cap",
-             "maintenance_duration", "offline_cap", "maintenance_duration"]
+             "skilled_workers", "offline_efficiency", "offline_efficiency",
+             "blueprint_carryover", "start_credits", "offline_cap", "offline_cap",
+             "ship_optimization", "ship_optimization", "ship_optimization",
+             "ship_optimization", "ship_optimization", "ship_optimization",
+             "ship_optimization", "ship_optimization", "ship_optimization",
+             "ship_optimization"]
 
 def buy_tree(s, frontier):
     """開拓データを BUY_ORDER の順に使ってツリーを買う。使った額を引いた残りを返す。"""
@@ -274,7 +284,8 @@ def reset_for_planet(s, planet):
     s.shipped = {"RocketPart": 0.0, "HullPanel": 0.0}
     s.shipped_total = 0.0
     s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
-    s.grid = 6 if s.tree.get("blueprint_carryover") else 5
+    s.grid = 5
+    s.free_left = 12 if s.tree.get("blueprint_carryover") else 0
     pool = vein_pool(planet, s.grid)
     count = max(5 + planet, len(pool))
     s.veins = list(pool) + [pool[i % len(pool)] for i in range(count - len(pool))]
@@ -290,7 +301,7 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
     dt = 10.0
     day_len = 86400.0
     session_len = session_minutes * 60
-    need = ship_need(s.planet)
+    need = ship_need(s.planet, s.tree)
     t = 0.0
     end = max_days * day_len
     scale = 1
@@ -298,8 +309,8 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
     offline_elapsed = 0.0
     base_eff = 0.5 + 0.1 * s.tree.get("offline_efficiency", 0)
     maint_eff = min(1.0, base_eff + 0.25)
-    maint_cap = (8 + 2 * s.tree.get("maintenance_duration", 0)) * 3600.0
-    offline_cap = (8 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
+    maint_cap = (11 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
+    offline_cap = (11 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
     while t < end:
         tod = t % day_len
         in_session = any(st * 60 <= tod < st * 60 + session_len for st in schedule)
@@ -341,7 +352,7 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
         t += dt
     return None
 
-def run_campaign(kind="standard", planets=3):
+def run_campaign(kind="standard", planets=4):
     """複数惑星の連続実行。ツリーは惑星の合間に自動で買う。"""
     s = State()
     frontier = 0.0

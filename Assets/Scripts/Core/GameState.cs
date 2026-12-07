@@ -86,6 +86,8 @@ namespace WakuseiKojocho.Core
         public Dictionary<ResourceId, double> AutoSellKeep = new Dictionary<ResourceId, double>();
         /// <summary>自動売却の残量 (全資源共通の既定値)。</summary>
         public double AutoSellKeepDefault = 100;
+        /// <summary>設計図の持ち越し: 次の惑星で無料で置ける生産設備の残り数。</summary>
+        public int FreePlacements = 0;
 
         // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
         [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
@@ -124,6 +126,7 @@ namespace WakuseiKojocho.Core
                 TutorialAcknowledged = TutorialAcknowledged,
                 EscapeExplained = EscapeExplained,
                 AutoSellKeepDefault = AutoSellKeepDefault,
+                FreePlacements = FreePlacements,
                 ComboTimer = ComboTimer,
                 ComboDecayAcc = ComboDecayAcc,
                 ComboCount = ComboCount

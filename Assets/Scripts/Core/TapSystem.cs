@@ -119,8 +119,10 @@ namespace WakuseiKojocho.Core
             public System.Collections.Generic.Dictionary<ResourceId, double> Produced =
                 new System.Collections.Generic.Dictionary<ResourceId, double>();
             /// <summary>整備のおかげで余分に生産できた推定量 (資源ごと)。</summary>
-            public System.Collections.Generic.Dictionary<ResourceId, double> MaintenanceBonus =
-                new System.Collections.Generic.Dictionary<ResourceId, double>();
+            // 整備の寄与: 船の部品 (ロケット部品+船体パネル) の生産差分 (反実仮想との差引き、マイナスも含む)
+            public double MaintenanceShipParts;
+            // 整備なし比 (%)。反実仮想側の船部品生産が 0 のときは 0
+            public double MaintenanceShipPercent;
             public double RocketShipped;
             public double HullShipped;
         }
@@ -148,12 +150,14 @@ namespace WakuseiKojocho.Core
                 FactorySim.Tick(counterfactual, dt, offlineMode: true, cfProduced);
                 remaining -= dt;
             }
-            foreach (var kv in report.Produced)
-            {
-                double cf = cfProduced.TryGetValue(kv.Key, out var v) ? v : 0;
-                double diff = kv.Value - cf;
-                if (diff > 0) report.MaintenanceBonus[kv.Key] = diff;
-            }
+            // 寄与は船の部品だけを、段階またぎの合算やプラス分だけの切り取りなしで差引きする
+            double ShipOf(System.Collections.Generic.Dictionary<ResourceId, double> d)
+                => (d.TryGetValue(ResourceId.RocketPart, out var r) ? r : 0)
+                 + (d.TryGetValue(ResourceId.HullPanel, out var h) ? h : 0);
+            double shipActual = ShipOf(report.Produced);
+            double shipCf = ShipOf(cfProduced);
+            report.MaintenanceShipParts = shipActual - shipCf;
+            report.MaintenanceShipPercent = shipCf > 0 ? (shipActual - shipCf) / shipCf * 100.0 : 0;
             report.CreditsEarned = s.Credits - creditsBefore;
             report.RocketShipped = s.ShippedRocketParts - rocketBefore;
             report.HullShipped = s.ShippedHullPanels - hullBefore;

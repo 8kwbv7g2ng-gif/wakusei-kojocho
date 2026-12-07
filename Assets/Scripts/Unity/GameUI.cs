@@ -14,6 +14,7 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること
+    /// - そのフォントアセットに ⚡・⚠・⬆・★ の記号グリフが含まれているか確認すること (無いと豆腐になる)
     /// - 演出 (タップのポップアップ、ラインの流れ) は別コンポーネントで足す
     /// </summary>
     public sealed class GameUI : MonoBehaviour
@@ -40,6 +41,7 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _devText;
         private TextMeshProUGUI _planetText;
         private Button _escapeButton;
+        private Button _maintainAllButton;
         private TextMeshProUGUI _escapeLabel;
         private Transform _resourceList;
         private Transform _gridRoot;
@@ -184,7 +186,7 @@ namespace WakuseiKojocho.UnitySide
             leftLayout.spacing = 4;
             leftLayout.childForceExpandHeight = false;
             _resourceList = left.transform;
-            // 自動売却の残量 (全資源共通)。タップで 0/50/100/500/1000 を巡回
+            // 自動売却の残量 (全資源共通)。タップで 50/100/500/1000 を巡回
             var keepRow = new GameObject("KeepRow");
             keepRow.transform.SetParent(left.transform, false);
             var keepLayout = keepRow.AddComponent<HorizontalLayoutGroup>();
@@ -241,6 +243,14 @@ namespace WakuseiKojocho.UnitySide
             MakeButton(right.transform, "⬆ アップグレード", AccentTeal, () => { _upgradePanel.SetActive(true); RefreshUpgradePanel(); });
             _escapeButton = MakeButton(right.transform, "脱出する", AccentOrange, OnEscape);
             _escapeLabel = _escapeButton.GetComponentInChildren<TextMeshProUGUI>();
+            // 一括整備 (組立機の解放後に表示される後半の手間対策)
+            _maintainAllButton = MakeButton(right.transform, "一括整備", CellColor, () =>
+            {
+                if (State == null) return;
+                int n = FactorySim.MaintainAll(State);
+                _bannerText = n > 0 ? $"{n} 基を整備した (上限まで満タン)" : "全部整備済みだよ";
+                _bannerUntil = Time.time + 2f;
+            });
 
             // アップグレードパネル (オーバーレイ)
             _upgradePanel = MakePanel(root, PanelColor);
@@ -315,10 +325,8 @@ namespace WakuseiKojocho.UnitySide
                 sb.AppendLine($"生産: {ResourceCatalog.All[kv.Key].Name} +{NumFormat.Jp(kv.Value)}");
                 shown++;
             }
-            double maintTotal = 0;
-            foreach (var kv in r.MaintenanceBonus) maintTotal += kv.Value;
-            if (maintTotal >= 1)
-                sb.AppendLine($"整備のおかげで +{NumFormat.Jp(maintTotal)} 個 余分に生産できた");
+            if (r.MaintenanceShipParts >= 1)
+                sb.AppendLine($"整備のおかげで 船の部品 +{NumFormat.Jp(r.MaintenanceShipParts)} (整備なしより +{r.MaintenanceShipPercent:0}%)");
             _reportText.text = sb.ToString();
             _reportPanel.SetActive(true);
         }
@@ -526,9 +534,13 @@ namespace WakuseiKojocho.UnitySide
             else if (kind == FacilityKind.Processor) recipe = ResourceId.IronPlate;
             else if (kind == FacilityKind.Assembler) recipe = ResourceId.IndustrialMachine;
 
-            double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe), s);
+            double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
+            // 設計図の持ち越し: 生産設備は無料枠から置ける (ベルト・ポートは対象外)
+            bool useFree = s.FreePlacements > 0 && kind != FacilityKind.Belt && kind != FacilityKind.Port;
+            if (useFree) cost = 0;
             if (s.Credits < cost) return;
             s.Credits -= cost;
+            if (useFree) s.FreePlacements--;
             s.Facilities[cell] = new PlacedFacility
             {
                 Kind = kind,
@@ -605,7 +617,7 @@ namespace WakuseiKojocho.UnitySide
                             if (captured == fac.Recipe) return;
                             // レシピ切替は有料: 新レシピの現在価格と支払済み額の差額を払う
                             // (安い既定レシピで置いてから切り替える価格すり抜けを防ぐ)
-                            double newPrice = FactorySim.FacilityCost(fac.Kind, captured, FactorySim.CountOwned(s, fac.Kind, captured), s);
+                            double newPrice = FactorySim.FacilityCost(fac.Kind, captured, FactorySim.CountOwned(s, fac.Kind, captured));
                             double charge = Math.Max(0, newPrice - fac.PaidAmount);
                             if (s.Credits < charge) return;
                             s.Credits -= charge;
@@ -633,9 +645,12 @@ namespace WakuseiKojocho.UnitySide
             if (s == null) return;
             _planetText.text = $"惑星工場長 — {PlanetSetup.PlanetNames[Mathf.Min(s.PlanetIndex, PlanetSetup.PlanetNames.Length - 1)]}";
             _creditsText.text = $"{NumFormat.Jp(s.Credits)} Cr   ★{NumFormat.Jp(s.StarFragments)}   開拓データ {NumFormat.Jp(s.FrontierData)}";
-            double need = FactorySim.ShipRequirement(s.PlanetIndex);
+            double need = FactorySim.ShipRequirement(s);
             _devText.text = $"船の完成度 {FactorySim.DevelopmentRate(s) * 100:F0}%  (ロケット部品 {NumFormat.Jp(s.ShippedRocketParts)}/{NumFormat.Jp(need)} ・ 船体パネル {NumFormat.Jp(s.ShippedHullPanels)}/{NumFormat.Jp(need)})";
             bool can = FactorySim.CanEscape(s);
+            // 一括整備は組立機の解放 (部品500個生産) 後にだけ出す
+            if (_maintainAllButton != null)
+                _maintainAllButton.gameObject.SetActive(s.TotalPartsProduced >= FactorySim.AssemblerUnlockParts);
             _escapeButton.interactable = can;
             if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
                 _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
