@@ -7,10 +7,18 @@ Assets/Scripts/Core の数値・ロジックを Python に写したミラー。
 C# 側が正で、ここの定数は C# と一致させること。
 
 プレイヤーモデル (標準プレイヤー):
-- 1日3回 x 20分 のアクティブセッション (計1時間/日)
+- 1日3回 x 20分 のアクティブセッション (計1時間/日)。ヘビーは6回
 - セッション中は 2タップ/秒 で鉄鉱脈を手掘りし、買い物をする
 - セッション外はオフライン効率 50% で生産だけ進む
-- 買い物は固定の優先順位ポリシー (下の bot_buy)
+- 買い物は「稼働率とボトルネックを見る中級プレイヤー」(下の bot_buy / chase)
+- 設備はグリッドのマスに収まる分だけ置ける (足りなければグリッドを広げる)
+- 脱出はボタン操作なのでセッション中にだけ起き、次の惑星はそのセッションの続きから始まる
+
+使い方:
+  python3 balance_sim.py            キャンペーン (標準/ヘビー, 4惑星) のログ
+  python3 balance_sim.py --report   惑星0〜5 の脱出時間・組立機の数と稼働率・ツリーの表
+  python3 balance_sim.py --options  判断材料 A/B/C (必要数の伸び・開拓データ・最適化) の試算表
+  python3 balance_sim.py --compare  惑星専用部品の有無の比較
 """
 import math
 
@@ -92,6 +100,8 @@ class State:
         self.planet = 0
         self.tree = {}  # 開拓ツリー: node id -> level
         self.free_left = 0
+        self.util_acc = {}  # recipe -> [実生産サイクル, 目標サイクル] (惑星ごとの稼働率集計)
+        self.bought = {}    # kind -> その惑星で置いた基数
 
     def count(self, kind, recipe=None):
         return sum(1 for f in self.facilities if f["kind"] == kind and (recipe is None or f["recipe"] == recipe))
@@ -103,9 +113,15 @@ class State:
 
 PLANET_MOD = {1: {"Miner": 1.5, "Smelter": 0.8}, 2: {"Smelter": 1.5, "Miner": 0.7}}
 
+# ---- 判断用のつまみ (既定値 = C# の現行値。--options で A/B/C の影響を試算する) ----
+LATE_GROWTH = 1.2        # 惑星4以降の必要数の伸び (案A: 1.1)
+FRONTIER_PLANET_BONUS = 0.0  # 開拓データ獲得に掛ける (1 + この値 x 惑星番号) (案B: 0.25 など)
+SHIP_OPT_RATE = 0.96     # 船体設計の最適化 1Lv あたりの必要数倍率 (案C: 0.94)
+
 def ship_need(planet, tree=None):
-    mult = 0.96 ** (tree or {}).get("ship_optimization", 0)
-    return SHIP_NEED * 1.2 ** planet * mult
+    mult = SHIP_OPT_RATE ** (tree or {}).get("ship_optimization", 0)
+    growth = 1.2 ** min(planet, 3) * LATE_GROWTH ** max(0, planet - 3)
+    return SHIP_NEED * growth * mult
 
 def exclusive_hull_part(planet):
     """C# の PlanetSetup.ExclusiveHullPart: 1 グレイシアと 3 テンペスト以降。"""
@@ -148,6 +164,8 @@ def start_level(s, kind):
     """開拓ツリー「熟練工」: 採掘機・精錬炉が Lv2 で建つ。"""
     return 2 if kind in ("Miner", "Smelter") and s.tree.get("skilled_workers") else 1
 
+GRID_LIMIT = 10  # C# の FactorySim.GridSizeLimit
+
 def grid_expand_cost(size):
     return math.floor(20000 * 3 ** (size - 5))
 
@@ -178,6 +196,7 @@ def produce(s, dt):
         cycles = wants[i]
         for inp in recipe:
             cycles = min(cycles, wants[i] * ratio.get(inp, 1.0))
+        track_utilization(s, f, recipe, ratio, wants[i], cycles)
         if cycles <= 0:
             continue
         for inp, n in recipe.items():
@@ -186,6 +205,23 @@ def produce(s, dt):
         s.inv[f["recipe"]] += made
         if tier == "Part":
             s.parts_produced += made
+
+UTIL_EMA = 0.05  # 稼働率の移動平均 (10秒 tick で約3〜4分の窓。プレイヤーが画面で見る「最近の稼働」)
+
+def track_utilization(s, f, recipe, ratio, want, cycles):
+    """設備の稼働率と律速入力を記録する (ボットの判断と集計用)。在庫の計算には触れない。
+    ゲーム内の停止理由表示・ボトルネック追跡 (FactorySim.TraceBottleneck) をプレイヤーが見ている想定。"""
+    if want <= 0:
+        return
+    u = cycles / want
+    f["util"] = f.get("util", u) * (1 - UTIL_EMA) + u * UTIL_EMA
+    f["age"] = f.get("age", 0) + 1
+    f["bind"] = min(recipe, key=lambda k: ratio.get(k, 1.0)) if recipe and u < 0.999 else None
+    acc = getattr(s, "util_acc", None)
+    if acc is not None:
+        a = acc.setdefault(f["recipe"], [0.0, 0.0])
+        a[0] += cycles
+        a[1] += want
 
 def ship_order(s):
     """C# の ShipProducts の並び: 未完成の船の部品 (進捗率の低い順) -> それ以外 (カタログ順)。"""
@@ -206,12 +242,21 @@ def ship(s, dt):
             s.shipped[rid] += amt
         budget -= amt
 
-# ---- プレイヤーポリシー ----
-# 生産チェーンの目標設備数 (スケール段階で増える)
-CHAIN = ["Iron", "Copper", "Glass", "Silicon", "Steel", "Aluminum", "Titanium", "Fuel", "Plastic",
-         "IronPlate", "Screw", "Bolt", "Spring", "Pipe", "Gear", "Wire", "Coil", "Motor",
-         "CircuitBoard", "Chip", "Sensor", "Battery", "SolarPanel", "FuelTank", "Bearing",
-         "IndustrialMachine", "RocketPart", "HullPanel", "HeatRocketPart", "ColdHullPanel"]
+# ---- プレイヤーポリシー (現実的な中級プレイヤー) ----
+# 考え方:
+# - ゲーム内で見える情報 (設備の稼働率・停止理由・ボトルネック追跡) だけで判断する。
+# - 目標は「脱出に必要な船部品」。遅れている部品から順に、その組立機が
+#     * ほぼフル稼働 (稼働率 >= BUSY_UTIL) なら、組立機そのものを増設 or レベル強化 (安い方)
+#     * 入力不足で止まりがちなら、律速している入力の設備へ降りて同じ判断をくり返す
+#   = 「組立機は材料ラインの供給が追いつく範囲で増やし、材料が詰まれば材料側を増やす」。
+# - 変えたばかりの設備は稼働率が落ち着くまで (SETTLE_TICKS) 次の判断を待つ。
+# - 欲しいものが買えないときは貯金する (無関係な買い物で浪費しない)。
+# - フレーム単位の最適化はしない: 判断はセッション中の買い物タイミングだけ、
+#   隣接ボーナスや配置の最適化もしない (ADJ_FACTOR の平均値のまま)。
+BUSY_UTIL = 0.85      # これ以上なら「能力不足」と見て設備側を増やす
+SETTLE_TICKS = 30     # 変更後に様子を見る tick 数 (10秒 tick で約5分)
+INCOME_PRODUCT = "IndustrialMachine"  # 船部品がまだ作れない時期の稼ぎ頭
+CHASE_DEPTH = 12      # TraceBottleneck と同じ深さ上限
 
 def raw_available(s, rid):
     """その資源 (の原料) が現在の鉱脈プールで手に入るか"""
@@ -227,7 +272,125 @@ def raw_available(s, rid):
         stack.extend(R[cur][2].keys())
     return True
 
-def bot_buy(s, scale):
+def closure(rid):
+    """rid を作るのに要る中間品 (原料を除く) を Tier の低い順で返す。"""
+    seen, stack = set(), [rid]
+    while stack:
+        cur = stack.pop()
+        if cur in seen or R[cur][0] == "Raw":
+            continue
+        seen.add(cur)
+        stack.extend(R[cur][2].keys())
+    order = {"Material": 0, "Part": 1, "Product": 2}
+    return sorted(seen, key=lambda r: (order[R[r][0]], CATALOG_INDEX[r]))
+
+def targets(s):
+    """今追いかける製品: 未完了の船部品 (遅れている順)。まだ1つも作れない時期は稼ぎ用の製品。"""
+    pending = []
+    for part, need in ship_breakdown(s):
+        if s.shipped[part] + s.inv[part] < need and raw_available(s, part):
+            pending.append((s.shipped[part] / need, CATALOG_INDEX[part], part))
+    out = [p for _r, _c, p in sorted(pending)]
+    if not out and raw_available(s, INCOME_PRODUCT):
+        out = [INCOME_PRODUCT]
+    return out
+
+def can_build(s, rid):
+    kind = MADE_BY[rid]
+    if kind == "Miner" or not recipe_available(s.planet, rid) or not raw_available(s, rid):
+        return False
+    return not (kind == "Assembler" and s.parts_produced < ASSEMBLER_UNLOCK_PARTS)
+
+BELT_SHARE = 0.2  # ポートへ繋ぐためのベルト等で、設備1基あたり平均0.2マスを使う見積もり
+
+def free_cells(s):
+    """空きマス。鉱脈 (採掘機の有無を問わず)・採掘機以外の設備・ポート・ベルトがマスを使う。"""
+    used = len(s.veins) + sum(1 for f in s.facilities if f["kind"] != "Miner") + s.ports
+    belts = math.ceil(BELT_SHARE * (len(s.facilities) + s.ports))
+    return s.grid * s.grid - used - belts
+
+def add_cost(s, rid):
+    """1基置くのに要る額 (マスが足りなければグリッド拡張代込み)。置けないなら None。"""
+    cost = 0 if s.free_left > 0 else s.fac_cost(MADE_BY[rid], rid)
+    if free_cells(s) >= 2:  # 置く1マス + ベルトぶん
+        return cost
+    if s.grid >= GRID_LIMIT:
+        return None
+    return cost + grid_expand_cost(s.grid)
+
+def expand_grid(s):
+    s.credits -= grid_expand_cost(s.grid)
+    s.grid += 1
+    pool = vein_pool(s.planet, s.grid)
+    for res in pool:
+        if res not in s.veins:
+            s.veins.append(res)  # 拡張で新規鉱脈が1つずつ出る想定
+
+def add_facility(s, rid):
+    """設備を1基置く (マスが足りなければ先にグリッドを広げる)。買えたら True。"""
+    kind = MADE_BY[rid]
+    total = add_cost(s, rid)
+    if total is None or s.credits < total:
+        return False
+    if free_cells(s) < 2:
+        expand_grid(s)
+    cost = 0 if s.free_left > 0 else s.fac_cost(kind, rid)
+    s.credits -= cost
+    if cost == 0:
+        s.free_left -= 1
+    s.facilities.append({"kind": kind, "recipe": rid, "level": start_level(s, kind)})
+    s.bought[kind] = s.bought.get(kind, 0) + 1
+    return True
+
+def level_cost(f):
+    return math.floor(BASE_COST[f["kind"]] * 2 ** f["level"])
+
+def level_up(s, f):
+    cost = level_cost(f)
+    if s.credits < cost:
+        return False
+    s.credits -= cost
+    f["level"] += 1
+    f["age"] = 0  # 変えた設備は様子見からやり直し
+    return True
+
+def chase(s, target):
+    """target から律速をたどり、手を打つ。
+    戻り値: "bought" (買った) / "save" (手は決まったが資金不足) / "wait" (様子見) / None (打つ手なし)"""
+    node = target
+    for _ in range(CHASE_DEPTH):
+        facs = [f for f in s.facilities if f["recipe"] == node]
+        if R[node][0] == "Raw":
+            # 原料不足: 採掘機の強化 (鉱脈の数は増やせないので Lv を上げる)
+            if not facs:
+                return None
+            f = min(facs, key=lambda f: f["level"])
+            return "bought" if level_up(s, f) else "save"
+        if not facs:
+            if not can_build(s, node):
+                return None
+            return "bought" if add_facility(s, node) else "save"
+        if any(f.get("age", 0) < SETTLE_TICKS for f in facs):
+            return "wait"
+        util = sum(f.get("util", 0.0) for f in facs) / len(facs)
+        if util >= BUSY_UTIL:
+            # 能力不足: 増設とレベル強化の安い方 (どちらも +1 レベルぶんの能力)
+            low = min(facs, key=lambda f: f["level"])
+            add = add_cost(s, node) if can_build(s, node) else None
+            if add is not None and add <= level_cost(low):
+                return "bought" if add_facility(s, node) else "save"
+            return "bought" if level_up(s, low) else "save"
+        # 入力不足: いちばん多くの設備を止めている入力へ降りる
+        binds = {}
+        for f in facs:
+            if f.get("bind"):
+                binds[f["bind"]] = binds.get(f["bind"], 0) + 1
+        if not binds:
+            return None
+        node = max(binds, key=lambda k: (binds[k], -CATALOG_INDEX[k]))
+    return None
+
+def bot_buy(s):
     """1回の買い物判定。買えたら True。"""
     # 1) 鉱脈に採掘機
     for vi, vres in enumerate(s.veins):
@@ -244,51 +407,30 @@ def bot_buy(s, scale):
         s.credits -= tap_power_cost(s.tap_lv)
         s.tap_lv += 1
         return True
-    # 3) グリッド拡張 (次の原料が必要で、買えるなら)
+    # 3) グリッド拡張 (船部品の原料がまだ出ていないとき)
     if s.grid < 8:
         need_expand = any(not raw_available(s, r) for r in ("Chip", "Fuel", "Titanium"))
         if need_expand and s.credits >= grid_expand_cost(s.grid):
-            s.credits -= grid_expand_cost(s.grid)
-            s.grid += 1
-            pool = vein_pool(s.planet, s.grid)
-            for res in pool:
-                if res not in s.veins:
-                    s.veins.append(res)  # 拡張で新規鉱脈が1つずつ出る想定
+            expand_grid(s)
             return True
-    # 4) チェーン設備 (目標数まで)
-    for rid in CHAIN:
-        if not recipe_available(s.planet, rid) or not raw_available(s, rid):
-            continue
-        kind = MADE_BY[rid]
-        if kind == "Miner":
-            continue
-        if kind == "Assembler" and s.parts_produced < ASSEMBLER_UNLOCK_PARTS:
-            continue
-        want = scale if R[rid][0] in ("Material", "Part") else max(1, scale - 1)
-        if rid in SHIP_PARTS:
-            want = max(1, scale - 1)
-        cost = 0 if s.free_left > 0 else s.fac_cost(kind, rid)
-        if s.count(kind, rid) < want and s.credits >= cost:
-            s.credits -= cost
-            if cost == 0 and s.free_left > 0:
-                s.free_left -= 1
-            s.facilities.append({"kind": kind, "recipe": rid, "level": start_level(s, kind)})
-            return True
-    # 5) 設備レベル強化 (安い順: 採掘機 -> 組立機)
-    for kind in ("Miner", "Assembler", "Processor", "Smelter"):
-        for f in s.facilities:
-            if f["kind"] != kind:
-                continue
-            cost = math.floor(BASE_COST[kind] * 2 ** f["level"])
-            if s.credits >= cost * 3:  # 手元に余裕があるときだけ
-                s.credits -= cost
-                f["level"] += 1
-                return True
-    # 6) ポート追加 (出荷が詰まっているとき)
-    if sum(s.inv[p] for p in SHIP_PARTS) > 20 and s.credits >= s.fac_cost("Port"):
+    # 4) ポート追加 (出荷が詰まっているとき)
+    if sum(s.inv[p] for p in SHIP_PARTS) > 20 and free_cells(s) >= 2 and s.credits >= s.fac_cost("Port"):
         s.credits -= s.fac_cost("Port")
         s.ports += 1
         return True
+    tg = targets(s)
+    # 5) 立ち上げ: 追いかける製品のラインに欠けている工程を1基ずつ (Tier の低い順)
+    for t in tg:
+        for rid in closure(t):
+            if s.count(MADE_BY[rid], rid) == 0 and can_build(s, rid):
+                return add_facility(s, rid)
+    # 6) ボトルネック追跡: 遅れている船部品から順に、律速をたどって増設・強化
+    for t in tg:
+        res = chase(s, t)
+        if res == "bought":
+            return True
+        if res == "save":
+            return False
     return False
 
 def sell_surplus(s, buffer=100):
@@ -305,22 +447,27 @@ TREE_COSTS = {
     "product_rate": [40, 80], "skilled_workers": [40],
     "ship_optimization": [100, 160, 256, 410, 655, 1049, 1678, 2684, 4295, 6872],
 }
-# ツリーの自動購入方針 (製品レートと自律制御を優先する買い方)
+# ツリーの自動購入方針: 製品ライン高速化の直後に船体設計の最適化を置き、以後も交互に伸ばす。
+# 上から順に見て、買えるものはその場で買う (開拓データを寝かせない)。
 BUY_ORDER = ["product_rate", "offline_efficiency", "product_rate",
-             "skilled_workers", "offline_efficiency", "offline_efficiency",
-             "blueprint_carryover", "start_credits", "offline_cap", "offline_cap",
+             "ship_optimization", "skilled_workers", "offline_efficiency",
+             "ship_optimization", "offline_efficiency", "blueprint_carryover",
+             "ship_optimization", "start_credits", "offline_cap",
+             "ship_optimization", "offline_cap",
              "ship_optimization", "ship_optimization", "ship_optimization",
-             "ship_optimization", "ship_optimization", "ship_optimization",
-             "ship_optimization", "ship_optimization", "ship_optimization",
-             "ship_optimization"]
+             "ship_optimization", "ship_optimization", "ship_optimization"]
 
 def buy_tree(s, frontier):
     """開拓データを BUY_ORDER の順に使ってツリーを買う。使った額を引いた残りを返す。"""
+    seen = {}
     for node in BUY_ORDER:
+        seen[node] = seen.get(node, 0) + 1
         lv = s.tree.get(node, 0)
-        costs = TREE_COSTS[node]
-        if lv < len(costs) and frontier >= costs[lv]:
-            frontier -= costs[lv]
+        if lv >= seen[node]:
+            continue  # この段はもう買ってある
+        cost = TREE_COSTS[node][lv]
+        if frontier >= cost:
+            frontier -= cost
             s.tree[node] = lv + 1
     return frontier
 
@@ -336,6 +483,8 @@ def reset_for_planet(s, planet):
     s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
     s.grid = 5
     s.free_left = 12 if s.tree.get("blueprint_carryover") else 0
+    s.util_acc = {}
+    s.bought = {}
     pool = vein_pool(planet, s.grid)
     count = max(5 + planet, len(pool))
     s.veins = list(pool) + [pool[i % len(pool)] for i in range(count - len(pool))]
@@ -346,14 +495,18 @@ SCHEDULES = {
     "heavy": [7 * 60, 9 * 60 + 30, 12 * 60 + 30, 15 * 60, 18 * 60 + 30, 21 * 60 + 30],
 }
 
-def run_planet(s, schedule, session_minutes=20, max_days=6.0):
-    """1惑星ぶんを回し、脱出までの秒数を返す (未達は None)。"""
+def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
+    """1惑星ぶんを回し、脱出までの秒数を返す (未達は None)。
+    start_clock はその惑星を始める時刻 (0時からの秒)。既定は最初のセッションの開始時刻
+    (ゲームを初めて開いた瞬間)。脱出はボタン操作なので、条件を満たしてもセッション中にしか起きない。
+    次の惑星はその同じセッションの続きから始まる (run_campaign が時刻を引き継ぐ)。"""
     dt = 10.0
     day_len = 86400.0
     session_len = session_minutes * 60
+    clock0 = schedule[0] * 60.0 if start_clock is None else start_clock
+    s.reach_t = None  # 脱出条件を初めて満たした時刻 (セッション待ちを含まない)
     t = 0.0
     end = max_days * day_len
-    scale = 1
     maintained = 0.0
     offline_elapsed = 0.0
     base_eff = 0.5 + 0.1 * s.tree.get("offline_efficiency", 0)
@@ -361,7 +514,7 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
     maint_cap = (11 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
     offline_cap = (11 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
     while t < end:
-        tod = t % day_len
+        tod = (clock0 + t) % day_len
         in_session = any(st * 60 <= tod < st * 60 + session_len for st in schedule)
         if in_session:
             offline_elapsed = 0.0
@@ -392,37 +545,65 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0):
                         s.multi_lv = lv
             sell_surplus(s)
             for _ in range(5):
-                if not bot_buy(s, scale):
+                if not bot_buy(s):
                     break
-            if s.count("Assembler", "RocketPart") >= scale and s.count("Assembler", "HullPanel") >= scale:
-                scale += 1
         if can_escape(s):
-            return t
+            if s.reach_t is None:
+                s.reach_t = t
+            if in_session:
+                return t
         t += dt
     return None
 
-def run_campaign(kind="standard", planets=4, quiet=False):
-    """複数惑星の連続実行。ツリーは惑星の合間に自動で買う。惑星ごとの脱出時間 (時間) のリストを返す。"""
+def planet_record(s, planet, t, gain):
+    """惑星1つぶんの集計 (表示用)。"""
+    asm = {}
+    for f in s.facilities:
+        if f["kind"] == "Assembler":
+            n, lv = asm.get(f["recipe"], (0, 0))
+            asm[f["recipe"]] = (n + 1, lv + f["level"])
+    util = {r: (a[0] / a[1] if a[1] > 0 else 0.0) for r, a in s.util_acc.items() if r in asm}
+    return {"planet": planet, "hours": t / 3600, "reach": s.reach_t / 3600, "assemblers": asm, "util": util,
+            "grid": s.grid, "facilities": len(s.facilities), "gain": gain}
+
+def frontier_gain(s):
+    return math.floor(math.sqrt(s.shipped_total) * 2 * (1 + FRONTIER_PLANET_BONUS * s.planet))
+
+def run_campaign(kind="standard", planets=4, quiet=False, records=None, reach=False, start_session=None):
+    """複数惑星の連続実行。ツリーは惑星の合間に自動で買う。惑星ごとの脱出時間 (時間) のリストを返す。
+    records にリストを渡すと、惑星ごとの集計 (planet_record + 買った後のツリー) を積む。
+    reach=True なら、脱出時間の代わりに「条件を満たした時刻」(セッション待ちを除く) を返す。
+    start_session を渡すと時刻を引き継がず、全惑星をその番号のセッション開始から始める (比較用)。"""
     s = State()
     frontier = 0.0
     total = 0.0
     hours = []
+    clock = SCHEDULES[kind][0] * 60.0  # 初回起動 = 最初のセッション開始
     if not quiet:
         print(f"=== キャンペーン ({kind}: 現実的な時刻, 整備あり) ===")
     for p in range(planets):
         if p > 0:
             reset_for_planet(s, p)
-        t = run_planet(s, SCHEDULES[kind])
+        tree_before = dict(s.tree)
+        if start_session is not None:
+            clock = SCHEDULES[kind][start_session] * 60.0
+        t = run_planet(s, SCHEDULES[kind], start_clock=clock)
         if t is None:
             if not quiet:
                 print(f"  惑星{p}: 未達")
             hours.append(None)
             break
-        gain = math.floor(math.sqrt(s.shipped_total) * 2)
+        gain = frontier_gain(s)
         frontier += gain
+        rec = planet_record(s, p, t, gain)
         frontier = buy_tree(s, frontier)
+        rec["tree_during"] = tree_before
+        rec["tree_after"] = dict(s.tree)
+        if records is not None:
+            records.append(rec)
         total += t
-        hours.append(t / 3600)
+        clock = (clock + t) % 86400.0  # 脱出したセッションの続きから次の惑星を始める
+        hours.append((s.reach_t if reach else t) / 3600)
         if not quiet:
             print(f"  惑星{p}: 脱出 {t/3600:.1f}h (累計 {total/3600:.1f}h), 開拓データ +{gain:.0f} (残 {frontier:.0f}), ツリー {s.tree}")
     return hours
@@ -442,10 +623,76 @@ def compare(planets=4):
                 continue
             print(f"  {kind:8s} 惑星{p}: 分割前 {b:5.1f}h  分割後 {a:5.1f}h  ({(a / b - 1) * 100:+.0f}%)")
 
+SHORT = {"RocketPart": "ロケ", "HullPanel": "船体", "ColdHullPanel": "耐寒", "HeatRocketPart": "耐熱",
+         "IndustrialMachine": "工機"}
+TREE_SHORT = {"product_rate": "製品", "offline_efficiency": "自律", "skilled_workers": "熟練",
+              "ship_optimization": "最適化", "blueprint_carryover": "設計図", "start_credits": "資金",
+              "offline_cap": "留守番"}
+
+def tree_text(tree):
+    return " ".join(f"{TREE_SHORT[k]}{v}" for k, v in tree.items()) or "なし"
+
+def report(planets=6):
+    """惑星ごとの脱出時間・組立機の数と稼働率・ツリーを Markdown の表で出す。"""
+    for kind in SCHEDULES:
+        recs = []
+        run_campaign(kind, planets, quiet=True, records=recs)
+        print(f"\n#### {kind}\n")
+        print("| 惑星 | 条件達成 | 脱出 (次のセッション) | 累計 | 組立機 (基数/合計Lv) | 組立機の稼働率 | グリッド/設備数 | 惑星中のツリー | 脱出後に買ったツリー |")
+        print("|---|---|---|---|---|---|---|---|---|")
+        total = 0.0
+        for r in recs:
+            total += r["hours"]
+            asm = " ".join(f"{SHORT[k]}{n}/{lv}" for k, (n, lv) in r["assemblers"].items())
+            util = " ".join(f"{SHORT[k]}{u * 100:.0f}%" for k, u in r["util"].items())
+            bought = {k: v - r["tree_during"].get(k, 0) for k, v in r["tree_after"].items()
+                      if v > r["tree_during"].get(k, 0)}
+            print(f"| {r['planet']} | {r['reach']:.1f}h | {r['hours']:.1f}h | {total:.1f}h | {asm} | {util} | "
+                  f"{r['grid']}x{r['grid']} / {r['facilities']} | {tree_text(r['tree_during'])} | "
+                  f"+{r['gain']} → {tree_text(bought)} |")
+
+OPTIONS = {
+    "現行": {},
+    "A: 惑星4以降の伸び x1.1": {"LATE_GROWTH": 1.1},
+    "B: 開拓データ x(1+0.25x惑星)": {"FRONTIER_PLANET_BONUS": 0.25},
+    "C: 最適化 -6%/Lv": {"SHIP_OPT_RATE": 0.94},
+}
+
+def options(planets=6):
+    """判断材料: A/B/C を入れたときの「条件達成」までの時間 (Core の値は変えない。ここだけの試算)。
+    脱出はセッション単位に丸まって差が見えにくいので、条件を満たした時刻で比べる。
+    惑星を始める時刻 (夜の前か朝か) で数時間ぶれるので、全惑星を各セッション開始から
+    始めた場合の平均をとる。"""
+    g = globals()
+    for kind in SCHEDULES:
+        print(f"\n#### {kind}\n")
+        print("| 案 | " + " | ".join(f"惑星{p}" for p in range(planets)) + " | 合計 |")
+        print("|---|" + "---|" * (planets + 1))
+        base = None
+        for name, knobs in OPTIONS.items():
+            saved = {k: g[k] for k in knobs}
+            g.update(knobs)
+            runs = [run_campaign(kind, planets, quiet=True, reach=True, start_session=k)
+                    for k in range(len(SCHEDULES[kind]))]
+            g.update(saved)
+            hours = [sum(r[p] for r in runs) / len(runs) for p in range(planets)]
+            if base is None:
+                base = hours
+            cells = []
+            for h, b0 in zip(hours, base):
+                cells.append(f"{h:.1f}h" if h is b0 else f"{h:.1f}h ({(h / b0 - 1) * 100:+.0f}%)")
+            tot, btot = sum(hours), sum(base)
+            cells.append(f"{tot:.1f}h" if hours is base else f"{tot:.1f}h ({(tot / btot - 1) * 100:+.0f}%)")
+            print(f"| {name} | " + " | ".join(cells) + " |")
+
 if __name__ == "__main__":
     import sys
     if "--compare" in sys.argv:
         compare()
+    elif "--report" in sys.argv:
+        report()
+    elif "--options" in sys.argv:
+        options()
     else:
         run_campaign("standard")
         run_campaign("heavy")
