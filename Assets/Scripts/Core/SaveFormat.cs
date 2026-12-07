@@ -11,10 +11,12 @@ namespace WakuseiKojocho.Core
     /// 版の履歴:
     ///   1: バージョン欄はあったが方針は未定 (〜惑星専用部品の導入まで。読み込み時は 2 と同じに扱う)
     ///   2: 上の方針を正式化。保存形式は 1 と同じ
+    ///   3: 装飾品 (所持・装着) とプレイ時間ブースト (ゲージ・対象マス・残り秒) を追加。
+    ///      古いセーブには欄が無く既定値 (何も持っていない・ブーストなし) で読むので変換は要らない
     /// </summary>
-    public static class SaveFormat
+    public static partial class SaveFormat
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。

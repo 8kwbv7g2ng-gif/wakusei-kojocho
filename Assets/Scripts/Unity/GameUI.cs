@@ -121,6 +121,12 @@ namespace WakuseiKojocho.UnitySide
             public Image Icon;
             public GameObject Badge;
             public TextMeshProUGUI BadgeText;
+            // 装飾品の印とブーストの残り時間 (生産設備のマスだけ。GameUI.Ornaments.cs)
+            public GameObject OrnamentRoot;
+            public Image OrnamentIcon;
+            public TextMeshProUGUI OrnamentText;
+            public GameObject BoostPill;
+            public TextMeshProUGUI BoostText;
         }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
 
@@ -154,6 +160,7 @@ namespace WakuseiKojocho.UnitySide
                 if (Time.time < _bannerUntil) _infoText.text = _bannerText;
                 else UpdateInfoText();
                 if (_upgradePanel.activeSelf) RefreshUpgradePanel();
+                if (_attachPick.HasValue && Ornaments.Count(s, _attachPick.Value) <= 0) CancelAttach(silent: true);
                 RefreshSelectionVisuals();
                 RefreshTooltip();
             }
@@ -382,7 +389,7 @@ namespace WakuseiKojocho.UnitySide
             var palLayout = palette.AddComponent<HorizontalLayoutGroup>();
             palLayout.spacing = 6; palLayout.padding = new RectOffset(12, 12, 6, 6);
             SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f), new Vector2(1, 0.30f), Vector2.zero, Vector2.zero);
-            _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, () => { _buildMode = !_buildMode; RefreshSelectionVisuals(); }, 18);
+            _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, () => { _buildMode = !_buildMode; if (_buildMode) CancelAttach(silent: true); RefreshSelectionVisuals(); }, 18);
             AddPaletteButton(palette.transform, "採掘機", FacilityKind.Miner);
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
             AddPaletteButton(palette.transform, "加工機", FacilityKind.Processor);
@@ -433,6 +440,8 @@ namespace WakuseiKojocho.UnitySide
                 _bannerText = n > 0 ? $"{n} 基を整備した (上限まで満タン)" : "全部整備済みだよ";
                 _bannerUntil = Time.time + 2f;
             });
+            // ごほうびゲージ・ブースト・装飾品 (GameUI.Ornaments.cs)
+            BuildRewardUI(right.transform);
 
             // アップグレードパネル (オーバーレイ)
             _upgradePanel = MakePanel(root, PanelColor);
@@ -471,6 +480,9 @@ namespace WakuseiKojocho.UnitySide
             _reportText = MakeText(_reportPanel.transform, "", 22);
             MakeButton(_reportPanel.transform, "閉じる", AccentTeal, () => _reportPanel.SetActive(false));
             _reportPanel.SetActive(false);
+
+            // 装飾品の一覧 (オーバーレイ)
+            BuildOrnamentPanel(root);
 
             // 終了の確認 (Esc / Android の戻るボタンで、閉じる物が何も無いときに出す)
             BuildQuitPanel(root);
@@ -524,6 +536,8 @@ namespace WakuseiKojocho.UnitySide
             }
             if (r.MaintenanceShipParts >= 1)
                 sb.AppendLine($"整備のおかげで 船の部品 +{NumFormat.Jp(r.MaintenanceShipParts)} (整備なしより +{r.MaintenanceShipPercent:0}%)");
+            if (r.FoundOrnament.HasValue)
+                sb.AppendLine($"<color=#F0B440>装飾品を見つけた: {r.FoundOrnament.Value.Name}</color>  (「◆ 装飾品」から付けられる)");
             _reportText.text = sb.ToString();
             _reportPanel.SetActive(true);
         }
@@ -540,6 +554,7 @@ namespace WakuseiKojocho.UnitySide
         private void SelectPalette(FacilityKind kind)
         {
             _paletteKind = kind;
+            CancelAttach(silent: true); // 装飾品の装着モードは抜ける
             _buildMode = true; // パレットを選んだら建設モードに入る
             _selectedCell = -1;
             RefreshInfo();
@@ -612,6 +627,7 @@ namespace WakuseiKojocho.UnitySide
                         Signature = CellSignature(s, cell)
                     };
                     SetupCellIcons(s, cell, view);
+                    SetupCellExtras(s, cell, view);
                     UpdateCell(s, cell, view, connected, null, null, 0f);
                     _cells[cell] = view;
                     AttachCellPointer(btn, cell); // マウスホバー (ツールチップ・右クリック撤去の対象)
@@ -754,6 +770,7 @@ namespace WakuseiKojocho.UnitySide
                     if (v.BadgeText.text != t) v.BadgeText.text = t;
                 }
             }
+            UpdateCellExtras(s, cell, v, pulse);
         }
 
         /// <summary>鉱脈マスの下地: 暗い岩の色に原料のアクセント色を薄く混ぜる。</summary>
@@ -897,10 +914,18 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
 
-            // 鉱脈 (設備なし) はタップ採掘
+            // 装飾品の装着モード: タップしたマスに付ける (採掘・手伝い・設置はしない)
+            if (_attachPick.HasValue)
+            {
+                HandleAttachTap(s, cell);
+                return;
+            }
+
+            // 鉱脈 (設備なし) はタップ採掘 (装飾品のレアドロップは星のかけらの隣で TapMine が引く)
             if (!s.Facilities.ContainsKey(cell) && s.Veins.TryGetValue(cell, out var veinRes))
             {
-                TapSystem.TapMine(s, veinRes);
+                var tap = TapSystem.TapMine(s, veinRes);
+                NotifyOrnamentFound(tap.FoundOrnament);
                 RefreshCellLabels();
                 return;
             }
@@ -914,6 +939,7 @@ namespace WakuseiKojocho.UnitySide
                     if (FactorySim.HelpFacility(s, cell)) TapSystem.RegisterTapCombo(s);
                     FactorySim.MaintainFacility(s, cell);
                 }
+                NotifyOrnamentFound(TapSystem.TapFacility(s)); // 設備タップ (手伝いを含む) 1回ぶんの抽選
                 RefreshInfo();
                 RefreshSelectionVisuals();
                 return;
@@ -1156,6 +1182,11 @@ namespace WakuseiKojocho.UnitySide
         private void UpdateInfoText()
         {
             var s = State;
+            if (_attachPick.HasValue)
+            {
+                _infoText.text = AttachHint();
+                return;
+            }
             if (s == null || _selectedCell < 0 || !s.Facilities.TryGetValue(_selectedCell, out var fac))
             {
                 _infoText.text = "設備を選ぶか、空きマスに設備を置こう (止まった設備のタップで「手伝い」ブースト)";
@@ -1178,6 +1209,9 @@ namespace WakuseiKojocho.UnitySide
                 status += fac.MaintainedSecondsLeft > 0
                     ? $"  /  整備あと {FormatDuration(fac.MaintainedSecondsLeft)} (オフラインでも高効率)"
                     : "  /  タップで整備 (上限まで満タン)";
+            var orn = Ornaments.AttachedAt(s, _selectedCell);
+            if (orn.HasValue) status += $"  /  ◆{orn.Value.Name}";
+            if (PlayBoost.IsActive(s) && s.BoostCell == _selectedCell) status += $"  /  ★2倍 あと {FormatMmSs(s.BoostSecondsLeft)}";
             _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr  {status}";
         }
 
@@ -1196,6 +1230,7 @@ namespace WakuseiKojocho.UnitySide
             MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);
             bool armed = IsRemoveArmed(cell);
             MakeButton(_recipeChips, armed ? "もう一度で撤去" : "撤去", AccentOrange, () => RequestRemove(cell, "もう一度「撤去」"), 16);
+            AddOrnamentChip(s, cell, fac);
 
             // レシピ切替チップ (生産設備のみ)
             if (fac.Recipe.HasValue)
@@ -1250,6 +1285,7 @@ namespace WakuseiKojocho.UnitySide
             double refund = fac.PaidAmount / 2;
             s.Credits += refund;
             s.Facilities.Remove(cell);
+            Ornaments.ReleaseCell(s, cell); // 付いていた装飾品は手持ちに戻し、このマスのブーストは終える
             if (_selectedCell == cell) _selectedCell = -1;
             _gridDirty = true;
             RefreshInfo();
@@ -1272,6 +1308,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_devGaugeFill.gameObject.activeSelf != showFill) _devGaugeFill.gameObject.SetActive(showFill);
             }
             _devText.text = DevelopmentText(s);
+            RefreshReward(s);
             bool can = FactorySim.CanEscape(s);
             // 一括整備は組立機の解放 (部品500個生産) 後にだけ出す
             if (_maintainAllButton != null)
@@ -1540,6 +1577,7 @@ namespace WakuseiKojocho.UnitySide
             if (FactorySim.Escape(s) > 0)
             {
                 _selectedCell = -1;
+                CancelAttach(silent: true); // 装飾品は Core が手持ちに戻している
                 _gridDirty = true;
                 SaveSystem.Save(s);
             }

@@ -8,6 +8,7 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// アイコン・背景画像の読み込み (Assets/Resources/ 以下)。
     ///   設備: Resources/Icons/facility_{種類}.png   (例: facility_miner)
+    ///   装飾品: Resources/Icons/orn_{レア度}_{対象}.png (例: orn_rare_miner)
     ///   資源: Resources/Icons/res_{ResourceId をスネークケース}.png (例: IronOre -> res_iron_ore)
     ///   背景: Resources/Backgrounds/bg_planet.png
     /// 見つからないものは null を返す。呼び出し側は null のとき従来の色ボックス + 文字の表示に戻す
@@ -27,6 +28,19 @@ namespace WakuseiKojocho.UnitySide
         public static Sprite Facility(FacilityKind kind) => LoadSprite(IconFolder + "facility_" + ToSnake(kind.ToString()));
 
         public static Sprite Resource(ResourceId id) => LoadSprite(IconFolder + "res_" + ToSnake(id.ToString()));
+
+        /// <summary>装飾品: Resources/Icons/orn_{normal|rare|epic}_{generic|miner|smelter|processor|assembler}.png</summary>
+        public static Sprite Ornament(Ornament o)
+            => LoadSprite(IconFolder + "orn_" + o.Rarity.ToString().ToLowerInvariant() + "_"
+                          + (o.Target.HasValue ? o.Target.Value.ToString().ToLowerInvariant() : "generic"));
+
+        /// <summary>装飾品のレア度の色 (アイコンの宝石の色と揃える。マスの角の印・一覧の文字色に使う)。</summary>
+        public static Color RarityColor(OrnamentRarity r) => r switch
+        {
+            OrnamentRarity.Normal => new Color32(0x6f, 0xbf, 0x7f, 0xff),
+            OrnamentRarity.Rare => new Color32(0x4f, 0x8f, 0xd9, 0xff),
+            _ => new Color32(0xf0, 0xb4, 0x40, 0xff)
+        };
 
         public static Texture2D Background() => LoadTexture(BackgroundPath);
 

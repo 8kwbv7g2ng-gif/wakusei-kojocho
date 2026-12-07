@@ -56,7 +56,7 @@ namespace WakuseiKojocho.UnitySide
 
         private bool IsModalOpen() =>
             (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf)
-            || IsQuitDialogOpen();
+            || IsQuitDialogOpen() || IsOrnamentPanelOpen();
 
         // ---------------- キー・マウス ----------------
 
@@ -72,10 +72,11 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
 
-            // 右クリック: 配置モード中なら解除、そうでなければマウスの下の設備を撤去
+            // 右クリック: 配置モード・装飾品の装着モード中なら解除、そうでなければマウスの下の設備を撤去
             if (Input.GetMouseButtonDown(1))
             {
                 if (_buildMode) CancelBuildMode();
+                else if (IsAttachMode) CancelAttach();
                 else if (_hoverCell >= 0 && s.Facilities.ContainsKey(_hoverCell)) RequestRemove(_hoverCell, "もう一度右クリック");
             }
 
@@ -341,10 +342,12 @@ namespace WakuseiKojocho.UnitySide
             }
 
             double bonus = FactorySim.AdjacencyBonus(s, cell, connected);
-            double full = FactorySim.OutputRate(s, def.Id, f.Level, bonus); // Tick と同じ式 (Core に一本化)
+            // Tick と同じ式 (Core に一本化): 隣接ボーナス・装飾品・プレイ時間ブーストを含む
+            double full = FactorySim.OutputRate(s, def.Id, f.Level, bonus, FactorySim.CellMultiplier(s, cell));
             bool running = f.Stall != StallReason.NotConnected && f.Stall != StallReason.WrongVein;
             double now = running ? full * f.Utilization : 0;
             sb.Append($"\n生産: 約 {now:0.##} 個/秒  (フル稼働 {full:0.##})");
+            sb.Append(RateBreakdown(s, cell, f, bonus));
 
             sb.Append($"\n稼働率 {f.Utilization * 100:F0}%");
             switch (f.Stall)
@@ -377,6 +380,14 @@ namespace WakuseiKojocho.UnitySide
             if (f.MaintainedSecondsLeft > 0)
                 sb.Append($"\n整備 あと {FormatDuration(f.MaintainedSecondsLeft)}");
             if (bonus > 0) sb.Append($"\n隣接ボーナス +{bonus * 100:F0}%");
+            var orn = Ornaments.AttachedAt(s, cell);
+            if (orn.HasValue)
+            {
+                double ob = Ornaments.Bonus(s, cell);
+                sb.Append($"\n◆{orn.Value.Name}").Append(ob > 0 ? "" : "  <color=#E8A090>(この設備には効かない)</color>");
+            }
+            if (PlayBoost.IsActive(s) && s.BoostCell == cell)
+                sb.Append($"\n<color=#FFCC4D>★ごほうびブースト x2  あと {FormatMmSs(s.BoostSecondsLeft)}</color>");
             var suggest = SwitchSuggestion(f);
             if (suggest.HasValue)
                 sb.Append($"\n<color=#8FD6CF>必要数に到達。「{ResourceCatalog.All[suggest.Value].Name}」への切替がおすすめ</color>");

@@ -91,6 +91,15 @@ namespace WakuseiKojocho.Core
         /// <summary>設計図の持ち越し: 次の惑星で無料で置ける生産設備の残り数。</summary>
         public int FreePlacements = 0;
 
+        // 装飾品 (Ornaments.cs)。所持品: 種類 (Ornament.Code) -> 個数。装着: セル -> 種類。脱出しても手持ちに戻って残る
+        public Dictionary<int, int> OrnamentInventory = new Dictionary<int, int>();
+        public Dictionary<int, int> CellOrnaments = new Dictionary<int, int>();
+
+        // プレイ時間ブースト (PlayBoost)。ゲージは前面にいた秒数 (満タンで止まる)、対象マスと残り秒数
+        public double RewardGaugeSeconds;
+        public int BoostCell = -1;
+        public double BoostSecondsLeft;
+
         // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
         [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
 
@@ -153,6 +162,9 @@ namespace WakuseiKojocho.Core
                 EscapeExplained = EscapeExplained,
                 AutoSellKeepDefault = AutoSellKeepDefault,
                 FreePlacements = FreePlacements,
+                RewardGaugeSeconds = RewardGaugeSeconds,
+                BoostCell = BoostCell,
+                BoostSecondsLeft = BoostSecondsLeft,
                 ComboTimer = ComboTimer,
                 ComboDecayAcc = ComboDecayAcc,
                 ComboCount = ComboCount
@@ -164,6 +176,8 @@ namespace WakuseiKojocho.Core
             foreach (var kv in ManualCounts) c.ManualCounts[kv.Key] = kv.Value;
             foreach (var kv in AutoSellKeep) c.AutoSellKeep[kv.Key] = kv.Value;
             foreach (var kv in NetRates) c.NetRates[kv.Key] = kv.Value;
+            foreach (var kv in OrnamentInventory) c.OrnamentInventory[kv.Key] = kv.Value;
+            foreach (var kv in CellOrnaments) c.CellOrnaments[kv.Key] = kv.Value;
             foreach (var kv in Facilities)
             {
                 var f = kv.Value;

@@ -754,6 +754,79 @@ RESOURCES = {
 
 
 # =====================================================================
+# 装飾品 (15種 = レア度3 x 対象5)。カットした宝石のメダルに、対象の設備の印を白抜きで入れる。
+# レア度は宝石の色で見分ける (ノーマル=緑 / レア=青 / エピック=金 + きらめき)。
+# ファイル名: orn_{normal|rare|epic}_{generic|miner|smelter|processor|assembler}
+# =====================================================================
+
+ORN_RARITY = {
+    # 名前: (本体, 明るい面, 暗い面)
+    "normal": ("#6fbf7f", "#a8e0b0", "#4a8f5a"),
+    "rare": ("#4f8fd9", "#94c2f2", "#3567a8"),
+    "epic": ("#f0b440", "#fde08a", "#c47f22"),
+}
+
+
+def orn_emblem(target):
+    cx, cy = 128, 136
+    if target == "generic":  # 星
+        pts = []
+        for i in range(10):
+            a = -math.pi / 2 + i * math.pi / 5
+            r = 40 if i % 2 == 0 else 17
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        return poly(pts, CREAM, sw=7)
+    if target == "miner":  # ドリルの刃
+        s = R(cx - 16, cy - 40, 32, 18, STEEL_L, rx=4, sw=7)
+        s += poly([(cx - 30, cy - 22), (cx + 30, cy - 22), (cx, cy + 44)], CREAM, sw=7)
+        s += L(cx - 18, cy - 2, cx + 18, cy - 12, OUT, 6) + L(cx - 9, cy + 18, cx + 10, cy + 10, OUT, 6)
+        return s
+    if target == "smelter":  # 炎
+        s = P(f"M{cx},{cy - 44} Q{cx + 40},{cy - 4} {cx + 30},{cy + 22} Q{cx + 20},{cy + 44} {cx},{cy + 44} "
+              f"Q{cx - 20},{cy + 44} {cx - 30},{cy + 22} Q{cx - 38},{cy - 4} {cx - 12},{cy - 22} "
+              f"Q{cx - 10},{cy - 2} {cx},{cy + 2} Q{cx + 6},{cy - 20} {cx},{cy - 44} Z", CREAM, sw=7)
+        s += P(f"M{cx},{cy + 4} Q{cx + 18},{cy + 20} {cx + 10},{cy + 34} Q{cx},{cy + 42} {cx - 10},{cy + 34} "
+               f"Q{cx - 16},{cy + 20} {cx},{cy + 4} Z", ORANGE, sw=0)
+        return s
+    if target == "processor":  # 歯車
+        return gear(cx, cy, 44, 32, 8, CREAM, STEEL_L, 14, hole_r=7)
+    # assembler: レンチ
+    s = thick([(cx - 26, cy + 30), (cx + 16, cy - 12)], CREAM, 16)
+    s += C(cx + 22, cy - 18, 22, CREAM, sw=7)
+    s += poly([(cx + 22, cy - 18), (cx + 30, cy - 46), (cx + 50, cy - 26)], DARK, sw=0)
+    s += C(cx - 26, cy + 30, 5, OUT, sw=0)
+    return s
+
+
+def ornament(rarity, target):
+    body, light, dark = ORN_RARITY[rarity]
+    cx, cy = 128, 132
+    # 八角形の宝石 (上半分を明るい面、下半分を暗い面にした1段の陰)
+    pts = [(cx + 96 * math.cos(math.pi / 8 + k * math.pi / 4), cy + 96 * math.sin(math.pi / 8 + k * math.pi / 4))
+           for k in range(8)]
+    s = poly(pts, body)
+    s += poly([pts[4], pts[5], pts[6], pts[7], (cx + 60, cy - 30), (cx - 60, cy - 30)], light, sw=0)
+    s += poly([pts[0], pts[1], pts[2], pts[3], (cx - 70, cy + 40), (cx + 70, cy + 40)], dark, sw=0)
+    s += poly(pts, "none")
+    # 中央の台座 (印が読めるように暗い円)
+    s += C(cx, cy + 4, 58, DARK)
+    s += orn_emblem(target)
+    if rarity == "epic":  # きらめき
+        for (x, y, r) in ((50, 46, 16), (212, 60, 12), (214, 214, 10)):
+            s += poly([(x, y - r * 1.6), (x + r * 0.45, y - r * 0.45), (x + r * 1.6, y), (x + r * 0.45, y + r * 0.45),
+                       (x, y + r * 1.6), (x - r * 0.45, y + r * 0.45), (x - r * 1.6, y), (x - r * 0.45, y - r * 0.45)],
+                      "#ffffff", sw=5)
+    elif rarity == "rare":  # 小さな光
+        s += poly([(54, 34), (62, 54), (82, 62), (62, 70), (54, 90), (46, 70), (26, 62), (46, 54)], "#ffffff", sw=5)
+    return s
+
+
+ORNAMENTS = {f"orn_{r}_{t}": (lambda r=r, t=t: ornament(r, t))
+             for r in ("normal", "rare", "epic")
+             for t in ("generic", "miner", "smelter", "processor", "assembler")}
+
+
+# =====================================================================
 # 背景 (2048x1024): 大きな惑星の弧 + 岩肌とクレーターの地面。UI の背面に敷く前提で暗く抑える
 # =====================================================================
 
@@ -805,9 +878,12 @@ def main():
     for name, fn in RESOURCES.items():
         with open(os.path.join(BUILD, f"res_{name}.svg"), "w", encoding="utf-8") as f:
             f.write(svg(fn()))
+    for name, fn in ORNAMENTS.items():
+        with open(os.path.join(BUILD, f"{name}.svg"), "w", encoding="utf-8") as f:
+            f.write(svg(fn()))
     with open(os.path.join(BUILD, "bg_planet.svg"), "w", encoding="utf-8") as f:
         f.write(background())
-    print(f"{len(FACILITIES)} facilities, {len(RESOURCES)} resources, 1 background -> {BUILD}")
+    print(f"{len(FACILITIES)} facilities, {len(RESOURCES)} resources, {len(ORNAMENTS)} ornaments, 1 background -> {BUILD}")
 
 
 if __name__ == "__main__":

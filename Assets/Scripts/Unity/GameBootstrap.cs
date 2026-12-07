@@ -42,6 +42,8 @@ namespace WakuseiKojocho.UnitySide
         {
             double dt = Time.deltaTime;
             TapSystem.UpdateCombo(State, dt);
+            // ごほうびゲージはアプリが前面にある間だけ溜まる (PC で裏に回して動かし続けている間は溜めない)
+            if (Application.isFocused) PlayBoost.AddPlayTime(State, dt);
             FactorySim.Tick(State, dt);
             _lastSeenUtc = DateTimeOffset.UtcNow;
         }
