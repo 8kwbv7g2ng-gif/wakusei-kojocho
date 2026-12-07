@@ -18,7 +18,10 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること
-    /// - そのフォントアセットに ⚡・⚠・⬆・★ の記号グリフが含まれているか確認すること (無いと豆腐になる)
+    /// - UI の記号は Glyph (！ ≫ ↑ ★) と ◆ ← → ＋ だけを使う。どれも JIS X 0208 の文字なので
+    ///   日本語フォントのアセットに入る (⚠ ⚡ ✨ ⬆ のような絵文字系の記号は豆腐になるので使わない)。
+    ///   例外はアップグレード行の「—」(U+2014)。JIS の文字一覧によっては U+2015 になっているので、
+    ///   フォントアセットの文字一覧に U+2014 が入っているか確認すること
     /// - 演出 (タップのポップアップ、ラインの流れ) は別コンポーネントで足す
     ///
     /// PC (Steam) 向けのキー・マウス操作は GameUI.PcInput.cs にある (同じクラスの続き)。
@@ -68,6 +71,7 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _tutorialText;
         private GameObject _tutorialBubble;
         private Button _tutorialAckButton;
+        private bool _escapeTutorialOpen;   // 脱出の説明 (EscapeReady) を表示中か
         private TextMeshProUGUI _keepLabel;
         private GameObject _reportPanel;
         private TextMeshProUGUI _reportText;
@@ -103,6 +107,8 @@ namespace WakuseiKojocho.UnitySide
         private double _paintSpent;
         private int _paintLastPlaced = -1;
         private readonly HashSet<int> _paintVisited = new HashSet<int>(); // このドラッグで通ったマス (同じマスは1回だけ試す)
+        private const string TutorialVeinFrameName = "TutorialVeinFrame";
+        private static readonly Color TutorialVeinColor = new Color(1f, 0.92f, 0.55f, 1f); // 吹き出しと同じ系統の黄色
         private const string PaintFrameName = "PaintFrame";
         private static readonly Color PaintFrameColor = new Color(1f, 0.86f, 0.45f, 1f);
         private readonly Dictionary<FacilityKind, Button> _paletteButtons = new Dictionary<FacilityKind, Button>();
@@ -312,6 +318,24 @@ namespace WakuseiKojocho.UnitySide
             rt.offsetMin = offsetMin; rt.offsetMax = offsetMax;
         }
 
+        /// <summary>
+        /// ボタンやマスのクリックには EventSystem が要る。Canvas と同じく、シーンに無ければ作る
+        /// (無いと UI は表示されるのに何も押せない)。BuildUI は Start から呼ぶので、
+        /// シーンに置いた EventSystem は OnEnable 済みで EventSystem.current に入っている。
+        /// </summary>
+        private static void EnsureEventSystem()
+        {
+            if (EventSystem.current != null) return;
+            var go = new GameObject("EventSystem");
+            go.AddComponent<EventSystem>();
+#if ENABLE_LEGACY_INPUT_MANAGER
+            go.AddComponent<StandaloneInputModule>();
+#else
+            // 新 Input System だけの設定では InputSystemUIInputModule (パッケージ側) が要る。ここでは付けられない
+            Debug.LogWarning("EventSystem を作ったが入力モジュールを付けていない。Player Settings の Active Input Handling を Both にするか、シーンに InputSystemUIInputModule 付きの EventSystem を置くこと");
+#endif
+        }
+
         private void BuildUI()
         {
             var canvas = GetComponentInParent<Canvas>();
@@ -324,6 +348,7 @@ namespace WakuseiKojocho.UnitySide
                 ((CanvasScaler)cgo.GetComponent<CanvasScaler>()).referenceResolution = new Vector2(1920, 1080);
                 cgo.AddComponent<GraphicRaycaster>();
             }
+            EnsureEventSystem();
             var root = canvas.transform;
             IconLibrary.ForceFallback = !useIcons;
 
@@ -429,9 +454,13 @@ namespace WakuseiKojocho.UnitySide
             gaugeFill.GetComponent<Image>().raycastTarget = false;
             _devGaugeFill = (RectTransform)gaugeFill.transform;
             SetAnchors(_devGaugeFill, Vector2.zero, new Vector2(0, 1), Vector2.zero, Vector2.zero);
-            MakeButton(right.transform, "⬆ アップグレード", AccentTeal, () => { _upgradePanel.SetActive(true); RefreshUpgradePanel(); });
+            MakeButton(right.transform, $"{Glyph.Up} アップグレード", AccentTeal, OpenUpgradePanel);
             _escapeButton = MakeButton(right.transform, "脱出する", AccentOrange, OnEscape);
             _escapeLabel = _escapeButton.GetComponentInChildren<TextMeshProUGUI>();
+            // 確認中の長い文言 (3行ほど) もボタンの高さに収まるよう、文字を自動で縮める
+            _escapeLabel.enableAutoSizing = true;
+            _escapeLabel.fontSizeMin = 12;
+            _escapeLabel.fontSizeMax = 20;
             // 一括整備 (組立機の解放後に表示される後半の手間対策)
             _maintainAllButton = MakeButton(right.transform, "一括整備", CellColor, () =>
             {
@@ -445,7 +474,8 @@ namespace WakuseiKojocho.UnitySide
 
             // アップグレードパネル (オーバーレイ)
             _upgradePanel = MakePanel(root, PanelColor);
-            SetAnchors((RectTransform)_upgradePanel.transform, new Vector2(0.2f, 0.1f), new Vector2(0.8f, 0.9f), Vector2.zero, Vector2.zero);
+            // 行数が多い (基本6行 + 開拓ツリー7行) ので縦はほぼ全面を使う
+            SetAnchors((RectTransform)_upgradePanel.transform, new Vector2(0.2f, 0.04f), new Vector2(0.8f, 0.96f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(_upgradePanel, PanelColor, OverlayPanelAlpha);
             var upLayout = _upgradePanel.AddComponent<VerticalLayoutGroup>();
             upLayout.padding = new RectOffset(16, 16, 16, 16);
@@ -462,9 +492,15 @@ namespace WakuseiKojocho.UnitySide
             UiSkin.StylePanel(_tutorialBubble, new Color(0.98f, 0.85f, 0.55f), 1f);
             _tutorialText = MakeText(_tutorialBubble.transform, "", 20);
             _tutorialText.color = new Color(0.15f, 0.12f, 0.08f);
+            // 長いステップ (脱出・整備の説明は3行ほど) も吹き出しに収まるよう、文字を自動で縮める
+            _tutorialText.enableAutoSizing = true;
+            _tutorialText.fontSizeMin = 14;
+            _tutorialText.fontSizeMax = 20;
             SetAnchors((RectTransform)_tutorialText.transform, Vector2.zero, Vector2.one, new Vector2(16, 8), new Vector2(-140, -8));
             _tutorialAckButton = MakeButton(_tutorialBubble.transform, "わかった", AccentTeal, () =>
             {
+                // 脱出の説明 (割り込み) を出しているときは、それを閉じるだけ
+                if (_escapeTutorialOpen) { _escapeTutorialOpen = false; return; }
                 if (State != null) State.TutorialAcknowledged = true;
             }, 18);
             SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
@@ -756,6 +792,16 @@ namespace WakuseiKojocho.UnitySide
                 v.Bg.color = bottleneck != null && bottleneck.Contains(veinRes) ? Color.Lerp(baseColor, AccentOrange, pulse) : baseColor;
             }
             else v.Bg.color = CellColor;
+            // チュートリアル「光っている鉱脈をタップ」: 設備の無い鉄鉱石の鉱脈を光る枠で示す (文面どおりにする)
+            bool tutorialVein = hasVein && !hasFacility && veinRes == ResourceId.IronOre
+                && s.TutorialStep == TutorialStep.TapVein;
+            UiSkin.SetFrame(v.Button, TutorialVeinFrameName, TutorialVeinColor, tutorialVein, 10, 4, inset: 1f);
+            if (tutorialVein)
+            {
+                var frame = v.Button.transform.Find(TutorialVeinFrameName);
+                var img = frame != null ? frame.GetComponent<Image>() : null;
+                if (img != null) img.color = new Color(TutorialVeinColor.r, TutorialVeinColor.g, TutorialVeinColor.b, 0.35f + 0.65f * pulse);
+            }
             // 必要数に届いた船部品を作り続けている組立機: レシピ切替を促す枠
             UiSkin.SetFrame(v.Button, SwitchFrameName, SwitchFrameColor, hasFacility && SwitchSuggestion(fac).HasValue, 10, 3, inset: 7f);
 
@@ -811,11 +857,11 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private static string StateText(PlacedFacility f, string hint = "")
         {
-            if (f.HelpSecondsLeft > 0) return "⚡手伝い中";
+            if (f.HelpSecondsLeft > 0) return $"{Glyph.Help}手伝い中";
             if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
-                return $"⚠{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
-            if (f.Stall == StallReason.NotConnected) return "⚠未接続";
-            if (f.Stall == StallReason.WrongVein) return "⚠鉱脈違い";
+                return $"{Glyph.Warn}{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
+            if (f.Stall == StallReason.NotConnected) return $"{Glyph.Warn}未接続";
+            if (f.Stall == StallReason.WrongVein) return $"{Glyph.Warn}鉱脈違い";
             if (!string.IsNullOrEmpty(hint)) return hint;
             if (f.MaintainedSecondsLeft > 0) return $"整備 {FormatDuration(f.MaintainedSecondsLeft)}";
             return "";
@@ -1195,12 +1241,12 @@ namespace WakuseiKojocho.UnitySide
             string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
             double upCost = FactorySim.FacilityLevelUpCost(fac, s);
             string status;
-            if (fac.HelpSecondsLeft > 0) status = $"⚡手伝い中 あと{Mathf.Ceil((float)fac.HelpSecondsLeft)}秒";
+            if (fac.HelpSecondsLeft > 0) status = $"{Glyph.Help}手伝い中 あと{Mathf.Ceil((float)fac.HelpSecondsLeft)}秒";
             else if (fac.Recipe == null) status = "";
-            else if (fac.Stall == StallReason.NotConnected) status = "⚠ ポートに繋がっていない";
-            else if (fac.Stall == StallReason.WrongVein) status = "⚠ 鉱脈の上にない";
+            else if (fac.Stall == StallReason.NotConnected) status = $"{Glyph.Warn} ポートに繋がっていない";
+            else if (fac.Stall == StallReason.WrongVein) status = $"{Glyph.Warn} 鉱脈の上にない";
             else if (fac.Stall == StallReason.InputShortage && fac.MissingInput.HasValue)
-                status = $"⚠ {ResourceCatalog.All[fac.MissingInput.Value].Name}不足 (稼働率 {fac.Utilization * 100:F0}%)";
+                status = $"{Glyph.Warn} {ResourceCatalog.All[fac.MissingInput.Value].Name}不足 (稼働率 {fac.Utilization * 100:F0}%)";
             else status = $"稼働率 {fac.Utilization * 100:F0}%";
             var suggest = SwitchSuggestion(fac);
             if (suggest.HasValue)
@@ -1457,14 +1503,39 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- アップグレード ----------------
 
-        private void RefreshUpgradePanel()
+        private void OpenUpgradePanel()
+        {
+            // パネルは同時に1枚だけ (装飾品パネルの上に重ねない)
+            if (_ornamentPanel != null) _ornamentPanel.SetActive(false);
+            CancelAttach(silent: true);
+            HideTooltip();
+            _upgradePanel.SetActive(true);
+            _upgradePanel.transform.SetAsLastSibling();
+            if (_tooltip != null) _tooltip.SetAsLastSibling();
+            RefreshUpgradePanel(force: true);
+        }
+
+        /// <summary>アップグレードパネルの1行分 (見出しなら Header = true)。</summary>
+        private struct UpgradeRowSpec
+        {
+            public string Label, CostLabel;
+            public bool Affordable, Header;
+            public UnityEngine.Events.UnityAction OnBuy;
+        }
+
+        private readonly List<UpgradeRowSpec> _upgradeSpecs = new List<UpgradeRowSpec>();
+        private string _upgradeSignature;
+
+        /// <summary>
+        /// アップグレードパネルを更新する。パネルを開いている間は 0.25 秒ごとに呼ばれるので、
+        /// 表示内容 (文言・価格・買えるか) が変わったときだけ行を作り直す。
+        /// 毎回作り直すと、押している途中のボタンが消えて押し損じが起きる。
+        /// </summary>
+        private void RefreshUpgradePanel(bool force = false)
         {
             var s = State;
             if (s == null) return;
-            // 見出しと閉じるボタン以外を再構築
-            var toRemove = new List<GameObject>();
-            for (int i = 2; i < _upgradeList.childCount; i++) toRemove.Add(_upgradeList.GetChild(i).gameObject);
-            foreach (var go in toRemove) Destroy(go);
+            _upgradeSpecs.Clear();
 
             AddUpgradeRow($"タップ強化 Lv{s.TapPowerLevel} — 1タップ {NumFormat.Jp(TapSystem.TapPower(s))} 個",
                 $"{NumFormat.Jp(TapSystem.TapPowerCost(s.TapPowerLevel))} Cr",
@@ -1502,8 +1573,25 @@ namespace WakuseiKojocho.UnitySide
             AddStarRow("star_crit", "クリティカル強化", 5);
             AddStarRow("star_production", "全体生産アップ", 8);
 
-            MakeText(_upgradeList, "開拓ツリー", 24);
+            _upgradeSpecs.Add(new UpgradeRowSpec { Label = "開拓ツリー", Header = true });
             foreach (var node in FrontierTree.Nodes) AddTreeRow(node);
+
+            var sig = new System.Text.StringBuilder();
+            foreach (var r in _upgradeSpecs)
+                sig.Append(r.Header ? 'H' : r.Affordable ? '1' : '0').Append(r.Label).Append('\t').Append(r.CostLabel).Append('\n');
+            string signature = sig.ToString();
+            if (!force && signature == _upgradeSignature) return;
+            _upgradeSignature = signature;
+
+            // 見出しと閉じるボタン以外を作り直す
+            var toRemove = new List<GameObject>();
+            for (int i = 2; i < _upgradeList.childCount; i++) toRemove.Add(_upgradeList.GetChild(i).gameObject);
+            foreach (var go in toRemove) Destroy(go);
+            foreach (var r in _upgradeSpecs)
+            {
+                if (r.Header) MakeText(_upgradeList, r.Label, 24);
+                else BuildUpgradeRow(r);
+            }
         }
 
         private void AddTreeRow(FrontierTree.Node node)
@@ -1529,6 +1617,9 @@ namespace WakuseiKojocho.UnitySide
         }
 
         private void AddUpgradeRow(string label, string costLabel, bool affordable, UnityEngine.Events.UnityAction onBuy)
+            => _upgradeSpecs.Add(new UpgradeRowSpec { Label = label, CostLabel = costLabel, Affordable = affordable, OnBuy = onBuy });
+
+        private void BuildUpgradeRow(UpgradeRowSpec spec)
         {
             var row = new GameObject("UpgradeRow");
             row.transform.SetParent(_upgradeList, false);
@@ -1536,12 +1627,13 @@ namespace WakuseiKojocho.UnitySide
             hl.spacing = 8; hl.childForceExpandHeight = false;
             hl.childAlignment = TextAnchor.MiddleLeft;
             hl.childForceExpandWidth = false; // 余った幅は説明文だけが使う (ボタンは固定幅)
-            var text = MakeText(row.transform, label, 20);
+            var text = MakeText(row.transform, spec.Label, 20);
             text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
-            var btn = MakeButton(row.transform, costLabel, affordable ? AccentTeal : CellColor,
-                () => { onBuy(); RefreshUpgradePanel(); }, 18, 44);
+            var onBuy = spec.OnBuy;
+            var btn = MakeButton(row.transform, spec.CostLabel, spec.Affordable ? AccentTeal : CellColor,
+                () => { onBuy(); RefreshUpgradePanel(force: true); }, 18, 44);
             SetMinWidth(btn, 220, flexible: false);
-            btn.interactable = affordable;
+            btn.interactable = spec.Affordable;
         }
 
         // ---------------- その他 ----------------
@@ -1550,6 +1642,17 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
+            // 脱出の説明は船が完成した瞬間に一度だけ割り込む (通常のステップより優先)。
+            // TryTriggerEscapeTutorial はセーブ上の EscapeExplained を立てるので、
+            // 表示中かどうかはこのクラスで持ち、「わかった」で閉じる。
+            if (_escapeTutorialOpen || TutorialDirector.TryTriggerEscapeTutorial(s))
+            {
+                _escapeTutorialOpen = true;
+                _tutorialBubble.SetActive(true);
+                _tutorialText.text = TutorialDirector.Lines[TutorialStep.EscapeReady];
+                _tutorialAckButton.gameObject.SetActive(true);
+                return;
+            }
             TutorialDirector.AdvanceIfComplete(s);
             var step = s.TutorialStep;
             if (step == TutorialStep.Done)
@@ -1569,8 +1672,8 @@ namespace WakuseiKojocho.UnitySide
             // 脱出はやり直しがきかないので2段階確認にする
             if (Time.time > _escapeArmUntil)
             {
-                _escapeArmUntil = Time.time + 3f;
-                _escapeLabel.text = "本当に脱出？ (工場・在庫・クレジットはリセット。開拓データと恒久強化は残る) もう一度タップで確定";
+                _escapeArmUntil = Time.time + 4f; // 文言が長いので読み切れる長さにする
+                _escapeLabel.text = "本当に脱出？ 工場・在庫・クレジットはリセット (開拓データ・恒久強化・装飾品は残る)。もう一度タップで確定";
                 return;
             }
             _escapeArmUntil = -1;
