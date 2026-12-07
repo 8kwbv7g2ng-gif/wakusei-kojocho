@@ -953,6 +953,8 @@ namespace WakuseiKojocho.UnitySide
         private void OnPaintBegin(PointerEventData e)
         {
             if (_painting || State == null || !IsBeltPaintMode()) return;
+            // マウスは左ボタンのドラッグだけ (右・中ボタンでは置かない)。タッチは常に Left として届く
+            if (e.button != PointerEventData.InputButton.Left) return;
             int press = CellFromObject(e.pointerPressRaycast.gameObject);
             if (press < 0) press = CellFromObject(e.pointerPress);
             if (press < 0) return;
