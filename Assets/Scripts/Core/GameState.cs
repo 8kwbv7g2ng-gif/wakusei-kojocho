@@ -27,10 +27,12 @@ namespace WakuseiKojocho.Core
 
         // グリッド
         public int GridSize = 5; // 5x5 から開始し、アップグレードで拡張
-        /// <summary>キー: x + y * GridSize。鉱脈セルは Veins に別管理。</summary>
+        /// <summary>セルキーの固定ストライド。GridSize で割ると拡張時に位置がずれるため最大サイズで固定する。</summary>
+        public const int MaxGridSize = 16;
+        /// <summary>キー: x + y * MaxGridSize。鉱脈セルは Veins に別管理。</summary>
         public Dictionary<int, PlacedFacility> Facilities = new Dictionary<int, PlacedFacility>();
-        /// <summary>鉱脈があるセル (採掘機はこの上に置く)。</summary>
-        public HashSet<int> Veins = new HashSet<int>();
+        /// <summary>鉱脈があるセル -> 採れる原料。採掘機はこの上に置き、レシピは鉱脈の種類で決まる。</summary>
+        public Dictionary<int, ResourceId> Veins = new Dictionary<int, ResourceId>();
 
         // タップ強化
         public int TapPowerLevel;       // タップ強化
@@ -51,7 +53,8 @@ namespace WakuseiKojocho.Core
         public bool EscapeExplained;
 
         // コンボ (一時状態だがセーブ対象外でよい)
-        [NonSerialized] public double ComboTimer;
+        [NonSerialized] public double ComboTimer;     // 最後のタップからの経過秒
+        [NonSerialized] public double ComboDecayAcc;  // 減衰の端数蓄積
         [NonSerialized] public int ComboCount;
 
         public double Get(ResourceId id) => Inventory.TryGetValue(id, out var v) ? v : 0;
@@ -63,7 +66,8 @@ namespace WakuseiKojocho.Core
             return true;
         }
 
-        public int CellIndex(int x, int y) => x + y * GridSize;
+        public int CellIndex(int x, int y) => x + y * MaxGridSize;
+        public static (int x, int y) CellXY(int index) => (index % MaxGridSize, index / MaxGridSize);
         public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < GridSize && y < GridSize;
     }
 }

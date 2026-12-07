@@ -6,10 +6,10 @@ namespace WakuseiKojocho.Core
     {
         Welcome,       // 導入 (墜落ストーリー)
         TapVein,       // 鉱脈をタップして鉄鉱石を集める
+        UpgradeIntro,  // 資源を売ってタップ強化を買う
         PlaceMiner,    // 採掘機を買って鉱脈に置く
         ConnectLine,   // ベルトで出荷ポートまで繋ぐ
         FirstSmelt,    // 精錬炉で鉄を作る
-        UpgradeIntro,  // アップグレードの説明 (タップ強化を買う)
         Done,          // 通常プレイへ
         EscapeReady    // 転生ができるようになったら表示 (Done の後でも割り込む)
     }
@@ -28,19 +28,19 @@ namespace WakuseiKojocho.Core
                 { TutorialStep.Welcome,
                   "不時着した惑星から脱出するには、帰る船をここで作るしかない。まずは工場の基礎を覚えよう。" },
                 { TutorialStep.TapVein,
-                  "光っている鉱脈をタップすると資源が採れる。鉄鉱石を10個集めてみよう。" },
+                  "光っている鉱脈をタップすると資源が採れる。鉄鉱石を30個集めてみよう。たまにクリティカルで大きく跳ねるよ。" },
+                { TutorialStep.UpgradeIntro,
+                  "資源は左のパネルから売ってクレジットにできる。鉄鉱石を売ったら、「アップグレード」からタップ強化を買ってみよう。1タップで採れる量が増える。" },
                 { TutorialStep.PlaceMiner,
-                  "手作業はここまで。設備パレットから採掘機を買って、鉱脈の上に置くと自動で掘ってくれる。" },
+                  "この鉱脈は機械に任せよう。採掘機を買って鉱脈の上に置くと、自動で掘ってくれる。他の鉱脈は引き続き君の手で掘れるよ。" },
                 { TutorialStep.ConnectLine,
                   "設備はベルトで出荷ポートまで繋がないと流れない。採掘機からポートまでベルトを引いてみよう。" },
                 { TutorialStep.FirstSmelt,
-                  "精錬炉を置いてレシピを「鉄」にすると、鉄鉱石が鉄に変わる。素材ができると部品が作れるようになる。" },
-                { TutorialStep.UpgradeIntro,
-                  "右上の「アップグレード」から強化ができる。まずはタップ強化を買って、1タップの採掘量を増やそう。" },
+                  "精錬炉を置いてポートまで繋ぎ、レシピを「鉄」にすると鉄鉱石が鉄に変わる。素材ができると部品が作れるようになる。" },
                 { TutorialStep.Done,
                   "基礎は以上。ラインを伸ばして製品を出荷し、開拓率を100%にして船を完成させよう。" },
                 { TutorialStep.EscapeReady,
-                  "船が完成した！「脱出」すると開拓データを持って次の惑星へ行ける。開拓データは恒久アップグレードに使うと、最初から強く始められる。脱出しても損はしないよ。" },
+                  "船が完成した！「脱出」すると開拓データを持って次の惑星へ行ける。工場とクレジットはリセットされるけど、開拓データの恒久アップグレードは残るから、次は最初から強く始められる。得られる開拓データは脱出ボタンに表示されているよ。" },
             };
 
         /// <summary>現在のステップが完了しているか。</summary>
@@ -51,8 +51,10 @@ namespace WakuseiKojocho.Core
                 case TutorialStep.Welcome:
                     return s.TutorialAcknowledged;
                 case TutorialStep.TapVein:
-                    return (s.ManualCounts.TryGetValue(ResourceId.IronOre, out var mined) && mined >= 10)
-                        || s.TotalTaps >= 10;
+                    return (s.ManualCounts.TryGetValue(ResourceId.IronOre, out var mined) && mined >= 30)
+                        || s.TotalTaps >= 30;
+                case TutorialStep.UpgradeIntro:
+                    return s.TapPowerLevel > 0;
                 case TutorialStep.PlaceMiner:
                     foreach (var kv in s.Facilities) if (kv.Value.Kind == FacilityKind.Miner) return true;
                     return false;
@@ -63,8 +65,6 @@ namespace WakuseiKojocho.Core
                     return false;
                 case TutorialStep.FirstSmelt:
                     return s.Get(ResourceId.Iron) > 0;
-                case TutorialStep.UpgradeIntro:
-                    return s.TapPowerLevel > 0;
                 default:
                     return false;
             }
@@ -78,11 +78,11 @@ namespace WakuseiKojocho.Core
             s.TutorialStep = s.TutorialStep switch
             {
                 TutorialStep.Welcome => TutorialStep.TapVein,
-                TutorialStep.TapVein => TutorialStep.PlaceMiner,
+                TutorialStep.TapVein => TutorialStep.UpgradeIntro,
+                TutorialStep.UpgradeIntro => TutorialStep.PlaceMiner,
                 TutorialStep.PlaceMiner => TutorialStep.ConnectLine,
                 TutorialStep.ConnectLine => TutorialStep.FirstSmelt,
-                TutorialStep.FirstSmelt => TutorialStep.UpgradeIntro,
-                TutorialStep.UpgradeIntro => TutorialStep.Done,
+                TutorialStep.FirstSmelt => TutorialStep.Done,
                 _ => s.TutorialStep
             };
             return true;

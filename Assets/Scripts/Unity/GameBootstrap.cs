@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
         private void Awake()
         {
             State = new GameState();
-            PlanetSetup.SeedVeins(State);
+            PlanetSetup.InitNewGame(State);
             // TODO: セーブがあれば読み込む / オフライン進行を適用する
         }
 

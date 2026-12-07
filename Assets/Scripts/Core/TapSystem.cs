@@ -19,8 +19,9 @@ namespace WakuseiKojocho.Core
     {
         public const double CritChance = 0.05;
         public const double CritMultiplier = 10.0;
-        public const double StarChance = 0.02;
-        public const double ComboDecaySeconds = 2.5;
+        public const double StarChance = 0.002; // 手動タップ限定の本当のレア (毎秒5タップで1時間に約36個)
+        public const double ComboGraceSeconds = 2.0; // この間はコンボが減らない
+        public const double ComboDecayPerSecond = 1.0; // 猶予を過ぎたら1秒に1段ずつ減る
         public const int ComboPerStack = 10;   // 10タップごとに +10%
         public const double ComboMaxBonus = 1.0; // 最大 +100% (x2)
 
@@ -61,7 +62,8 @@ namespace WakuseiKojocho.Core
             s.ManualCounts[raw]++;
 
             s.ComboCount++;
-            s.ComboTimer = ComboDecaySeconds;
+            s.ComboTimer = 0;
+            s.ComboDecayAcc = 0;
 
             bool crit = Rng.NextDouble() < CritChance;
             bool star = Rng.NextDouble() < StarChance * (s.StarUpgrades.TryGetValue("star_rate", out var sl) ? 1 + 0.5 * sl : 1.0);
@@ -80,13 +82,20 @@ namespace WakuseiKojocho.Core
             };
         }
 
-        /// <summary>毎フレーム呼ぶ。コンボの減衰。</summary>
+        /// <summary>
+        /// 毎フレーム呼ぶ。コンボは一気に消えず、猶予を過ぎたら段が少しずつ落ちる
+        /// (設備を置く操作の合間に全部消えてストレスにならないように)。
+        /// </summary>
         public static void UpdateCombo(GameState s, double dt)
         {
-            if (s.ComboTimer > 0)
+            if (s.ComboCount <= 0) return;
+            s.ComboTimer += dt;
+            if (s.ComboTimer <= ComboGraceSeconds) return;
+            s.ComboDecayAcc += dt * ComboDecayPerSecond;
+            while (s.ComboDecayAcc >= 1.0 && s.ComboCount > 0)
             {
-                s.ComboTimer -= dt;
-                if (s.ComboTimer <= 0) s.ComboCount = 0;
+                s.ComboDecayAcc -= 1.0;
+                s.ComboCount = Math.Max(0, s.ComboCount - ComboPerStack);
             }
         }
     }

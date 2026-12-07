@@ -6,13 +6,11 @@ namespace WakuseiKojocho.Core
     /// <summary>
     /// 工場グリッドのシミュレーション。
     /// 出荷ポートに「繋がっている」ライン (設備・ベルトの隣接連結) だけが流れる。
-    /// 生産は下流 (製品側) から順に処理し、入力不足の設備は稼働率が下がる。
+    /// 入力の取り合いは需要比例配分: 同じ資源を欲しがる設備同士で供給を分け合う
+    /// (先に処理された設備が全部持っていく事故を防ぐ)。
     /// </summary>
     public static class FactorySim
     {
-        public const double FacilityCostBase = 60.0;
-        public const double FacilityCostGrowth = 1.9;
-
         public static double FacilityCost(FacilityKind kind, int alreadyOwned)
         {
             double baseCost = kind switch
@@ -25,12 +23,11 @@ namespace WakuseiKojocho.Core
                 FacilityKind.Belt => 15,
                 _ => 100
             };
-            return Math.Floor(baseCost * Math.Pow(FacilityCostGrowth, alreadyOwned));
+            return Math.Floor(baseCost * Math.Pow(1.9, alreadyOwned));
         }
 
         public static double GridExpandCost(int currentSize)
         {
-            // 5->6, 6->7, 7->8 ... と急カーブ
             int step = currentSize - 5;
             return Math.Floor(2500 * Math.Pow(4.0, step));
         }
@@ -53,7 +50,7 @@ namespace WakuseiKojocho.Core
             while (queue.Count > 0)
             {
                 int cur = queue.Dequeue();
-                int cx = cur % s.GridSize, cy = cur / s.GridSize;
+                var (cx, cy) = GameState.CellXY(cur);
                 for (int i = 0; i < 4; i++)
                 {
                     int nx = cx + dx[i], ny = cy + dy[i];
@@ -79,59 +76,77 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// dt 秒ぶん生産を進める。戻り値はこの tick で出荷された製品のクレジット収入。
-        /// 開拓率に効く出荷 (ロケット部品・船体パネル) は state.ShippedRocketParts に加算される。
         /// </summary>
         public static double Tick(GameState s, double dt)
         {
             if (dt <= 0) return 0;
             var connected = ConnectedCells(s);
             double boost = GlobalBoost(s);
-            double earned = 0;
 
-            // 下流 (高Tier) から処理して、上流の在庫を同tick内で使い回さない (1tickの遅延を許容)
+            // 稼働可能な設備を集める (決定的な順序: Tier降順 -> セル番号昇順)
             var producers = new List<KeyValuePair<int, PlacedFacility>>();
             foreach (var kv in s.Facilities)
             {
                 if (!connected.Contains(kv.Key)) continue;
                 var f = kv.Value;
                 if (f.Recipe == null) continue;
-                if (f.Kind == FacilityKind.Miner && !s.Veins.Contains(kv.Key)) continue; // 鉱脈の上でのみ採掘
+                if (f.Kind == FacilityKind.Miner)
+                {
+                    // 採掘機は鉱脈の上でのみ、鉱脈の種類だけを掘る
+                    if (!s.Veins.TryGetValue(kv.Key, out var veinRes) || veinRes != f.Recipe.Value) continue;
+                }
                 producers.Add(kv);
             }
             producers.Sort((a, b) =>
-                ResourceCatalog.All[b.Value.Recipe.Value].Tier.CompareTo(ResourceCatalog.All[a.Value.Recipe.Value].Tier));
+            {
+                int byTier = ResourceCatalog.All[b.Value.Recipe.Value].Tier
+                    .CompareTo(ResourceCatalog.All[a.Value.Recipe.Value].Tier);
+                return byTier != 0 ? byTier : a.Key.CompareTo(b.Key);
+            });
 
+            // 1パス目: 希望サイクル数と、資源ごとの総需要を出す
+            var wants = new Dictionary<int, double>();
+            var demand = new Dictionary<ResourceId, double>();
             foreach (var kv in producers)
             {
                 var f = kv.Value;
                 var def = ResourceCatalog.All[f.Recipe.Value];
-                double wantCycles = def.BaseRate * f.Level * boost
-                    * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id) * dt; // 生産サイクル数
-                if (wantCycles <= 0) continue;
-
-                // 入力不足なら可能な分だけ (稼働率低下)
-                double cycles = wantCycles;
+                double want = def.BaseRate * f.Level * boost
+                    * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id) * dt;
+                wants[kv.Key] = want;
                 foreach (var input in def.Recipe)
                 {
-                    double have = s.Get(input.Key);
-                    double per = input.Value;
-                    if (per > 0) cycles = Math.Min(cycles, have / per);
+                    demand.TryGetValue(input.Key, out var d);
+                    demand[input.Key] = d + input.Value * want;
                 }
+            }
+            // 資源ごとの配分率 (供給が足りなければ全員が等しく絞られる)
+            var supplyRatio = new Dictionary<ResourceId, double>();
+            foreach (var kv in demand)
+            {
+                double have = s.Get(kv.Key);
+                supplyRatio[kv.Key] = kv.Value > 0 ? Math.Min(1.0, have / kv.Value) : 1.0;
+            }
+
+            // 2パス目: 配分率を適用して実際に生産する
+            foreach (var kv in producers)
+            {
+                var f = kv.Value;
+                var def = ResourceCatalog.All[f.Recipe.Value];
+                double cycles = wants[kv.Key];
+                foreach (var input in def.Recipe)
+                    cycles = Math.Min(cycles, wants[kv.Key] * supplyRatio[input.Key]);
                 if (cycles <= 0) continue;
                 foreach (var input in def.Recipe) s.Add(input.Key, -input.Value * cycles);
                 s.Add(def.Id, def.OutputCount * cycles);
             }
 
-            // 出荷: ポートに接続した「製品」は在庫から自動で出荷される簡易モデルではなく、
-            // Unity側の明示操作/自動出荷設定に委ねる。ここでは自動出荷する:
-            earned += ShipProducts(s, dt);
-            return earned;
+            return ShipProducts(s, dt);
         }
 
-        /// <summary>製品を出荷してクレジット化する。ロケット部品・船体パネルは開拓率にも加算。</summary>
+        /// <summary>製品を自動出荷してクレジット化する。ロケット部品・船体パネルは開拓率にも加算。</summary>
         public static double ShipProducts(GameState s, double dt)
         {
-            // 出荷レートはポート数に比例 (1ポート = 0.5個/秒まで)
             int ports = 0;
             foreach (var kv in s.Facilities) if (kv.Value.Kind == FacilityKind.Port) ports++;
             if (ports == 0) return 0;
@@ -156,7 +171,7 @@ namespace WakuseiKojocho.Core
             return earned;
         }
 
-        /// <summary>開拓率 0..1。船の完成に必要な最終製品の出荷数で決まる。</summary>
+        /// <summary>開拓率 0..1。</summary>
         public static double DevelopmentRate(GameState s)
         {
             double need = ShipRequirement(s.PlanetIndex);
@@ -167,20 +182,44 @@ namespace WakuseiKojocho.Core
 
         public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
 
+        /// <summary>脱出で得られる開拓データ (UIのプレビュー表示用)。</summary>
+        public static double EscapeGainPreview(GameState s)
+            => 10 + s.PlanetIndex * 5 + Math.Floor(s.TotalShippedProducts / 50.0);
+
         /// <summary>脱出 (転生)。開拓データを得て次の惑星へ。在庫・グリッド・クレジットはリセット。</summary>
         public static double Escape(GameState s)
         {
             if (!CanEscape(s)) return 0;
-            double gain = 10 + s.PlanetIndex * 5 + Math.Floor(s.TotalShippedProducts / 50.0);
+            double gain = EscapeGainPreview(s);
             s.FrontierData += gain;
             s.PlanetIndex++;
             s.Inventory.Clear();
             s.Facilities.Clear();
             s.Credits = 0;
             s.ShippedRocketParts = 0;
+            s.TotalShippedProducts = 0;
             s.GridSize = 5;
-            PlanetSetup.SeedVeins(s);
+            PlanetSetup.InitNewGame(s);
             return gain;
+        }
+    }
+
+    /// <summary>資源の売却など、経済まわりの操作。</summary>
+    public static class Economy
+    {
+        /// <summary>
+        /// 任意の資源を SellPrice で売却する (序盤の収入源)。
+        /// 製品は自動出荷が主だが、手動売却も同じ価格で可能。
+        /// 戻り値は得たクレジット。
+        /// </summary>
+        public static double SellResource(GameState s, ResourceId id, double amount)
+        {
+            double sell = Math.Min(Math.Max(amount, 0), s.Get(id));
+            if (sell <= 0) return 0;
+            s.Add(id, -sell);
+            double earned = sell * ResourceCatalog.All[id].SellPrice;
+            s.Credits += earned;
+            return earned;
         }
     }
 
@@ -189,10 +228,9 @@ namespace WakuseiKojocho.Core
     {
         public static readonly string[] PlanetNames = { "プロメテウス", "グレイシア", "ヴォルカン", "テンペスト" };
 
-        /// <summary>惑星ごとの生産補正 (資源Tier別倍率)。</summary>
+        /// <summary>惑星ごとの生産補正。</summary>
         public static double PlanetModifier(int planetIndex, ResourceId id)
         {
-            // 氷の惑星グレイシア: 採掘が速く精錬が遅い、など
             return (planetIndex, ResourceCatalog.All[id].MadeBy) switch
             {
                 (1, FacilityKind.Miner) => 1.5,
@@ -203,16 +241,38 @@ namespace WakuseiKojocho.Core
             };
         }
 
-        public static void SeedVeins(GameState s)
+        /// <summary>新規ゲーム / 転生直後の初期配置: 鉱脈を蒔き、出荷ポートを1基無料で置く。</summary>
+        public static void InitNewGame(GameState s)
+        {
+            // ポートは右下の角に置く (鉱脈と重ならないように先に確保)
+            int portCell = s.CellIndex(s.GridSize - 1, s.GridSize - 1);
+            s.Facilities[portCell] = new PlacedFacility { Kind = FacilityKind.Port };
+            SeedVeins(s, excludeCell: portCell);
+        }
+
+        public static void SeedVeins(GameState s, int excludeCell = -1)
         {
             s.Veins.Clear();
-            // 決定的な配置: 最初の惑星は鉄・石炭・銅の鉱脈を数セル
+            // 惑星ごとに増える鉱脈の種類。最初の惑星は基本の4種だけ
+            ResourceId[] pool = s.PlanetIndex switch
+            {
+                0 => new[] { ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz },
+                1 => new[] { ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz, ResourceId.IceWater, ResourceId.Bauxite },
+                _ => new[] { ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz, ResourceId.IceWater, ResourceId.Bauxite, ResourceId.CrudeOil, ResourceId.TitaniumOre, ResourceId.UraniumOre }
+            };
             var rng = new Random(1234 + s.PlanetIndex * 777);
             int veinCount = 5 + s.PlanetIndex;
-            while (s.Veins.Count < veinCount)
+            int placed = 0;
+            int guard = 0;
+            while (placed < veinCount && guard++ < 1000)
             {
                 int x = rng.Next(s.GridSize), y = rng.Next(s.GridSize);
-                s.Veins.Add(s.CellIndex(x, y));
+                int cell = s.CellIndex(x, y);
+                if (cell == excludeCell || s.Veins.ContainsKey(cell)) continue;
+                // 最初の pool.Length 本は各種類を最低1つ保証する
+                var res = placed < pool.Length ? pool[placed] : pool[rng.Next(pool.Length)];
+                s.Veins[cell] = res;
+                placed++;
             }
         }
     }

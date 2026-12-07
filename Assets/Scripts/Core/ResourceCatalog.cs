@@ -87,7 +87,7 @@ namespace WakuseiKojocho.Core
                 new ResourceDef(ResourceId.Spring,    "バネ",       ResourceTier.Part, FacilityKind.Processor, 14, R((ResourceId.Steel, 1))),
                 new ResourceDef(ResourceId.Pipe,      "パイプ",     ResourceTier.Part, FacilityKind.Processor, 16, R((ResourceId.Iron, 2))),
                 new ResourceDef(ResourceId.Gear,      "歯車",       ResourceTier.Part, FacilityKind.Processor, 17, R((ResourceId.Iron, 2))),
-                new ResourceDef(ResourceId.Bearing,   "ベアリング", ResourceTier.Part, FacilityKind.Processor, 24, R((ResourceId.Steel, 1), (ResourceId.Iron, 1))),
+                new ResourceDef(ResourceId.Bearing,   "ベアリング", ResourceTier.Part, FacilityKind.Processor, 24, R((ResourceId.Steel, 1), (ResourceId.Iron, 1), (ResourceId.Spring, 1))),
                 new ResourceDef(ResourceId.Wire,      "導線",       ResourceTier.Part, FacilityKind.Processor, 5,  R((ResourceId.Copper, 1)), outputCount: 3),
                 new ResourceDef(ResourceId.Coil,      "コイル",     ResourceTier.Part, FacilityKind.Processor, 22, R((ResourceId.Wire, 2), (ResourceId.Iron, 1))),
                 new ResourceDef(ResourceId.Motor,     "モーター",   ResourceTier.Part, FacilityKind.Processor, 55, R((ResourceId.Coil, 1), (ResourceId.Gear, 1), (ResourceId.Iron, 1))),
@@ -98,12 +98,12 @@ namespace WakuseiKojocho.Core
                 new ResourceDef(ResourceId.SolarPanel,"ソーラーパネル", ResourceTier.Part, FacilityKind.Processor, 70, R((ResourceId.Glass, 2), (ResourceId.Silicon, 1), (ResourceId.Wire, 1))),
                 new ResourceDef(ResourceId.FuelTank,  "燃料タンク", ResourceTier.Part, FacilityKind.Processor, 35, R((ResourceId.IronPlate, 2), (ResourceId.Pipe, 1))),
                 // ---- 製品 ----
-                new ResourceDef(ResourceId.IndustrialMachine, "産業機械", ResourceTier.Product, FacilityKind.Assembler, 220, R((ResourceId.Motor, 1), (ResourceId.Gear, 2), (ResourceId.IronPlate, 2))),
-                new ResourceDef(ResourceId.MiningDrone, "採掘ドローン", ResourceTier.Product, FacilityKind.Assembler, 300, R((ResourceId.Motor, 1), (ResourceId.Sensor, 1), (ResourceId.Battery, 1), (ResourceId.Aluminum, 1))),
+                new ResourceDef(ResourceId.IndustrialMachine, "産業機械", ResourceTier.Product, FacilityKind.Assembler, 220, R((ResourceId.Motor, 1), (ResourceId.Gear, 2), (ResourceId.IronPlate, 2), (ResourceId.Screw, 4))),
+                new ResourceDef(ResourceId.MiningDrone, "採掘ドローン", ResourceTier.Product, FacilityKind.Assembler, 300, R((ResourceId.Motor, 1), (ResourceId.Sensor, 1), (ResourceId.Battery, 1), (ResourceId.Aluminum, 1), (ResourceId.SolarPanel, 1))),
                 new ResourceDef(ResourceId.RobotArm,    "ロボットアーム", ResourceTier.Product, FacilityKind.Assembler, 380, R((ResourceId.Motor, 2), (ResourceId.Bearing, 1), (ResourceId.CircuitBoard, 1))),
                 new ResourceDef(ResourceId.Generator,   "発電機",     ResourceTier.Product, FacilityKind.Assembler, 420, R((ResourceId.Coil, 2), (ResourceId.FuelTank, 1), (ResourceId.UraniumOre, 1))),
-                new ResourceDef(ResourceId.RocketPart,  "ロケット部品", ResourceTier.Product, FacilityKind.Assembler, 600, R((ResourceId.Steel, 2), (ResourceId.FuelTank, 1), (ResourceId.Chip, 1))),
-                new ResourceDef(ResourceId.HullPanel,   "船体パネル", ResourceTier.Product, FacilityKind.Assembler, 650, R((ResourceId.Titanium, 1), (ResourceId.Aluminum, 1), (ResourceId.IronPlate, 1))),
+                new ResourceDef(ResourceId.RocketPart,  "ロケット部品", ResourceTier.Product, FacilityKind.Assembler, 600, R((ResourceId.Steel, 2), (ResourceId.FuelTank, 1), (ResourceId.Chip, 1), (ResourceId.Fuel, 2))),
+                new ResourceDef(ResourceId.HullPanel,   "船体パネル", ResourceTier.Product, FacilityKind.Assembler, 650, R((ResourceId.Titanium, 1), (ResourceId.Aluminum, 1), (ResourceId.IronPlate, 1), (ResourceId.Bolt, 4))),
             };
             var map = new Dictionary<ResourceId, ResourceDef>();
             foreach (var d in list) map[d.Id] = d;
