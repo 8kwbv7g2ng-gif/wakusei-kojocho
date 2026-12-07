@@ -1,0 +1,146 @@
+using System;
+
+namespace WakuseiKojocho.Core
+{
+    public struct TapResult
+    {
+        public double Amount;
+        public bool IsCritical;
+        public bool GotStarFragment;
+        public double ComboMultiplier;
+    }
+
+    /// <summary>
+    /// 手動タップの仕組み。インフレしにくい要素を優先する:
+    /// クリティカル (確率で跳ねる), コンボ (止めると冷める), マルチタップ (段階解放),
+    /// 星のかけら (手動限定のレア素材)。
+    /// </summary>
+    public static class TapSystem
+    {
+        public const double CritChance = 0.05;
+        public const double CritMultiplier = 10.0;
+        public const double StarChance = 0.02;
+        public const double ComboDecaySeconds = 2.5;
+        public const int ComboPerStack = 10;   // 10タップごとに +10%
+        public const double ComboMaxBonus = 1.0; // 最大 +100% (x2)
+
+        private static readonly Random Rng = new Random();
+
+        /// <summary>タップ強化の価格 (急カーブ)。</summary>
+        public static double TapPowerCost(int level) => Math.Floor(30 * Math.Pow(3.0, level));
+        /// <summary>マルチタップの解放に必要な累計タップ数 (段階)。</summary>
+        public static long MultiTapRequirement(int level) => level switch
+        {
+            0 => 0, 1 => 500, 2 => 2500, 3 => 10000, 4 => 40000, _ => long.MaxValue
+        };
+        public static double MultiTapCost(int level) => Math.Floor(250 * Math.Pow(6.0, level));
+
+        public static int MultiTapCount(GameState s) => 1 + s.MultiTapLevel; // 最大 x5
+
+        public static double TapPower(GameState s)
+        {
+            double power = 1 + s.TapPowerLevel; // 直線的な伸び (インフレ防止)
+            if (s.FrontierUpgrades.TryGetValue("tap_drill", out var lv)) power *= 1 + 0.25 * lv;
+            return power;
+        }
+
+        public static double ComboMultiplier(GameState s)
+        {
+            double bonus = Math.Min(ComboMaxBonus, (s.ComboCount / ComboPerStack) * 0.1);
+            return 1.0 + bonus;
+        }
+
+        /// <summary>原料をタップで採掘する。鉱脈マスのタップが基本形。</summary>
+        public static TapResult TapMine(GameState s, ResourceId raw)
+        {
+            var def = ResourceCatalog.All[raw];
+            if (def.Tier != ResourceTier.Raw) throw new ArgumentException("TapMine only works for raw resources.");
+
+            s.TotalTaps++;
+            if (!s.ManualCounts.ContainsKey(raw)) s.ManualCounts[raw] = 0;
+            s.ManualCounts[raw]++;
+
+            s.ComboCount++;
+            s.ComboTimer = ComboDecaySeconds;
+
+            bool crit = Rng.NextDouble() < CritChance;
+            bool star = Rng.NextDouble() < StarChance * (s.StarUpgrades.TryGetValue("star_rate", out var sl) ? 1 + 0.5 * sl : 1.0);
+
+            double amount = TapPower(s) * MultiTapCount(s) * ComboMultiplier(s);
+            if (crit) amount *= CritMultiplier * (s.StarUpgrades.TryGetValue("star_crit", out var sc) ? 1 + 0.2 * sc : 1.0);
+            s.Add(raw, amount);
+            if (star) s.StarFragments += 1;
+
+            return new TapResult
+            {
+                Amount = amount,
+                IsCritical = crit,
+                GotStarFragment = star,
+                ComboMultiplier = ComboMultiplier(s)
+            };
+        }
+
+        /// <summary>毎フレーム呼ぶ。コンボの減衰。</summary>
+        public static void UpdateCombo(GameState s, double dt)
+        {
+            if (s.ComboTimer > 0)
+            {
+                s.ComboTimer -= dt;
+                if (s.ComboTimer <= 0) s.ComboCount = 0;
+            }
+        }
+    }
+
+    /// <summary>オフライン進行 (上限8時間)。</summary>
+    public static class OfflineProgress
+    {
+        public const double CapSeconds = 8 * 3600;
+
+        public sealed class Report
+        {
+            public double SecondsApplied;
+            public double CreditsEarned;
+        }
+
+        public static Report Apply(GameState s, double awaySeconds)
+        {
+            double applied = Math.Min(Math.Max(awaySeconds, 0), CapSeconds);
+            // オフラインは効率 50% でシミュレーションを粗く回す
+            double before = s.Credits;
+            const double step = 60.0; // 1分刻み
+            double remaining = applied;
+            while (remaining > 0)
+            {
+                double dt = Math.Min(step, remaining);
+                FactorySim.Tick(s, dt * 0.5);
+                remaining -= dt;
+            }
+            return new Report { SecondsApplied = applied, CreditsEarned = s.Credits - before };
+        }
+    }
+
+    /// <summary>大きな数の表示 (英語圏 K/M/B/T と 日本語 万/億/兆 の両対応)。</summary>
+    public static class NumFormat
+    {
+        private static readonly string[] EnSuffix = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp" };
+        private static readonly string[] JpSuffix = { "", "万", "億", "兆", "京", "垓" };
+
+        public static string En(double v)
+        {
+            if (v < 1000) return Math.Floor(v).ToString("0");
+            int tier = (int)(Math.Log10(v) / 3);
+            tier = Math.Min(tier, EnSuffix.Length - 1);
+            double scaled = v / Math.Pow(1000, tier);
+            return scaled.ToString("0.00") + EnSuffix[tier];
+        }
+
+        public static string Jp(double v)
+        {
+            if (v < 10000) return Math.Floor(v).ToString("0");
+            int tier = (int)(Math.Log10(v) / 4);
+            tier = Math.Min(tier, JpSuffix.Length - 1);
+            double scaled = v / Math.Pow(10000, tier);
+            return scaled.ToString("0.00") + JpSuffix[tier];
+        }
+    }
+}

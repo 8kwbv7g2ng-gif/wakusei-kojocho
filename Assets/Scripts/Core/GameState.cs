@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+
+namespace WakuseiKojocho.Core
+{
+    /// <summary>グリッドに置かれた設備1つ分。</summary>
+    public sealed class PlacedFacility
+    {
+        public FacilityKind Kind;
+        /// <summary>この設備が生産する資源 (Belt/Port では null)。</summary>
+        public ResourceId? Recipe;
+        public int Level = 1;
+    }
+
+    /// <summary>
+    /// ゲーム全体の状態。UnityEngine に依存しない純粋なデータ。
+    /// セーブ/ロードは Unity 側で JSON 化する想定。
+    /// </summary>
+    public sealed class GameState
+    {
+        public Dictionary<ResourceId, double> Inventory = new Dictionary<ResourceId, double>();
+        public double Credits;
+        /// <summary>転生通貨「開拓データ」。</summary>
+        public double FrontierData;
+        /// <summary>手動タップ限定のレア素材「星のかけら」。</summary>
+        public double StarFragments;
+
+        // グリッド
+        public int GridSize = 5; // 5x5 から開始し、アップグレードで拡張
+        /// <summary>キー: x + y * GridSize。鉱脈セルは Veins に別管理。</summary>
+        public Dictionary<int, PlacedFacility> Facilities = new Dictionary<int, PlacedFacility>();
+        /// <summary>鉱脈があるセル (採掘機はこの上に置く)。</summary>
+        public HashSet<int> Veins = new HashSet<int>();
+
+        // タップ強化
+        public int TapPowerLevel;       // タップ強化
+        public int MultiTapLevel;       // マルチタップ (段階解放)
+        public Dictionary<string, int> StarUpgrades = new Dictionary<string, int>();   // 星のかけら強化
+        public Dictionary<string, int> FrontierUpgrades = new Dictionary<string, int>(); // 開拓データ恒久強化
+
+        // 進行
+        public int PlanetIndex;         // 0 = 最初の惑星
+        public double ShippedRocketParts; // 開拓率の分子 (ロケット部品+船体パネルの出荷数)
+        public long TotalTaps;
+        public Dictionary<ResourceId, long> ManualCounts = new Dictionary<ResourceId, long>();
+        public double TotalShippedProducts;
+
+        // コンボ (一時状態だがセーブ対象外でよい)
+        [NonSerialized] public double ComboTimer;
+        [NonSerialized] public int ComboCount;
+
+        public double Get(ResourceId id) => Inventory.TryGetValue(id, out var v) ? v : 0;
+        public void Add(ResourceId id, double amount) => Inventory[id] = Get(id) + amount;
+        public bool TryConsume(ResourceId id, double amount)
+        {
+            if (Get(id) < amount) return false;
+            Inventory[id] = Get(id) - amount;
+            return true;
+        }
+
+        public int CellIndex(int x, int y) => x + y * GridSize;
+        public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < GridSize && y < GridSize;
+    }
+}
