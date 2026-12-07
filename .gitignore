@@ -25,3 +25,9 @@ ExportedObj/
 *.ipa
 .idea/
 .vs/
+
+# Core のビルド・テスト基盤 (Unity の外に置く dotnet プロジェクト。上の *.csproj 除外の例外)
+!/Core/*.csproj
+!/Tests/**/*.csproj
+/Core/[Bb]in/
+/Tests/**/[Bb]in/
