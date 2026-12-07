@@ -497,12 +497,15 @@ namespace WakuseiKojocho.Core
             return total > 0 ? done / total : 1.0;
         }
 
+        /// <summary>惑星0の船の必要数 (ロケット側・船体側それぞれ)。標準プレイヤーで最初の脱出が2〜3日になる値 (Tools/balance_sim.py の SHIP_NEED と一致させる)。</summary>
+        public const double BaseShipRequirement = 16000.0;
+
         /// <summary>
         /// 船の完成に必要な出荷数 (ロケット側・船体側それぞれの総数)。惑星ごとの伸びは x1.2、ツリー「船体設計の最適化」で -4%/回。
         /// 惑星専用部品はこの総数を「分ける」だけで、総数は増やさない (内訳は ShipRequirementBreakdown)。
         /// </summary>
         public static double ShipRequirement(GameState s)
-            => 1300.0 * Math.Pow(1.2, s.PlanetIndex) * FrontierTree.ShipRequirementMultiplier(s);
+            => BaseShipRequirement * Math.Pow(1.2, s.PlanetIndex) * FrontierTree.ShipRequirementMultiplier(s);
 
         /// <summary>惑星専用部品が受け持つ割合 (ロケット側・船体側それぞれの総数に対して)。残りは従来の部品。</summary>
         public const double ExclusivePartShare = 0.3;

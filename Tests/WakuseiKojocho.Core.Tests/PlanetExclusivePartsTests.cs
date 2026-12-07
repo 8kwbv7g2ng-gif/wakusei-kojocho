@@ -85,7 +85,7 @@ namespace WakuseiKojocho.Core.Tests
             var s = TestWorld.Empty(planet: planet);
             s.FrontierUpgrades["ship_optimization"] = shipOptimization;
             double need = FactorySim.ShipRequirement(s);
-            Assert.Equal(1300.0 * Math.Pow(1.2, planet) * Math.Pow(0.96, shipOptimization), need, 6);
+            Assert.Equal(16000.0 * Math.Pow(1.2, planet) * Math.Pow(0.96, shipOptimization), need, 6);
 
             var needs = Needs(s);
             double rocketSide = needs[ResourceId.RocketPart] + (needs.TryGetValue(ResourceId.HeatRocketPart, out var h) ? h : 0);
@@ -105,11 +105,11 @@ namespace WakuseiKojocho.Core.Tests
             s.ShippedRocketParts = need;
             s.ShippedHullPanels = need * 3;
             Assert.False(FactorySim.CanEscape(s));
-            Assert.Equal((need + (need - 468)) / (2 * need), FactorySim.DevelopmentRate(s), 9);
+            Assert.Equal((need + (need - 5760)) / (2 * need), FactorySim.DevelopmentRate(s), 9);
 
-            s.ShippedColdHullPanels = 468 - 1; // 1560 x 30%
+            s.ShippedColdHullPanels = 5760 - 1; // 19200 x 30%
             Assert.False(FactorySim.CanEscape(s));
-            s.ShippedColdHullPanels = 468;
+            s.ShippedColdHullPanels = 5760;
             Assert.True(FactorySim.CanEscape(s));
             Assert.Equal(1.0, FactorySim.DevelopmentRate(s));
         }

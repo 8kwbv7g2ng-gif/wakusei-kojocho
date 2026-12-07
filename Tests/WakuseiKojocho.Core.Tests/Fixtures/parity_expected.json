@@ -607,14 +607,14 @@
           "Pipe": 1645.561904761481,
           "Chip": 3565.3333333330647,
           "FuelTank": 0.3047619047619048,
-          "ColdHullPanel": 365.67142857142096,
-          "HeatRocketPart": 422.4619047618975
+          "ColdHullPanel": 394.176190476183,
+          "HeatRocketPart": 393.9571428571354
         },
-        "credits": 2250367.857143095,
+        "credits": 2248942.6190478248,
         "shipped_rocket": 1096.5333333335475,
         "shipped_hull": 1096.6857142859285,
-        "shipped_cold_hull": 731.0142857142896,
-        "shipped_heat_rocket": 674.0714285714322,
+        "shipped_cold_hull": 702.5095238095275,
+        "shipped_heat_rocket": 702.5761904761943,
         "shipped_total": 3598.304761904878,
         "parts_produced": 27146.43809522686
       }

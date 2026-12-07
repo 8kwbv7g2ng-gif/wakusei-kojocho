@@ -97,14 +97,14 @@ namespace WakuseiKojocho.Core.Tests
         public void ShipRequirement_GrowsX1_2PerPlanet_AndShipOptimizationCuts4PercentPerLevel()
         {
             var s = new GameState();
-            Assert.Equal(1300.0, FactorySim.ShipRequirement(s), 6);
+            Assert.Equal(16000.0, FactorySim.ShipRequirement(s), 6);
             s.PlanetIndex = 1;
-            Assert.Equal(1300.0 * 1.2, FactorySim.ShipRequirement(s), 6);
+            Assert.Equal(16000.0 * 1.2, FactorySim.ShipRequirement(s), 6);
             s.PlanetIndex = 3;
-            Assert.Equal(1300.0 * 1.2 * 1.2 * 1.2, FactorySim.ShipRequirement(s), 6);
+            Assert.Equal(16000.0 * 1.2 * 1.2 * 1.2, FactorySim.ShipRequirement(s), 6);
 
             s.FrontierUpgrades["ship_optimization"] = 2;
-            Assert.Equal(1300.0 * 1.2 * 1.2 * 1.2 * 0.96 * 0.96, FactorySim.ShipRequirement(s), 6);
+            Assert.Equal(16000.0 * 1.2 * 1.2 * 1.2 * 0.96 * 0.96, FactorySim.ShipRequirement(s), 6);
         }
 
         [Fact]
