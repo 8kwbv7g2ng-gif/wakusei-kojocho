@@ -11,25 +11,61 @@ namespace WakuseiKojocho.Core
     /// </summary>
     public static class FactorySim
     {
-        public static double FacilityCost(FacilityKind kind, int alreadyOwned)
+        /// <summary>
+        /// 設備の価格。価格の上昇は「同じ設備・同じレシピ」の所有数で数える
+        /// (カテゴリ全体で数えると多品種の工場が買えなくなるため)。
+        /// </summary>
+        public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe)
         {
             double baseCost = kind switch
             {
                 FacilityKind.Miner => 60,
                 FacilityKind.Smelter => 180,
                 FacilityKind.Processor => 550,
-                FacilityKind.Assembler => 1600,
+                FacilityKind.Assembler => 25000,
                 FacilityKind.Port => 300,
                 FacilityKind.Belt => 15,
                 _ => 100
             };
-            return Math.Floor(baseCost * Math.Pow(1.9, alreadyOwned));
+            return Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
+        }
+
+        /// <summary>その設備・レシピを今何基持っているか (価格計算用)。</summary>
+        public static int CountOwned(GameState s, FacilityKind kind, ResourceId? recipe)
+        {
+            int n = 0;
+            foreach (var kv in s.Facilities)
+                if (kv.Value.Kind == kind && kv.Value.Recipe == recipe) n++;
+            return n;
+        }
+
+        /// <summary>組立機の解放に必要な部品の累計生産数。</summary>
+        public const double AssemblerUnlockParts = 500;
+
+        public static bool CanPlace(GameState s, FacilityKind kind)
+        {
+            if (kind == FacilityKind.Assembler && s.TotalPartsProduced < AssemblerUnlockParts) return false;
+            return true;
+        }
+
+        /// <summary>設備のレベル強化費: 基準価格 x 2^Lv。生産は Lv に比例して +100%/Lv。</summary>
+        public static double FacilityLevelUpCost(PlacedFacility f)
+            => Math.Floor(FacilityCost(f.Kind, f.Recipe, 0) * Math.Pow(2.0, f.Level));
+
+        public static bool TryLevelUp(GameState s, int cell)
+        {
+            if (!s.Facilities.TryGetValue(cell, out var f)) return false;
+            double cost = FacilityLevelUpCost(f);
+            if (s.Credits < cost) return false;
+            s.Credits -= cost;
+            f.Level++;
+            return true;
         }
 
         public static double GridExpandCost(int currentSize)
         {
             int step = currentSize - 5;
-            return Math.Floor(2500 * Math.Pow(4.0, step));
+            return Math.Floor(20000 * Math.Pow(3.0, step));
         }
 
         /// <summary>ポートに接続しているセル集合を返す (BFS)。</summary>
@@ -138,7 +174,9 @@ namespace WakuseiKojocho.Core
                     cycles = Math.Min(cycles, wants[kv.Key] * supplyRatio[input.Key]);
                 if (cycles <= 0) continue;
                 foreach (var input in def.Recipe) s.Add(input.Key, -input.Value * cycles);
-                s.Add(def.Id, def.OutputCount * cycles);
+                double produced = def.OutputCount * cycles;
+                s.Add(def.Id, produced);
+                if (def.Tier == ResourceTier.Part) s.TotalPartsProduced += produced;
             }
 
             return ShipProducts(s, dt);
@@ -162,8 +200,8 @@ namespace WakuseiKojocho.Core
                 s.Add(def.Id, -ship);
                 earned += ship * def.SellPrice;
                 s.TotalShippedProducts += ship;
-                if (def.Id == ResourceId.RocketPart || def.Id == ResourceId.HullPanel)
-                    s.ShippedRocketParts += ship;
+                if (def.Id == ResourceId.RocketPart) s.ShippedRocketParts += ship;
+                if (def.Id == ResourceId.HullPanel) s.ShippedHullPanels += ship;
                 budget -= ship;
                 if (budget <= 0) break;
             }
@@ -171,20 +209,21 @@ namespace WakuseiKojocho.Core
             return earned;
         }
 
-        /// <summary>開拓率 0..1。</summary>
+        /// <summary>開拓率 0..1。ロケット部品と船体パネルの両方が必要数に届いたら 1。</summary>
         public static double DevelopmentRate(GameState s)
         {
             double need = ShipRequirement(s.PlanetIndex);
-            return Math.Min(1.0, s.ShippedRocketParts / need);
+            return Math.Min(s.ShippedRocketParts / need, s.ShippedHullPanels / need);
         }
 
-        public static double ShipRequirement(int planetIndex) => 40.0 * Math.Pow(3.0, planetIndex);
+        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。シミュレーションで 2〜3日に調整。</summary>
+        public static double ShipRequirement(int planetIndex) => 500.0 * Math.Pow(2.0, planetIndex);
 
         public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
 
         /// <summary>脱出で得られる開拓データ (UIのプレビュー表示用)。</summary>
         public static double EscapeGainPreview(GameState s)
-            => 10 + s.PlanetIndex * 5 + Math.Floor(s.TotalShippedProducts / 50.0);
+            => Math.Floor(Math.Sqrt(s.TotalShippedProducts) * 2.0);
 
         /// <summary>脱出 (転生)。開拓データを得て次の惑星へ。在庫・グリッド・クレジットはリセット。</summary>
         public static double Escape(GameState s)
@@ -197,6 +236,7 @@ namespace WakuseiKojocho.Core
             s.Facilities.Clear();
             s.Credits = 0;
             s.ShippedRocketParts = 0;
+            s.ShippedHullPanels = 0;
             s.TotalShippedProducts = 0;
             s.GridSize = 5;
             PlanetSetup.InitNewGame(s);
@@ -250,16 +290,33 @@ namespace WakuseiKojocho.Core
             SeedVeins(s, excludeCell: portCell);
         }
 
+        /// <summary>グリッド拡張で解禁される原料の順番 (序盤は種類を絞り、広げるたびに増える)。</summary>
+        private static readonly ResourceId[] UnlockOrder =
+        {
+            ResourceId.IceWater, ResourceId.Bauxite, ResourceId.CrudeOil,
+            ResourceId.TitaniumOre, ResourceId.UraniumOre
+        };
+
+        /// <summary>その惑星・そのグリッドサイズで出現する原料プール。</summary>
+        public static ResourceId[] VeinPool(int planetIndex, int gridSize)
+        {
+            var pool = new List<ResourceId>
+            {
+                ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz
+            };
+            // 惑星が進むほど初期プールが広い
+            int preUnlocked = planetIndex switch { 0 => 0, 1 => 2, _ => UnlockOrder.Length };
+            // グリッド拡張でも広がる: 6x6で+2種, 7x7で+1種, 8x8で+2種
+            int bySize = gridSize switch { 5 => 0, 6 => 2, 7 => 3, _ => UnlockOrder.Length };
+            int unlock = Math.Max(preUnlocked, bySize);
+            for (int i = 0; i < unlock && i < UnlockOrder.Length; i++) pool.Add(UnlockOrder[i]);
+            return pool.ToArray();
+        }
+
         public static void SeedVeins(GameState s, int excludeCell = -1)
         {
             s.Veins.Clear();
-            // 惑星ごとに増える鉱脈の種類。最初の惑星は基本の4種だけ
-            ResourceId[] pool = s.PlanetIndex switch
-            {
-                0 => new[] { ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz },
-                1 => new[] { ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz, ResourceId.IceWater, ResourceId.Bauxite },
-                _ => new[] { ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz, ResourceId.IceWater, ResourceId.Bauxite, ResourceId.CrudeOil, ResourceId.TitaniumOre, ResourceId.UraniumOre }
-            };
+            var pool = VeinPool(s.PlanetIndex, s.GridSize);
             var rng = new Random(1234 + s.PlanetIndex * 777);
             int veinCount = 5 + s.PlanetIndex;
             int placed = 0;
@@ -273,6 +330,43 @@ namespace WakuseiKojocho.Core
                 var res = placed < pool.Length ? pool[placed] : pool[rng.Next(pool.Length)];
                 s.Veins[cell] = res;
                 placed++;
+            }
+        }
+
+        /// <summary>
+        /// グリッドを拡張した直後に呼ぶ。新しく増えた外周マスに、
+        /// そのサイズで解禁された原料の鉱脈を最低1つずつ出現させる。
+        /// 呼び出し前に s.GridSize を新しいサイズにしておくこと。
+        /// </summary>
+        public static void OnGridExpanded(GameState s)
+        {
+            var before = VeinPool(s.PlanetIndex, s.GridSize - 1);
+            var after = VeinPool(s.PlanetIndex, s.GridSize);
+            var rng = new Random(999 + s.PlanetIndex * 131 + s.GridSize * 17);
+
+            var ring = new List<int>();
+            for (int x = 0; x < s.GridSize; x++)
+                for (int y = 0; y < s.GridSize; y++)
+                    if (x == s.GridSize - 1 || y == s.GridSize - 1)
+                    {
+                        int cell = s.CellIndex(x, y);
+                        if (!s.Facilities.ContainsKey(cell) && !s.Veins.ContainsKey(cell)) ring.Add(cell);
+                    }
+
+            foreach (var res in after)
+            {
+                if (Array.IndexOf(before, res) >= 0) continue; // 新規解禁分だけ保証する
+                if (ring.Count == 0) break;
+                int pick = rng.Next(ring.Count);
+                s.Veins[ring[pick]] = res;
+                ring.RemoveAt(pick);
+            }
+            // 余った外周マスにも少しだけ鉱脈を足す
+            while (ring.Count > 0 && rng.NextDouble() < 0.35)
+            {
+                int pick = rng.Next(ring.Count);
+                s.Veins[ring[pick]] = after[rng.Next(after.Length)];
+                ring.RemoveAt(pick);
             }
         }
     }

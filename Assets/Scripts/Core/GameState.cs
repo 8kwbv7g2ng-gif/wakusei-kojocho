@@ -42,7 +42,9 @@ namespace WakuseiKojocho.Core
 
         // 進行
         public int PlanetIndex;         // 0 = 最初の惑星
-        public double ShippedRocketParts; // 開拓率の分子 (ロケット部品+船体パネルの出荷数)
+        public double ShippedRocketParts; // 開拓率の分子 (ロケット部品の出荷数)
+        public double ShippedHullPanels;  // 開拓率の分子 (船体パネルの出荷数)
+        public double TotalPartsProduced; // 部品の累計生産数 (組立機の解放条件に使う)
         public long TotalTaps;
         public Dictionary<ResourceId, long> ManualCounts = new Dictionary<ResourceId, long>();
         public double TotalShippedProducts;

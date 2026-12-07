@@ -106,7 +106,19 @@ namespace WakuseiKojocho.Core
                 new ResourceDef(ResourceId.HullPanel,   "船体パネル", ResourceTier.Product, FacilityKind.Assembler, 650, R((ResourceId.Titanium, 1), (ResourceId.Aluminum, 1), (ResourceId.IronPlate, 1), (ResourceId.Bolt, 4))),
             };
             var map = new Dictionary<ResourceId, ResourceDef>();
-            foreach (var d in list) map[d.Id] = d;
+            foreach (var d in list)
+            {
+                // 生産レートは Tier ごとの基準値 (Claudeレビュー数値案, 2026-12-07採用)
+                d.BaseRate = d.Tier switch
+                {
+                    ResourceTier.Raw => 0.5,
+                    ResourceTier.Material => 0.2,
+                    ResourceTier.Part => 0.1,
+                    ResourceTier.Product => 0.025,
+                    _ => 1.0
+                };
+                map[d.Id] = d;
+            }
             if (map.Count != Enum.GetValues(typeof(ResourceId)).Length)
                 throw new InvalidOperationException("ResourceCatalog does not cover every ResourceId.");
             return map;
