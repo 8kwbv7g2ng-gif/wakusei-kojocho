@@ -69,7 +69,7 @@ EXCLUSIVE_PARTS = True
 
 BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
 MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
-SHIP_NEED = 1300         # ロケット側・船体側 それぞれの総数 (現実的な時刻モデルで再調整)
+SHIP_NEED = 16000        # ロケット側・船体側 それぞれの総数 (惑星0の脱出 2〜3日。PR #7 の新ボットで探索)
 ASSEMBLER_UNLOCK_PARTS = 500
 
 UNLOCK_ORDER = ["Bauxite", "TitaniumOre", "IceWater", "CrudeOil", "UraniumOre"]
