@@ -18,12 +18,14 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// キー割り当て:
     ///   1〜6 (テンキー可)      パレットの設備を選ぶ (採掘機 / 精錬炉 / 加工機 / 組立機 / ポート / ベルト)
-    ///   Esc                    開いているパネルを閉じる → 配置モードを解除 → カーソルを消す (この順で1つ)
+    ///   Esc                    開いているパネルを閉じる → 配置モード・確認待ち・カーソルを解除 → 終了の確認 (この順で1つ)
+    ///                          Android の戻るボタンも Esc として届き、同じ階層に従う (GameUI.Guidance.cs)
     ///   右クリック             配置モード中: 配置モードを解除 / それ以外: 設備マスを撤去 (返金 50%)
+    ///                          組立機など高額な設備は1回目で確認待ちになり、3秒以内の2回目で撤去
     ///   矢印キー / WASD        グリッドのカーソルを動かす (最初の1回はカーソルを出すだけ。押しっぱなしで連続移動)
     ///   Enter (テンキー可)     カーソルのマスをタップしたのと同じ (配置 / 選択・整備・手伝い / タップ採掘)
     ///   マウスホバー           設備マスの情報 (名前・レシピ・生産レート・稼働率・止まっている理由) を小さく出す
-    /// アップグレード画面・不在中レポートが開いている間は Esc (閉じる) 以外のキーと右クリックを受け付けない。
+    /// アップグレード画面・不在中レポート・終了の確認が開いている間は Esc (閉じる) 以外のキーと右クリックを受け付けない。
     /// </summary>
     public sealed partial class GameUI
     {
@@ -53,7 +55,8 @@ namespace WakuseiKojocho.UnitySide
         private int _hoverCell = -1; // マウスが乗っているマス (-1 = なし)
 
         private bool IsModalOpen() =>
-            (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf);
+            (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf)
+            || IsQuitDialogOpen();
 
         // ---------------- キー・マウス ----------------
 
@@ -73,7 +76,7 @@ namespace WakuseiKojocho.UnitySide
             if (Input.GetMouseButtonDown(1))
             {
                 if (_buildMode) CancelBuildMode();
-                else if (_hoverCell >= 0 && s.Facilities.ContainsKey(_hoverCell)) RemoveByRightClick(_hoverCell);
+                else if (_hoverCell >= 0 && s.Facilities.ContainsKey(_hoverCell)) RequestRemove(_hoverCell, "もう一度右クリック");
             }
 
             // 数字キー: パレット
@@ -128,19 +131,6 @@ namespace WakuseiKojocho.UnitySide
         }
 #endif
 
-        /// <summary>Esc: 開いているパネルを閉じる → 配置モードを解除 → カーソルを消す (上から1つだけ)。</summary>
-        private void OnEscapeKey()
-        {
-            if (_reportPanel != null && _reportPanel.activeSelf) _reportPanel.SetActive(false);
-            else if (_upgradePanel != null && _upgradePanel.activeSelf) _upgradePanel.SetActive(false);
-            else if (_buildMode) CancelBuildMode();
-            else if (_cursorVisible)
-            {
-                _cursorVisible = false;
-                RefreshSelectionVisuals();
-            }
-        }
-
         /// <summary>配置モードを解除する (パレットは未選択の表示に戻る)。</summary>
         private void CancelBuildMode()
         {
@@ -149,19 +139,6 @@ namespace WakuseiKojocho.UnitySide
             RefreshSelectionVisuals();
             _bannerText = "配置モードを解除した";
             _bannerUntil = Time.time + 1.5f;
-        }
-
-        /// <summary>右クリックの撤去。返金は撤去ボタンと同じ (払った額の50%)。確認は挟まない。</summary>
-        private void RemoveByRightClick(int cell)
-        {
-            var s = State;
-            if (s == null || !s.Facilities.TryGetValue(cell, out var fac)) return;
-            string name = KindName(fac.Kind) + (fac.Recipe.HasValue ? $" ({ResourceCatalog.All[fac.Recipe.Value].Name})" : "");
-            double refund = RemoveFacility(cell);
-            if (refund < 0) return;
-            HideTooltip();
-            _bannerText = $"撤去: {name}  +{NumFormat.Jp(refund)} Cr (払った額の50%)";
-            _bannerUntil = Time.time + 2f;
         }
 
         // ---------------- グリッドのカーソル ----------------
@@ -363,7 +340,8 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
 
-            double full = NominalOutputRate(s, cell, f, def, connected);
+            double bonus = FactorySim.AdjacencyBonus(s, cell, connected);
+            double full = FactorySim.OutputRate(s, def.Id, f.Level, bonus); // Tick と同じ式 (Core に一本化)
             bool running = f.Stall != StallReason.NotConnected && f.Stall != StallReason.WrongVein;
             double now = running ? full * f.Utilization : 0;
             sb.Append($"\n生産: 約 {now:0.##} 個/秒  (フル稼働 {full:0.##})");
@@ -398,23 +376,11 @@ namespace WakuseiKojocho.UnitySide
                 sb.Append($"\n⚡手伝い中 x{FactorySim.HelpMultiplier(s, f):0.#}  あと{Mathf.Ceil((float)f.HelpSecondsLeft)}秒");
             if (f.MaintainedSecondsLeft > 0)
                 sb.Append($"\n整備 あと {FormatDuration(f.MaintainedSecondsLeft)}");
-            double bonus = FactorySim.AdjacencyBonus(s, cell, connected);
             if (bonus > 0) sb.Append($"\n隣接ボーナス +{bonus * 100:F0}%");
+            var suggest = SwitchSuggestion(f);
+            if (suggest.HasValue)
+                sb.Append($"\n<color=#8FD6CF>必要数に到達。「{ResourceCatalog.All[suggest.Value].Name}」への切替がおすすめ</color>");
             return sb.ToString();
-        }
-
-        /// <summary>
-        /// フル稼働 (材料が足りている・オンライン) のときの生産量 (個/秒)。手伝いは含めない。
-        /// Core に設備ごとのレートを返す API が無いので、FactorySim.Tick の希望サイクル数と同じ公開の部品で組み立てる
-        /// (Tick 側の式が変わったらここも合わせること)。
-        /// </summary>
-        private static double NominalOutputRate(GameState s, int cell, PlacedFacility f, ResourceDef def,
-            System.Collections.Generic.HashSet<int> connected)
-        {
-            return def.OutputCount * def.BaseRate * f.Level * FactorySim.GlobalBoost(s)
-                * (1.0 + FactorySim.AdjacencyBonus(s, cell, connected))
-                * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id)
-                * (def.Tier == ResourceTier.Product ? FrontierTree.ProductRateMultiplier(s) : 1.0);
         }
     }
 

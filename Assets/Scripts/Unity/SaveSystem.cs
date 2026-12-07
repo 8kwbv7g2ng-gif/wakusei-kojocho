@@ -31,7 +31,9 @@ namespace WakuseiKojocho.UnitySide
         [Serializable]
         private sealed class SaveData
         {
-            public int version = 1; // 形式を変えたら上げる。旧形式の読み違え防止
+            // 保存した版 (SaveFormat.CurrentVersion)。この欄の無い JSON は無いが、念のため既定は 1 (最初の版) にしておく。
+            // 方針は SaveFormat のコメント: 古い版でも仕様は現行を適用し、形式の変換が要るときだけ移行を足す
+            public int version = 1;
             public List<InvEntry> inventory = new List<InvEntry>();
             public double credits;
             public double frontierData;
@@ -65,6 +67,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var d = new SaveData
             {
+                version = SaveFormat.CurrentVersion,
                 credits = s.Credits,
                 frontierData = s.FrontierData,
                 starFragments = s.StarFragments,
@@ -151,6 +154,9 @@ namespace WakuseiKojocho.UnitySide
             foreach (var e in d.manualCounts) s.ManualCounts[(ResourceId)e.id] = e.count;
             foreach (var e in d.starUpgrades) s.StarUpgrades[e.key] = e.level;
             foreach (var e in d.frontierUpgrades) s.FrontierUpgrades[e.key] = e.level;
+            if (SaveFormat.IsNewerThanCurrent(d.version))
+                Debug.LogWarning($"セーブの版 {d.version} はこのアプリ ({SaveFormat.CurrentVersion}) より新しい。分かる項目だけ読み込む");
+            SaveFormat.Migrate(s, d.version); // 古い版は現行の仕様をそのまま適用する (今は形式の変換なし)
             state = s;
             return true;
         }

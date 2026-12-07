@@ -200,6 +200,26 @@ namespace WakuseiKojocho.Core
             return boost;
         }
 
+        /// <summary>
+        /// 1基あたりの素のサイクル数 (回/秒): レシピの基本レート x Lv x 全体ブースト x 惑星補正 x 製品ライン高速化。
+        /// 隣接ボーナス・手伝い・オフライン効率・材料不足は含まない。設備の種類はレシピで決まる (ResourceDef.MadeBy)。
+        /// Tick の希望サイクル数はこれに (1 + 隣接ボーナス) x 効率 x dt を掛けたもの。
+        /// </summary>
+        public static double BaseCycleRate(GameState s, ResourceId recipe, int level)
+            => BaseCycleRate(s, ResourceCatalog.All[recipe], level, GlobalBoost(s));
+
+        private static double BaseCycleRate(GameState s, ResourceDef def, int level, double boost)
+            => def.BaseRate * level * boost
+               * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id)
+               * (def.Tier == ResourceTier.Product ? FrontierTree.ProductRateMultiplier(s) : 1.0);
+
+        /// <summary>
+        /// 1基あたりの生産レート (個/秒、フル稼働・オンライン・手伝いなし)。
+        /// adjacencyBonus を省くと隣接なしの素のレート。UI のツールチップはここを表示する (式を UI 側に複写しない)。
+        /// </summary>
+        public static double OutputRate(GameState s, ResourceId recipe, int level, double adjacencyBonus = 0)
+            => ResourceCatalog.All[recipe].OutputCount * BaseCycleRate(s, recipe, level) * (1.0 + adjacencyBonus);
+
         /// <summary>全設備を一括整備する (組立機の解放後に使える後半の手間対策)。戻り値は整備した基数。</summary>
         public static int MaintainAll(GameState s)
         {
@@ -313,10 +333,8 @@ namespace WakuseiKojocho.Core
                 var def = ResourceCatalog.All[f.Recipe.Value];
                 double eff = !offlineMode ? 1.0
                     : (f.MaintainedSecondsLeft > 0 ? offlineMaintained : offlineBase);
-                double baseWant = def.BaseRate * f.Level * boost
+                double baseWant = BaseCycleRate(s, def, f.Level, boost)
                     * (1.0 + AdjacencyBonus(s, kv.Key, connected))
-                    * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id)
-                    * (def.Tier == ResourceTier.Product ? FrontierTree.ProductRateMultiplier(s) : 1.0)
                     * eff * dt;
                 baseWants[kv.Key] = baseWant;
                 double want = baseWant * HelpMultiplier(s, f);
@@ -535,6 +553,69 @@ namespace WakuseiKojocho.Core
         /// <summary>惑星専用の船部品か (耐寒船体パネル・耐熱ロケット部品)。</summary>
         public static bool IsExclusivePart(ResourceId id)
             => id == ResourceId.ColdHullPanel || id == ResourceId.HeatRocketPart;
+
+        /// <summary>その部品が、この惑星の内訳で必要数に届いているか (内訳に無い部品は false)。</summary>
+        public static bool IsShipPartDone(GameState s, ResourceId id)
+        {
+            foreach (var part in ShipRequirementBreakdown(s))
+                if (part.Part == id) return part.Done;
+            return false;
+        }
+
+        /// <summary>
+        /// 必要数に届いた船部品を作っている組立機の、レシピ切替先の提案。
+        /// 未完成の項目のうち進捗率がいちばん低いもの (同率ならロケット側/船体側が同じ方) を返す。
+        /// current がまだ未完成・船部品でない・未完成の項目が無い (脱出できる) ときは null。
+        /// 提案だけで、生産は止めない (作り続けた分は通常の製品として出荷される)。
+        /// </summary>
+        public static ResourceId? SuggestRecipeSwitch(GameState s, ResourceId current)
+        {
+            if (!IsShipPartDone(s, current)) return null;
+            bool currentRocket = IsRocketSidePart(current);
+            ResourceId? best = null;
+            double bestProgress = 0;
+            bool bestSameSide = false;
+            foreach (var part in ShipRequirementBreakdown(s))
+            {
+                if (part.Done) continue;
+                bool sameSide = IsRocketSidePart(part.Part) == currentRocket;
+                if (best == null || part.Progress < bestProgress - 1e-12
+                    || (Math.Abs(part.Progress - bestProgress) <= 1e-12 && sameSide && !bestSameSide))
+                {
+                    best = part.Part;
+                    bestProgress = part.Progress;
+                    bestSameSide = sameSide;
+                }
+            }
+            return best;
+        }
+
+        private static bool IsRocketSidePart(ResourceId id)
+            => id == ResourceId.RocketPart || id == ResourceId.HeatRocketPart;
+
+        /// <summary>撤去に確認 (2回目の操作) を求める投資額の目安 (Cr)。</summary>
+        public const double RemovalConfirmThreshold = 5000;
+
+        /// <summary>
+        /// その設備に注ぎ込んだ額の目安: 設置で払った額 + Lv1 から今の Lv までの強化費。
+        /// 撤去すると設置額の半分しか戻らず、強化費は戻らない。
+        /// (熟練工で Lv2 から建った分も強化費に数えるので、少し多めに見積もる = 確認が出やすい側に倒す)
+        /// </summary>
+        public static double FacilityInvestment(PlacedFacility f)
+        {
+            double total = f.PaidAmount;
+            if (f.Kind == FacilityKind.Belt || f.Kind == FacilityKind.Port) return total;
+            double baseCost = FacilityCost(f.Kind, f.Recipe, 0);
+            for (int lv = 1; lv < f.Level; lv++) total += Math.Floor(baseCost * Math.Pow(2.0, lv));
+            return total;
+        }
+
+        /// <summary>
+        /// 撤去に確認を挟むか: 組立機は常に、ほかは注ぎ込んだ額が RemovalConfirmThreshold 以上のとき。
+        /// ベルトや安い設備は従来どおり即撤去。
+        /// </summary>
+        public static bool RemovalNeedsConfirm(PlacedFacility f)
+            => f.Kind == FacilityKind.Assembler || FacilityInvestment(f) >= RemovalConfirmThreshold;
 
         /// <summary>脱出できるか: 内訳の全項目が必要数に届いていること。</summary>
         public static bool CanEscape(GameState s)

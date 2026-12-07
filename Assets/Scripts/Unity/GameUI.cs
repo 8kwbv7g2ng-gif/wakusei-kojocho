@@ -142,6 +142,9 @@ namespace WakuseiKojocho.UnitySide
             {
                 _refreshTimer = 0.25f;
                 RefreshHud();
+                RefreshSwitchSuggestions(s);
+                CheckShipPartCompletion(s);
+                ExpireRemoveArm();
                 RefreshResources();
                 RefreshTutorial();
                 ShowPendingReport();
@@ -469,6 +472,9 @@ namespace WakuseiKojocho.UnitySide
             MakeButton(_reportPanel.transform, "閉じる", AccentTeal, () => _reportPanel.SetActive(false));
             _reportPanel.SetActive(false);
 
+            // 終了の確認 (Esc / Android の戻るボタンで、閉じる物が何も無いときに出す)
+            BuildQuitPanel(root);
+
             // 設備のホバー情報 (PC 向け)。どのパネルよりも手前に出すので最後に作る
             BuildTooltip(canvas);
 
@@ -716,7 +722,7 @@ namespace WakuseiKojocho.UnitySide
             if (hasVein && !hasFacility)
                 label = v.IconMode ? ResourceCatalog.All[veinRes].Name : ResourceCatalog.All[veinRes].Name + "\n鉱脈";
             else if (hasFacility)
-                label = v.IconMode ? CompactFacilityLabel(fac, v.RecipeAsIcon) : FacilityLabel(s, cell, fac);
+                label = v.IconMode ? CompactFacilityLabel(fac, v.RecipeAsIcon, SwitchHint(fac)) : FacilityLabel(s, cell, fac);
             if (v.Label.text != label) v.Label.text = label;
 
             if (hasFacility)
@@ -734,6 +740,8 @@ namespace WakuseiKojocho.UnitySide
                 v.Bg.color = bottleneck != null && bottleneck.Contains(veinRes) ? Color.Lerp(baseColor, AccentOrange, pulse) : baseColor;
             }
             else v.Bg.color = CellColor;
+            // 必要数に届いた船部品を作り続けている組立機: レシピ切替を促す枠
+            UiSkin.SetFrame(v.Button, SwitchFrameName, SwitchFrameColor, hasFacility && SwitchSuggestion(fac).HasValue, 10, 3, inset: 7f);
 
             if (v.Badge != null)
             {
@@ -771,23 +779,27 @@ namespace WakuseiKojocho.UnitySide
         /// 1行目は「作っている物の名前 + Lv」(ポート・ベルトは設備名)、2行目は状態。
         /// 隣接ボーナスは右上のバッジに出す。
         /// </summary>
-        private static string CompactFacilityLabel(PlacedFacility f, bool recipeAsIcon)
+        private static string CompactFacilityLabel(PlacedFacility f, bool recipeAsIcon, string hint = "")
         {
             string name = f.Recipe.HasValue ? ResourceCatalog.All[f.Recipe.Value].Name : KindName(f.Kind);
             if (f.Recipe.HasValue && !recipeAsIcon) name = KindName(f.Kind) + " " + name; // レシピのアイコンが無いときは種類も文字で
             string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $" Lv{f.Level}" : "";
-            string state = StateText(f);
+            string state = StateText(f, hint);
             return state.Length > 0 ? name + lv + "\n" + state : name + lv;
         }
 
-        /// <summary>設備の状態の一言 (手伝い中 / 材料不足 / 未接続 / 鉱脈違い / 整備の残り)。無ければ空文字。</summary>
-        private static string StateText(PlacedFacility f)
+        /// <summary>
+        /// 設備の状態の一言 (手伝い中 / 材料不足 / 未接続 / 鉱脈違い / hint / 整備の残り)。無ければ空文字。
+        /// hint は「必要数に届いた船部品を作っている → レシピ切替」の促し (SwitchHint)。止まっている理由より後、整備より先。
+        /// </summary>
+        private static string StateText(PlacedFacility f, string hint = "")
         {
             if (f.HelpSecondsLeft > 0) return "⚡手伝い中";
             if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
                 return $"⚠{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
             if (f.Stall == StallReason.NotConnected) return "⚠未接続";
             if (f.Stall == StallReason.WrongVein) return "⚠鉱脈違い";
+            if (!string.IsNullOrEmpty(hint)) return hint;
             if (f.MaintainedSecondsLeft > 0) return $"整備 {FormatDuration(f.MaintainedSecondsLeft)}";
             return "";
         }
@@ -808,7 +820,7 @@ namespace WakuseiKojocho.UnitySide
             string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $"\nLv{f.Level}" : "";
             double bonus = s != null ? FactorySim.AdjacencyBonus(s, cell) : 0;
             string bonusText = bonus > 0 ? $"\n+{bonus * 100:F0}%" : "";
-            string st = StateText(f);
+            string st = StateText(f, SwitchHint(f));
             string state = st.Length > 0 ? "\n" + st : "";
             return kind + recipe + lv + bonusText + state;
         }
@@ -869,7 +881,7 @@ namespace WakuseiKojocho.UnitySide
                 if (f.Stall == StallReason.InputShortage) _shortageSeen[kv.Key] = Time.time;
                 else if (_shortageSeen.TryGetValue(kv.Key, out var seenAt))
                 {
-                    if (f.Utilization >= 0.9f && Time.time - seenAt <= 1.3f)
+                    if (f.Utilization >= 0.9f && Time.time - seenAt <= 1.3f && Time.time >= _importantBannerUntil)
                     {
                         _bannerText = "ライン復旧！";
                         _bannerUntil = Time.time + 1.5f;
@@ -1159,7 +1171,10 @@ namespace WakuseiKojocho.UnitySide
             else if (fac.Stall == StallReason.InputShortage && fac.MissingInput.HasValue)
                 status = $"⚠ {ResourceCatalog.All[fac.MissingInput.Value].Name}不足 (稼働率 {fac.Utilization * 100:F0}%)";
             else status = $"稼働率 {fac.Utilization * 100:F0}%";
-            if (fac.Recipe.HasValue)
+            var suggest = SwitchSuggestion(fac);
+            if (suggest.HasValue)
+                status += $"  /  {ResourceCatalog.All[fac.Recipe.Value].Name}は必要数に到達: レシピを「{ResourceCatalog.All[suggest.Value].Name}」に切り替えよう";
+            else if (fac.Recipe.HasValue)
                 status += fac.MaintainedSecondsLeft > 0
                     ? $"  /  整備あと {FormatDuration(fac.MaintainedSecondsLeft)} (オフラインでも高効率)"
                     : "  /  タップで整備 (上限まで満タン)";
@@ -1179,7 +1194,8 @@ namespace WakuseiKojocho.UnitySide
 
             int cell = _selectedCell;
             MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);
-            MakeButton(_recipeChips, "撤去", AccentOrange, () => RemoveFacility(cell), 16);
+            bool armed = IsRemoveArmed(cell);
+            MakeButton(_recipeChips, armed ? "もう一度で撤去" : "撤去", AccentOrange, () => RequestRemove(cell, "もう一度「撤去」"), 16);
 
             // レシピ切替チップ (生産設備のみ)
             if (fac.Recipe.HasValue)
@@ -1209,6 +1225,8 @@ namespace WakuseiKojocho.UnitySide
                         }, 16);
                     var chipIcon = AttachIconTop(chip, IconLibrary.Resource(def.Id));
                     UiSkin.SetSelected(chip, def.Id == fac.Recipe.Value);
+                    // 必要数に届いた船部品の組立機: 切替先のおすすめを枠で示す
+                    UiSkin.SetFrame(chip, SwitchFrameName, SwitchFrameColor, SwitchSuggestion(fac) == def.Id, 10, 3, inset: 4f);
                     // その惑星で手に入らない原料を使うレシピはグレーアウト
                     foreach (var input in def.Recipe)
                     {
