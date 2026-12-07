@@ -51,8 +51,8 @@ namespace WakuseiKojocho.Core
                 case TutorialStep.Welcome:
                     return s.TutorialAcknowledged;
                 case TutorialStep.TapVein:
-                    return (s.ManualCounts.TryGetValue(ResourceId.IronOre, out var mined) && mined >= 30)
-                        || s.TotalTaps >= 30;
+                    // 文面どおり「鉄鉱石を30個」手掘りしたかで判定する
+                    return s.ManualCounts.TryGetValue(ResourceId.IronOre, out var mined) && mined >= 30;
                 case TutorialStep.UpgradeIntro:
                     return s.TapPowerLevel > 0;
                 case TutorialStep.PlaceMiner:

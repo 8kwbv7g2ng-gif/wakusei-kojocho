@@ -18,7 +18,7 @@ namespace WakuseiKojocho.UnitySide
         [Serializable]
         private sealed class InvEntry { public int id; public double amount; }
         [Serializable]
-        private sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; }
+        private sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; public double paidAmount; }
         [Serializable]
         private sealed class VeinEntry { public int cell; public int resource; }
         [Serializable]
@@ -29,6 +29,7 @@ namespace WakuseiKojocho.UnitySide
         [Serializable]
         private sealed class SaveData
         {
+            public int version = 1; // 形式を変えたら上げる。旧形式の読み違え防止
             public List<InvEntry> inventory = new List<InvEntry>();
             public double credits;
             public double frontierData;
@@ -79,7 +80,8 @@ namespace WakuseiKojocho.UnitySide
                     cell = kv.Key,
                     kind = (int)kv.Value.Kind,
                     recipe = kv.Value.Recipe.HasValue ? (int)kv.Value.Recipe.Value : -1,
-                    level = kv.Value.Level
+                    level = kv.Value.Level,
+                    paidAmount = kv.Value.PaidAmount
                 });
             foreach (var kv in s.Veins) d.veins.Add(new VeinEntry { cell = kv.Key, resource = (int)kv.Value });
             foreach (var kv in s.ManualCounts) d.manualCounts.Add(new ManualEntry { id = (int)kv.Key, count = kv.Value });
@@ -122,7 +124,8 @@ namespace WakuseiKojocho.UnitySide
                 {
                     Kind = (FacilityKind)e.kind,
                     Recipe = e.recipe >= 0 ? (ResourceId)e.recipe : (ResourceId?)null,
-                    Level = e.level
+                    Level = e.level,
+                    PaidAmount = e.paidAmount
                 };
             foreach (var e in d.veins) s.Veins[e.cell] = (ResourceId)e.resource;
             foreach (var e in d.manualCounts) s.ManualCounts[(ResourceId)e.id] = e.count;

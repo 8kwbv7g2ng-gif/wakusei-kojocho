@@ -114,7 +114,7 @@ namespace WakuseiKojocho.Core
                     ResourceTier.Raw => 0.5,
                     ResourceTier.Material => 0.2,
                     ResourceTier.Part => 0.1,
-                    ResourceTier.Product => 0.025,
+                    ResourceTier.Product => 0.05,
                     _ => 1.0
                 };
                 map[d.Id] = d;

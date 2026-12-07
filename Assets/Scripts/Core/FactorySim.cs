@@ -17,14 +17,14 @@ namespace WakuseiKojocho.Core
         /// </summary>
         public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe)
         {
+            if (kind == FacilityKind.Belt) return 15; // ベルトは固定価格 (延長ケーブル扱い)
             double baseCost = kind switch
             {
                 FacilityKind.Miner => 60,
                 FacilityKind.Smelter => 180,
                 FacilityKind.Processor => 550,
-                FacilityKind.Assembler => 25000,
+                FacilityKind.Assembler => 8000,
                 FacilityKind.Port => 300,
-                FacilityKind.Belt => 15,
                 _ => 100
             };
             return Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
@@ -61,6 +61,9 @@ namespace WakuseiKojocho.Core
             f.Level++;
             return true;
         }
+
+        /// <summary>グリッド拡張の上限。スマホのワンスクリーンで操作できるのは 10x10 まで。</summary>
+        public const int GridSizeLimit = 10;
 
         public static double GridExpandCost(int currentSize)
         {
@@ -190,7 +193,10 @@ namespace WakuseiKojocho.Core
             if (ports == 0) return 0;
             double budget = ports * 0.5 * dt;
             double earned = 0;
-            foreach (var def in ResourceCatalog.All.Values)
+            // 船の部品を最優先で出荷する (他の製品が予算を食って開拓率が止まるのを防ぐ)
+            var ordered = new List<ResourceDef>(ResourceCatalog.All.Values);
+            ordered.Sort((a, b) => ShipPriority(a.Id).CompareTo(ShipPriority(b.Id)));
+            foreach (var def in ordered)
             {
                 if (def.Tier != ResourceTier.Product) continue;
                 double have = s.Get(def.Id);
@@ -209,11 +215,24 @@ namespace WakuseiKojocho.Core
             return earned;
         }
 
-        /// <summary>開拓率 0..1。ロケット部品と船体パネルの両方が必要数に届いたら 1。</summary>
+        /// <summary>出荷の優先度 (小さいほど先)。船の部品が最優先。</summary>
+        private static int ShipPriority(ResourceId id) => id switch
+        {
+            ResourceId.RocketPart => 0,
+            ResourceId.HullPanel => 1,
+            _ => 2
+        };
+
+        /// <summary>
+        /// 船の完成度 0..1 (UI表示名は「船の完成度」。内部名は開拓率のまま)。
+        /// 両方の部品の平均で、片方だけ進んでもゲージが動く。脱出条件は両方100%。
+        /// </summary>
         public static double DevelopmentRate(GameState s)
         {
             double need = ShipRequirement(s.PlanetIndex);
-            return Math.Min(s.ShippedRocketParts / need, s.ShippedHullPanels / need);
+            double r = Math.Min(s.ShippedRocketParts / need, 1.0);
+            double h = Math.Min(s.ShippedHullPanels / need, 1.0);
+            return (r + h) / 2.0;
         }
 
         /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。シミュレーションで 2〜3日に調整。</summary>
@@ -247,17 +266,23 @@ namespace WakuseiKojocho.Core
     /// <summary>資源の売却など、経済まわりの操作。</summary>
     public static class Economy
     {
+        /// <summary>手動売却は「スクラップ買取」で SellPrice の25%。出荷 (製品) は満額。
+        /// 経済の重心を「売る」から「作って出荷する」に戻すための調整。</summary>
+        public const double ManualSellFactor = 0.25;
+
         /// <summary>
-        /// 任意の資源を SellPrice で売却する (序盤の収入源)。
-        /// 製品は自動出荷が主だが、手動売却も同じ価格で可能。
+        /// 資源をスクラップ買取で売却する (序盤の収入源)。
+        /// 製品は開拓率に直結するため手動売却できない (自動出荷専用)。
         /// 戻り値は得たクレジット。
         /// </summary>
         public static double SellResource(GameState s, ResourceId id, double amount)
         {
+            var def = ResourceCatalog.All[id];
+            if (def.Tier == ResourceTier.Product) return 0;
             double sell = Math.Min(Math.Max(amount, 0), s.Get(id));
             if (sell <= 0) return 0;
             s.Add(id, -sell);
-            double earned = sell * ResourceCatalog.All[id].SellPrice;
+            double earned = sell * def.SellPrice * ManualSellFactor;
             s.Credits += earned;
             return earned;
         }
@@ -318,7 +343,8 @@ namespace WakuseiKojocho.Core
             s.Veins.Clear();
             var pool = VeinPool(s.PlanetIndex, s.GridSize);
             var rng = new Random(1234 + s.PlanetIndex * 777);
-            int veinCount = 5 + s.PlanetIndex;
+            // 脱出に必要な原料が揃わない惑星を作らない: プールの全種を最低1本ずつ保証する
+            int veinCount = Math.Max(5 + s.PlanetIndex, pool.Length);
             int placed = 0;
             int guard = 0;
             while (placed < veinCount && guard++ < 1000)

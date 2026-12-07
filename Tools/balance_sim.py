@@ -44,13 +44,15 @@ R = {
     "RocketPart": ("Product", 600, {"Steel": 2, "FuelTank": 1, "Chip": 1, "Fuel": 2}, 1),
     "HullPanel": ("Product", 650, {"Titanium": 1, "Aluminum": 1, "IronPlate": 1, "Bolt": 4}, 1),
 }
-RATE = {"Raw": 0.5, "Material": 0.2, "Part": 0.1, "Product": 0.025}
+RATE = {"Raw": 0.5, "Material": 0.2, "Part": 0.1, "Product": 0.05}
 MADE_BY = {}
 for rid, (tier, *_rest) in R.items():
     MADE_BY[rid] = {"Raw": "Miner", "Material": "Smelter", "Part": "Processor", "Product": "Assembler"}[tier]
-PRODUCT_ORDER = [r for r, v in R.items() if v[0] == "Product"]  # 列挙順 (出荷予算の消費順)
+# 出荷は船の部品が最優先 (C# の ShipPriority と一致)
+PRODUCT_ORDER = ["RocketPart", "HullPanel"] + [r for r, v in R.items() if v[0] == "Product" and r not in ("RocketPart", "HullPanel")]
 
-BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 25000, "Port": 300, "Belt": 15}
+BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
+MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
 SHIP_NEED = 500          # ロケット部品・船体パネル それぞれ
 ASSEMBLER_UNLOCK_PARTS = 500
 
@@ -218,12 +220,12 @@ def bot_buy(s, scale):
     return False
 
 def sell_surplus(s, buffer=100):
-    """余剰の原料・素材を売って資金にする (序盤の実質的な収入源)。"""
+    """余剰の原料・素材をスクラップ買取 (売値x0.25) で資金にする。"""
     for rid, (tier, price, _r, _o) in R.items():
         if tier in ("Raw", "Material") and s.inv[rid] > buffer:
             sell = s.inv[rid] - buffer
             s.inv[rid] -= sell
-            s.credits += sell * price
+            s.credits += sell * price * MANUAL_SELL_FACTOR
 
 def run(days=5.0, sessions_per_day=3, session_minutes=20, verbose=True):
     s = State()

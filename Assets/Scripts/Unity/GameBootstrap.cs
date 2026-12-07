@@ -1,22 +1,25 @@
+using System;
 using UnityEngine;
 using WakuseiKojocho.Core;
 
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// Unity 側の入口 (雛形)。Core の純粋ロジックを駆動するだけに保ち、
-    /// 画面や演出はこのクラスから先に足していく。
+    /// Unity 側の入口。Core の純粋ロジックを駆動する。
+    /// オフライン進行は「起動時」だけでなく「アプリ復帰時」にも適用する
+    /// (スマホでアプリを切り替えた間の放置分が消えないように)。
     /// </summary>
     public sealed class GameBootstrap : MonoBehaviour
     {
         public GameState State { get; private set; }
+
+        private DateTimeOffset _lastSeenUtc;
 
         private void Awake()
         {
             if (SaveSystem.TryLoad(out var loaded))
             {
                 State = loaded;
-                // オフライン進行 (上限8時間・効率50%)
                 double away = SaveSystem.SecondsSinceLastSave();
                 if (away > 60) OfflineProgress.Apply(State, away);
             }
@@ -25,6 +28,7 @@ namespace WakuseiKojocho.UnitySide
                 State = new GameState();
                 PlanetSetup.InitNewGame(State);
             }
+            _lastSeenUtc = DateTimeOffset.UtcNow;
         }
 
         private void Update()
@@ -32,6 +36,37 @@ namespace WakuseiKojocho.UnitySide
             double dt = Time.deltaTime;
             TapSystem.UpdateCombo(State, dt);
             FactorySim.Tick(State, dt);
+            _lastSeenUtc = DateTimeOffset.UtcNow;
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (State == null) return;
+            if (paused)
+            {
+                SaveSystem.Save(State);
+            }
+            else
+            {
+                ApplyOfflineSinceLastSeen();
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (State == null) return;
+            if (focused) ApplyOfflineSinceLastSeen();
+        }
+
+        private void ApplyOfflineSinceLastSeen()
+        {
+            double away = (DateTimeOffset.UtcNow - _lastSeenUtc).TotalSeconds;
+            _lastSeenUtc = DateTimeOffset.UtcNow;
+            if (away > 60)
+            {
+                OfflineProgress.Apply(State, away);
+                SaveSystem.Save(State);
+            }
         }
     }
 }

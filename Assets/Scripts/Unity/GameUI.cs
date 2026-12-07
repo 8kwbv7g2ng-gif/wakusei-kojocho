@@ -47,6 +47,8 @@ namespace WakuseiKojocho.UnitySide
         private Button _tutorialAckButton;
 
         private FacilityKind _paletteKind = FacilityKind.Miner;
+        private bool _buildMode; // 建設モード中だけ空きマスへの設置が起きる (連打の誤設置防止)
+        private float _escapeArmUntil = -1;
         private int _selectedCell = -1;
         private bool _gridDirty = true;
         private float _refreshTimer;
@@ -180,6 +182,7 @@ namespace WakuseiKojocho.UnitySide
             var palLayout = palette.AddComponent<HorizontalLayoutGroup>();
             palLayout.spacing = 6; palLayout.padding = new RectOffset(12, 12, 6, 6);
             SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f), new Vector2(1, 0.30f), Vector2.zero, Vector2.zero);
+            MakeButton(palette.transform, "建設モード", AccentOrange, () => { _buildMode = !_buildMode; }, 18);
             AddPaletteButton(palette.transform, "採掘機", FacilityKind.Miner);
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
             AddPaletteButton(palette.transform, "加工機", FacilityKind.Processor);
@@ -241,7 +244,13 @@ namespace WakuseiKojocho.UnitySide
 
         private void AddPaletteButton(Transform parent, string label, FacilityKind kind)
         {
-            MakeButton(parent, label, CellColor, () => { _paletteKind = kind; _selectedCell = -1; RefreshInfo(); }, 18);
+            MakeButton(parent, label, CellColor, () =>
+            {
+                _paletteKind = kind;
+                _buildMode = true; // パレットを選んだら建設モードに入る
+                _selectedCell = -1;
+                RefreshInfo();
+            }, 18);
         }
 
         // ---------------- グリッド ----------------
@@ -339,8 +348,8 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
 
-            // 空きセルにパレットの設備を置く
-            TryPlace(cell);
+            // 空きセルへの設置は建設モード中だけ (鉱脈の連打で指がずれて誤購入しないように)
+            if (_buildMode) TryPlace(cell);
         }
 
         private void TryPlace(int cell)
@@ -361,7 +370,7 @@ namespace WakuseiKojocho.UnitySide
             double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
             if (s.Credits < cost) return;
             s.Credits -= cost;
-            s.Facilities[cell] = new PlacedFacility { Kind = kind, Recipe = recipe, Level = 1 };
+            s.Facilities[cell] = new PlacedFacility { Kind = kind, Recipe = recipe, Level = 1, PaidAmount = cost };
             _selectedCell = cell;
             _gridDirty = true;
             RefreshInfo();
@@ -384,9 +393,8 @@ namespace WakuseiKojocho.UnitySide
             MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);
             MakeButton(_recipeChips, "撤去", AccentOrange, () =>
             {
-                // 撤去は半額返金
-                double refund = FactorySim.FacilityCost(fac.Kind, fac.Recipe, Mathf.Max(0, FactorySim.CountOwned(s, fac.Kind, fac.Recipe) - 1)) / 2;
-                s.Credits += refund;
+                // 返金は「実際に払った額」の50% (レシピ切替で返金が増える抜け道を塞ぐ)
+                s.Credits += fac.PaidAmount / 2;
                 s.Facilities.Remove(cell);
                 _selectedCell = -1;
                 _gridDirty = true;
@@ -396,13 +404,21 @@ namespace WakuseiKojocho.UnitySide
             // レシピ切替チップ (生産設備のみ)
             if (fac.Recipe.HasValue)
             {
+                var pool = PlanetSetup.VeinPool(s.PlanetIndex, s.GridSize);
                 foreach (var def in ResourceCatalog.All.Values)
                 {
                     if (def.MadeBy != fac.Kind) continue;
                     if (fac.Kind == FacilityKind.Miner && (!s.Veins.TryGetValue(cell, out var vr) || vr != def.Id)) continue;
                     var captured = def.Id;
-                    MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
+                    var chip = MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
                         () => { fac.Recipe = captured; _gridDirty = true; RefreshInfo(); }, 16);
+                    // その惑星で手に入らない原料を使うレシピはグレーアウト
+                    foreach (var input in def.Recipe)
+                    {
+                        var idef = ResourceCatalog.All[input.Key];
+                        if (idef.Tier == ResourceTier.Raw && System.Array.IndexOf(pool, input.Key) < 0)
+                            chip.interactable = false;
+                    }
                 }
             }
         }
@@ -416,10 +432,11 @@ namespace WakuseiKojocho.UnitySide
             _planetText.text = $"惑星工場長 — {PlanetSetup.PlanetNames[Mathf.Min(s.PlanetIndex, PlanetSetup.PlanetNames.Length - 1)]}";
             _creditsText.text = $"{NumFormat.Jp(s.Credits)} Cr   ★{NumFormat.Jp(s.StarFragments)}   開拓データ {NumFormat.Jp(s.FrontierData)}";
             double need = FactorySim.ShipRequirement(s.PlanetIndex);
-            _devText.text = $"開拓率 {FactorySim.DevelopmentRate(s) * 100:F0}%  (ロケット部品 {NumFormat.Jp(s.ShippedRocketParts)}/{NumFormat.Jp(need)} ・ 船体パネル {NumFormat.Jp(s.ShippedHullPanels)}/{NumFormat.Jp(need)})";
+            _devText.text = $"船の完成度 {FactorySim.DevelopmentRate(s) * 100:F0}%  (ロケット部品 {NumFormat.Jp(s.ShippedRocketParts)}/{NumFormat.Jp(need)} ・ 船体パネル {NumFormat.Jp(s.ShippedHullPanels)}/{NumFormat.Jp(need)})";
             bool can = FactorySim.CanEscape(s);
             _escapeButton.interactable = can;
-            _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
+            if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
+                _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
         }
 
         private void RefreshResources(bool force = false)
@@ -444,8 +461,12 @@ namespace WakuseiKojocho.UnitySide
                     hl.spacing = 6; hl.childForceExpandHeight = false;
                     var label = MakeText(row.transform, "", 18);
                     _resourceLabels[def.Id] = label;
-                    var captured = def.Id;
-                    MakeButton(row.transform, "売る", CellColor, () => { Economy.SellResource(s, captured, 10); }, 16);
+                    // 製品は手動売却できない (開拓率に直結するため自動出荷専用)
+                    if (def.Tier != ResourceTier.Product)
+                    {
+                        var captured = def.Id;
+                        MakeButton(row.transform, "売る", CellColor, () => { Economy.SellResource(s, captured, 10); }, 16);
+                    }
                 }
             }
             foreach (var def in ResourceCatalog.All.Values)
@@ -483,7 +504,7 @@ namespace WakuseiKojocho.UnitySide
                     () => { if (s.TotalTaps >= req && s.Credits >= cost) { s.Credits -= cost; s.MultiTapLevel++; } });
             }
 
-            if (s.GridSize < GameState.MaxGridSize)
+            if (s.GridSize < FactorySim.GridSizeLimit)
             {
                 double cost = FactorySim.GridExpandCost(s.GridSize);
                 AddUpgradeRow($"グリッド拡張 {s.GridSize}x{s.GridSize} → {s.GridSize + 1}x{s.GridSize + 1} (新しい鉱脈が出る)",
@@ -560,6 +581,14 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
+            // 脱出はやり直しがきかないので2段階確認にする
+            if (Time.time > _escapeArmUntil)
+            {
+                _escapeArmUntil = Time.time + 3f;
+                _escapeLabel.text = "本当に脱出？ (工場・在庫・クレジットはリセット。開拓データと恒久強化は残る) もう一度タップで確定";
+                return;
+            }
+            _escapeArmUntil = -1;
             if (FactorySim.Escape(s) > 0)
             {
                 _selectedCell = -1;

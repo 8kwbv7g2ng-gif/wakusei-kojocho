@@ -10,6 +10,8 @@ namespace WakuseiKojocho.Core
         /// <summary>この設備が生産する資源 (Belt/Port では null)。</summary>
         public ResourceId? Recipe;
         public int Level = 1;
+        /// <summary>設置時に実際に払った額。撤去の返金はこの50% (レシピ切替で返金が増える抜け道を塞ぐ)。</summary>
+        public double PaidAmount;
     }
 
     /// <summary>
