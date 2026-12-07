@@ -45,6 +45,11 @@ namespace WakuseiKojocho.Core
         public Dictionary<ResourceId, long> ManualCounts = new Dictionary<ResourceId, long>();
         public double TotalShippedProducts;
 
+        // チュートリアル
+        public TutorialStep TutorialStep = TutorialStep.Welcome;
+        public bool TutorialAcknowledged;
+        public bool EscapeExplained;
+
         // コンボ (一時状態だがセーブ対象外でよい)
         [NonSerialized] public double ComboTimer;
         [NonSerialized] public int ComboCount;
