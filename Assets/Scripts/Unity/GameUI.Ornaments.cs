@@ -1,0 +1,447 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using WakuseiKojocho.Core;
+
+namespace WakuseiKojocho.UnitySide
+{
+    /// <summary>
+    /// 装飾品 (レアドロップ) とプレイ時間ブースト (ごほうびゲージ) の表示と操作。GameUI の続き (partial)。
+    /// - 「装飾品」パネル: 手持ちと装着中の一覧。手持ちの品を選ぶ → 付けるマスを選ぶ (付けられるマスが光る)
+    /// - マスの右側に装飾品の小さなアイコンと効果量、ブースト中のマスは光る枠と残り時間
+    /// - 右カラムにごほうびゲージ (常時) と、満タンのときのブーストボタン
+    /// ルール (抽選・装着・効果・ブースト) は Core の Ornaments / OrnamentDrops / PlayBoost にあり、ここは表示と入力だけ。
+    /// </summary>
+    public sealed partial class GameUI
+    {
+        private const string AttachFrameName = "AttachFrame";
+        private static readonly Color AttachFrameColor = new Color(0.55f, 0.90f, 1f, 1f);
+        private const string BoostFrameName = "BoostFrame";
+        private static readonly Color BoostColor = new Color(1f, 0.80f, 0.30f, 1f);
+        private static readonly Color GaugeBackColor = new Color(0.09f, 0.13f, 0.17f);
+        /// <summary>手持ち・装着中の一覧に出す装着中の行の上限 (多いときは「ほか N 個」にまとめる)。</summary>
+        private const int AttachedRowsShown = 8;
+
+        private static readonly System.Random UiRng = new System.Random();
+
+        private GameObject _ornamentPanel;
+        private Transform _ornamentList;
+        /// <summary>付けるマスを選んでいる装飾品 (null = 装着モードではない)。</summary>
+        private Ornament? _attachPick;
+
+        private RectTransform _rewardFill;
+        private TextMeshProUGUI _rewardText;
+        private Button _boostButton;
+        private TextMeshProUGUI _boostLabel;
+
+        private bool IsAttachMode => _attachPick.HasValue;
+        private bool IsOrnamentPanelOpen() => _ornamentPanel != null && _ornamentPanel.activeSelf;
+
+        // ---------------- 右カラム: ごほうびゲージ・ブースト・装飾品ボタン ----------------
+
+        private void BuildRewardUI(Transform right)
+        {
+            // ごほうびゲージ (細いバーに文字を重ねる。常に出す)
+            var gauge = MakePanel(right, GaugeBackColor);
+            UiSkin.Round(gauge.GetComponent<Image>(), 8);
+            var le = gauge.AddComponent<LayoutElement>();
+            le.minHeight = 22;
+            le.preferredHeight = 22;
+            var fill = MakePanel(gauge.transform, new Color(BoostColor.r, BoostColor.g, BoostColor.b, 0.75f));
+            UiSkin.Round(fill.GetComponent<Image>(), 8);
+            fill.GetComponent<Image>().raycastTarget = false;
+            _rewardFill = (RectTransform)fill.transform;
+            SetAnchors(_rewardFill, Vector2.zero, new Vector2(0, 1), Vector2.zero, Vector2.zero);
+            _rewardText = MakeText(gauge.transform, "", 14, TextAlignmentOptions.Center);
+            _rewardText.raycastTarget = false;
+            SetAnchors((RectTransform)_rewardText.transform, Vector2.zero, Vector2.one, new Vector2(6, 0), new Vector2(-6, 0));
+
+            // 満タンのときだけ出すボタン
+            _boostButton = MakeButton(right, "", new Color(0.78f, 0.58f, 0.20f), OnBoostPressed, 18, 48);
+            _boostLabel = _boostButton.GetComponentInChildren<TextMeshProUGUI>();
+            _boostButton.gameObject.SetActive(false);
+
+            MakeButton(right, "◆ 装飾品", CellColor, OpenOrnamentPanel, 18, 48);
+        }
+
+        private void RefreshReward(GameState s)
+        {
+            if (_rewardFill == null) return;
+            float p = (float)PlayBoost.GaugeProgress(s);
+            _rewardFill.anchorMax = new Vector2(p, 1f);
+            bool showFill = p >= 0.005f;
+            if (_rewardFill.gameObject.activeSelf != showFill) _rewardFill.gameObject.SetActive(showFill);
+
+            string gaugeText;
+            if (PlayBoost.IsActive(s) && s.Facilities.TryGetValue(s.BoostCell, out var bf))
+                gaugeText = $"2倍中: {FacilityDisplayName(bf)} あと {FormatMmSs(s.BoostSecondsLeft)}";
+            else if (PlayBoost.GaugeFull(s)) gaugeText = "ごほうびゲージ 満タン！";
+            else gaugeText = $"ごほうびゲージ {p * 100:0}%  (あと {Mathf.CeilToInt((float)(PlayBoost.GaugeFullSeconds - s.RewardGaugeSeconds) / 60f)}分)";
+            if (_rewardText.text != gaugeText) _rewardText.text = gaugeText;
+
+            bool full = PlayBoost.GaugeFull(s);
+            if (_boostButton.gameObject.activeSelf != full) _boostButton.gameObject.SetActive(full);
+            if (!full) return;
+            bool can = PlayBoost.CanActivate(s);
+            _boostButton.interactable = can;
+            string label;
+            if (can) label = "★ ごほうび: ランダムな1マスを5分間 2倍";
+            else if (PlayBoost.IsActive(s)) label = "ブースト中 (終わったら使える)";
+            else label = "稼働中の設備がないので使えない";
+            if (_boostLabel.text != label) _boostLabel.text = label;
+        }
+
+        private void OnBoostPressed()
+        {
+            var s = State;
+            if (s == null) return;
+            int cell = PlayBoost.Activate(s, UiRng);
+            if (cell < 0 || !s.Facilities.TryGetValue(cell, out var f))
+            {
+                ShowBanner("稼働中の設備がないので使えない", 2f);
+                return;
+            }
+            ShowBanner($"{FacilityDisplayName(f)}のマスが5分間 2倍！", 4f, important: true);
+            RefreshReward(s);
+            RefreshCellLabels();
+        }
+
+        /// <summary>「鉄インゴット（精錬炉）」の形の名前 (レシピの無い設備は設備名だけ)。</summary>
+        private static string FacilityDisplayName(PlacedFacility f)
+            => f.Recipe.HasValue ? $"{ResourceCatalog.All[f.Recipe.Value].Name}（{KindName(f.Kind)}）" : KindName(f.Kind);
+
+        private static string FormatMmSs(double seconds)
+        {
+            int t = Mathf.Max(0, Mathf.CeilToInt((float)seconds));
+            return $"{t / 60}:{t % 60:00}";
+        }
+
+        // ---------------- ドロップの知らせ ----------------
+
+        private void NotifyOrnamentFound(Ornament? found)
+        {
+            if (!found.HasValue) return;
+            ShowBanner($"✨ 装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
+            if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();
+        }
+
+        // ---------------- 装飾品パネル ----------------
+
+        private void BuildOrnamentPanel(Transform root)
+        {
+            _ornamentPanel = MakePanel(root, PanelColor);
+            SetAnchors((RectTransform)_ornamentPanel.transform, new Vector2(0.2f, 0.08f), new Vector2(0.8f, 0.92f), Vector2.zero, Vector2.zero);
+            UiSkin.StylePanel(_ornamentPanel, PanelColor, OverlayPanelAlpha);
+            var layout = _ornamentPanel.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(16, 16, 16, 16);
+            layout.spacing = 6;
+            layout.childForceExpandHeight = false;
+            MakeText(_ornamentPanel.transform, "装飾品", 30);
+            MakeText(_ornamentPanel.transform,
+                "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
+                "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
+            var list = new GameObject("OrnamentList");
+            list.transform.SetParent(_ornamentPanel.transform, false);
+            var listLayout = list.AddComponent<VerticalLayoutGroup>();
+            listLayout.spacing = 4;
+            listLayout.childForceExpandHeight = false;
+            _ornamentList = list.transform;
+            MakeButton(_ornamentPanel.transform, "閉じる", CellColor, () => _ornamentPanel.SetActive(false), 20, 48);
+            _ornamentPanel.SetActive(false);
+        }
+
+        private void OpenOrnamentPanel()
+        {
+            if (_ornamentPanel == null) return;
+            CancelAttach(silent: true);
+            HideTooltip();
+            RefreshOrnamentPanel();
+            _ornamentPanel.SetActive(true);
+            _ornamentPanel.transform.SetAsLastSibling();
+            if (_tooltip != null) _tooltip.SetAsLastSibling();
+        }
+
+        private void RefreshOrnamentPanel()
+        {
+            var s = State;
+            if (s == null || _ornamentList == null) return;
+            foreach (Transform child in _ornamentList) Destroy(child.gameObject);
+
+            MakeText(_ornamentList, $"手持ち ({CountInventory(s)} 個)", 22);
+            bool any = false;
+            foreach (var o in Ornament.All) // レア度 → 汎用・採掘機用… の順
+            {
+                int n = Ornaments.Count(s, o);
+                if (n <= 0) continue;
+                any = true;
+                var captured = o;
+                bool placeable = HasAttachTarget(s, o);
+                AddOrnamentRow(o, $"{o.Name}  ×{n}", placeable ? "付ける" : "付け先なし", placeable, () => BeginAttach(captured));
+            }
+            if (!any) MakeText(_ornamentList, "まだない (鉱脈・設備のタップで 0.1%、8時間以上の放置から戻ると 30% で見つかる)", 16);
+
+            MakeText(_ornamentList, $"装着中 ({s.CellOrnaments.Count} 個)", 22);
+            var cells = new List<int>(s.CellOrnaments.Keys);
+            cells.Sort();
+            int shown = 0;
+            foreach (var cell in cells)
+            {
+                var o = Ornaments.AttachedAt(s, cell);
+                if (!o.HasValue) continue;
+                if (shown >= AttachedRowsShown)
+                {
+                    MakeText(_ornamentList, $"…ほか {cells.Count - shown} 個 (マスを選ぶと「飾りを外す」がある)", 16);
+                    break;
+                }
+                shown++;
+                var (x, y) = GameState.CellXY(cell);
+                string where = s.Facilities.TryGetValue(cell, out var f) ? FacilityDisplayName(f) : "?";
+                int captured = cell;
+                AddOrnamentRow(o.Value, $"{o.Value.Name}  →  {where} [{x + 1},{y + 1}]", "外す", true, () =>
+                {
+                    Ornaments.Detach(s, captured);
+                    RefreshOrnamentPanel();
+                    if (_selectedCell == captured) RefreshInfo();
+                });
+            }
+            if (cells.Count == 0) MakeText(_ornamentList, "なし", 16);
+        }
+
+        private static int CountInventory(GameState s)
+        {
+            int n = 0;
+            foreach (var kv in s.OrnamentInventory) n += kv.Value;
+            return n;
+        }
+
+        private void AddOrnamentRow(Ornament o, string text, string buttonLabel, bool interactable, UnityEngine.Events.UnityAction onClick)
+        {
+            var row = new GameObject("OrnamentRow");
+            row.transform.SetParent(_ornamentList, false);
+            var h = row.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 8;
+            h.childAlignment = TextAnchor.MiddleLeft;
+            h.childForceExpandWidth = false;
+            h.childForceExpandHeight = false;
+            row.AddComponent<LayoutElement>().minHeight = 40;
+
+            var iconGo = new GameObject("Icon");
+            iconGo.transform.SetParent(row.transform, false);
+            var icon = iconGo.AddComponent<Image>();
+            var sprite = IconLibrary.Ornament(o);
+            icon.sprite = sprite != null ? sprite : UiSkin.Circle();
+            icon.color = sprite != null ? Color.white : IconLibrary.RarityColor(o.Rarity);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            var ile = iconGo.AddComponent<LayoutElement>();
+            ile.minWidth = ile.preferredWidth = 36;
+            ile.minHeight = ile.preferredHeight = 36;
+
+            var label = MakeText(row.transform, text, 18);
+            label.color = Color.Lerp(TextColor, IconLibrary.RarityColor(o.Rarity), 0.45f);
+            label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+
+            var btn = MakeButton(row.transform, buttonLabel, interactable ? AccentTeal : CellColor, onClick, 16, 36);
+            SetMinWidth(btn, 110, flexible: false);
+            btn.interactable = interactable;
+        }
+
+        // ---------------- 装着モード ----------------
+
+        /// <summary>この品を付けられる設備が今のグリッドにあるか。</summary>
+        private static bool HasAttachTarget(GameState s, Ornament o)
+        {
+            foreach (var kv in s.Facilities)
+                if (Ornaments.CanAttach(s, kv.Key, o)) return true;
+            return false;
+        }
+
+        private void BeginAttach(Ornament o)
+        {
+            var s = State;
+            if (s == null) return;
+            if (!HasAttachTarget(s, o))
+            {
+                ShowBanner(o.IsSpecialist ? $"{KindName(o.Target.Value)}がまだないので付けられない" : "生産設備がまだないので付けられない", 2f);
+                return;
+            }
+            _attachPick = o;
+            _ornamentPanel.SetActive(false);
+            if (_buildMode)
+            {
+                _buildMode = false; // 装着先のタップで設備を置いてしまわないように
+                RefreshSelectionVisuals();
+            }
+            RefreshCellLabels(); // 付けられるマスを光らせる
+        }
+
+        private void CancelAttach(bool silent = false)
+        {
+            if (!_attachPick.HasValue) return;
+            _attachPick = null;
+            RefreshCellLabels();
+            if (!silent) ShowBanner("装飾品の装着をやめた", 1.5f);
+        }
+
+        /// <summary>装着モード中のマスのタップ。付けられれば付けてモードを終える。付けられないマスは理由を出して待つ。</summary>
+        private void HandleAttachTap(GameState s, int cell)
+        {
+            var o = _attachPick.Value;
+            if (Ornaments.TryAttach(s, cell, o))
+            {
+                _attachPick = null;
+                var f = s.Facilities[cell];
+                ShowBanner($"{FacilityDisplayName(f)}に「{o.Name}」を付けた", 2.5f);
+                _selectedCell = cell;
+                RefreshInfo();
+                RefreshSelectionVisuals();
+                RefreshCellLabels();
+                return;
+            }
+            if (Ornaments.Count(s, o) <= 0) { CancelAttach(silent: true); return; } // 手持ちが無くなっていた
+            if (!s.Facilities.TryGetValue(cell, out var fac) || !fac.Recipe.HasValue)
+                ShowBanner("光っている設備のマスを選んでね (Esc / 戻るで取消)", 2f);
+            else if (o.IsSpecialist)
+                ShowBanner($"{o.TargetName}の飾りは{KindName(o.Target.Value)}にしか付けられない", 2f);
+            else ShowBanner("このマスには付けられない", 2f);
+        }
+
+        private string AttachHint()
+            => $"「{_attachPick.Value.Name}」を付けるマスを選んでね (光っているマス。Esc / 戻るで取消)";
+
+        // ---------------- マスの表示 ----------------
+
+        /// <summary>生産設備のマスに、装飾品の印 (右側) とブーストの残り時間 (中央) の部品を作っておく (普段は隠す)。</summary>
+        private void SetupCellExtras(GameState s, int cell, CellView view)
+        {
+            if (!s.Facilities.TryGetValue(cell, out var fac) || !fac.Recipe.HasValue) return;
+            var root = view.Button.transform;
+
+            var orn = new GameObject("Ornament");
+            orn.transform.SetParent(root, false);
+            var ort = orn.AddComponent<RectTransform>();
+            ort.anchorMin = new Vector2(0.62f, 0.32f);
+            ort.anchorMax = new Vector2(1.0f, 0.72f);
+            ort.offsetMin = Vector2.zero;
+            ort.offsetMax = Vector2.zero;
+            view.OrnamentRoot = orn;
+            view.OrnamentIcon = MakeImage(orn.transform, "OrnamentIcon", null, Color.white, new Vector2(0.2f, 0.28f), new Vector2(0.98f, 1f));
+            view.OrnamentText = MakeText(orn.transform, "", 12, TextAlignmentOptions.Center);
+            view.OrnamentText.raycastTarget = false;
+            view.OrnamentText.fontStyle = FontStyles.Bold;
+            view.OrnamentText.enableAutoSizing = true;
+            view.OrnamentText.fontSizeMin = 7;
+            view.OrnamentText.fontSizeMax = 12;
+            view.OrnamentText.outlineWidth = 0.25f;
+            view.OrnamentText.outlineColor = new Color32(0x1d, 0x2b, 0x33, 0xff);
+            SetAnchors((RectTransform)view.OrnamentText.transform, new Vector2(0f, 0f), new Vector2(1f, 0.36f), Vector2.zero, Vector2.zero);
+            orn.SetActive(false);
+
+            var pill = MakeImage(root, "BoostPill", UiSkin.Rounded(8), BoostColor, new Vector2(0.20f, 0.42f), new Vector2(0.80f, 0.60f), preserveAspect: false);
+            pill.type = Image.Type.Sliced;
+            view.BoostPill = pill.gameObject;
+            view.BoostText = MakeText(pill.transform, "", 13, TextAlignmentOptions.Center);
+            view.BoostText.raycastTarget = false;
+            view.BoostText.fontStyle = FontStyles.Bold;
+            view.BoostText.color = new Color(0.15f, 0.12f, 0.08f);
+            view.BoostText.enableAutoSizing = true;
+            view.BoostText.fontSizeMin = 7;
+            view.BoostText.fontSizeMax = 13;
+            SetAnchors((RectTransform)view.BoostText.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            view.BoostPill.SetActive(false);
+        }
+
+        /// <summary>UpdateCell の続き: 装飾品の印・ブーストの枠と残り時間・装着モードの光る枠。</summary>
+        private void UpdateCellExtras(GameState s, int cell, CellView v, float pulse)
+        {
+            if (v.OrnamentRoot != null)
+            {
+                var o = Ornaments.AttachedAt(s, cell);
+                double bonus = Ornaments.Bonus(s, cell);
+                bool show = o.HasValue;
+                if (v.OrnamentRoot.activeSelf != show) v.OrnamentRoot.SetActive(show);
+                if (show)
+                {
+                    var sprite = IconLibrary.Ornament(o.Value);
+                    var sp = sprite != null ? sprite : UiSkin.Circle();
+                    if (v.OrnamentIcon.sprite != sp) v.OrnamentIcon.sprite = sp;
+                    v.OrnamentIcon.color = sprite != null ? Color.white : IconLibrary.RarityColor(o.Value.Rarity);
+                    string t = $"+{bonus * 100:0}%";
+                    if (v.OrnamentText.text != t) v.OrnamentText.text = t;
+                    v.OrnamentText.color = Color.Lerp(Color.white, IconLibrary.RarityColor(o.Value.Rarity), 0.6f);
+                    v.OrnamentRoot.transform.SetAsLastSibling();
+                }
+            }
+
+            bool boosted = PlayBoost.IsActive(s) && s.BoostCell == cell && s.Facilities.ContainsKey(cell);
+            if (v.BoostPill != null)
+            {
+                if (v.BoostPill.activeSelf != boosted) v.BoostPill.SetActive(boosted);
+                if (boosted)
+                {
+                    string t = $"x2 {FormatMmSs(s.BoostSecondsLeft)}";
+                    if (v.BoostText.text != t) v.BoostText.text = t;
+                    v.BoostPill.transform.SetAsLastSibling();
+                }
+            }
+            UiSkin.SetFrame(v.Button, BoostFrameName, BoostColor, boosted, 10, 5, inset: 0f);
+            if (boosted)
+            {
+                // 光る枠: 明るさを脈動させる
+                var frame = v.Button.transform.Find(BoostFrameName);
+                var img = frame != null ? frame.GetComponent<Image>() : null;
+                if (img != null) img.color = new Color(BoostColor.r, BoostColor.g, BoostColor.b, 0.55f + 0.45f * pulse);
+            }
+
+            bool attachable = _attachPick.HasValue && Ornaments.CanAttach(s, cell, _attachPick.Value);
+            UiSkin.SetFrame(v.Button, AttachFrameName, AttachFrameColor, attachable, 10, 3, inset: 2f);
+            if (attachable)
+            {
+                var frame = v.Button.transform.Find(AttachFrameName);
+                var img = frame != null ? frame.GetComponent<Image>() : null;
+                if (img != null) img.color = new Color(AttachFrameColor.r, AttachFrameColor.g, AttachFrameColor.b, 0.45f + 0.55f * pulse);
+            }
+        }
+
+        /// <summary>選択中の設備の情報チップに足す「飾りを外す / 付ける」。</summary>
+        private void AddOrnamentChip(GameState s, int cell, PlacedFacility fac)
+        {
+            if (!fac.Recipe.HasValue) return;
+            var attached = Ornaments.AttachedAt(s, cell);
+            if (attached.HasValue)
+            {
+                MakeButton(_recipeChips, "飾りを外す", CellColor, () =>
+                {
+                    if (Ornaments.Detach(s, cell)) ShowBanner($"「{attached.Value.Name}」を外した (手持ちに戻った)", 2f);
+                    RefreshInfo();
+                    RefreshCellLabels();
+                    if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();
+                }, 16);
+                return;
+            }
+            foreach (var o in Ornament.All)
+            {
+                if (Ornaments.Count(s, o) > 0 && o.CanAttachTo(fac.Kind))
+                {
+                    MakeButton(_recipeChips, "飾りを付ける", CellColor, OpenOrnamentPanel, 16);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>ツールチップの生産レートの内訳 (基本 x 隣接 x 装飾品 x ブースト)。掛かっている倍率だけ並べる。</summary>
+        private static string RateBreakdown(GameState s, int cell, PlacedFacility f, double adjacencyBonus)
+        {
+            double baseRate = FactorySim.OutputRate(s, f.Recipe.Value, f.Level);
+            double orn = Ornaments.Multiplier(s, cell);
+            double boost = PlayBoost.Multiplier(s, cell);
+            if (adjacencyBonus <= 0 && orn <= 1.0 && boost <= 1.0) return "";
+            var sb = new System.Text.StringBuilder($"\n内訳: 基本 {baseRate:0.##}");
+            if (adjacencyBonus > 0) sb.Append($" × 隣接 x{1 + adjacencyBonus:0.##}");
+            if (orn > 1.0) sb.Append($" × 装飾品 x{orn:0.##}");
+            if (boost > 1.0) sb.Append($" × ブースト x{boost:0.#}");
+            return sb.ToString();
+        }
+    }
+}

@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+
+namespace WakuseiKojocho.Core
+{
+    // セーブの中身 (JSON にする形)。Unity の JsonUtility は Dictionary を扱えないので、リストの DTO にする。
+    // 公開フィールドの名前がそのまま JSON のキーになるので、名前を変えると古いセーブが読めなくなる。
+    // GameState との変換は SaveFormat.ToData / FromData (Core にあるので Unity なしでテストできる)。
+
+    [Serializable] public sealed class InvEntry { public int id; public double amount; }
+    [Serializable] public sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; public double paidAmount; public double maintainedSeconds; }
+    [Serializable] public sealed class AutoSellEntry { public int id; public double keep; }
+    [Serializable] public sealed class VeinEntry { public int cell; public int resource; }
+    [Serializable] public sealed class ManualEntry { public int id; public long count; }
+    [Serializable] public sealed class UpgradeEntry { public string key; public int level; }
+    /// <summary>装飾品の所持 (種類 = Ornament.Code と個数)。版3で追加。</summary>
+    [Serializable] public sealed class OrnamentStackEntry { public int code; public int count; }
+    /// <summary>装飾品の装着 (セルと種類)。版3で追加。</summary>
+    [Serializable] public sealed class OrnamentCellEntry { public int cell; public int code; }
+
+    [Serializable]
+    public sealed class SaveData
+    {
+        // 保存した版 (SaveFormat.CurrentVersion)。この欄の無い JSON は無いが、念のため既定は 1 (最初の版) にしておく。
+        // 方針は SaveFormat のコメント: 古い版でも仕様は現行を適用し、形式の変換が要るときだけ移行を足す
+        public int version = 1;
+        public List<InvEntry> inventory = new List<InvEntry>();
+        public double credits;
+        public double frontierData;
+        public double starFragments;
+        public int gridSize;
+        public List<FacilityEntry> facilities = new List<FacilityEntry>();
+        public List<VeinEntry> veins = new List<VeinEntry>();
+        public int tapPowerLevel;
+        public int multiTapLevel;
+        public List<UpgradeEntry> starUpgrades = new List<UpgradeEntry>();
+        public List<UpgradeEntry> frontierUpgrades = new List<UpgradeEntry>();
+        public int planetIndex;
+        public double shippedRocketParts;
+        public double shippedHullPanels;
+        // 惑星専用部品の出荷数 (後から追加。古いセーブには無く、JsonUtility が 0 で読む = まだ1つも出荷していない)
+        public double shippedColdHullPanels;
+        public double shippedHeatRocketParts;
+        public double totalPartsProduced;
+        public long totalTaps;
+        public List<ManualEntry> manualCounts = new List<ManualEntry>();
+        public double totalShippedProducts;
+        public int tutorialStep;
+        public bool tutorialAcknowledged;
+        public bool escapeExplained;
+        public List<AutoSellEntry> autoSell = new List<AutoSellEntry>();
+        public double autoSellKeepDefault = 100;
+        public int freePlacements;
+        // ---- 版3: 装飾品とプレイ時間ブースト (古いセーブには無く、下の既定値で読む = 何も持っていない) ----
+        public List<OrnamentStackEntry> ornamentInventory = new List<OrnamentStackEntry>();
+        public List<OrnamentCellEntry> cellOrnaments = new List<OrnamentCellEntry>();
+        public double rewardGaugeSeconds;
+        public int boostCell = -1;
+        public double boostSecondsLeft;
+    }
+
+    public static partial class SaveFormat
+    {
+        /// <summary>GameState をセーブの形にする (version は CurrentVersion)。</summary>
+        public static SaveData ToData(GameState s)
+        {
+            var d = new SaveData
+            {
+                version = CurrentVersion,
+                credits = s.Credits,
+                frontierData = s.FrontierData,
+                starFragments = s.StarFragments,
+                gridSize = s.GridSize,
+                tapPowerLevel = s.TapPowerLevel,
+                multiTapLevel = s.MultiTapLevel,
+                planetIndex = s.PlanetIndex,
+                shippedRocketParts = s.ShippedRocketParts,
+                shippedHullPanels = s.ShippedHullPanels,
+                shippedColdHullPanels = s.ShippedColdHullPanels,
+                shippedHeatRocketParts = s.ShippedHeatRocketParts,
+                totalPartsProduced = s.TotalPartsProduced,
+                totalTaps = s.TotalTaps,
+                totalShippedProducts = s.TotalShippedProducts,
+                tutorialStep = (int)s.TutorialStep,
+                tutorialAcknowledged = s.TutorialAcknowledged,
+                escapeExplained = s.EscapeExplained,
+                autoSellKeepDefault = s.AutoSellKeepDefault,
+                freePlacements = s.FreePlacements,
+                rewardGaugeSeconds = s.RewardGaugeSeconds,
+                boostCell = s.BoostCell,
+                boostSecondsLeft = s.BoostSecondsLeft
+            };
+            foreach (var kv in s.AutoSellKeep) d.autoSell.Add(new AutoSellEntry { id = (int)kv.Key, keep = kv.Value });
+            foreach (var kv in s.Inventory) d.inventory.Add(new InvEntry { id = (int)kv.Key, amount = kv.Value });
+            foreach (var kv in s.Facilities)
+                d.facilities.Add(new FacilityEntry
+                {
+                    cell = kv.Key,
+                    kind = (int)kv.Value.Kind,
+                    recipe = kv.Value.Recipe.HasValue ? (int)kv.Value.Recipe.Value : -1,
+                    level = kv.Value.Level,
+                    paidAmount = kv.Value.PaidAmount,
+                    maintainedSeconds = kv.Value.MaintainedSecondsLeft
+                });
+            foreach (var kv in s.Veins) d.veins.Add(new VeinEntry { cell = kv.Key, resource = (int)kv.Value });
+            foreach (var kv in s.ManualCounts) d.manualCounts.Add(new ManualEntry { id = (int)kv.Key, count = kv.Value });
+            foreach (var kv in s.StarUpgrades) d.starUpgrades.Add(new UpgradeEntry { key = kv.Key, level = kv.Value });
+            foreach (var kv in s.FrontierUpgrades) d.frontierUpgrades.Add(new UpgradeEntry { key = kv.Key, level = kv.Value });
+            foreach (var kv in s.OrnamentInventory) d.ornamentInventory.Add(new OrnamentStackEntry { code = kv.Key, count = kv.Value });
+            foreach (var kv in s.CellOrnaments) d.cellOrnaments.Add(new OrnamentCellEntry { cell = kv.Key, code = kv.Value });
+            return d;
+        }
+
+        /// <summary>セーブの形から GameState を作り、Migrate を通す。</summary>
+        public static GameState FromData(SaveData d)
+        {
+            var s = new GameState
+            {
+                Credits = d.credits,
+                FrontierData = d.frontierData,
+                StarFragments = d.starFragments,
+                GridSize = d.gridSize,
+                TapPowerLevel = d.tapPowerLevel,
+                MultiTapLevel = d.multiTapLevel,
+                PlanetIndex = d.planetIndex,
+                ShippedRocketParts = d.shippedRocketParts,
+                ShippedHullPanels = d.shippedHullPanels,
+                ShippedColdHullPanels = d.shippedColdHullPanels,
+                ShippedHeatRocketParts = d.shippedHeatRocketParts,
+                TotalPartsProduced = d.totalPartsProduced,
+                TotalTaps = d.totalTaps,
+                TotalShippedProducts = d.totalShippedProducts,
+                TutorialStep = (TutorialStep)d.tutorialStep,
+                TutorialAcknowledged = d.tutorialAcknowledged,
+                EscapeExplained = d.escapeExplained,
+                AutoSellKeepDefault = d.autoSellKeepDefault > 0 ? d.autoSellKeepDefault : 100,
+                FreePlacements = d.freePlacements,
+                RewardGaugeSeconds = d.rewardGaugeSeconds,
+                BoostCell = d.boostCell,
+                BoostSecondsLeft = d.boostSecondsLeft
+            };
+            if (d.autoSell != null) foreach (var e in d.autoSell) s.AutoSellKeep[(ResourceId)e.id] = e.keep;
+            if (d.inventory != null) foreach (var e in d.inventory) s.Inventory[(ResourceId)e.id] = e.amount;
+            if (d.facilities != null)
+                foreach (var e in d.facilities)
+                    s.Facilities[e.cell] = new PlacedFacility
+                    {
+                        Kind = (FacilityKind)e.kind,
+                        Recipe = e.recipe >= 0 ? (ResourceId)e.recipe : (ResourceId?)null,
+                        Level = e.level,
+                        PaidAmount = e.paidAmount,
+                        MaintainedSecondsLeft = e.maintainedSeconds
+                    };
+            if (d.veins != null) foreach (var e in d.veins) s.Veins[e.cell] = (ResourceId)e.resource;
+            if (d.manualCounts != null) foreach (var e in d.manualCounts) s.ManualCounts[(ResourceId)e.id] = e.count;
+            if (d.starUpgrades != null) foreach (var e in d.starUpgrades) s.StarUpgrades[e.key] = e.level;
+            if (d.frontierUpgrades != null) foreach (var e in d.frontierUpgrades) s.FrontierUpgrades[e.key] = e.level;
+            if (d.ornamentInventory != null)
+                foreach (var e in d.ornamentInventory)
+                    if (e.count > 0 && Ornament.TryFromCode(e.code, out var o)) Ornaments.AddToInventory(s, o, e.count);
+            if (d.cellOrnaments != null)
+                foreach (var e in d.cellOrnaments)
+                    if (Ornament.TryFromCode(e.code, out _)) s.CellOrnaments[e.cell] = e.code;
+            Migrate(s, d.version);
+            return s;
+        }
+    }
+}

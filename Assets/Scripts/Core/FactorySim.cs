@@ -217,8 +217,23 @@ namespace WakuseiKojocho.Core
         /// 1基あたりの生産レート (個/秒、フル稼働・オンライン・手伝いなし)。
         /// adjacencyBonus を省くと隣接なしの素のレート。UI のツールチップはここを表示する (式を UI 側に複写しない)。
         /// </summary>
-        public static double OutputRate(GameState s, ResourceId recipe, int level, double adjacencyBonus = 0)
-            => ResourceCatalog.All[recipe].OutputCount * BaseCycleRate(s, recipe, level) * (1.0 + adjacencyBonus);
+        public static double OutputRate(GameState s, ResourceId recipe, int level, double adjacencyBonus = 0, double cellMultiplier = 1.0)
+            => ResourceCatalog.All[recipe].OutputCount * BaseCycleRate(s, recipe, level) * (1.0 + adjacencyBonus) * cellMultiplier;
+
+        /// <summary>
+        /// マスごとの倍率: 装飾品 (1 + 効果量) x プレイ時間ブースト (対象マスなら x2)。隣接ボーナスとは別枠の乗算。
+        /// </summary>
+        public static double CellMultiplier(GameState s, int cell) => Ornaments.Multiplier(s, cell) * PlayBoost.Multiplier(s, cell);
+
+        /// <summary>
+        /// 置いてある設備1基の生産レート (個/秒、フル稼働・オンライン・手伝いなし)。
+        /// 隣接ボーナス・装飾品・プレイ時間ブーストを含む (Tick の希望サイクル数と同じ式)。生産設備でなければ 0。
+        /// </summary>
+        public static double CellOutputRate(GameState s, int cell)
+        {
+            if (!s.Facilities.TryGetValue(cell, out var f) || !f.Recipe.HasValue) return 0;
+            return OutputRate(s, f.Recipe.Value, f.Level, AdjacencyBonus(s, cell), CellMultiplier(s, cell));
+        }
 
         /// <summary>全設備を一括整備する (組立機の解放後に使える後半の手間対策)。戻り値は整備した基数。</summary>
         public static int MaintainAll(GameState s)
@@ -335,6 +350,7 @@ namespace WakuseiKojocho.Core
                     : (f.MaintainedSecondsLeft > 0 ? offlineMaintained : offlineBase);
                 double baseWant = BaseCycleRate(s, def, f.Level, boost)
                     * (1.0 + AdjacencyBonus(s, kv.Key, connected))
+                    * CellMultiplier(s, kv.Key) // 装飾品・プレイ時間ブースト (無ければ 1)
                     * eff * dt;
                 baseWants[kv.Key] = baseWant;
                 double want = baseWant * HelpMultiplier(s, f);
@@ -401,6 +417,8 @@ namespace WakuseiKojocho.Core
             Economy.AutoSell(s, sold, demand);
             foreach (var kv in sold)
                 delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d3) ? d3 : 0) - kv.Value;
+
+            PlayBoost.Advance(s, dt); // ブーストの残り時間 (この tick の生産には効かせてから減らす)
 
             // レート (個/秒) の平滑化更新。増減のなかった資源は 0 へ減衰させる
             double alpha = dt <= 1.0 ? 0.1 : 1.0;
@@ -640,6 +658,8 @@ namespace WakuseiKojocho.Core
             s.FrontierData += gain;
             s.PlanetIndex++;
             s.Inventory.Clear();
+            Ornaments.ReturnAll(s); // 装飾品は手持ちに戻して次の惑星へ持っていく
+            PlayBoost.Clear(s);     // ブーストの対象マスは消える (ゲージは持ち越す)
             s.Facilities.Clear();
             s.NetRates.Clear();
             // 自動売却の設定は脱出後も持ち越す

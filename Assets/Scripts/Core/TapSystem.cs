@@ -7,6 +7,8 @@ namespace WakuseiKojocho.Core
         public double Amount;
         public bool IsCritical;
         public bool GotStarFragment;
+        /// <summary>このタップで見つけた装飾品 (無ければ null)。</summary>
+        public Ornament? FoundOrnament;
         public double ComboMultiplier;
     }
 
@@ -25,7 +27,8 @@ namespace WakuseiKojocho.Core
         public const int ComboPerStack = 10;   // 10タップごとに +10%
         public const double ComboMaxBonus = 1.0; // 最大 +100% (x2)
 
-        private static readonly Random Rng = new Random();
+        /// <summary>ゲーム内の抽選に使う共有の乱数 (テストは各関数に Random を渡して差し替える)。</summary>
+        internal static readonly Random Rng = new Random();
 
         /// <summary>タップ強化の価格 (急カーブ)。</summary>
         public static double TapPowerCost(int level) => Math.Floor(30 * Math.Pow(3.0, level));
@@ -51,9 +54,10 @@ namespace WakuseiKojocho.Core
             return 1.0 + bonus;
         }
 
-        /// <summary>原料をタップで採掘する。鉱脈マスのタップが基本形。</summary>
-        public static TapResult TapMine(GameState s, ResourceId raw)
+        /// <summary>原料をタップで採掘する。鉱脈マスのタップが基本形。rng を省くと共有の乱数を使う。</summary>
+        public static TapResult TapMine(GameState s, ResourceId raw, Random rng = null)
         {
+            rng ??= Rng;
             var def = ResourceCatalog.All[raw];
             if (def.Tier != ResourceTier.Raw) throw new ArgumentException("TapMine only works for raw resources.");
 
@@ -65,22 +69,30 @@ namespace WakuseiKojocho.Core
             s.ComboTimer = 0;
             s.ComboDecayAcc = 0;
 
-            bool crit = Rng.NextDouble() < CritChance;
-            bool star = Rng.NextDouble() < StarChance * (s.StarUpgrades.TryGetValue("star_rate", out var sl) ? 1 + 0.5 * sl : 1.0);
+            bool crit = rng.NextDouble() < CritChance;
+            bool star = rng.NextDouble() < StarChance * (s.StarUpgrades.TryGetValue("star_rate", out var sl) ? 1 + 0.5 * sl : 1.0);
 
             double amount = TapPower(s) * MultiTapCount(s) * ComboMultiplier(s);
             if (crit) amount *= CritMultiplier * (s.StarUpgrades.TryGetValue("star_crit", out var sc) ? 1 + 0.2 * sc : 1.0);
             s.Add(raw, amount);
             if (star) s.StarFragments += 1;
+            var ornament = OrnamentDrops.RollTap(s, rng); // 装飾品のレアドロップ (星のかけらの隣で抽選)
 
             return new TapResult
             {
                 Amount = amount,
                 IsCritical = crit,
                 GotStarFragment = star,
+                FoundOrnament = ornament,
                 ComboMultiplier = ComboMultiplier(s)
             };
         }
+
+        /// <summary>
+        /// 設備マスのタップ (選択・手伝い・整備) 1回ぶんの抽選。装飾品のレアドロップだけを引く
+        /// (鉱脈タップは TapMine の中で引く)。見つけた品を返す (無ければ null)。
+        /// </summary>
+        public static Ornament? TapFacility(GameState s, Random rng = null) => OrnamentDrops.RollTap(s, rng ?? Rng);
 
         /// <summary>設備タップ (手伝い) など、採掘以外のタップでもコンボを数える。</summary>
         public static void RegisterTapCombo(GameState s)
@@ -128,9 +140,12 @@ namespace WakuseiKojocho.Core
             /// <summary>惑星専用部品の出荷数 (耐寒船体パネル・耐熱ロケット部品)。</summary>
             public double ColdHullShipped;
             public double HeatRocketShipped;
+            /// <summary>長い不在 (8時間以上) から戻ったときに見つけた装飾品 (無ければ null)。</summary>
+            public Ornament? FoundOrnament;
         }
 
-        public static Report Apply(GameState s, double awaySeconds)
+        /// <summary>不在ぶんを進める。8時間以上の不在なら装飾品の抽選もする (rng を省くと共有の乱数)。</summary>
+        public static Report Apply(GameState s, double awaySeconds, Random rng = null)
         {
             double applied = Math.Min(Math.Max(awaySeconds, 0), FrontierTree.OfflineCapSeconds(s));
             var report = new Report { SecondsApplied = applied };
@@ -171,6 +186,8 @@ namespace WakuseiKojocho.Core
             report.HullShipped = s.ShippedHullPanels - hullBefore;
             report.ColdHullShipped = s.ShippedColdHullPanels - coldHullBefore;
             report.HeatRocketShipped = s.ShippedHeatRocketParts - heatRocketBefore;
+            // 抽選は不在の実時間で判定する (オフライン上限で切られた後の秒数ではない)
+            report.FoundOrnament = OrnamentDrops.RollOffline(s, awaySeconds, rng ?? TapSystem.Rng);
             return report;
         }
     }

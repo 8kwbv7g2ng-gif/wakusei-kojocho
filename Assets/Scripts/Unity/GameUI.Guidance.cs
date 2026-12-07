@@ -134,23 +134,26 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>Esc / 戻るボタン1回でやること (上から1つだけ)。</summary>
         internal enum BackAction
         {
-            CloseQuitDialog, CloseReport, CloseUpgrade,         // ① 開いているパネルを閉じる
-            CancelBuildMode, CancelConfirm, HideCursor,          // ② モードを解除する
+            CloseQuitDialog, CloseReport, CloseUpgrade, CloseOrnaments, // ① 開いているパネルを閉じる
+            CancelBuildMode, CancelAttach, CancelConfirm, HideCursor,    // ② モードを解除する
             AskQuit,                                             // ③ 終了の確認を出す
             None                                                 // 終了できない環境 (WebGL・iOS) で何も開いていない
         }
 
         /// <summary>
-        /// Esc / 戻るの階層: ① パネル (終了の確認・不在中レポート・アップグレード) を閉じる
-        /// → ② 配置モード・撤去や脱出の確認待ち・キーボードのカーソルを解除 → ③ 終了の確認を出す。
+        /// Esc / 戻るの階層: ① パネル (終了の確認・不在中レポート・アップグレード・装飾品) を閉じる
+        /// → ② 配置モード・装飾品の装着モード・撤去や脱出の確認待ち・キーボードのカーソルを解除 → ③ 終了の確認を出す。
         /// </summary>
         internal static BackAction ResolveBack(bool quitDialogOpen, bool reportOpen, bool upgradeOpen,
-            bool buildMode, bool confirmArmed, bool cursorVisible, bool quitSupported)
+            bool buildMode, bool confirmArmed, bool cursorVisible, bool quitSupported,
+            bool ornamentPanelOpen = false, bool attachMode = false)
         {
             if (quitDialogOpen) return BackAction.CloseQuitDialog;
             if (reportOpen) return BackAction.CloseReport;
             if (upgradeOpen) return BackAction.CloseUpgrade;
+            if (ornamentPanelOpen) return BackAction.CloseOrnaments;
             if (buildMode) return BackAction.CancelBuildMode;
+            if (attachMode) return BackAction.CancelAttach;
             if (confirmArmed) return BackAction.CancelConfirm;
             if (cursorVisible) return BackAction.HideCursor;
             return quitSupported ? BackAction.AskQuit : BackAction.None;
@@ -169,12 +172,15 @@ namespace WakuseiKojocho.UnitySide
         {
             bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil;
             switch (ResolveBack(IsQuitDialogOpen(), _reportPanel != null && _reportPanel.activeSelf,
-                        _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported()))
+                        _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported(),
+                        IsOrnamentPanelOpen(), IsAttachMode))
             {
                 case BackAction.CloseQuitDialog: _quitPanel.SetActive(false); break;
                 case BackAction.CloseReport: _reportPanel.SetActive(false); break;
                 case BackAction.CloseUpgrade: _upgradePanel.SetActive(false); break;
+                case BackAction.CloseOrnaments: _ornamentPanel.SetActive(false); break;
                 case BackAction.CancelBuildMode: CancelBuildMode(); break;
+                case BackAction.CancelAttach: CancelAttach(); break;
                 case BackAction.CancelConfirm:
                     CancelRemoveArm();
                     _escapeArmUntil = -1;
