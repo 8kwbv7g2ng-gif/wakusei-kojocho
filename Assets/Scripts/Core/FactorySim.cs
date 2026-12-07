@@ -15,7 +15,7 @@ namespace WakuseiKojocho.Core
         /// 設備の価格。価格の上昇は「同じ設備・同じレシピ」の所有数で数える
         /// (カテゴリ全体で数えると多品種の工場が買えなくなるため)。
         /// </summary>
-        public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe)
+        public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe, GameState s = null)
         {
             if (kind == FacilityKind.Belt) return 15; // ベルトは固定価格 (延長ケーブル扱い)
             double baseCost = kind switch
@@ -27,7 +27,9 @@ namespace WakuseiKojocho.Core
                 FacilityKind.Port => 300,
                 _ => 100
             };
-            return Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
+            double cost = Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
+            if (kind == FacilityKind.Assembler && s != null) cost = Math.Floor(cost * FrontierTree.AssemblerPriceMultiplier(s));
+            return cost;
         }
 
         /// <summary>その設備・レシピを今何基持っているか (価格計算用)。</summary>
@@ -49,8 +51,8 @@ namespace WakuseiKojocho.Core
         }
 
         /// <summary>設備のレベル強化費: 基準価格 x 2^Lv。生産は Lv に比例して +100%/Lv。</summary>
-        public static double FacilityLevelUpCost(PlacedFacility f)
-            => Math.Floor(FacilityCost(f.Kind, f.Recipe, 0) * Math.Pow(2.0, f.Level));
+        public static double FacilityLevelUpCost(PlacedFacility f, GameState s = null)
+            => Math.Floor(FacilityCost(f.Kind, f.Recipe, 0, s) * Math.Pow(2.0, f.Level));
 
         public static bool TryLevelUp(GameState s, int cell)
         {
@@ -223,20 +225,41 @@ namespace WakuseiKojocho.Core
         }
 
         /// <summary>
-        /// dt 秒ぶん生産を進める。戻り値はこの tick で出荷された製品のクレジット収入。
-        /// あわせて各設備の稼働率 (Utilization / Stall / MissingInput) を更新する。
+        /// 設備を「整備」する: 整備済みの間、その設備はオフラインでも高効率で動く。
+        /// 1回で MaintenanceDuration 秒ぶん付き、上限まで溜まる。戻り値は付けられたかどうか。
         /// </summary>
-        public static double Tick(GameState s, double dt)
+        public static bool MaintainFacility(GameState s, int cell)
+        {
+            if (!s.Facilities.TryGetValue(cell, out var f)) return false;
+            if (f.Recipe == null) return false;
+            if (f.MaintainedSecondsLeft >= FrontierTree.MaintenanceCapSeconds) return false;
+            f.MaintainedSecondsLeft = Math.Min(
+                FrontierTree.MaintenanceCapSeconds,
+                f.MaintainedSecondsLeft + FrontierTree.MaintenanceDuration(s));
+            return true;
+        }
+
+        /// <summary>
+        /// dt 秒ぶん生産を進める。戻り値はこの tick で出荷された製品のクレジット収入。
+        /// あわせて各設備の稼働率 (Utilization / Stall / MissingInput) と資源レートを更新する。
+        /// offlineMode のときは設備ごとにオフライン効率 (整備済みは高効率) が掛かる。
+        /// producedSink / maintenanceBonusSink は不在中レポート用の集計 (任意)。
+        /// </summary>
+        public static double Tick(GameState s, double dt, bool offlineMode = false,
+            Dictionary<ResourceId, double> producedSink = null,
+            Dictionary<ResourceId, double> maintenanceBonusSink = null)
         {
             if (dt <= 0) return 0;
             var connected = ConnectedCells(s);
             double boost = GlobalBoost(s);
+            var delta = new Dictionary<ResourceId, double>(); // この tick の在庫増減 (レート表示用)
 
             // 稼働診断のリセット: まず全設備を「止まっている」側に倒し、動けた設備だけ回復させる
             foreach (var kv in s.Facilities)
             {
                 var f = kv.Value;
                 if (f.HelpSecondsLeft > 0) f.HelpSecondsLeft = Math.Max(0, f.HelpSecondsLeft - dt);
+                if (f.MaintainedSecondsLeft > 0) f.MaintainedSecondsLeft = Math.Max(0, f.MaintainedSecondsLeft - dt);
                 if (f.Recipe == null) { f.Utilization = 1.0; f.Stall = StallReason.None; f.MissingInput = null; continue; }
                 if (!connected.Contains(kv.Key)) { f.Utilization = 0; f.Stall = StallReason.NotConnected; f.MissingInput = null; continue; }
                 if (f.Kind == FacilityKind.Miner &&
@@ -271,13 +294,19 @@ namespace WakuseiKojocho.Core
             var wants = new Dictionary<int, double>();
             var baseWants = new Dictionary<int, double>(); // 手伝い抜きの希望量 (表示用稼働率の分母)
             var demand = new Dictionary<ResourceId, double>();
+            double offlineBase = FrontierTree.OfflineBaseEfficiency(s);
+            double offlineMaintained = FrontierTree.MaintainedEfficiency(s);
             foreach (var kv in producers)
             {
                 var f = kv.Value;
                 var def = ResourceCatalog.All[f.Recipe.Value];
+                double eff = !offlineMode ? 1.0
+                    : (f.MaintainedSecondsLeft > 0 ? offlineMaintained : offlineBase);
                 double baseWant = def.BaseRate * f.Level * boost
                     * (1.0 + AdjacencyBonus(s, kv.Key, connected))
-                    * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id) * dt;
+                    * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id)
+                    * (def.Tier == ResourceTier.Product ? FrontierTree.ProductRateMultiplier(s) : 1.0)
+                    * eff * dt;
                 baseWants[kv.Key] = baseWant;
                 double want = baseWant * HelpMultiplier(s, f);
                 wants[kv.Key] = want;
@@ -318,17 +347,50 @@ namespace WakuseiKojocho.Core
                 if (instant >= 0.999) { f.Stall = StallReason.None; f.MissingInput = null; }
                 else { f.Stall = StallReason.InputShortage; f.MissingInput = binding; }
                 if (cycles <= 0) continue;
-                foreach (var input in def.Recipe) s.Add(input.Key, -input.Value * cycles);
+                foreach (var input in def.Recipe)
+                {
+                    double used = input.Value * cycles;
+                    s.Add(input.Key, -used);
+                    delta[input.Key] = (delta.TryGetValue(input.Key, out var d0) ? d0 : 0) - used;
+                }
                 double produced = def.OutputCount * cycles;
                 s.Add(def.Id, produced);
+                delta[def.Id] = (delta.TryGetValue(def.Id, out var d1) ? d1 : 0) + produced;
+                if (producedSink != null)
+                    producedSink[def.Id] = (producedSink.TryGetValue(def.Id, out var p0) ? p0 : 0) + produced;
+                // 整備の寄与分: 整備で上がった効率ぶんが生んだ生産を集計する (不在中レポート用)
+                if (offlineMode && maintenanceBonusSink != null && f.MaintainedSecondsLeft > 0)
+                {
+                    double share = (offlineMaintained - offlineBase) / offlineMaintained;
+                    maintenanceBonusSink[def.Id] = (maintenanceBonusSink.TryGetValue(def.Id, out var m0) ? m0 : 0) + produced * share;
+                }
                 if (def.Tier == ResourceTier.Part) s.TotalPartsProduced += produced;
             }
 
-            return ShipProducts(s, dt);
+            var shipped = new Dictionary<ResourceId, double>();
+            double earned = ShipProducts(s, dt, shipped);
+            foreach (var kv in shipped)
+                delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d2) ? d2 : 0) - kv.Value;
+
+            // 自動売却 (設定した資源の余剰を買取価格で売る)
+            var sold = new Dictionary<ResourceId, double>();
+            Economy.AutoSell(s, sold);
+            foreach (var kv in sold)
+                delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d3) ? d3 : 0) - kv.Value;
+
+            // レート (個/秒) の平滑化更新
+            double alpha = dt <= 1.0 ? 0.1 : 1.0;
+            foreach (var kv in delta)
+            {
+                double inst = kv.Value / dt;
+                s.NetRates[kv.Key] = s.NetRates.TryGetValue(kv.Key, out var cur)
+                    ? cur * (1 - alpha) + inst * alpha : inst;
+            }
+            return earned;
         }
 
         /// <summary>製品を自動出荷してクレジット化する。ロケット部品・船体パネルは開拓率にも加算。</summary>
-        public static double ShipProducts(GameState s, double dt)
+        public static double ShipProducts(GameState s, double dt, Dictionary<ResourceId, double> shippedSink = null)
         {
             int ports = 0;
             foreach (var kv in s.Facilities) if (kv.Value.Kind == FacilityKind.Port) ports++;
@@ -346,6 +408,8 @@ namespace WakuseiKojocho.Core
                 double ship = Math.Min(have, budget);
                 if (ship <= 0) continue;
                 s.Add(def.Id, -ship);
+                if (shippedSink != null)
+                    shippedSink[def.Id] = (shippedSink.TryGetValue(def.Id, out var sh0) ? sh0 : 0) + ship;
                 earned += ship * def.SellPrice;
                 s.TotalShippedProducts += ship;
                 if (def.Id == ResourceId.RocketPart) s.ShippedRocketParts += ship;
@@ -377,8 +441,8 @@ namespace WakuseiKojocho.Core
             return (r + h) / 2.0;
         }
 
-        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。解禁順の入れ替え後、シミュレーションで標準約2.7日・ヘビー約2.1日に再調整 (1000)。</summary>
-        public static double ShipRequirement(int planetIndex) => 1000.0 * Math.Pow(2.0, planetIndex);
+        /// <summary>船の完成に必要な出荷数 (ロケット部品・船体パネルそれぞれ)。整備モデル込みのシミュレーションで標準約2.6日・ヘビー約1.9日 (1500)。</summary>
+        public static double ShipRequirement(int planetIndex) => 1500.0 * Math.Pow(2.0, planetIndex);
 
         public static bool CanEscape(GameState s) => DevelopmentRate(s) >= 1.0;
 
@@ -395,7 +459,8 @@ namespace WakuseiKojocho.Core
             s.PlanetIndex++;
             s.Inventory.Clear();
             s.Facilities.Clear();
-            s.Credits = 0;
+            s.AutoSellKeep.Clear();
+            s.Credits = FrontierTree.StartCredits(s); // 開拓ツリー「着陸資金」
             s.ShippedRocketParts = 0;
             s.ShippedHullPanels = 0;
             s.TotalShippedProducts = 0;
@@ -426,6 +491,27 @@ namespace WakuseiKojocho.Core
             s.Add(id, -sell);
             double earned = sell * def.SellPrice * ManualSellFactor;
             s.Credits += earned;
+            return earned;
+        }
+
+        /// <summary>
+        /// 自動売却: AutoSellKeep に登録された資源について、残量を超えた分を買取価格で売る。
+        /// soldSink には資源ごとの売却数が入る (レート表示用)。
+        /// </summary>
+        public static double AutoSell(GameState s, Dictionary<ResourceId, double> soldSink = null)
+        {
+            if (s.AutoSellKeep.Count == 0) return 0;
+            double earned = 0;
+            foreach (var kv in new List<KeyValuePair<ResourceId, double>>(s.AutoSellKeep))
+            {
+                double surplus = s.Get(kv.Key) - kv.Value;
+                if (surplus <= 0) continue;
+                double before = s.Get(kv.Key);
+                earned += SellResource(s, kv.Key, surplus);
+                double soldAmt = before - s.Get(kv.Key);
+                if (soldSink != null && soldAmt > 0)
+                    soldSink[kv.Key] = (soldSink.TryGetValue(kv.Key, out var s0) ? s0 : 0) + soldAmt;
+            }
             return earned;
         }
     }

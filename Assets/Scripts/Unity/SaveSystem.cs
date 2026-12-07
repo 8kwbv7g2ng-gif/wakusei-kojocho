@@ -18,7 +18,9 @@ namespace WakuseiKojocho.UnitySide
         [Serializable]
         private sealed class InvEntry { public int id; public double amount; }
         [Serializable]
-        private sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; public double paidAmount; }
+        private sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; public double paidAmount; public double maintainedSeconds; }
+        [Serializable]
+        private sealed class AutoSellEntry { public int id; public double keep; }
         [Serializable]
         private sealed class VeinEntry { public int cell; public int resource; }
         [Serializable]
@@ -51,6 +53,8 @@ namespace WakuseiKojocho.UnitySide
             public int tutorialStep;
             public bool tutorialAcknowledged;
             public bool escapeExplained;
+            public List<AutoSellEntry> autoSell = new List<AutoSellEntry>();
+            public double autoSellKeepDefault = 100;
         }
 
         public static void Save(GameState s)
@@ -71,8 +75,10 @@ namespace WakuseiKojocho.UnitySide
                 totalShippedProducts = s.TotalShippedProducts,
                 tutorialStep = (int)s.TutorialStep,
                 tutorialAcknowledged = s.TutorialAcknowledged,
-                escapeExplained = s.EscapeExplained
+                escapeExplained = s.EscapeExplained,
+                autoSellKeepDefault = s.AutoSellKeepDefault
             };
+            foreach (var kv in s.AutoSellKeep) d.autoSell.Add(new AutoSellEntry { id = (int)kv.Key, keep = kv.Value });
             foreach (var kv in s.Inventory) d.inventory.Add(new InvEntry { id = (int)kv.Key, amount = kv.Value });
             foreach (var kv in s.Facilities)
                 d.facilities.Add(new FacilityEntry
@@ -81,7 +87,8 @@ namespace WakuseiKojocho.UnitySide
                     kind = (int)kv.Value.Kind,
                     recipe = kv.Value.Recipe.HasValue ? (int)kv.Value.Recipe.Value : -1,
                     level = kv.Value.Level,
-                    paidAmount = kv.Value.PaidAmount
+                    paidAmount = kv.Value.PaidAmount,
+                    maintainedSeconds = kv.Value.MaintainedSecondsLeft
                 });
             foreach (var kv in s.Veins) d.veins.Add(new VeinEntry { cell = kv.Key, resource = (int)kv.Value });
             foreach (var kv in s.ManualCounts) d.manualCounts.Add(new ManualEntry { id = (int)kv.Key, count = kv.Value });
@@ -116,8 +123,10 @@ namespace WakuseiKojocho.UnitySide
                 TotalShippedProducts = d.totalShippedProducts,
                 TutorialStep = (TutorialStep)d.tutorialStep,
                 TutorialAcknowledged = d.tutorialAcknowledged,
-                EscapeExplained = d.escapeExplained
+                EscapeExplained = d.escapeExplained,
+                AutoSellKeepDefault = d.autoSellKeepDefault > 0 ? d.autoSellKeepDefault : 100
             };
+            if (d.autoSell != null) foreach (var e in d.autoSell) s.AutoSellKeep[(ResourceId)e.id] = e.keep;
             foreach (var e in d.inventory) s.Inventory[(ResourceId)e.id] = e.amount;
             foreach (var e in d.facilities)
                 s.Facilities[e.cell] = new PlacedFacility
@@ -125,7 +134,8 @@ namespace WakuseiKojocho.UnitySide
                     Kind = (FacilityKind)e.kind,
                     Recipe = e.recipe >= 0 ? (ResourceId)e.recipe : (ResourceId?)null,
                     Level = e.level,
-                    PaidAmount = e.paidAmount
+                    PaidAmount = e.paidAmount,
+                    MaintainedSecondsLeft = e.maintainedSeconds
                 };
             foreach (var e in d.veins) s.Veins[e.cell] = (ResourceId)e.resource;
             foreach (var e in d.manualCounts) s.ManualCounts[(ResourceId)e.id] = e.count;

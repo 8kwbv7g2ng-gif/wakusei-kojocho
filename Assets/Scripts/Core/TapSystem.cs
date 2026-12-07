@@ -108,31 +108,42 @@ namespace WakuseiKojocho.Core
         }
     }
 
-    /// <summary>オフライン進行 (上限8時間)。</summary>
+    /// <summary>オフライン進行 (上限は開拓ツリーで 8→10→12時間)。</summary>
     public static class OfflineProgress
     {
-        public const double CapSeconds = 8 * 3600;
-
         public sealed class Report
         {
             public double SecondsApplied;
             public double CreditsEarned;
+            /// <summary>不在中に生産された量 (資源ごと)。</summary>
+            public System.Collections.Generic.Dictionary<ResourceId, double> Produced =
+                new System.Collections.Generic.Dictionary<ResourceId, double>();
+            /// <summary>整備のおかげで余分に生産できた推定量 (資源ごと)。</summary>
+            public System.Collections.Generic.Dictionary<ResourceId, double> MaintenanceBonus =
+                new System.Collections.Generic.Dictionary<ResourceId, double>();
+            public double RocketShipped;
+            public double HullShipped;
         }
 
         public static Report Apply(GameState s, double awaySeconds)
         {
-            double applied = Math.Min(Math.Max(awaySeconds, 0), CapSeconds);
-            // オフラインは効率 50% でシミュレーションを粗く回す
-            double before = s.Credits;
-            const double step = 60.0; // 1分刻み
+            double applied = Math.Min(Math.Max(awaySeconds, 0), FrontierTree.OfflineCapSeconds(s));
+            var report = new Report { SecondsApplied = applied };
+            double creditsBefore = s.Credits;
+            double rocketBefore = s.ShippedRocketParts;
+            double hullBefore = s.ShippedHullPanels;
+            const double step = 60.0; // 1分刻み (実時間)。効率は Tick 側の offlineMode で設備ごとに掛かる
             double remaining = applied;
             while (remaining > 0)
             {
                 double dt = Math.Min(step, remaining);
-                FactorySim.Tick(s, dt * 0.5);
+                FactorySim.Tick(s, dt, offlineMode: true, report.Produced, report.MaintenanceBonus);
                 remaining -= dt;
             }
-            return new Report { SecondsApplied = applied, CreditsEarned = s.Credits - before };
+            report.CreditsEarned = s.Credits - creditsBefore;
+            report.RocketShipped = s.ShippedRocketParts - rocketBefore;
+            report.HullShipped = s.ShippedHullPanels - hullBefore;
+            return report;
         }
     }
 

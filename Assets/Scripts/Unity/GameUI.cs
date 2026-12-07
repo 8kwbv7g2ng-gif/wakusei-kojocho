@@ -50,6 +50,11 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _tutorialText;
         private GameObject _tutorialBubble;
         private Button _tutorialAckButton;
+        private TextMeshProUGUI _keepLabel;
+        private GameObject _reportPanel;
+        private TextMeshProUGUI _reportText;
+        private readonly Dictionary<ResourceId, Button> _autoSellButtons = new Dictionary<ResourceId, Button>();
+        private readonly Dictionary<ResourceId, int> _catalogOrder = new Dictionary<ResourceId, int>();
 
         private FacilityKind _paletteKind = FacilityKind.Miner;
         private bool _buildMode; // 建設モード中だけ空きマスへの設置が起きる (連打の誤設置防止)
@@ -82,6 +87,7 @@ namespace WakuseiKojocho.UnitySide
                 RefreshHud();
                 RefreshResources();
                 RefreshTutorial();
+                ShowPendingReport();
                 if (_gridDirty) RebuildGrid();
                 else RefreshCellLabels();
                 CheckRecovery();
@@ -175,6 +181,13 @@ namespace WakuseiKojocho.UnitySide
             leftLayout.spacing = 4;
             leftLayout.childForceExpandHeight = false;
             _resourceList = left.transform;
+            // 自動売却の残量 (全資源共通)。タップで 0/50/100/500/1000 を巡回
+            var keepRow = new GameObject("KeepRow");
+            keepRow.transform.SetParent(left.transform, false);
+            var keepLayout = keepRow.AddComponent<HorizontalLayoutGroup>();
+            keepLayout.spacing = 6; keepLayout.childForceExpandHeight = false;
+            _keepLabel = MakeText(keepRow.transform, "", 16);
+            MakeButton(keepRow.transform, "残量変更", CellColor, CycleAutoSellKeep, 16);
 
             // 中央カラム: グリッド
             var center = MakePanel(root, PanelColor);
@@ -250,8 +263,58 @@ namespace WakuseiKojocho.UnitySide
             }, 18);
             SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
 
+            // 不在中レポート (オーバーレイ)
+            _reportPanel = MakePanel(root, PanelColor);
+            SetAnchors((RectTransform)_reportPanel.transform, new Vector2(0.25f, 0.15f), new Vector2(0.75f, 0.85f), Vector2.zero, Vector2.zero);
+            var repLayout = _reportPanel.AddComponent<VerticalLayoutGroup>();
+            repLayout.padding = new RectOffset(16, 16, 16, 16);
+            repLayout.spacing = 8;
+            repLayout.childForceExpandHeight = false;
+            _reportText = MakeText(_reportPanel.transform, "", 22);
+            MakeButton(_reportPanel.transform, "閉じる", AccentTeal, () => _reportPanel.SetActive(false));
+            _reportPanel.SetActive(false);
+
             RebuildGrid();
             RefreshResources(force: true);
+        }
+
+        private void CycleAutoSellKeep()
+        {
+            var s = State;
+            if (s == null) return;
+            double[] options = { 0, 50, 100, 500, 1000 };
+            int idx = Array.IndexOf(options, s.AutoSellKeepDefault);
+            s.AutoSellKeepDefault = options[(idx + 1) % options.Length];
+        }
+
+        /// <summary>起動・復帰で届いた不在中レポートを表示する。</summary>
+        private void ShowPendingReport()
+        {
+            if (bootstrap == null || bootstrap.PendingReport == null) return;
+            var r = bootstrap.PendingReport;
+            bootstrap.PendingReport = null;
+            var sb = new System.Text.StringBuilder();
+            int hours = (int)(r.SecondsApplied / 3600);
+            int mins = (int)(r.SecondsApplied % 3600 / 60);
+            sb.AppendLine($"おかえり！ {(hours > 0 ? hours + "時間" : "")}{mins}分の間に");
+            sb.AppendLine($"クレジット +{NumFormat.Jp(r.CreditsEarned)} Cr");
+            if (r.RocketShipped > 0 || r.HullShipped > 0)
+                sb.AppendLine($"出荷: ロケット部品 +{NumFormat.Jp(r.RocketShipped)} / 船体パネル +{NumFormat.Jp(r.HullShipped)}");
+            var produced = new List<KeyValuePair<ResourceId, double>>(r.Produced);
+            produced.Sort((a, b) => b.Value.CompareTo(a.Value));
+            int shown = 0;
+            foreach (var kv in produced)
+            {
+                if (kv.Value < 1 || shown >= 5) continue;
+                sb.AppendLine($"生産: {ResourceCatalog.All[kv.Key].Name} +{NumFormat.Jp(kv.Value)}");
+                shown++;
+            }
+            double maintTotal = 0;
+            foreach (var kv in r.MaintenanceBonus) maintTotal += kv.Value;
+            if (maintTotal >= 1)
+                sb.AppendLine($"整備のおかげで +{NumFormat.Jp(maintTotal)} 個 余分に生産できた");
+            _reportText.text = sb.ToString();
+            _reportPanel.SetActive(true);
         }
 
         private void AddPaletteButton(Transform parent, string label, FacilityKind kind)
@@ -325,7 +388,14 @@ namespace WakuseiKojocho.UnitySide
                 state = $"\n⚠{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
             else if (f.Stall == StallReason.NotConnected) state = "\n⚠未接続";
             else if (f.Stall == StallReason.WrongVein) state = "\n⚠鉱脈違い";
+            else if (f.MaintainedSecondsLeft > 0) state = $"\n整備 {FormatDuration(f.MaintainedSecondsLeft)}";
             return kind + recipe + lv + bonusText + state;
+        }
+
+        private static string FormatDuration(double seconds)
+        {
+            if (seconds >= 3600) return $"{seconds / 3600:F1}h";
+            return $"{Mathf.Ceil((float)seconds / 60f)}分";
         }
 
         /// <summary>セルの色: 生産設備は稼働率で色分け、その他は接続状態で決める。</summary>
@@ -418,12 +488,15 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
 
-            // 設備があるセルは選択 + 生産設備なら「手伝い」も発動する (コンボにも数える)
+            // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する (コンボにも数える)
             if (s.Facilities.TryGetValue(cell, out var fac))
             {
                 _selectedCell = cell;
-                if (fac.Recipe.HasValue && FactorySim.HelpFacility(s, cell))
-                    TapSystem.RegisterTapCombo(s);
+                if (fac.Recipe.HasValue)
+                {
+                    if (FactorySim.HelpFacility(s, cell)) TapSystem.RegisterTapCombo(s);
+                    FactorySim.MaintainFacility(s, cell);
+                }
                 RefreshInfo();
                 return;
             }
@@ -447,7 +520,7 @@ namespace WakuseiKojocho.UnitySide
             else if (kind == FacilityKind.Processor) recipe = ResourceId.IronPlate;
             else if (kind == FacilityKind.Assembler) recipe = ResourceId.IndustrialMachine;
 
-            double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
+            double cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe), s);
             if (s.Credits < cost) return;
             s.Credits -= cost;
             s.Facilities[cell] = new PlacedFacility { Kind = kind, Recipe = recipe, Level = 1, PaidAmount = cost };
@@ -466,7 +539,7 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
-            double upCost = FactorySim.FacilityLevelUpCost(fac);
+            double upCost = FactorySim.FacilityLevelUpCost(fac, s);
             string status;
             if (fac.HelpSecondsLeft > 0) status = $"⚡手伝い中 あと{Mathf.Ceil(fac.HelpSecondsLeft)}秒";
             else if (fac.Recipe == null) status = "";
@@ -475,6 +548,10 @@ namespace WakuseiKojocho.UnitySide
             else if (fac.Stall == StallReason.InputShortage && fac.MissingInput.HasValue)
                 status = $"⚠ {ResourceCatalog.All[fac.MissingInput.Value].Name}不足 (稼働率 {fac.Utilization * 100:F0}%)";
             else status = $"稼働率 {fac.Utilization * 100:F0}%";
+            if (fac.Recipe.HasValue)
+                status += fac.MaintainedSecondsLeft > 0
+                    ? $"  /  整備あと {FormatDuration(fac.MaintainedSecondsLeft)} (オフラインでも高効率)"
+                    : "  /  タップで整備 (+30分)";
             _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr  {status}";
         }
 
@@ -516,7 +593,7 @@ namespace WakuseiKojocho.UnitySide
                             if (captured == fac.Recipe) return;
                             // レシピ切替は有料: 新レシピの現在価格と支払済み額の差額を払う
                             // (安い既定レシピで置いてから切り替える価格すり抜けを防ぐ)
-                            double newPrice = FactorySim.FacilityCost(fac.Kind, captured, FactorySim.CountOwned(s, fac.Kind, captured));
+                            double newPrice = FactorySim.FacilityCost(fac.Kind, captured, FactorySim.CountOwned(s, fac.Kind, captured), s);
                             double charge = Math.Max(0, newPrice - fac.PaidAmount);
                             if (s.Credits < charge) return;
                             s.Credits -= charge;
@@ -556,37 +633,73 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
+            if (_keepLabel != null) _keepLabel.text = $"自動売却の残量: {NumFormat.Jp(s.AutoSellKeepDefault)}";
             // 初回だけ行を構築し、以降は数値だけ更新する
             if (_resourceLabels.Count == 0 || force)
             {
                 if (_resourceLabels.Count > 0 && !force) return;
-                // 見出し以外の既存行を消す
+                // 見出しと残量行以外の既存行を消す
                 var toRemove = new List<GameObject>();
-                for (int i = 1; i < _resourceList.childCount; i++) toRemove.Add(_resourceList.GetChild(i).gameObject);
+                for (int i = 2; i < _resourceList.childCount; i++) toRemove.Add(_resourceList.GetChild(i).gameObject);
                 foreach (var go in toRemove) Destroy(go);
                 _resourceLabels.Clear();
+                _autoSellButtons.Clear();
+                _catalogOrder.Clear();
 
+                int orderIdx = 0;
                 foreach (var def in ResourceCatalog.All.Values)
                 {
+                    _catalogOrder[def.Id] = orderIdx++;
                     var row = new GameObject("Row");
                     row.transform.SetParent(_resourceList, false);
                     var hl = row.AddComponent<HorizontalLayoutGroup>();
                     hl.spacing = 6; hl.childForceExpandHeight = false;
                     var label = MakeText(row.transform, "", 18);
                     _resourceLabels[def.Id] = label;
-                    // 製品は手動売却できない (開拓率に直結するため自動出荷専用)
+                    // 製品は売却できない (開拓率に直結するため自動出荷専用)
                     if (def.Tier != ResourceTier.Product)
                     {
                         var captured = def.Id;
-                        MakeButton(row.transform, "売る", CellColor, () => { Economy.SellResource(s, captured, 10); }, 16);
+                        MakeButton(row.transform, "x10", CellColor, () => { Economy.SellResource(s, captured, 10); }, 15);
+                        MakeButton(row.transform, "全部", CellColor, () => { Economy.SellResource(s, captured, s.Get(captured)); }, 15);
+                        var autoBtn = MakeButton(row.transform, "自動", CellColor, () =>
+                        {
+                            if (s.AutoSellKeep.ContainsKey(captured)) s.AutoSellKeep.Remove(captured);
+                            else s.AutoSellKeep[captured] = s.AutoSellKeepDefault;
+                        }, 15);
+                        _autoSellButtons[def.Id] = autoBtn;
                     }
                 }
             }
-            foreach (var def in ResourceCatalog.All.Values)
+            // 表示更新: 在庫・±/秒・自動ボタンの状態。減っている資源は赤くして上へ寄せる
+            var ordered = new List<ResourceDef>(ResourceCatalog.All.Values);
+            ordered.Sort((a, b) =>
+            {
+                double ra = s.NetRates.TryGetValue(a.Id, out var va) ? va : 0;
+                double rb = s.NetRates.TryGetValue(b.Id, out var vb) ? vb : 0;
+                int ga = ra < -0.01 ? 0 : 1, gb = rb < -0.01 ? 0 : 1;
+                if (ga != gb) return ga.CompareTo(gb);
+                if (ga == 0 && ra != rb) return ra.CompareTo(rb);
+                return _catalogOrder[a.Id].CompareTo(_catalogOrder[b.Id]);
+            });
+            int sibling = 2;
+            foreach (var def in ordered)
             {
                 double amount = s.Get(def.Id);
-                _resourceLabels[def.Id].text = $"{def.Name}  {NumFormat.Jp(amount)}";
-                _resourceLabels[def.Id].transform.parent.gameObject.SetActive(amount > 0 || def.Tier == ResourceTier.Raw);
+                double rate = s.NetRates.TryGetValue(def.Id, out var rv) ? rv : 0;
+                var label = _resourceLabels[def.Id];
+                string rateText = Math.Abs(rate) >= 0.05 ? $" ({rate:+0.0;-0.0}/s)" : "";
+                label.text = $"{def.Name}  {NumFormat.Jp(amount)}{rateText}";
+                label.color = rate < -0.01 ? UtilBad : TextColor;
+                var rowGo = label.transform.parent.gameObject;
+                rowGo.transform.SetSiblingIndex(sibling++);
+                rowGo.SetActive(amount > 0 || def.Tier == ResourceTier.Raw);
+                if (_autoSellButtons.TryGetValue(def.Id, out var ab))
+                {
+                    bool on = s.AutoSellKeep.ContainsKey(def.Id);
+                    ab.GetComponent<Image>().color = on ? AccentTeal : CellColor;
+                    ab.GetComponentInChildren<TextMeshProUGUI>().text = on ? "自動ON" : "自動";
+                }
             }
         }
 
@@ -636,8 +749,21 @@ namespace WakuseiKojocho.UnitySide
             AddStarRow("star_rate", "星のかけら率アップ", 3);
             AddStarRow("star_crit", "クリティカル強化", 5);
             AddStarRow("star_production", "全体生産アップ", 8);
-            AddFrontierRow("overclock", "オーバークロック (全体生産)", 5);
-            AddFrontierRow("tap_drill", "タップドリル (タップ量)", 5);
+
+            MakeText(_upgradeList, "開拓ツリー", 24);
+            foreach (var node in FrontierTree.Nodes) AddTreeRow(node);
+        }
+
+        private void AddTreeRow(FrontierTree.Node node)
+        {
+            var s = State;
+            int lv = FrontierTree.LevelOf(s, node.Id);
+            double cost = FrontierTree.NextCost(s, node);
+            string costLabel = cost < 0 ? "MAX" : $"開拓データ {NumFormat.Jp(cost)}";
+            AddUpgradeRow($"【開拓】{node.Name} Lv{lv}/{node.MaxLevel} — {node.Description}",
+                costLabel,
+                cost >= 0 && s.FrontierData >= cost,
+                () => { FrontierTree.TryBuy(s, node.Id); });
         }
 
         private void AddStarRow(string key, string name, double baseCost)
@@ -648,16 +774,6 @@ namespace WakuseiKojocho.UnitySide
             AddUpgradeRow($"{name} Lv{lv}", $"★{NumFormat.Jp(cost)}",
                 s.StarFragments >= cost,
                 () => { if (s.StarFragments >= cost) { s.StarFragments -= cost; s.StarUpgrades[key] = lv + 1; } });
-        }
-
-        private void AddFrontierRow(string key, string name, double baseCost)
-        {
-            var s = State;
-            int lv = s.FrontierUpgrades.TryGetValue(key, out var v) ? v : 0;
-            double cost = baseCost * Mathf.Pow(2, lv);
-            AddUpgradeRow($"{name} Lv{lv}", $"開拓データ {NumFormat.Jp(cost)}",
-                s.FrontierData >= cost,
-                () => { if (s.FrontierData >= cost) { s.FrontierData -= cost; s.FrontierUpgrades[key] = lv + 1; } });
         }
 
         private void AddUpgradeRow(string label, string costLabel, bool affordable, UnityEngine.Events.UnityAction onBuy)

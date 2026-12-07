@@ -31,6 +31,8 @@ namespace WakuseiKojocho.Core
         public ResourceId? MissingInput;
         /// <summary>「手伝い」ブーストの残り秒数。0より大きい間、この設備は高速で動く。</summary>
         public double HelpSecondsLeft;
+        /// <summary>「整備」の残り秒数 (セーブ対象)。0より大きい間、オフラインでも高効率で動く。</summary>
+        public double MaintainedSecondsLeft;
     }
 
     /// <summary>
@@ -79,6 +81,14 @@ namespace WakuseiKojocho.Core
         [NonSerialized] public double ComboTimer;     // 最後のタップからの経過秒
         [NonSerialized] public double ComboDecayAcc;  // 減衰の端数蓄積
         [NonSerialized] public int ComboCount;
+
+        // 自動売却: 資源 -> 残す個数 (キーがあれば有効)。手動売却と同じ買取率で余剰を売る
+        public Dictionary<ResourceId, double> AutoSellKeep = new Dictionary<ResourceId, double>();
+        /// <summary>自動売却の残量 (全資源共通の既定値)。</summary>
+        public double AutoSellKeepDefault = 100;
+
+        // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
+        [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
 
         public double Get(ResourceId id) => Inventory.TryGetValue(id, out var v) ? v : 0;
         public void Add(ResourceId id, double amount) => Inventory[id] = Get(id) + amount;

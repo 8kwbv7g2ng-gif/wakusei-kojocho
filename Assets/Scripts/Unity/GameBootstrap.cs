@@ -13,6 +13,9 @@ namespace WakuseiKojocho.UnitySide
     {
         public GameState State { get; private set; }
 
+        /// <summary>不在中レポート (5分以上の不在で発生)。UI が読んだら null に戻す。</summary>
+        public OfflineProgress.Report PendingReport { get; set; }
+
         private DateTimeOffset _lastSeenUtc;
 
         private void Awake()
@@ -21,7 +24,11 @@ namespace WakuseiKojocho.UnitySide
             {
                 State = loaded;
                 double away = SaveSystem.SecondsSinceLastSave();
-                if (away > 10) OfflineProgress.Apply(State, away);
+                if (away > 10)
+                {
+                    var report = OfflineProgress.Apply(State, away);
+                    if (report.SecondsApplied >= 300) PendingReport = report;
+                }
             }
             else
             {
@@ -64,7 +71,8 @@ namespace WakuseiKojocho.UnitySide
             _lastSeenUtc = DateTimeOffset.UtcNow;
             if (away > 10)
             {
-                OfflineProgress.Apply(State, away);
+                var report = OfflineProgress.Apply(State, away);
+                if (report.SecondsApplied >= 300) PendingReport = report;
                 SaveSystem.Save(State);
             }
         }

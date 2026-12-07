@@ -53,7 +53,7 @@ PRODUCT_ORDER = ["RocketPart", "HullPanel"] + [r for r, v in R.items() if v[0] =
 
 BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
 MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
-SHIP_NEED = 1000         # ロケット部品・船体パネル それぞれ (解禁順入れ替え後に再調整)
+SHIP_NEED = 1500         # ロケット部品・船体パネル それぞれ (整備モデル込みで再調整)
 ASSEMBLER_UNLOCK_PARTS = 500
 
 UNLOCK_ORDER = ["Bauxite", "TitaniumOre", "IceWater", "CrudeOil", "UraniumOre"]
@@ -240,9 +240,17 @@ def run(days=5.0, sessions_per_day=3, session_minutes=20, verbose=True):
     scale = 1
     escape_t = None
     milestones = {}
+    maintained = 0.0  # 整備の残り時間 (ボットはセッション中に全設備を整備する想定)
     while t < end:
         in_session = (t % gap) < session_len
-        eff = 1.0 if in_session else 0.5
+        if in_session:
+            eff = 1.0
+            maintained = 8 * 3600.0  # セッション中に上限まで整備する
+        elif maintained > 0:
+            eff = 0.75  # 整備済み設備のオフライン効率
+            maintained -= dt
+        else:
+            eff = 0.5
         produce(s, dt * eff)
         ship(s, dt * eff)
         if in_session:
