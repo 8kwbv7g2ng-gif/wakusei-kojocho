@@ -14,20 +14,42 @@ namespace WakuseiKojocho.Core.Tests
 
             Assert.True(FactorySim.MaintainFacility(s, cell));
             Assert.Equal(FrontierTree.MaintenanceCap(s), s.Facilities[cell].MaintainedSecondsLeft);
-            Assert.Equal(8 * 3600.0, FrontierTree.MaintenanceCap(s));
+            Assert.Equal(11 * 3600.0, FrontierTree.MaintenanceCap(s)); // 第5弾: 8h -> 11h (オフライン上限と同じ)
             Assert.False(FactorySim.MaintainFacility(s, cell)); // 満タンなら何もしない
         }
 
         [Fact]
-        public void Cap_GrowsWithTree()
+        public void Cap_GrowsWithTree_TogetherWithOfflineCap()
         {
+            // 第5弾: 「整備タンク拡張」は廃止。「留守番」(offline_cap) がオフライン上限と整備の上限を一緒に伸ばす
             var s = TestWorld.Empty();
             int cell = TestWorld.PortAndMiner(s);
-            s.FrontierUpgrades["maintenance_duration"] = 2;
+            s.FrontierUpgrades["offline_cap"] = 2;
 
             FactorySim.MaintainFacility(s, cell);
 
-            Assert.Equal(12 * 3600.0, s.Facilities[cell].MaintainedSecondsLeft);
+            Assert.Equal(15 * 3600.0, s.Facilities[cell].MaintainedSecondsLeft);
+            Assert.Equal(FrontierTree.OfflineCapSeconds(s), FrontierTree.MaintenanceCap(s));
+        }
+
+        [Fact]
+        public void MaintainAll_FillsEveryProductionFacility_AndSkipsBeltsAndPorts()
+        {
+            var s = TestWorld.Empty();
+            var cells = TestWorld.Comb(s, new[]
+            {
+                (FacilityKind.Miner, ResourceId.IronOre, 1),
+                (FacilityKind.Smelter, ResourceId.Iron, 1),
+                (FacilityKind.Processor, ResourceId.IronPlate, 1),
+            });
+            FactorySim.MaintainFacility(s, cells[0]); // 1基は整備済み (満タン)
+
+            Assert.Equal(2, FactorySim.MaintainAll(s)); // 満タンでない2基だけ数える
+            foreach (var c in cells)
+                Assert.Equal(FrontierTree.MaintenanceCap(s), s.Facilities[c].MaintainedSecondsLeft);
+            foreach (var kv in s.Facilities)
+                if (kv.Value.Recipe == null) Assert.Equal(0, kv.Value.MaintainedSecondsLeft); // ポート・ベルトは対象外
+            Assert.Equal(0, FactorySim.MaintainAll(s)); // 2回目は何もしない
         }
 
         [Fact]

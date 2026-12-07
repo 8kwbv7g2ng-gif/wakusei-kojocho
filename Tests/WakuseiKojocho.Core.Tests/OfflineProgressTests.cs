@@ -41,41 +41,68 @@ namespace WakuseiKojocho.Core.Tests
             }
         }
 
-        [Fact]
-        public void Report_MaintenanceBonus_EqualsDifferenceToCounterfactual()
+        /// <summary>
+        /// 船体パネルの組立機1基だけの盤面。材料は在庫に十分置いておくので、生産量は稼働効率だけで決まる。
+        /// </summary>
+        private static GameState BuildHullAssembler(bool maintain)
         {
-            var maintained = BuildLine(maintainAll: true);
-            var plain = BuildLine(maintainAll: false);
+            var s = TestWorld.Empty();
+            var cells = TestWorld.Comb(s, new[] { (FacilityKind.Assembler, ResourceId.HullPanel, 1) });
+            foreach (var id in new[] { ResourceId.Titanium, ResourceId.Aluminum, ResourceId.IronPlate, ResourceId.Bolt })
+                s.Add(id, 1e6);
+            if (maintain) FactorySim.MaintainFacility(s, cells[0]);
+            return s;
+        }
 
-            var r = OfflineProgress.Apply(maintained, 4 * 3600);
-            var rPlain = OfflineProgress.Apply(plain, 4 * 3600);
+        private static double ShipPartsOf(OfflineProgress.Report r)
+            => (r.Produced.TryGetValue(ResourceId.RocketPart, out var a) ? a : 0)
+             + (r.Produced.TryGetValue(ResourceId.HullPanel, out var b) ? b : 0);
 
-            Assert.NotEmpty(r.MaintenanceBonus);
-            foreach (var kv in r.MaintenanceBonus)
-            {
-                Assert.True(kv.Value >= 0);
-                double expected = r.Produced[kv.Key] - (rPlain.Produced.TryGetValue(kv.Key, out var p) ? p : 0);
-                Assert.Equal(expected, kv.Value, 3);
-            }
+        [Fact]
+        public void Report_MaintenanceShipParts_EqualsShipPartDifferenceToCounterfactual()
+        {
+            // 第5弾: 整備の寄与は「船の部品 (ロケット部品 + 船体パネル) の生産差分」1つにまとめて差引きで出す
+            var r = OfflineProgress.Apply(BuildHullAssembler(maintain: true), 4 * 3600);
+            var rPlain = OfflineProgress.Apply(BuildHullAssembler(maintain: false), 4 * 3600);
+
+            double actual = ShipPartsOf(r);
+            double counterfactual = ShipPartsOf(rPlain);
+            Assert.True(counterfactual > 0, "test setup: the assembler produced nothing");
+            Assert.Equal(actual - counterfactual, r.MaintenanceShipParts, 3);
+            Assert.Equal((actual - counterfactual) / counterfactual * 100.0, r.MaintenanceShipPercent, 3);
+            // 材料が足りていれば、整備の効率 (基本 0.5 + 0.25) と整備なし (0.5) の比で +50% になる
+            Assert.Equal(50.0, r.MaintenanceShipPercent, 3);
+        }
+
+        [Fact]
+        public void Report_MaintenanceShipParts_IsZero_WhenNoShipPartsAreMade()
+        {
+            // 船の部品を作らないラインでは、ほかの資源の生産が増えても寄与は 0 (割合も 0)
+            var r = OfflineProgress.Apply(BuildLine(maintainAll: true), 4 * 3600);
+            Assert.Equal(0, ShipPartsOf(r));
+            Assert.Equal(0, r.MaintenanceShipParts);
+            Assert.Equal(0, r.MaintenanceShipPercent);
         }
 
         [Fact]
         public void NoMaintenance_ReportsNoBonus()
         {
-            var plain = BuildLine(maintainAll: false);
-            var r = OfflineProgress.Apply(plain, 3 * 3600);
-            Assert.Empty(r.MaintenanceBonus);
+            var r = OfflineProgress.Apply(BuildHullAssembler(maintain: false), 3 * 3600);
+            Assert.True(ShipPartsOf(r) > 0, "test setup: the assembler produced nothing");
+            Assert.Equal(0, r.MaintenanceShipParts, 6);
+            Assert.Equal(0, r.MaintenanceShipPercent, 6);
         }
 
         [Fact]
         public void Apply_IsCappedByOfflineCap_AndTreeExtendsIt()
         {
+            // 第5弾: 基本の上限は 11 時間、「留守番」1段ごとに +2 時間
             var s = BuildLine(maintainAll: false);
-            Assert.Equal(8 * 3600.0, OfflineProgress.Apply(s, 20 * 3600).SecondsApplied);
+            Assert.Equal(11 * 3600.0, OfflineProgress.Apply(s, 20 * 3600).SecondsApplied);
 
             var t = BuildLine(maintainAll: false);
             t.FrontierUpgrades["offline_cap"] = 2;
-            Assert.Equal(12 * 3600.0, OfflineProgress.Apply(t, 20 * 3600).SecondsApplied);
+            Assert.Equal(15 * 3600.0, OfflineProgress.Apply(t, 20 * 3600).SecondsApplied);
         }
 
         /// <summary>

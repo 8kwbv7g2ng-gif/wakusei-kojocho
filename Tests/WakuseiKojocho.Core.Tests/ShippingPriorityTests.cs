@@ -31,7 +31,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void UnfinishedShipPart_ShipsBeforeFinishedOne()
         {
-            double need = FactorySim.ShipRequirement(0);
+            double need = FactorySim.ShipRequirement(TestWorld.Empty()); // 惑星0の必要数
             var s = WithStock(rocketShipped: need, hullShipped: 0); // ロケット部品は必要数に到達済み
 
             var shipped = Ship(s, 10); // 予算 5 個
@@ -43,7 +43,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void BothUnfinished_LaggingPartShipsFirst()
         {
-            double need = FactorySim.ShipRequirement(0);
+            double need = FactorySim.ShipRequirement(TestWorld.Empty()); // 惑星0の必要数
             var s = WithStock(rocketShipped: need * 0.5, hullShipped: need * 0.2);
 
             var shipped = Ship(s, 10);
@@ -67,9 +67,35 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void EqualProgress_TieBreaksByCatalogOrder()
+        {
+            // 第5弾: 同じ進捗のときはカタログ順 (ResourceId 順) で決める (List.Sort は不安定なので決定的にする)
+            var s = WithStock(rocketShipped: 0, hullShipped: 0);
+
+            var shipped = Ship(s, 2); // 予算 1 個
+
+            Assert.Equal(1, Of(shipped, ResourceId.RocketPart), 6); // RocketPart は HullPanel より前
+            Assert.Equal(0, Of(shipped, ResourceId.HullPanel), 6);
+        }
+
+        [Fact]
+        public void BothFinished_ShipPartsCompeteWithOrdinaryProductsInCatalogOrder()
+        {
+            // 必要数に届いた船の部品は通常製品と同格になり、カタログ順で出る (産業機械が先)
+            double need = FactorySim.ShipRequirement(TestWorld.Empty());
+            var s = WithStock(rocketShipped: need, hullShipped: need);
+
+            var shipped = Ship(s, 10); // 予算 5 個
+
+            Assert.Equal(5, Of(shipped, ResourceId.IndustrialMachine), 6);
+            Assert.Equal(0, Of(shipped, ResourceId.RocketPart), 6);
+            Assert.Equal(0, Of(shipped, ResourceId.HullPanel), 6);
+        }
+
+        [Fact]
         public void FinishedShipPart_StillShipsForCredits_ButDoesNotBlockTheOther()
         {
-            double need = FactorySim.ShipRequirement(0);
+            double need = FactorySim.ShipRequirement(TestWorld.Empty()); // 惑星0の必要数
             var s = WithStock(rocketShipped: 0, hullShipped: need);
             s.Inventory[ResourceId.RocketPart] = 1;
 

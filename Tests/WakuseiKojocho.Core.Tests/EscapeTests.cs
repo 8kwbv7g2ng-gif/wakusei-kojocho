@@ -10,7 +10,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = new GameState();
             PlanetSetup.InitNewGame(s);
-            double need = FactorySim.ShipRequirement(s.PlanetIndex);
+            double need = FactorySim.ShipRequirement(s);
             s.ShippedRocketParts = need;
             s.ShippedHullPanels = need;
             s.TotalShippedProducts = 2 * need;
@@ -24,7 +24,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = new GameState();
             PlanetSetup.InitNewGame(s);
-            double need = FactorySim.ShipRequirement(0);
+            double need = FactorySim.ShipRequirement(s);
             s.ShippedRocketParts = need * 3;
             s.ShippedHullPanels = need * 0.99;
             Assert.False(FactorySim.CanEscape(s));
@@ -66,28 +66,56 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Escape_WithoutTree_StartsAt5x5WithNoCredits()
+        public void Escape_WithoutTree_StartsAt5x5WithNoCreditsAndNoFreePlacements()
         {
             var s = ReadyToEscape();
             FactorySim.Escape(s);
             Assert.Equal(5, s.GridSize);
             Assert.Equal(0, s.Credits);
+            Assert.Equal(0, s.FreePlacements);
         }
 
         [Fact]
-        public void Escape_WithTree_StartsLargerAndWithCredits()
+        public void Escape_WithTree_GrantsFreePlacementsAndCredits_GridStays5x5()
         {
+            // 第5弾: 「設計図の持ち越し」は開始グリッド 6x6 から「次の惑星で設備12基まで無料」に変わった
             var s = ReadyToEscape();
             s.FrontierUpgrades["blueprint_carryover"] = 1;
             s.FrontierUpgrades["start_credits"] = 1;
 
             FactorySim.Escape(s);
 
-            Assert.Equal(6, s.GridSize);
+            Assert.Equal(5, s.GridSize);
+            Assert.Equal(12, s.FreePlacements);
             Assert.Equal(20000, s.Credits);
-            // 無料ポートは新しいグリッドの右下の角に置かれる
-            int port = s.CellIndex(5, 5);
+            // 無料ポートはグリッドの右下の角に置かれる
+            int port = s.CellIndex(4, 4);
             Assert.True(s.Facilities.TryGetValue(port, out var f) && f.Kind == FacilityKind.Port);
+        }
+
+        [Fact]
+        public void ShipRequirement_GrowsX1_2PerPlanet_AndShipOptimizationCuts4PercentPerLevel()
+        {
+            var s = new GameState();
+            Assert.Equal(1300.0, FactorySim.ShipRequirement(s), 6);
+            s.PlanetIndex = 1;
+            Assert.Equal(1300.0 * 1.2, FactorySim.ShipRequirement(s), 6);
+            s.PlanetIndex = 3;
+            Assert.Equal(1300.0 * 1.2 * 1.2 * 1.2, FactorySim.ShipRequirement(s), 6);
+
+            s.FrontierUpgrades["ship_optimization"] = 2;
+            Assert.Equal(1300.0 * 1.2 * 1.2 * 1.2 * 0.96 * 0.96, FactorySim.ShipRequirement(s), 6);
+        }
+
+        [Fact]
+        public void ShipOptimization_RaisesDevelopmentRateForTheSameShipments()
+        {
+            var s = new GameState();
+            s.ShippedRocketParts = 1000;
+            s.ShippedHullPanels = 1000;
+            double before = FactorySim.DevelopmentRate(s);
+            s.FrontierUpgrades["ship_optimization"] = 5;
+            Assert.True(FactorySim.DevelopmentRate(s) > before);
         }
 
         [Fact]
