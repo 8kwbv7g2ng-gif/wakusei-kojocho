@@ -22,7 +22,7 @@ namespace WakuseiKojocho.Core
     public sealed class SaveData
     {
         // 保存した版 (SaveFormat.CurrentVersion)。この欄の無い JSON は無いが、念のため既定は 1 (最初の版) にしておく。
-        // 方針は SaveFormat のコメント: 古い版でも仕様は現行を適用し、形式の変換が要るときだけ移行を足す
+        // 方針は SaveFormat のコメント: 船の必要数は惑星の開始時に確定してセーブに残す (版6)。それ以外の仕様は現行を適用する
         public int version = 1;
         public List<InvEntry> inventory = new List<InvEntry>();
         public double credits;
@@ -64,6 +64,9 @@ namespace WakuseiKojocho.Core
         // 版5: 中間目標 (この惑星で達成したもの) と一度だけの案内 (表示済み)
         public List<string> milestonesDone = new List<string>();
         public List<string> seenHints = new List<string>();
+        // 版6: この惑星を始めた時点で確定した船の必要数 (基準) と専用部品の割合。版5以前は読み込み時に現行の式で確定する
+        public double planetShipBase;
+        public double planetExclusiveShare;
     }
 
     public static partial class SaveFormat
@@ -85,6 +88,8 @@ namespace WakuseiKojocho.Core
                 shippedHullPanels = s.ShippedHullPanels,
                 shippedColdHullPanels = s.ShippedColdHullPanels,
                 shippedHeatRocketParts = s.ShippedHeatRocketParts,
+                planetShipBase = s.PlanetShipBase,
+                planetExclusiveShare = s.PlanetExclusiveShare,
                 totalPartsProduced = s.TotalPartsProduced,
                 totalTaps = s.TotalTaps,
                 totalShippedProducts = s.TotalShippedProducts,
@@ -141,6 +146,8 @@ namespace WakuseiKojocho.Core
                 ShippedHullPanels = d.shippedHullPanels,
                 ShippedColdHullPanels = d.shippedColdHullPanels,
                 ShippedHeatRocketParts = d.shippedHeatRocketParts,
+                PlanetShipBase = d.planetShipBase,
+                PlanetExclusiveShare = d.planetExclusiveShare,
                 TotalPartsProduced = d.totalPartsProduced,
                 TotalTaps = d.totalTaps,
                 TotalShippedProducts = d.totalShippedProducts,

@@ -5,9 +5,10 @@ namespace WakuseiKojocho.Core
     /// <summary>
     /// セーブデータの版と移行の入口。
     ///
-    /// 方針: 古い版のセーブを読み込んだときは、ゲームの仕様 (必要数の内訳・価格・レートなど) は
-    /// 現行のものをそのまま適用する。惑星の途中のセーブも同じ (例: 惑星専用部品の導入前に惑星1以降の途中で
-    /// 保存したセーブは、読み込んだ時点から現行の内訳で数える。出荷済みの数はそのまま引き継ぐ)。
+    /// 方針 (版6〜): 船の必要数は「惑星を始めた時点」の計算式で確定してセーブに残し、その惑星の間ずっと使う
+    /// (GameState.PlanetShipBase / PlanetExclusiveShare)。バランス調整で必要数の式を変えても、途中の惑星には
+    /// さかのぼって効かせず、次の惑星から新しい式になる。開拓ツリーの割引 (船体設計の最適化) は購入なので従来どおりすぐ効く。
+    /// 必要数以外の仕様 (価格・レートなど) は、古い版のセーブでも現行のものをそのまま適用する。
     /// 保存形式そのものを変えて変換が要るときだけ、Migrate に版ごとの移行を足して CurrentVersion を上げる。
     ///
     /// 版の履歴:
@@ -21,14 +22,17 @@ namespace WakuseiKojocho.Core
     ///   5: 中間目標 (この惑星で達成したもの) と一度だけの案内 (表示済み) を追加。
     ///      版4以前で惑星1以降にいるセーブは脱出済みなので「初めての脱出」の案内は出さない。
     ///      途中の惑星の目標は、読み込んだ後の最初の判定で届いているものがまとめて達成になる (報酬も出る)
+    ///   6: 船の必要数の確定値 (基準と専用部品の割合) を追加。版5以前は読み込み時に「現行の式で求めた値」を確定値にする
+    ///      (今プレイ中の惑星の必要数は、読み込んだ日の値で固定される。出荷済みの数はそのまま)
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
         /// 版4より前: 確定ドロップの状態を、持っている装飾品とタップ累計から作る。
+        /// 版6より前 (と、確定値の欠けたセーブ): 船の必要数を現行の式で確定する。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
@@ -42,6 +46,7 @@ namespace WakuseiKojocho.Core
                 s.OrnamentTaps = Math.Max(s.OrnamentTaps, s.TotalTaps);
             }
             if (savedVersion < 5 && s.PlanetIndex >= 1) s.SeenHints.Add(OneTimeHints.FirstEscape);
+            if (savedVersion < 6 || s.PlanetShipBase <= 0 || s.PlanetExclusiveShare <= 0) PlanetSetup.LockShipRequirement(s);
             return CurrentVersion;
         }
 

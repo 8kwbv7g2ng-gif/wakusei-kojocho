@@ -78,6 +78,21 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
+        /// <summary>
+        /// セーブを消す (「セーブを消して最初から」)。本体・書きかけの一時ファイル・1世代前 (.bak)・調査用の写しと、
+        /// 前回保存の時刻 (オフライン進行の起点) を消す。演出 ON/OFF などの設定 (PlayerPrefs の他のキー) は残す。
+        /// </summary>
+        public static void DeleteAll()
+        {
+            foreach (var path in new[] { SavePath, TempPath, BackupPath, CorruptPath })
+            {
+                try { if (File.Exists(path)) File.Delete(path); }
+                catch (Exception e) { Debug.LogWarning($"{Path.GetFileName(path)} を消せなかった: {e.Message}"); }
+            }
+            PlayerPrefs.DeleteKey(LastSavedKey);
+            PlayerPrefs.Save();
+        }
+
         /// <summary>前回保存からの経過秒 (オフライン進行用)。</summary>
         public static double SecondsSinceLastSave()
         {

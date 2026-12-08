@@ -522,11 +522,27 @@ namespace WakuseiKojocho.Core
         public const double BaseShipRequirement = 16000.0;
 
         /// <summary>
-        /// 船の完成に必要な出荷数 (ロケット側・船体側それぞれの総数)。惑星ごとの伸びは x1.2、ツリー「船体設計の最適化」で -4%/回。
+        /// 必要数の計算式 (開拓ツリーの割引の前)。惑星ごとの伸びは x1.2。
+        /// 惑星を始めた時点でこの値を GameState.PlanetShipBase に確定し、その惑星の間はずっと確定値を使う
+        /// (PlanetSetup.LockShipRequirement。バランス調整で式を変えても、途中の惑星には効かせない)。
+        /// </summary>
+        public static double ShipRequirementFormula(int planetIndex) => BaseShipRequirement * Math.Pow(1.2, planetIndex);
+
+        /// <summary>この惑星の必要数の基準 (確定値。未確定の状態だけ現行の式)。</summary>
+        public static double PlanetShipBase(GameState s)
+            => s.PlanetShipBase > 0 ? s.PlanetShipBase : ShipRequirementFormula(s.PlanetIndex);
+
+        /// <summary>この惑星の専用部品の割合 (確定値。未確定の状態だけ現行の値)。</summary>
+        public static double PlanetExclusiveShare(GameState s)
+            => s.PlanetExclusiveShare > 0 ? s.PlanetExclusiveShare : ExclusivePartShare;
+
+        /// <summary>
+        /// 船の完成に必要な出荷数 (ロケット側・船体側それぞれの総数) = 惑星を始めた時点の確定値 × ツリー「船体設計の最適化」(-4%/回)。
+        /// ツリーの割引はプレイヤーの購入なので、惑星の途中で買ってもすぐ効く (従来どおり)。
         /// 惑星専用部品はこの総数を「分ける」だけで、総数は増やさない (内訳は ShipRequirementBreakdown)。
         /// </summary>
         public static double ShipRequirement(GameState s)
-            => BaseShipRequirement * Math.Pow(1.2, s.PlanetIndex) * FrontierTree.ShipRequirementMultiplier(s);
+            => PlanetShipBase(s) * FrontierTree.ShipRequirementMultiplier(s);
 
         /// <summary>惑星専用部品が受け持つ割合 (ロケット側・船体側それぞれの総数に対して)。残りは従来の部品。</summary>
         public const double ExclusivePartShare = 0.3;
@@ -565,7 +581,7 @@ namespace WakuseiKojocho.Core
                 list.Add(new ShipPartRequirement(standard, sideNeed, s.ShippedOf(standard)));
                 return;
             }
-            double exclusiveNeed = Math.Floor(sideNeed * ExclusivePartShare + 0.5);
+            double exclusiveNeed = Math.Floor(sideNeed * PlanetExclusiveShare(s) + 0.5);
             list.Add(new ShipPartRequirement(standard, sideNeed - exclusiveNeed, s.ShippedOf(standard)));
             list.Add(new ShipPartRequirement(exclusive.Value, exclusiveNeed, s.ShippedOf(exclusive.Value)));
         }
@@ -770,13 +786,24 @@ namespace WakuseiKojocho.Core
             return true;
         }
 
-        /// <summary>新規ゲーム / 転生直後の初期配置: 鉱脈を蒔き、出荷ポートを1基無料で置く。</summary>
+        /// <summary>新規ゲーム / 転生直後の初期配置: 船の必要数を確定し、鉱脈を蒔き、出荷ポートを1基無料で置く。</summary>
         public static void InitNewGame(GameState s)
         {
+            LockShipRequirement(s);
             // ポートは右下の角に置く (鉱脈と重ならないように先に確保)
             int portCell = s.CellIndex(s.GridSize - 1, s.GridSize - 1);
             s.Facilities[portCell] = new PlacedFacility { Kind = FacilityKind.Port };
             SeedVeins(s, excludeCell: portCell);
+        }
+
+        /// <summary>
+        /// 船の必要数を「今の計算式」で確定する (惑星の開始時と、版5以前のセーブの読み込み時)。
+        /// 以後この惑星の間は、脱出の判定・完成度・内訳がすべてこの確定値を使う。
+        /// </summary>
+        public static void LockShipRequirement(GameState s)
+        {
+            s.PlanetShipBase = FactorySim.ShipRequirementFormula(s.PlanetIndex);
+            s.PlanetExclusiveShare = FactorySim.ExclusivePartShare;
         }
 
         /// <summary>

@@ -69,6 +69,13 @@ namespace WakuseiKojocho.Core
         public double ShippedHullPanels;  // 開拓率の分子 (船体パネルの出荷数)
         public double ShippedColdHullPanels;  // 開拓率の分子 (耐寒船体パネルの出荷数。惑星専用部品)
         public double ShippedHeatRocketParts; // 開拓率の分子 (耐熱ロケット部品の出荷数。惑星専用部品)
+        /// <summary>
+        /// この惑星を始めた時点で確定した船の必要数の基準 (ロケット側・船体側それぞれ。開拓ツリーの割引の前)。
+        /// バランス調整で計算式を変えても、途中の惑星にはさかのぼって効かせない (版6)。0 以下なら未確定 = 現行の式で求める。
+        /// </summary>
+        public double PlanetShipBase;
+        /// <summary>この惑星を始めた時点で確定した、惑星専用部品が受け持つ割合 (版6)。0 以下なら未確定 = 現行の値。</summary>
+        public double PlanetExclusiveShare;
         public double TotalPartsProduced; // 部品の累計生産数 (組立機の解放条件に使う)
         public long TotalTaps;
         public Dictionary<ResourceId, long> ManualCounts = new Dictionary<ResourceId, long>();
@@ -166,6 +173,8 @@ namespace WakuseiKojocho.Core
                 ShippedHullPanels = ShippedHullPanels,
                 ShippedColdHullPanels = ShippedColdHullPanels,
                 ShippedHeatRocketParts = ShippedHeatRocketParts,
+                PlanetShipBase = PlanetShipBase,
+                PlanetExclusiveShare = PlanetExclusiveShare,
                 TotalPartsProduced = TotalPartsProduced,
                 TotalTaps = TotalTaps,
                 TotalShippedProducts = TotalShippedProducts,
