@@ -232,14 +232,46 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- 一度だけの案内 (その場ヒント) ----------------
 
-        // 出す順に積む。チュートリアルの吹き出しを借りて1件ずつ出し、「わかった」で閉じる
-        private readonly Queue<string> _hintQueue = new Queue<string>();
-        private string _hintOpen; // 表示中の案内 (無ければ null)
+        /// <summary>案内1件: 文面と、閉じるボタンの文言・押したときの導線 (無ければ閉じるだけ)。</summary>
+        private sealed class Hint
+        {
+            public string Text;
+            public string ButtonLabel = "わかった";
+            public System.Action OnClose;
+        }
+
+        // 出す順に積む。チュートリアルの吹き出しを借りて1件ずつ出し、ボタンで閉じる
+        private readonly Queue<Hint> _hintQueue = new Queue<Hint>();
+        private Hint _hintOpen; // 表示中の案内 (無ければ null)
+        private TextMeshProUGUI _tutorialAckLabel;
 
         /// <summary>案内を1件積む。表示済みフラグの管理は呼び出し側 (セーブに持つ)。</summary>
-        private void QueueHint(string text)
+        private void QueueHint(string text, string buttonLabel = null, System.Action onClose = null)
         {
-            if (!string.IsNullOrEmpty(text)) _hintQueue.Enqueue(text);
+            if (string.IsNullOrEmpty(text)) return;
+            _hintQueue.Enqueue(new Hint { Text = text, ButtonLabel = buttonLabel ?? "わかった", OnClose = onClose });
+        }
+
+        /// <summary>
+        /// 一度だけの案内 (ごほうびゲージ・在庫・初めての脱出) を調べて積む。
+        /// 案内を出している間・待っている間は調べない (1件ずつ出し、表示済みは出すと決めた時点でセーブに残る)。
+        /// </summary>
+        private void CheckOneTimeHints(GameState s)
+        {
+            if (_hintOpen != null || _hintQueue.Count > 0) return;
+            string id = OneTimeHints.TakeDue(s);
+            if (id == null) return;
+            if (id == OneTimeHints.FirstEscape)
+                QueueHint(OneTimeHints.Lines[id], "ツリーを開く", OpenUpgradePanel); // 開拓ツリーはアップグレード画面の中
+            else
+                QueueHint(OneTimeHints.Lines[id]);
+        }
+
+        /// <summary>中間目標の達成を調べ、達成したらバナーで知らせる (星のかけらは Core が渡す)。</summary>
+        private void CheckMilestones(GameState s)
+        {
+            foreach (var m in Milestones.CheckAndReward(s))
+                ShowBanner($"{Glyph.Sparkle} 目標達成！「{m.Title}」  星のかけら +{m.StarReward}", 4f, important: true);
         }
 
         /// <summary>
@@ -254,16 +286,20 @@ namespace WakuseiKojocho.UnitySide
                 _hintOpen = _hintQueue.Dequeue();
             }
             _tutorialBubble.SetActive(true);
-            _tutorialText.text = _hintOpen;
+            _tutorialText.text = _hintOpen.Text;
+            if (_tutorialAckLabel != null) _tutorialAckLabel.text = _hintOpen.ButtonLabel;
             _tutorialAckButton.gameObject.SetActive(true);
             return true;
         }
 
-        /// <summary>「わかった」で案内を閉じる。閉じたら true。</summary>
+        /// <summary>ボタンで案内を閉じる (導線があれば続けて開く)。閉じたら true。</summary>
         private bool CloseHint()
         {
             if (_hintOpen == null) return false;
+            var closing = _hintOpen;
             _hintOpen = null;
+            if (_tutorialAckLabel != null) _tutorialAckLabel.text = "わかった";
+            closing.OnClose?.Invoke();
             return true;
         }
     }

@@ -680,6 +680,7 @@ namespace WakuseiKojocho.Core
             s.ShippedColdHullPanels = 0;
             s.ShippedHeatRocketParts = 0;
             s.TotalShippedProducts = 0;
+            s.MilestonesDone.Clear(); // 中間目標は次の惑星の目標に切り替わる
             s.GridSize = 5;
             s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
