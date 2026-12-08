@@ -17,6 +17,7 @@ namespace WakuseiKojocho.UnitySide
         private const string ResetArmedLabel = "もう一度押すと消えます (元に戻せません)";
         private float _resetArmUntil = -1f;
         private TextMeshProUGUI _resetLabel;
+        private bool _saveFailing; // 自動保存が失敗し続けているか (バナーは失敗し始めたときと直ったときだけ出す)
 
         /// <summary>
         /// 表示するバージョン (例: 「v0.1.0 / save 6」)。Application.version が空・未設定でも壊れない (「v? / save 6」)。
@@ -97,6 +98,34 @@ namespace WakuseiKojocho.UnitySide
             _saveTimer = 15f;
             RefreshResources(force: true);
             RefreshSelectionVisuals();
+        }
+
+        // ---------------- セーブの知らせ (第10弾レビュー) ----------------
+
+        /// <summary>
+        /// 起動時に一度だけ: セーブが読めずに最初から始めた・1世代前から再開したことを吹き出しで知らせる。
+        /// チュートリアルの途中 (読めずに新規で始めた直後の導入) でも待たずに出す。
+        /// 以前はどちらも Debug.LogWarning だけで、テスターには黙って最初から始まったように見えていた。
+        /// </summary>
+        private void ShowLoadNotice()
+        {
+            string text = SaveNotice.LoadText(SaveSystem.LastLoadOutcome);
+            if (text.Length > 0) QueueHint(text, urgent: true);
+        }
+
+        /// <summary>自動保存の結果を知らせる。失敗し始めたときと、また保存できたときに一度ずつバナーを出す。</summary>
+        private void ReportSaveResult(bool saved)
+        {
+            if (saved && _saveFailing)
+            {
+                _saveFailing = false;
+                ShowBanner(SaveNotice.SaveRecoveredText, 3f);
+            }
+            else if (!saved && !_saveFailing)
+            {
+                _saveFailing = true;
+                ShowBanner(SaveNotice.SaveFailedText, 8f, important: true);
+            }
         }
     }
 }

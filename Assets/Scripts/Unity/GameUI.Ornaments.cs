@@ -140,10 +140,14 @@ namespace WakuseiKojocho.UnitySide
             MaybeQueueOrnamentHint(State);
         }
 
-        /// <summary>初めて装飾品を手に入れたときだけ、付け方の案内を積む (表示済みはセーブに残す)。</summary>
+        /// <summary>
+        /// 初めて装飾品を手に入れたときだけ、付け方の案内を積む (表示済みはセーブに残す)。
+        /// チュートリアルの途中なら積まずに待つ (終わった後に CheckOneTimeHints がここを呼び直す)。
+        /// </summary>
         private void MaybeQueueOrnamentHint(GameState s)
         {
             if (s == null || s.OrnamentHintShown) return;
+            if (HintWaitsForTutorial(s.TutorialStep, urgent: false)) return;
             s.OrnamentHintShown = true;
             QueueHint(FirstOrnamentHint);
         }

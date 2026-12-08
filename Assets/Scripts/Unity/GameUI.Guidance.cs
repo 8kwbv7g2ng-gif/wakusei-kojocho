@@ -240,6 +240,7 @@ namespace WakuseiKojocho.UnitySide
             public string Text;
             public string ButtonLabel = "わかった";
             public System.Action OnClose;
+            public bool Urgent; // チュートリアルの途中でも待たずに出す (セーブの知らせ)
         }
 
         // 出す順に積む。チュートリアルの吹き出しを借りて1件ずつ出し、ボタンで閉じる
@@ -247,12 +248,34 @@ namespace WakuseiKojocho.UnitySide
         private Hint _hintOpen; // 表示中の案内 (無ければ null)
         private TextMeshProUGUI _tutorialAckLabel;
 
-        /// <summary>案内を1件積む。表示済みフラグの管理は呼び出し側 (セーブに持つ)。</summary>
-        private void QueueHint(string text, string buttonLabel = null, System.Action onClose = null)
+        /// <summary>
+        /// 案内を1件積む。表示済みフラグの管理は呼び出し側 (セーブに持つ)。
+        /// urgent はチュートリアルの途中でも待たずに出し、待っている案内より先に並べる (セーブの知らせだけが使う)。
+        /// </summary>
+        private void QueueHint(string text, string buttonLabel = null, System.Action onClose = null, bool urgent = false)
         {
             if (string.IsNullOrEmpty(text)) return;
-            _hintQueue.Enqueue(new Hint { Text = text, ButtonLabel = buttonLabel ?? "わかった", OnClose = onClose });
+            var hint = new Hint { Text = text, ButtonLabel = buttonLabel ?? "わかった", OnClose = onClose, Urgent = urgent };
+            if (!urgent)
+            {
+                _hintQueue.Enqueue(hint);
+                return;
+            }
+            var waiting = _hintQueue.ToArray();
+            _hintQueue.Clear();
+            _hintQueue.Enqueue(hint);
+            foreach (var h in waiting) _hintQueue.Enqueue(h);
         }
+
+        /// <summary>
+        /// 案内をチュートリアルが終わるまで待たせるか。途中 (導入〜整備の説明) は吹き出しの指示と進み具合
+        /// (「いま 40/60 Cr」) を隠さないよう待つ。急ぎの案内 (セーブの知らせ) だけは待たない。
+        /// 第10弾レビュー: 手掘り300回までに必ず出る最初の装飾品の案内が、チュートリアルの途中 (採掘機をポートに繋ぐあたり) で
+        /// 吹き出しを乗っ取り、指示と進み具合が「わかった」を押すまで見えなくなっていた。まだ付ける設備も無いうちに
+        /// 付け方を説明していた。見つけたことはその場のバナーで知らせ、付け方の案内はチュートリアルの後に出す。
+        /// </summary>
+        internal static bool HintWaitsForTutorial(TutorialStep step, bool urgent)
+            => !urgent && step != TutorialStep.Done && step != TutorialStep.EscapeReady;
 
         /// <summary>
         /// 一度だけの案内 (ごほうびゲージ・在庫・初めての脱出) を調べて積む。
@@ -260,9 +283,15 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private void CheckOneTimeHints(GameState s)
         {
-            // 導入 (Welcome) の間は吹き出しに出せない。ここで取り出すと表示済みになったまま待つので、
-            // その間にアプリを閉じると案内が出ないまま失われる。導入が終わってから調べる
-            if (_hintOpen != null || _hintQueue.Count > 0 || s.TutorialStep == TutorialStep.Welcome) return;
+            // チュートリアルの間は吹き出しに出せない (HintWaitsForTutorial)。ここで取り出すと表示済みになったまま待つので、
+            // その間にアプリを閉じると案内が出ないまま失われる。チュートリアルが終わってから調べる
+            if (_hintOpen != null || _hintQueue.Count > 0 || HintWaitsForTutorial(s.TutorialStep, urgent: false)) return;
+            // チュートリアルの間に見つけていた最初の装飾品の付け方 (見つけた時点では積まずに待っていた)
+            if (s.HasFoundOrnament && !s.OrnamentHintShown)
+            {
+                MaybeQueueOrnamentHint(s);
+                return;
+            }
             string id = OneTimeHints.TakeDue(s);
             if (id == null) return;
             if (id == OneTimeHints.FirstEscape)
@@ -293,13 +322,13 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>
         /// 吹き出しに案内を出すか。出していれば true (RefreshTutorial はそれ以上何もしない)。
-        /// 導入 (Welcome) の最中は待つ。それ以外のチュートリアルの段階は自動で進むので、案内を先に出してよい。
+        /// チュートリアルの間は待つ (急ぎの案内を除く。HintWaitsForTutorial)。
         /// </summary>
         private bool ShowHintIfAny(GameState s)
         {
             if (_hintOpen == null)
             {
-                if (_hintQueue.Count == 0 || s.TutorialStep == TutorialStep.Welcome) return false;
+                if (_hintQueue.Count == 0 || HintWaitsForTutorial(s.TutorialStep, _hintQueue.Peek().Urgent)) return false;
                 _hintOpen = _hintQueue.Dequeue();
             }
             _tutorialBubble.SetActive(true);

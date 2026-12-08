@@ -155,6 +155,7 @@ namespace WakuseiKojocho.UnitySide
         private void Start()
         {
             BuildUI();
+            ShowLoadNotice(); // セーブが読めなかった・1世代前から再開したときの知らせ (GameUI.Settings.cs)
         }
 
         private void Update()
@@ -197,7 +198,7 @@ namespace WakuseiKojocho.UnitySide
             if (_saveTimer <= 0)
             {
                 _saveTimer = 15f;
-                SaveSystem.Save(s);
+                ReportSaveResult(SaveSystem.Save(s)); // 失敗し始めたら知らせる (GameUI.Settings.cs)
             }
         }
 
@@ -1170,10 +1171,16 @@ namespace WakuseiKojocho.UnitySide
             }
             double cost = PlacementCost(s, -1, kind);
             price = cost <= 0 ? "無料 (設計図の無料枠)" : $"{NumFormat.Jp(cost)} Cr";
+            string recipe = DefaultRecipe(s, -1, kind) is ResourceId r ? $"最初は「{ResourceCatalog.All[r].Name}」。置いた後にレシピを切り替えられる" : "";
+            // 何を作る設備かを先に言う (第10弾レビュー: 最初の目標「組立機の解放まで 部品あと 500 個」の部品を
+            // どの設備が作るのか、どこにも書かれていなかった)
             string what = kind switch
             {
                 FacilityKind.Port => "出荷が毎秒 0.5個 増える",
-                _ => DefaultRecipe(s, -1, kind) is ResourceId r ? $"最初は「{ResourceCatalog.All[r].Name}」。置いた後にレシピを切り替えられる" : ""
+                FacilityKind.Smelter => $"掘った資源から素材を作る。{recipe}",
+                FacilityKind.Processor => $"素材から部品を作る。{recipe}",
+                FacilityKind.Assembler => $"部品から製品・船の部品を作る。{recipe}",
+                _ => recipe
             };
             return $"{KindName(kind)} {price}: 空きマスをタップして置く ({what})";
         }
