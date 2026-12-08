@@ -202,8 +202,9 @@ namespace WakuseiKojocho.UnitySide
             SetAnchors((RectTransform)_quitPanel.transform, new Vector2(0.33f, 0.35f), new Vector2(0.67f, 0.65f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(_quitPanel, PanelColor, OverlayPanelAlpha);
             var layout = _quitPanel.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(20, 20, 20, 20);
-            layout.spacing = 10;
+            // 21:9 では枠の高さが 259 しかないので、余白は他のオーバーレイと同じまでに留める
+            layout.padding = new RectOffset(OverlayPad, OverlayPad, OverlayPad, OverlayPad); // 変更前 20
+            layout.spacing = 12; // 変更前 10
             layout.childForceExpandHeight = false;
             MakeText(_quitPanel.transform, "ゲームを終了しますか？", 28, TextAlignmentOptions.Center);
             MakeText(_quitPanel.transform, "進行は保存されます。終了中も工場はオフラインで動きます", 18, TextAlignmentOptions.Center);

@@ -131,13 +131,17 @@ const ASSETS = "__ASSETS__";
 // 実装の定数 (GameUI.cs / GameUI.Ornaments.cs / UiSkin.cs / IconLibrary.cs から)
 // ======================================================================
 const COL = {
-  Bg: [0.10, 0.14, 0.19], Panel: [0.16, 0.23, 0.30], Cell: [0.20, 0.28, 0.36], Vein: [0.55, 0.42, 0.25],
+  Bg: [0.10, 0.14, 0.19], Panel: [0.11, 0.15, 0.20], Cell: [0.20, 0.28, 0.36], Vein: [0.55, 0.42, 0.25],
   Teal: [0.25, 0.65, 0.63], Orange: [0.88, 0.54, 0.30], Good: [0.30, 0.62, 0.38], Warn: [0.72, 0.62, 0.25],
   Bad: [0.72, 0.34, 0.30], Text: [0.91, 0.89, 0.85], VeinRock: [0.22, 0.19, 0.17], Boost: [1, 0.80, 0.30],
   GaugeBack: [0.09, 0.13, 0.17], Select: [0.98, 0.92, 0.78], Switch: [0x8f / 255, 0xd6 / 255, 0xcf / 255],
-  BoostBtn: [0.78, 0.58, 0.20], Milestone: [1, 0.92, 0.55],
+  BoostBtn: [0.78, 0.58, 0.20], Milestone: [1, 0.92, 0.55], Dim: [0.72, 0.75, 0.76],
 };
-const SIDE_ALPHA = 0.90, CENTER_ALPHA = 0.80, OVERLAY_ALPHA = 0.97;
+// UI密度の見直し (変更前: Panel 0.16,0.23,0.30 / 不透明度 左右 0.90・中央 0.80・オーバーレイ 0.97)
+const SIDE_ALPHA = 0.80, CENTER_ALPHA = 0.75, OVERLAY_ALPHA = 0.85;
+// 余白 (変更前: 画面の端 8 / カラムの内側 4 / パネル内 12 / オーバーレイ内 16 / マスの間 6・外周 12 / 資源の行のボタン 26)
+const EDGE = 12, COLGAP = 8, PANEL_PAD = 16, OVERLAY_PAD = 24, GRID_SP = 8, GRID_PAD = 16, ROW_BTN = 28;
+const DIM_HEX = "#B8BFC2";                             // DimTextColor (内訳・残量・説明・±/秒)
 const RARITY = { normal: "#6fbf7f", rare: "#4f8fd9", epic: "#f0b440" };
 const RARITY_NAME = { normal: "ノーマル", rare: "レア", epic: "エピック" };
 const RARITY_BONUS = { normal: 30, rare: 50, epic: 80 };
@@ -185,7 +189,12 @@ function jp(v) {
   let tier = Math.min(Math.floor(Math.log10(v) / 4), suf.length - 1);
   return (v / Math.pow(10000, tier)).toFixed(2) + suf[tier];
 }
-const rate = r => Math.abs(r) >= 0.05 ? ` (${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}/s)` : "";
+// ±/秒は補足なので小さめ・淡く (減っているときは行ごと赤いので、そのまま)
+const rate = r => {
+  if (Math.abs(r) < 0.05) return "";
+  const t = ` (${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}/s)`;
+  return r < -0.01 ? t : `<size=85%><alpha=#A8>${t}</size>`;
+};
 const ornName = (r, t) => `${RARITY_NAME[r]}の飾り・${TARGET_NAME[t]} +${RARITY_BONUS[r] + (t === "generic" ? 0 : 20)}%`;
 const facName = f => f.recipe ? `${RNAME[f.recipe]}（${KIND_NAME[f.kind]}）` : KIND_NAME[f.kind];
 
@@ -360,7 +369,12 @@ function panel(parent, color, alpha, radius = 14) {
 function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 /** TMP のリッチテキスト (<color=#xxxxxx>…</color> だけ使われている) を HTML に。 */
 function rich(s) {
-  return escapeHtml(s).replace(/&lt;color=(#[0-9A-Fa-f]{6})&gt;/g, '<span style="color:$1">').replace(/&lt;\/color&gt;/g, "</span>");
+  let h = escapeHtml(s).replace(/&lt;color=(#[0-9A-Fa-f]{6})&gt;/g, '<span style="color:$1">').replace(/&lt;\/color&gt;/g, "</span>")
+    .replace(/&lt;size=(\d+)%&gt;/g, '<span style="font-size:$1%">').replace(/&lt;\/size&gt;/g, "</span>");
+  // <alpha=#xx> は文の終わりまで効く
+  let open = 0;
+  h = h.replace(/&lt;alpha=#([0-9A-Fa-f]{2})&gt;/g, (_, a) => { open++; return `<span style="opacity:${(parseInt(a, 16) / 255).toFixed(3)}">`; });
+  return h + "</span>".repeat(open);
 }
 /**
  * TMP の文字。box = 文字の枠 (abs: 親に対するアンカー配置 / それ以外はレイアウトの子)。
@@ -516,17 +530,17 @@ function freezeIfStill() {
 // ---------------- 左カラム: 資源 ----------------
 function buildLeft(stage) {
   const left = panel(stage, COL.Panel, SIDE_ALPHA);
-  anchor(left, W, H, [0, 0], [0.24, 1], [8, 8], [-4, -8]);
+  anchor(left, W, H, [0, 0], [0.24, 1], [EDGE, EDGE], [-COLGAP, -EDGE]);
   left.classList.add("vl");
-  Object.assign(left.style, { padding: "12px", gap: "4px" });
+  Object.assign(left.style, { padding: PANEL_PAD + "px", gap: "6px" });
   left.dataset.panel = "左カラム (資源 & 生産レーン)";
   T(left, "資源 & 生産レーン", 26);
-  // 自動売却の残量 (HorizontalLayoutGroup spacing 6・幅は子で分け合う)
-  const keep = E(left, { gap: "6px", alignItems: "flex-start" }, "f hl");
-  const kl = T(keep, `自動売却の残量: ${jp(100)}`, 16);
+  // 自動売却の残量 (HorizontalLayoutGroup spacing 9・上下中央・幅は子で分け合う)。設定値の表示は淡く
+  const keep = E(left, { gap: "9px", alignItems: "center" }, "f hl");
+  const kl = T(keep, `自動売却の残量: ${jp(100)}`, 16, { color: css(COL.Dim) });
   kl.style.flex = "1 1 auto";
   Btn(keep, "残量変更", COL.Cell, { font: 16, h: 30, grow: true });
-  const list = scrollList(left, 4, "資源リスト");
+  const list = scrollList(left, 6, "資源リスト");
 
   // 行: 減っている資源 (赤) を上へ、同じ組はカタログ順
   const order = RES.map((r, i) => ({ id: r[0], name: r[1], tier: r[2], i, amt: (STOCK[r[0]] || [0, 0])[0], rt: (STOCK[r[0]] || [0, 0])[1] }));
@@ -540,23 +554,23 @@ function buildLeft(stage) {
   for (const r of order) {
     if (!(r.amt > 0 || r.tier === 0)) continue; // 在庫ありか原料だけ出す
     rows++;
-    // アイコンが無ければ左の余白は 6 (アイコンの分の 38 を空けない)
-    const row = E(list, { minHeight: "32px", padding: `2px 4px 2px ${view.icons ? 38 : 6}px`, gap: "6px", alignItems: "center",
+    // アイコンが無ければ左の余白は 8 (アイコンの分の 40 を空けない)。横の余白は増やさず、行の間と上下でゆとりを出す
+    const row = E(list, { minHeight: "36px", padding: `4px 4px 4px ${view.icons ? 40 : 8}px`, gap: "6px", alignItems: "center",
       background: "rgba(255,255,255,0.04)", borderRadius: "6px" }, "f hl");
     if (view.icons) {
       const ic = document.createElement("img");
       ic.className = "ic"; ic.src = ASSETS["res_" + r.id] || "";
-      Object.assign(ic.style, { left: "4px", top: "50%", width: "30px", height: "30px", transform: "translateY(-50%)" });
+      Object.assign(ic.style, { left: "5px", top: "50%", width: "30px", height: "30px", transform: "translateY(-50%)" });
       row.appendChild(ic);
     }
     const label = T(row, `${r.name}  ${jp(r.amt)}${rate(r.rt)}`, 18, { as: [12, 18], fixed: true, name: `資源行「${r.name}」`,
       color: r.rt < -0.01 ? css(COL.Bad) : css(COL.Text) });
     Object.assign(label.style, { flex: "1 1 auto", minWidth: 0, height: "28px", justifyContent: "center" });
     if (r.tier !== 3) {
-      Btn(row, "x10", COL.Cell, { font: 15, h: 26, minW: 44 });
-      Btn(row, "全部", COL.Cell, { font: 15, h: 26, minW: 48 });
+      Btn(row, "x10", COL.Cell, { font: 15, h: ROW_BTN, minW: 44 });
+      Btn(row, "全部", COL.Cell, { font: 15, h: ROW_BTN, minW: 48 });
       const on = AUTO_ON.has(r.id);
-      Btn(row, on ? "自動ON" : "自動", on ? COL.Teal : COL.Cell, { font: 15, h: 26, minW: 64, selected: on });
+      Btn(row, on ? "自動ON" : "自動", on ? COL.Teal : COL.Cell, { font: 15, h: ROW_BTN, minW: 64, selected: on });
     }
   }
 }
@@ -564,22 +578,22 @@ function buildLeft(stage) {
 // ---------------- 中央カラム: グリッド・パレット・情報・チップ ----------------
 function buildCenter(stage, ctx) {
   const center = panel(stage, COL.Panel, CENTER_ALPHA);
-  anchor(center, W, H, [0.25, 0], [0.74, 1], [4, 8], [-4, -8]);
+  anchor(center, W, H, [0.25, 0], [0.74, 1], [COLGAP, EDGE], [-COLGAP, -EDGE]);
   center.dataset.center = "1";
   const cw = center._w, ch = center._h;
 
-  // グリッド (上 70%)。GridLayoutGroup: 左上寄せ (childAlignment 未設定 = UpperLeft)・余白12・間隔6
+  // グリッド (上 70%)。GridLayoutGroup: 余白 GRID_PAD・間隔 GRID_SP
   const gridArea = E(center);
   anchor(gridArea, cw, ch, [0, 0.30], [1, 1]);
   const n = 7;
-  const availW = gridArea._w - 24 - 6 * (n - 1), availH = gridArea._h - 24 - 6 * (n - 1);
+  const availW = gridArea._w - 2 * GRID_PAD - GRID_SP * (n - 1), availH = gridArea._h - 2 * GRID_PAD - GRID_SP * (n - 1);
   const cell = Math.max(24, Math.min(Math.min(availW, availH) / n, 120));
   center._cell = cell;
   // GridLayoutGroup.childAlignment = UpperCenter: 横の余りを左右に分ける
-  const gridW = n * cell + 6 * (n - 1);
-  center._gridLeft = 12 + (gridArea._w - 24 - gridW) / 2;
-  const grid = E(gridArea, { left: center._gridLeft + "px", top: "12px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
-    gridAutoRows: cell + "px", gap: "6px" });
+  const gridW = n * cell + GRID_SP * (n - 1);
+  center._gridLeft = GRID_PAD + (gridArea._w - 2 * GRID_PAD - gridW) / 2;
+  const grid = E(gridArea, { left: center._gridLeft + "px", top: GRID_PAD + "px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
+    gridAutoRows: cell + "px", gap: GRID_SP + "px" });
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) buildCell(grid, GRID[y][x], cell, ctx, x, y);
   // 演出の層 (FxLayer): グリッドと同じ範囲で、グリッドより手前。光は奥・数字は手前
   buildJuice(center, gridArea, cell, center._gridLeft, ctx);
@@ -589,16 +603,16 @@ function buildCenter(stage, ctx) {
   fx.onclick = () => { view.fx = !view.fx; render(); };
   center._fxGap = (cw - 8 - 88) - (center._gridLeft + gridW); // ボタンの左端とマスの右端の間 (負なら重なる)
 
-  // パレット (0.22〜0.30)。HorizontalLayoutGroup 余白 12/12/6/6・間隔6・幅も高さも子を広げる
-  const pal = E(center, { padding: "6px 12px", gap: "6px", alignItems: "stretch" }, "u hl");
+  // パレット (0.22〜0.30)。HorizontalLayoutGroup 余白 16/16/8/8・間隔9・幅も高さも子を広げる
+  const pal = E(center, { padding: `8px ${PANEL_PAD}px`, gap: "9px", alignItems: "stretch" }, "u hl");
   anchor(pal, cw, ch, [0, 0.22], [1, 0.30]);
   Btn(pal, "建設モード", COL.Cell, { font: 18, grow: true, stretchH: true });
   [["採掘機", "miner"], ["精錬炉", "smelter"], ["加工機", "processor"], ["組立機", "assembler"], ["ポート", "port"], ["ベルト", "belt"]]
     .forEach(([label, kind], i) => Btn(pal, label, COL.Cell, { font: 18, grow: true, stretchH: true, keyHint: String(i + 1), icon: { key: "facility_" + kind, size: 34 } }));
 
-  // 選択中のマスの情報 (0.14〜0.22, 左右12) / バナー
+  // 選択中のマスの情報 (0.14〜0.22, 左右16) / バナー
   const info = T(center, "", 20, { abs: true, fixed: true, name: "中央の情報テキスト" });
-  anchor(info, cw, ch, [0, 0.14], [1, 0.22], [12, 0], [-12, 0]);
+  anchor(info, cw, ch, [0, 0.14], [1, 0.22], [PANEL_PAD, 0], [-PANEL_PAD, 0]);
   const sel = GRID[2][3].f;
   const ornTxt = `  /  ◆${ornName("epic", "assembler")}`;
   let infoText;
@@ -608,7 +622,7 @@ function buildCenter(stage, ctx) {
   info.firstChild.innerHTML = rich(infoText);
 
   // チップ (0.05〜0.14): 強化・撤去・飾りを外す + 組立機のレシピ
-  const chips = E(center, { padding: "6px 12px", gap: "6px", alignItems: "stretch" }, "u hl");
+  const chips = E(center, { padding: `8px ${PANEL_PAD}px`, gap: "9px", alignItems: "stretch" }, "u hl");
   anchor(chips, cw, ch, [0, 0.05], [1, 0.14]);
   Btn(chips, "強化", COL.Teal, { font: 16, grow: true, stretchH: true });
   Btn(chips, "撤去", COL.Orange, { font: 16, grow: true, stretchH: true, oneLine: [11, 16] });
@@ -807,7 +821,7 @@ function buildJuice(center, gridArea, cell, gridLeft, ctx) {
   if (!view.fx) return;
   const layer = E(center, {}, "fxl");
   anchor(layer, center._w, center._h, [0, 0.30], [1, 1]);
-  const centerOf = ([x, y]) => [gridLeft + x * (cell + 6) + cell / 2, 12 + y * (cell + 6) + cell / 2];
+  const centerOf = ([x, y]) => [gridLeft + x * (cell + GRID_SP) + cell / 2, GRID_PAD + y * (cell + GRID_SP) + cell / 2];
   const KS = [0, 0.06, 0.12, 0.25, 0.5, 0.75, 1];
   const popup = (ev, text, color, scale, yOff) => {
     const [cx, cy] = centerOf(ev.cell);
@@ -847,9 +861,9 @@ function buildJuice(center, gridArea, cell, gridLeft, ctx) {
 // ---------------- 右カラム ----------------
 function buildRight(stage, ctx) {
   const right = panel(stage, COL.Panel, SIDE_ALPHA);
-  anchor(right, W, H, [0.75, 0], [1, 1], [4, 8], [-8, -8]);
+  anchor(right, W, H, [0.75, 0], [1, 1], [COLGAP, EDGE], [-EDGE, -EDGE]);
   right.classList.add("vl");
-  Object.assign(right.style, { padding: "12px", gap: "8px" });
+  Object.assign(right.style, { padding: PANEL_PAD + "px", gap: "12px" });
   right.dataset.panel = "右カラム";
   const frontier = 190, stars = 12;
   T(right, "惑星工場長 — グレイシア", 24, { name: "惑星名", wrapInfo: true });
@@ -860,7 +874,8 @@ function buildRight(stage, ctx) {
     done += Math.min(shipped, p.need); total += p.need;
     let line = `${p.name} ${jp(shipped)}/${jp(p.need)}`;
     if (p.exclusive) line = "  ＋" + line;
-    return shipped >= p.need ? `<color=#8FD6CF>${line}</color>` : line;
+    // 内訳は小さめ・淡い色で一歩引かせる (済んだ行は従来どおり青緑)
+    return `<size=85%><color=${shipped >= p.need ? "#8FD6CF" : DIM_HEX}>${line}</color></size>`;
   });
   const dev = done / total;
   T(right, `船の完成度 ${(dev * 100).toFixed(0)}%\n` + lines.join("\n"), 20, { name: "船の完成度と内訳" });
@@ -894,13 +909,13 @@ function buildUpgrade(stage, treeNote) {
   const pn = panel(stage, COL.Panel, OVERLAY_ALPHA);
   anchor(pn, W, H, [0.2, 0.04], [0.8, 0.96]);
   pn.classList.add("vl");
-  Object.assign(pn.style, { padding: "16px", gap: "6px" });
+  Object.assign(pn.style, { padding: OVERLAY_PAD + "px", gap: "9px" });
   pn.dataset.panel = "アップグレードパネル";
   T(pn, "アップグレード", 30);
   Btn(pn, "閉じる", COL.Cell, { font: 20, h: 48 });
-  const list = scrollList(pn, 6, "アップグレードの一覧");
+  const list = scrollList(pn, 9, "アップグレードの一覧");
   const row = (label, cost, ok) => {
-    const r = E(list, { gap: "8px", alignItems: "center" }, "f hl");
+    const r = E(list, { gap: "12px", alignItems: "center" }, "f hl");
     const t = T(r, label, 20, { name: `行「${label.slice(0, 16)}」` });
     t.style.flex = "1 1 0"; t.style.minWidth = 0;
     Btn(r, cost, ok ? COL.Teal : COL.Cell, { font: 18, h: 44, w: 220, disabled: !ok, name: `価格「${cost}」` });
@@ -934,16 +949,16 @@ function buildOrnamentPanel(stage) {
   const pn = panel(stage, COL.Panel, OVERLAY_ALPHA);
   anchor(pn, W, H, [0.2, 0.04], [0.8, 0.96]);
   pn.classList.add("vl");
-  Object.assign(pn.style, { padding: "16px", gap: "6px" });
+  Object.assign(pn.style, { padding: OVERLAY_PAD + "px", gap: "9px" });
   pn.dataset.panel = "装飾品パネル (全15種)";
   T(pn, "装飾品", 30);
   T(pn, "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
-    "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
-  const list = scrollList(pn, 4, "装飾品の一覧");
+    "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16, { color: css(COL.Dim) });
+  const list = scrollList(pn, 6, "装飾品の一覧");
   const total = ORN_COUNT_15.reduce((a, b) => a + b, 0);
   T(list, `手持ち (${total} 個)`, 22);
   const orow = (o, text, btn, ok) => {
-    const r = E(list, { minHeight: "34px", gap: "8px", alignItems: "center" }, "f hl");
+    const r = E(list, { minHeight: "38px", gap: "12px", alignItems: "center" }, "f hl");
     const ic = E(r, { width: "30px", height: "30px" }, "f");
     if (view.icons) {
       const im = document.createElement("img"); im.className = "ic"; im.src = ASSETS[`orn_${o[0]}_${o[1]}`];
@@ -951,7 +966,7 @@ function buildOrnamentPanel(stage) {
     } else E(ic, { left: 0, top: 0, width: "30px", height: "30px", borderRadius: "50%", background: RARITY[o[0]] }); // レア度の色の丸
     const t = T(r, text, 18, { color: css(lerp(COL.Text, hex(RARITY[o[0]]), 0.45)), name: `装飾品の行「${text.slice(0, 14)}」` });
     t.style.flex = "1 1 0"; t.style.minWidth = 0;
-    Btn(r, btn, ok ? COL.Teal : COL.Cell, { font: 16, h: 32, w: 110, disabled: !ok });
+    Btn(r, btn, ok ? COL.Teal : COL.Cell, { font: 16, h: 34, w: 110, disabled: !ok });
   };
   let kinds = 0;
   ORN_ALL.forEach((o, i) => { if (ORN_COUNT_15[i] > 0) { kinds++; orow(o, `${ornName(o[0], o[1])}  ×${ORN_COUNT_15[i]}`, "付ける", true); } });
@@ -971,7 +986,7 @@ function buildReport(stage) {
   const pn = panel(stage, COL.Panel, OVERLAY_ALPHA);
   anchor(pn, W, H, [0.25, 0.15], [0.75, 0.85]);
   pn.classList.add("vl");
-  Object.assign(pn.style, { padding: "16px", gap: "8px" });
+  Object.assign(pn.style, { padding: OVERLAY_PAD + "px", gap: "12px" });
   pn.dataset.panel = "不在中レポート";
   const lines = [
     "おかえり！ 8時間12分の間に",

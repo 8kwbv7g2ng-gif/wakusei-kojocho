@@ -950,53 +950,44 @@ ORNAMENTS = {f"orn_{r}_{t}": (lambda r=r, t=t: ornament(r, t))
 
 
 # =====================================================================
-# 背景 (2048x1024): 大きな惑星の弧 + 岩肌とクレーターの地面。UI の背面に敷く前提で暗く抑える
+# 背景 (2048x1024): 深宇宙のグラデーション + 星雲 + 星 + 大きな惑星の弧 + 地形のシルエット。
+# 画面はほぼ半透明のパネルで覆われる (不透明度 75〜85%) ので、細部より「大きな色の面と明暗」で惑星ごとの違いを出す。
+# 文字の読みやすさのため、いちばん明るい所でも中くらいの明るさに抑える (惑星の縁の細い光と星の芯を除く)
 # =====================================================================
 
-# 惑星ごとの色調 (0 プロメテウスは従来の青緑。1 氷、2 火山、3 嵐)。
-# コードには惑星テーマ色の定義が無いため、惑星の特徴 (氷結水・耐熱部品・耐寒船体) から決めてここにまとめる。
+# 惑星ごとの色調。コードには惑星テーマ色の定義が無いため、惑星の特徴から決めてここにまとめる。
+#   0 プロメテウス = 青緑の惑星 + 青緑と赤紫の星雲 / 1 氷 = 白く冷たい惑星 + 水色と菫色の星雲
+#   2 火山 = 赤橙の惑星 + 橙と紫の星雲 / 3 嵐 = 紫の惑星 + 赤紫と電気の青の星雲
+# 空は惑星ごとに色相の違う「ほぼ黒」から地平へ明るくする (どれも単調な青にしない)
 PLANET_THEMES = [
-    # sky_top, sky_bottom, planet_lit, planet_dark, band, rim, far_ridge, ground, ground_dark, rock
-    dict(sky0="#0a141a", sky1="#13262d", lit="#2f8a8e", mid="#1f5a60", dark="#123a40", band="#24676d",
-         band2="#1a5055", rim="#7fd6cf", ridge="#1d2a2f", ground="#2b2622", ground2="#1f1b18", rock="#3a332d"),
-    dict(sky0="#0a1220", sky1="#16283c", lit="#9cc8e6", mid="#5f8fb4", dark="#30506e", band="#b8dcf0",
-         band2="#4f7fa4", rim="#d6f0ff", ridge="#22303e", ground="#3a4652", ground2="#28323c", rock="#58687a"),
-    dict(sky0="#170c0a", sky1="#2c1410", lit="#d8703a", mid="#9a3e24", dark="#561e14", band="#f0a040",
-         band2="#7a2e1c", rim="#ffb070", ridge="#2c1c18", ground="#2e221d", ground2="#1e1512", rock="#4a3026"),
-    dict(sky0="#100c1c", sky1="#211a34", lit="#8e7fc0", mid="#5a4c8a", dark="#30285a", band="#b0a4dc",
-         band2="#463a76", rim="#cfc4ff", ridge="#221e30", ground="#2a2632", ground2="#1c1a24", rock="#423c52"),
+    # sky0 (上) / sky1 (中) / sky2 (地平): 深宇宙のグラデーション
+    # neb1 (帯) / neb2 (雲) : 星雲の2色, glow: 地平の大気の光
+    # lit / mid / dark: 惑星の陰影, band: 惑星の雲の帯, rim: 大気の縁と地形の縁の光
+    # far / ridge / fore: 地形のシルエット (奥 → 手前), star: 星の色味
+    dict(sky0="#03080a", sky1="#071418", sky2="#0f2a2b", neb1="#1aa597", neb2="#b23c86", glow="#3fd0b8",
+         lit="#47b0a2", mid="#1f6b6a", dark="#0a2a30", band="#7fdcc8", rim="#9af0e0",
+         far="#123432", ridge="#0a1d1d", fore="#040c0c", star="#e8fbf6"),
+    dict(sky0="#04050e", sky1="#0a0d24", sky2="#18204a", neb1="#36b8e8", neb2="#8150d6", glow="#7fd6ff",
+         lit="#a8cce2", mid="#6a96b8", dark="#243f62", band="#f0faff", rim="#dcf6ff",
+         far="#1b2850", ridge="#0d1534", fore="#05091a", star="#eef4ff"),
+    dict(sky0="#0a0304", sky1="#1c070a", sky2="#3a120c", neb1="#ea6426", neb2="#86309a", glow="#ff8a3c",
+         lit="#ee8e46", mid="#9c3a20", dark="#36100c", band="#ffc060", rim="#ffb27a",
+         far="#40170f", ridge="#200a08", fore="#0c0303", star="#fff0e0"),
+    dict(sky0="#07030d", sky1="#140a26", sky2="#261544", neb1="#d84aae", neb2="#3a80ff", glow="#b070ff",
+         lit="#a68ce4", mid="#5c4698", dark="#1e1644", band="#dcccff", rim="#e0d4ff",
+         far="#2a1a48", ridge="#140c28", fore="#070410", star="#f4eeff"),
 ]
+
+
+def _rgb01(c):
+    return tuple(int(c[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
 
 
 def background(planet=0):
     t = PLANET_THEMES[planet]
     W, H = 2048, 1024
-    defs = (
-        f'<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{t["sky0"]}"/><stop offset="1" stop-color="{t["sky1"]}"/></linearGradient>'
-        # 惑星本体: 左下から光が当たる球の陰影 (中心をずらした放射グラデーション)
-        f'<radialGradient id="pl" cx="0.30" cy="0.78" r="0.95">'
-        f'<stop offset="0" stop-color="{t["lit"]}"/><stop offset="0.45" stop-color="{t["mid"]}"/>'
-        f'<stop offset="1" stop-color="{t["dark"]}"/></radialGradient>'
-        # 大気の縁: 惑星の外へ薄く広がる光
-        f'<radialGradient id="atm" cx="0.5" cy="0.5" r="0.5">'
-        f'<stop offset="0.86" stop-color="{t["rim"]}" stop-opacity="0"/>'
-        f'<stop offset="0.905" stop-color="{t["rim"]}" stop-opacity="0.45"/>'
-        f'<stop offset="1" stop-color="{t["rim"]}" stop-opacity="0"/></radialGradient>'
-        # 地平の霞 (遠景の山の上に薄くかかる)
-        f'<linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{t["rim"]}" stop-opacity="0"/>'
-        f'<stop offset="1" stop-color="{t["rim"]}" stop-opacity="0.10"/></linearGradient>'
-        f'<linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0" stop-color="{t["ground"]}"/><stop offset="1" stop-color="{t["ground2"]}"/></linearGradient>'
-        f'<radialGradient id="crater" cx="0.5" cy="0.35" r="0.6">'
-        f'<stop offset="0" stop-color="#000" stop-opacity="0.42"/><stop offset="1" stop-color="#000" stop-opacity="0.10"/></radialGradient>'
-        f'<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>'
-        f'<filter id="term" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="36"/></filter>'
-        f'<clipPath id="plc"><circle cx="1820" cy="-120" r="640"/></clipPath>'
-    )
-    s = f'<defs>{defs}</defs><rect width="{W}" height="{H}" fill="url(#sky)"/>'
-    # 星: 3層 (遠い=小さく暗く多い / 中 / 近い=大きく明るく少ない・にじみ付き) で奥行きを出す
+    # 大きな惑星: 右上から画面の半分ほどに掛かる弧 (変更前は中心 1820,-120 半径 640 の小さな弧)
+    PX, PY, PR = 1560, -600, 1140
     seed = 12345 + planet * 977
 
     def rnd():
@@ -1004,64 +995,184 @@ def background(planet=0):
         seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
         return seed
 
-    for (n, r0, r1, op0, op1, blur) in ((220, 0.7, 1.3, 0.15, 0.35, False),
-                                         (110, 1.2, 2.0, 0.30, 0.60, False),
-                                         (26, 2.2, 3.2, 0.55, 0.90, True)):
-        for _ in range(n):
-            x = rnd() % W
-            y = rnd() % 720
-            r = r0 + (rnd() % 100) / 100.0 * (r1 - r0)
-            op = op0 + (rnd() % 100) / 100.0 * (op1 - op0)
-            if blur:
-                s += f'<circle cx="{x}" cy="{y}" r="{r * 3:.1f}" fill="#d9e6e8" opacity="{op * 0.25:.2f}" filter="url(#soft)"/>'
-            s += f'<circle cx="{x}" cy="{y}" r="{r:.1f}" fill="#e6f0f2" opacity="{op:.2f}"/>'
-    # 大気の縁 (惑星より少し大きい円)
-    s += '<circle cx="1820" cy="-120" r="720" fill="url(#atm)"/>'
-    # 惑星本体 + 帯 + クレーター (惑星の円で切り抜く)
-    s += '<circle cx="1820" cy="-120" r="640" fill="url(#pl)"/>'
-    s += '<g clip-path="url(#plc)">'
-    for (cx, cy, rx, ry, c, op) in ((1640, 180, 160, 30, t["band"], 0.35), (1880, 330, 220, 36, t["band"], 0.30),
-                                    (1520, 360, 90, 18, t["band2"], 0.55), (2000, 120, 120, 22, t["band2"], 0.55),
-                                    (1760, 440, 260, 20, t["band2"], 0.35)):
-        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{c}" opacity="{op}"/>'
-    # クレーター: 暗い窪み + 光の当たる側 (左下) の明るい縁
-    for (cx, cy, r) in ((1450, 260, 38), (1600, 420, 26), (1960, 470, 44), (1720, 300, 18), (1380, 120, 22)):
-        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{r}" ry="{r * 0.8:.0f}" fill="url(#crater)"/>'
-        s += (f'<path d="M{cx - r},{cy} A{r},{r * 0.8:.0f} 0 0 0 {cx + r * 0.6:.0f},{cy + r * 0.64:.0f}" '
-              f'fill="none" stroke="{t["rim"]}" stroke-width="3" opacity="0.35"/>')
-    # 夜側 (右上) の影: 太い影の円をずらして重ねる
-    s += f'<circle cx="2060" cy="-360" r="700" fill="{t["dark"]}" opacity="0.6" filter="url(#term)"/>'
+    def fr(a, b):
+        return a + (rnd() % 10000) / 10000.0 * (b - a)
+
+    full = f'filterUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}" color-interpolation-filters="sRGB"'
+
+    def noise(fid, color, freq, octaves, nseed, gain, bias, area=None):
+        """フラクタルノイズに一色を付ける (ノイズの明るさ → 不透明度)。area = (x, y, w, h) で範囲を広げる"""
+        r, g, b = _rgb01(color)
+        region = full if area is None else (f'filterUnits="userSpaceOnUse" x="{area[0]}" y="{area[1]}" '
+                                            f'width="{area[2]}" height="{area[3]}" color-interpolation-filters="sRGB"')
+        return (f'<filter id="{fid}" {region}>'
+                f'<feTurbulence type="fractalNoise" baseFrequency="{freq}" numOctaves="{octaves}" seed="{nseed}"/>'
+                f'<feColorMatrix type="matrix" values="0 0 0 0 {r:.3f} 0 0 0 0 {g:.3f} 0 0 0 0 {b:.3f} {gain} 0 0 0 {bias}"/>'
+                f'</filter>')
+
+    def region(mid, cx, cy, rx, ry, rot, mid_op=0.6):
+        """星雲を見せる範囲 (傾けた楕円。中心ほど濃い)。"""
+        return (f'<radialGradient id="{mid}g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" '
+                f'gradientTransform="translate({cx} {cy}) rotate({rot}) scale({rx} {ry})">'
+                f'<stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#fff" stop-opacity="{mid_op}"/>'
+                f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+                f'<mask id="{mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">'
+                f'<rect width="{W}" height="{H}" fill="url(#{mid}g)"/></mask>')
+
+    # 星雲の帯: 左下から右上へ斜めに横切る (天の川のような流れ)
+    BX, BY, BRX, BRY, BROT = 820, 520, 1300, 250, -21
+    defs = (
+        f'<linearGradient id="sky" x1="0" y1="0" x2="0.25" y2="1">'
+        f'<stop offset="0" stop-color="{t["sky0"]}"/><stop offset="0.5" stop-color="{t["sky1"]}"/>'
+        f'<stop offset="0.78" stop-color="{t["sky2"]}"/><stop offset="1" stop-color="{t["sky1"]}"/></linearGradient>'
+        + noise("n1", t["neb1"], "0.0016 0.0024", 5, 7 + planet, 1.9, -0.62)
+        + noise("n2", t["neb2"], "0.0021 0.0018", 5, 31 + planet, 2.0, -0.70)
+        + noise("n3", t["neb1"], "0.0045 0.006", 4, 53 + planet, 2.2, -0.95)
+        # 暗い塵の筋 (星雲の中の暗い割れ目)
+        + noise("dust", t["sky0"], "0.0035 0.009", 4, 71 + planet, 2.6, -1.05)
+        + region("m1", BX, BY, BRX, BRY, BROT)
+        + region("m2", 420, 300, 560, 330, 12, 0.5)
+        + region("m3", 1300, 700, 700, 210, -8, 0.5)
+        + region("m4", BX, BY, BRX * 0.8, BRY * 0.45, BROT, 0.7)
+        # 星のにじみ
+        + f'<radialGradient id="sg"><stop offset="0" stop-color="{t["star"]}" stop-opacity="0.75"/>'
+          f'<stop offset="0.25" stop-color="{t["star"]}" stop-opacity="0.22"/>'
+          f'<stop offset="1" stop-color="{t["star"]}" stop-opacity="0"/></radialGradient>'
+        # 惑星: 左下の縁に光が当たる球の陰影
+        + f'<radialGradient id="pl" gradientUnits="userSpaceOnUse" cx="1000" cy="260" r="1150">'
+          f'<stop offset="0" stop-color="{t["lit"]}"/><stop offset="0.38" stop-color="{t["mid"]}"/>'
+          f'<stop offset="0.85" stop-color="{t["dark"]}"/><stop offset="1" stop-color="{t["dark"]}"/></radialGradient>'
+        + f'<clipPath id="plc"><circle cx="{PX}" cy="{PY}" r="{PR}"/></clipPath>'
+        # 惑星の雲の帯 (横に引き伸ばしたノイズ)
+        + noise("pb", t["band"], "0.0007 0.0085", 4, 91 + planet, 1.7, -0.62, (PX - PR - 200, PY - PR - 200, 2 * PR + 400, 2 * PR + 400))
+        + noise("pb2", t["dark"], "0.0012 0.016", 3, 97 + planet, 2.2, -0.80, (PX - PR - 200, PY - PR - 200, 2 * PR + 400, 2 * PR + 400))
+        # 衛星の陰影 (惑星と同じく左下から光)
+        + f'<radialGradient id="moon" cx="0.32" cy="0.72" r="0.85">'
+          f'<stop offset="0" stop-color="{t["mid"]}"/><stop offset="0.6" stop-color="{t["dark"]}"/>'
+          f'<stop offset="1" stop-color="{t["sky0"]}"/></radialGradient>'
+        + '<filter id="blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>'
+        # 大気の縁: 惑星の外へ広がる光
+        + f'<radialGradient id="atm" gradientUnits="userSpaceOnUse" cx="{PX}" cy="{PY}" r="{PR + 110}">'
+          f'<stop offset="{(PR - 40) / (PR + 110):.4f}" stop-color="{t["rim"]}" stop-opacity="0"/>'
+          f'<stop offset="{PR / (PR + 110):.4f}" stop-color="{t["rim"]}" stop-opacity="0.42"/>'
+          f'<stop offset="{(PR + 30) / (PR + 110):.4f}" stop-color="{t["glow"]}" stop-opacity="0.14"/>'
+          f'<stop offset="1" stop-color="{t["glow"]}" stop-opacity="0"/></radialGradient>'
+        # 縁の細い光は、光の当たる左下ほど強く
+        + f'<linearGradient id="limb" gradientUnits="userSpaceOnUse" x1="760" y1="420" x2="2048" y2="0">'
+          f'<stop offset="0" stop-color="{t["rim"]}" stop-opacity="0.85"/><stop offset="0.55" stop-color="{t["rim"]}" stop-opacity="0.35"/>'
+          f'<stop offset="1" stop-color="{t["rim"]}" stop-opacity="0.05"/></linearGradient>'
+        # 地平の大気の光 (遠い山並みの後ろ)
+        + f'<linearGradient id="hz" x1="0" y1="0" x2="0" y2="1">'
+          f'<stop offset="0" stop-color="{t["glow"]}" stop-opacity="0"/>'
+          f'<stop offset="0.75" stop-color="{t["glow"]}" stop-opacity="0.22"/>'
+          f'<stop offset="1" stop-color="{t["glow"]}" stop-opacity="0.05"/></linearGradient>'
+        # 四隅を少し落とす
+        + '<radialGradient id="vig" cx="0.5" cy="0.45" r="0.75">'
+          '<stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></radialGradient>'
+        + '<filter id="term" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="70"/></filter>'
+        + '<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>'
+    )
+    s = f'<defs>{defs}</defs><rect width="{W}" height="{H}" fill="url(#sky)"/>'
+    # 星雲 (帯 → 2色目の雲 → 帯の芯の細かい雲 → 暗い筋)
+    s += f'<rect width="{W}" height="{H}" filter="url(#n1)" mask="url(#m1)" opacity="0.85"/>'
+    s += f'<rect width="{W}" height="{H}" filter="url(#n2)" mask="url(#m2)" opacity="0.75"/>'
+    s += f'<rect width="{W}" height="{H}" filter="url(#n2)" mask="url(#m3)" opacity="0.6"/>'
+    s += f'<rect width="{W}" height="{H}" filter="url(#n3)" mask="url(#m4)" opacity="0.7"/>'
+    s += f'<rect width="{W}" height="{H}" filter="url(#dust)" mask="url(#m1)" opacity="0.8"/>'
+
+    # 星: 一様な散らばり + 星雲の帯に集まる分。遠い=小さく暗く多い / 近い=大きく明るく少ない
+    ca, sa = math.cos(math.radians(BROT)), math.sin(math.radians(BROT))
+
+    def star_pos(in_band):
+        if not in_band:
+            return fr(0, W), fr(0, 900)
+        u = fr(-1, 1) * BRX * 0.95
+        v = (fr(-1, 1) + fr(-1, 1) + fr(-1, 1)) / 3 * BRY * 0.9
+        return BX + u * ca - v * sa, BY + u * sa + v * ca
+
+    for (n, band_share, r0, r1, op0, op1) in ((760, 0.45, 0.5, 1.0, 0.18, 0.50),
+                                              (260, 0.40, 1.0, 1.7, 0.35, 0.70),
+                                              (70, 0.30, 1.6, 2.4, 0.60, 0.95)):
+        for k in range(n):
+            x, y = star_pos(k < n * band_share)
+            if not (0 <= x <= W and 0 <= y <= 920):
+                continue
+            r = fr(r0, r1)
+            op = fr(op0, op1)
+            if r1 > 2:  # 明るい星はにじみを付ける
+                s += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r * 7:.1f}" fill="url(#sg)" opacity="{op * 0.8:.2f}"/>'
+            s += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r:.1f}" fill="{t["star"]}" opacity="{op:.2f}"/>'
+    # ひときわ明るい星 (十字の光条)
+    for _ in range(6):
+        x, y = star_pos(True)
+        if not (60 <= x <= W - 60 and 40 <= y <= 820):
+            continue
+        L = fr(18, 34)
+        s += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{L * 0.7:.0f}" fill="url(#sg)"/>'
+        s += (f'<path d="M{x - L:.0f},{y:.0f} L{x + L:.0f},{y:.0f} M{x:.0f},{y - L:.0f} L{x:.0f},{y + L:.0f}" '
+              f'stroke="{t["star"]}" stroke-width="1.2" opacity="0.55" filter="url(#soft)"/>')
+        s += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="2.4" fill="#fff"/>'
+
+    # 小さな衛星 (左上。球の陰影つき)
+    s += (f'<circle cx="360" cy="190" r="58" fill="url(#moon)"/>'
+          f'<path d="M318,230 A58,58 0 0 0 418,212" fill="none" stroke="{t["rim"]}" stroke-width="2" opacity="0.5"/>')
+
+    # 大きな惑星: 大気 → 本体 → 雲の帯 → 夜側の影 → 縁の光
+    s += f'<circle cx="{PX}" cy="{PY}" r="{PR + 110}" fill="url(#atm)"/>'
+    s += f'<circle cx="{PX}" cy="{PY}" r="{PR}" fill="url(#pl)"/>'
+    s += f'<g clip-path="url(#plc)">'
+    box = f'x="{PX - PR - 200}" y="{PY - PR - 200}" width="{2 * PR + 400}" height="{2 * PR + 400}"'
+    s += f'<g transform="rotate(-14 {PX} {PY})"><rect {box} filter="url(#pb)" opacity="0.55"/>'
+    s += f'<rect {box} filter="url(#pb2)" opacity="0.6"/></g>'
+    if planet == 3:  # 嵐: ぼかした大きな渦 (明るい外周 + 暗い目)
+        s += (f'<g transform="rotate(-14 1250 320)" filter="url(#blur8)">'
+              f'<ellipse cx="1250" cy="320" rx="130" ry="50" fill="{t["band"]}" opacity="0.30"/>'
+              f'<ellipse cx="1262" cy="318" rx="62" ry="22" fill="{t["dark"]}" opacity="0.55"/></g>')
+    s += f'<circle cx="{PX + 380}" cy="{PY - 300}" r="{PR}" fill="#000" opacity="0.55" filter="url(#term)"/>'
     s += '</g>'
-    s += f'<circle cx="1820" cy="-120" r="640" fill="none" stroke="{t["rim"]}" stroke-width="3" opacity="0.55"/>'
-    # 小さな衛星 (球の陰影つき)
-    s += (f'<circle cx="330" cy="170" r="46" fill="{t["ridge"]}"/>'
-          f'<circle cx="318" cy="182" r="40" fill="{t["mid"]}" opacity="0.35"/>'
-          f'<path d="M296,140 A46,46 0 0 0 330,216 A52,52 0 0 1 296,140 Z" fill="#000" opacity="0.25"/>'
-          f'<circle cx="330" cy="170" r="46" fill="none" stroke="{t["rim"]}" stroke-width="1.5" opacity="0.4"/>')
-    # 遠景の山並み (2段: 奥を薄く)
-    s += ('<path d="M0,730 L160,690 L300,712 L460,660 L600,700 L760,676 L900,700 L1060,650 L1220,690 L1380,664 '
-          f'L1540,700 L1700,656 L1860,690 L2048,668 L2048,1024 L0,1024 Z" fill="{t["ridge"]}" opacity="0.55"/>')
-    s += ('<path d="M0,760 L120,700 L240,730 L380,650 L520,710 L640,680 L800,720 L940,640 L1100,700 L1240,670 '
-          f'L1400,720 L1560,660 L1720,700 L1880,650 L2048,690 L2048,1024 L0,1024 Z" fill="{t["ridge"]}"/>')
-    s += f'<rect x="0" y="600" width="{W}" height="240" fill="url(#haze)"/>'
-    # 手前の地面 (上から下へ暗く)
-    s += ('<path d="M0,840 L160,812 L300,830 L460,800 L640,826 L820,806 L1000,834 L1180,810 L1360,830 '
-          'L1540,804 L1720,828 L1900,812 L2048,826 L2048,1024 L0,1024 Z" fill="url(#gnd)"/>')
-    # 地面の縁の明かり
-    s += ('<path d="M0,840 L160,812 L300,830 L460,800 L640,826 L820,806 L1000,834 L1180,810 L1360,830 '
-          f'L1540,804 L1720,828 L1900,812 L2048,826" fill="none" stroke="{t["rock"]}" stroke-width="3" opacity="0.8"/>')
-    # クレーター (内側の陰 + 手前の縁の明かり)
-    for (cx, cy, rx, ry) in ((240, 930, 120, 26), (760, 900, 80, 18), (1220, 950, 150, 30), (1700, 910, 96, 20),
-                             (1960, 980, 70, 16), (480, 990, 60, 12)):
-        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="url(#crater)"/>'
-        s += f'<path d="M{cx - rx},{cy} A{rx},{ry} 0 0 0 {cx + rx},{cy}" fill="none" stroke="{t["rock"]}" stroke-width="5"/>'
-        s += (f'<path d="M{cx - rx * 0.8:.0f},{cy - ry * 0.4:.0f} A{rx},{ry} 0 0 1 {cx + rx * 0.5:.0f},{cy - ry * 0.85:.0f}" '
-              f'fill="none" stroke="#000" stroke-width="4" opacity="0.25"/>')
-    # 岩 (光の当たる面を明るく)
-    for (x, y, w) in ((90, 860, 50), (1010, 870, 40), (1450, 880, 60), (1830, 870, 44), (620, 900, 34)):
-        s += f'<path d="M{x},{y} L{x + w * 0.3},{y - w * 0.5} L{x + w * 0.8},{y - w * 0.45} L{x + w},{y} Z" fill="{t["rock"]}"/>'
-        s += f'<path d="M{x},{y} L{x + w * 0.3},{y - w * 0.5} L{x + w * 0.45},{y} Z" fill="#fff" opacity="0.10"/>'
-        s += f'<ellipse cx="{x + w * 0.5}" cy="{y + 3}" rx="{w * 0.6}" ry="4" fill="#000" opacity="0.3"/>'
+    s += f'<circle cx="{PX}" cy="{PY}" r="{PR}" fill="none" stroke="url(#limb)" stroke-width="3"/>'
+
+    # 地形のシルエット (奥 → 手前の3段)。手前ほど暗く、上の縁に惑星の光が当たる
+    def ridge(base, amp, step, k1, k2):
+        pts = []
+        x = -40.0
+        ph1, ph2 = fr(0, 6.28), fr(0, 6.28)
+        while x < W + 40:
+            y = base(x) - amp * (0.55 + 0.30 * math.sin(x * k1 + ph1) + 0.15 * math.sin(x * k2 + ph2)) * fr(0.55, 1.0)
+            pts.append((x, y))
+            x += step * fr(0.5, 1.3)
+        pts.append((W + 40, base(W + 40)))
+        return pts
+
+    def path(pts, close=True):
+        d = "M" + " L".join(f"{x:.0f},{y:.0f}" for x, y in pts)
+        return d + (f" L{W + 40},{H + 10} L-40,{H + 10} Z" if close else "")
+
+    s += f'<rect x="0" y="560" width="{W}" height="200" fill="url(#hz)"/>'
+    far = ridge(lambda x: 760, 110, 46, 0.004, 0.011)
+    s += f'<path d="{path(far)}" fill="{t["far"]}"/>'
+    s += f'<path d="{path(far, False)}" fill="none" stroke="{t["rim"]}" stroke-width="1.5" opacity="0.25"/>'
+    mid = ridge(lambda x: 850, 120, 64, 0.003, 0.009)
+    s += f'<path d="{path(mid)}" fill="{t["ridge"]}"/>'
+    s += f'<path d="{path(mid, False)}" fill="none" stroke="{t["rim"]}" stroke-width="2" opacity="0.30"/>'
+
+    # 手前: 左右の崖が持ち上がり、画面を額縁のように囲む
+    def fore_base(x):
+        lift = 300 * max(0.0, 1 - x / 470) ** 1.6 + 280 * max(0.0, (x - 1600) / 448) ** 1.6
+        return 950 - lift
+    fore = ridge(fore_base, 70, 38, 0.006, 0.02)
+    s += f'<path d="{path(fore)}" fill="{t["fore"]}"/>'
+    s += f'<path d="{path(fore, False)}" fill="none" stroke="{t["rim"]}" stroke-width="2.5" opacity="0.40"/>'
+    # 手前の岩の塊 (崖の上と地面。高さの違う岩を2〜3個重ねる)
+    for (x, w, h) in ((170, 150, 90), (360, 90, 50), (980, 110, 34), (1720, 100, 60), (1900, 170, 110)):
+        y = fore_base(x) - 6
+        for (dx, sw, sh) in ((-0.28, 0.55, 0.65), (0.0, 0.6, 1.0), (0.3, 0.45, 0.55)):
+            cx, bw, bh = x + dx * w, w * sw, h * sh
+            s += (f'<path d="M{cx - bw / 2:.0f},{y + 24:.0f} L{cx - bw * 0.3:.0f},{y - bh * 0.6:.0f} L{cx - bw * 0.05:.0f},{y - bh:.0f} '
+                  f'L{cx + bw * 0.25:.0f},{y - bh * 0.82:.0f} L{cx + bw / 2:.0f},{y + 24:.0f} Z" fill="{t["fore"]}"/>')
+            s += (f'<path d="M{cx - bw / 2:.0f},{y + 24:.0f} L{cx - bw * 0.3:.0f},{y - bh * 0.6:.0f} L{cx - bw * 0.05:.0f},{y - bh:.0f}" '
+                  f'fill="none" stroke="{t["rim"]}" stroke-width="2" opacity="0.38"/>')
+    s += f'<rect width="{W}" height="{H}" fill="url(#vig)"/>'
     return svg(s, W, H)
 
 
