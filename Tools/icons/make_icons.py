@@ -5,18 +5,27 @@
   node Tools/icons/render.js                 # SVG -> 透過 PNG (Chromium でラスタライズ)
   python3 Tools/icons/postprocess.py         # 縁の色にじみ対策をして Assets/Resources/ へ配置
 
-画風: マットなフラット塗り。濃紺の輪郭線 + 1段だけの陰 (グラデーションは使わない)。
-配色はティール x オレンジを基調にする。
+画風 (第2弾, 2026-12): 濃紺の細い輪郭線 + 素材ごとの2〜3階調の陰影とハイライト + 足元の落ち影。
+配色はティール x オレンジを基調にする (色は第1弾から変えていない)。
+各関数はこれまでどおりフラットな色で形を描き、svg() の仕上げ (finish) が塗りを素材ごとの
+グラデーションに置き換える。素材は次の順で決まる:
+  - 形に付けた class (mr = 鉱石・岩 / mg = 宝石・ガラス・液体・樹脂のつや / mm = 金属)
+  - 金属の色 (METAL_COLORS) か、彩度の低い明るめの色 → 金属
+  - それ以外 → マット (樹脂・塗装・有機物)
+解像度は 256 の座標系のまま 512px で書き出す (表示サイズへ縮小して使う。にじみ対策)。
 """
+import colorsys
 import math
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, "build")
 
 # ---- 基本色 ----
 OUT = "#1d2b33"      # 輪郭線
-SW = 9               # 輪郭線の太さ (256px 基準。32px 表示で約1px)
+SW = 6.5             # 輪郭線の太さ (256 の座標系。第1弾の 9 から細くした)
+SCALE = 2            # 書き出しの倍率 (256 の座標系 -> 512px)
 TEAL = "#3fa7a0"
 TEAL_D = "#2d7f7a"
 TEAL_L = "#8fd6cf"
@@ -92,9 +101,120 @@ def gear(cx, cy, r_out, r_in, teeth, fill, hub_fill, hub_r, hole_r=None, rot=0.0
     return s
 
 
-def svg(inner, w=256, h=256):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+def svg(inner, w=256, h=256, scale=1):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * scale}" height="{h * scale}" viewBox="0 0 {w} {h}">'
             f"{inner}</svg>")
+
+
+# =====================================================================
+# 仕上げ: 素材ごとの陰影・ハイライト・落ち影 (第2弾)
+# =====================================================================
+
+# 色相があっても金属として塗る色 (銅・真鍮の系統)
+METAL_COLORS = {"#c8733e", "#e8a06c", "#a45a2e", "#d9783a", "#f2a36d", "#b5602a"}
+# つや (宝石・ガラス・氷・液体) として塗る色
+GLOSS_COLORS = {"#bfe6ee", "#d8f2f6", "#c4ecf8", "#94d6ee", "#a9def2", "#211b20", "#1a1519", "#24313a"}
+# 塗りを変えない色 (ハイライトの白はそのまま白く残す)
+KEEP_FLAT = {"#ffffff"}
+
+
+def _hex(c):
+    c = c.lstrip("#")
+    return tuple(int(c[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def _tone(c, dl, ds=0.0):
+    """明度を dl、彩度を ds だけ動かした色 (HLS)。"""
+    r, g, b = _hex(c)
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    l = min(1.0, max(0.0, l + dl))
+    s = min(1.0, max(0.0, s + ds))
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def material_of(color, cls):
+    if cls in ("mr", "mg", "mm"):
+        return cls
+    if color in METAL_COLORS:
+        return "mm"
+    if color in GLOSS_COLORS:
+        return "mg"
+    r, g, b = _hex(color)
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if s < 0.22 and 0.42 <= l <= 0.93:
+        return "mm"
+    return "mt"
+
+
+def gradient_def(gid, color, mat):
+    """光は左上から。金属は鋭い反射の帯、鉱石はざらついた鈍い陰、つやは丸い照り、マットは柔らかい3階調。"""
+    if mat == "mm":
+        stops = [(0, _tone(color, 0.26)), (0.28, color), (0.44, _tone(color, 0.18)), (0.56, color), (1, _tone(color, -0.24))]
+    elif mat == "mr":
+        stops = [(0, _tone(color, 0.12)), (0.55, color), (1, _tone(color, -0.20))]
+    elif mat == "mg":
+        stops = [(0, _tone(color, 0.30, 0.05)), (0.42, color), (1, _tone(color, -0.20))]
+        body = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in stops)
+        return f'<radialGradient id="{gid}" cx="0.36" cy="0.30" r="0.85" fx="0.30" fy="0.24">{body}</radialGradient>'
+    else:
+        stops = [(0, _tone(color, 0.15)), (0.50, color), (1, _tone(color, -0.17))]
+    body = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in stops)
+    return f'<linearGradient id="{gid}" x1="0.15" y1="0" x2="0.85" y2="1">{body}</linearGradient>'
+
+
+_SHAPE = re.compile(r'<(path|polygon|rect|circle|ellipse)\b([^>]*?)/>')
+
+
+def finish(inner):
+    """フラットな塗りを素材ごとのグラデーションに置き換え、全体に落ち影を付ける。"""
+    defs = {}
+
+    def sub(m):
+        tag, attrs = m.group(1), m.group(2)
+        fm = re.search(r'fill="(#[0-9a-fA-F]{6})"', attrs)
+        if not fm or fm.group(1).lower() in KEEP_FLAT:
+            return m.group(0)
+        color = fm.group(1).lower()
+        cm = re.search(r'class="(\w+)"', attrs)
+        mat = material_of(color, cm.group(1) if cm else None)
+        gid = f"g{mat}{color[1:]}"
+        if gid not in defs:
+            defs[gid] = gradient_def(gid, color, mat)
+        new_fill = 'fill="url(#' + gid + ')"'
+        return "<" + tag + attrs.replace(fm.group(0), new_fill) + "/>"
+
+    body = _SHAPE.sub(sub, inner)
+    shadow = ('<filter id="drop" x="-20%" y="-20%" width="140%" height="150%">'
+              '<feDropShadow dx="0" dy="4" stdDeviation="3.2" flood-color="#081218" flood-opacity="0.45"/></filter>')
+    return f'<defs>{shadow}{"".join(defs.values())}</defs><g filter="url(#drop)">{body}</g>'
+
+
+def speckles(poly_pts, seed, colors, n=16, r=(2.2, 4.2)):
+    """鉱石・岩の粒 (多角形の中に決定的な擬似乱数で散らす)。"""
+    xs = [p[0] for p in poly_pts]
+    ys = [p[1] for p in poly_pts]
+
+    def inside(x, y):
+        c = False
+        for i in range(len(poly_pts)):
+            (x1, y1), (x2, y2) = poly_pts[i], poly_pts[i - 1]
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                c = not c
+        return c
+
+    out, k = "", 0
+    while k < n:
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        x = min(xs) + 10 + seed % max(1, int(max(xs) - min(xs) - 20))
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        y = min(ys) + 10 + seed % max(1, int(max(ys) - min(ys) - 20))
+        if not inside(x, y):
+            continue
+        rr = r[0] + (seed % 100) / 100.0 * (r[1] - r[0])
+        out += f'<circle cx="{x}" cy="{y}" r="{rr:.1f}" fill="{colors[k % len(colors)]}" opacity="0.55"/>'
+        k += 1
+    return out
 
 
 # =====================================================================
@@ -235,16 +355,19 @@ ROCK_SHADE = [(130, 226), (204, 210), (230, 160), (176, 168), (120, 190)]
 
 
 def rock(base, shade):
-    return poly(ROCK, base) + poly(ROCK_SHADE, shade, sw=0) + poly(ROCK, "none")
+    return (poly(ROCK, base, extra='class="mr"') + poly(ROCK_SHADE, shade, sw=0, extra='class="mr"')
+            + speckles(ROCK, sum(map(ord, base)), [_tone(base, 0.12), _tone(base, -0.12)]) + poly(ROCK, "none"))
 
 
 def gem(pts, fill, light):
     cx = sum(p[0] for p in pts) / len(pts)
     cy = sum(p[1] for p in pts) / len(pts)
-    s = poly(pts, fill, sw=6)
+    s = poly(pts, fill, sw=5, extra='class="mg"')
     half = pts[: max(2, len(pts) // 2)] + [(cx, cy)]
-    s += poly(half, light, sw=0)
-    s += poly(pts, "none", sw=6)
+    s += poly(half, light, sw=0, extra='class="mg"')
+    s += poly(pts, "none", sw=5)
+    # 照り返しの小さな点
+    s += C(cx - (cx - pts[0][0]) * 0.35, cy - (cy - pts[0][1]) * 0.35, 3.2, "#ffffff", sw=0, extra='opacity="0.8"')
     return s
 
 
@@ -398,7 +521,7 @@ def res_plastic():
     s = ""
     for (x, y, c, l) in ((82, 98, "#f0ede2", "#ffffff"), (150, 86, TEAL, TEAL_L), (184, 150, ORANGE, "#f2b385"),
                          (118, 160, "#f0ede2", "#ffffff"), (64, 176, ORANGE, "#f2b385"), (156, 206, TEAL, TEAL_L)):
-        s += E(x, y, 34, 26, c)
+        s += E(x, y, 34, 26, c, extra='class="mg"')
         s += E(x - 10, y - 8, 10, 6, l, sw=0)
     return s
 
@@ -870,17 +993,21 @@ def background():
     return svg(s, W, H)
 
 
+def icon_svg(fn):
+    return svg(finish(fn()), scale=SCALE)
+
+
 def main():
     os.makedirs(BUILD, exist_ok=True)
     for name, fn in FACILITIES.items():
         with open(os.path.join(BUILD, f"{name}.svg"), "w", encoding="utf-8") as f:
-            f.write(svg(fn()))
+            f.write(icon_svg(fn))
     for name, fn in RESOURCES.items():
         with open(os.path.join(BUILD, f"res_{name}.svg"), "w", encoding="utf-8") as f:
-            f.write(svg(fn()))
+            f.write(icon_svg(fn))
     for name, fn in ORNAMENTS.items():
         with open(os.path.join(BUILD, f"{name}.svg"), "w", encoding="utf-8") as f:
-            f.write(svg(fn()))
+            f.write(icon_svg(fn))
     with open(os.path.join(BUILD, "bg_planet.svg"), "w", encoding="utf-8") as f:
         f.write(background())
     print(f"{len(FACILITIES)} facilities, {len(RESOURCES)} resources, {len(ORNAMENTS)} ornaments, 1 background -> {BUILD}")
