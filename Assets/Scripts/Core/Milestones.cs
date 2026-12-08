@@ -15,11 +15,13 @@ namespace WakuseiKojocho.Core
         public readonly string Unit;
         /// <summary>達成したときにもらえる星のかけら。</summary>
         public readonly int StarReward;
+        /// <summary>残りが何の数かを添える言葉 (例: 「部品」→「部品あと 123 個」)。題名で分かるときは空。</summary>
+        public readonly string Measure;
         private readonly Func<GameState, (double current, double target)> _progress;
 
-        public Milestone(string id, string title, string unit, int starReward, Func<GameState, (double, double)> progress)
+        public Milestone(string id, string title, string unit, int starReward, Func<GameState, (double, double)> progress, string measure = "")
         {
-            Id = id; Title = title; Unit = unit; StarReward = starReward; _progress = progress;
+            Id = id; Title = title; Unit = unit; StarReward = starReward; _progress = progress; Measure = measure ?? "";
         }
 
         public (double current, double target) Progress(GameState s) => _progress(s);
@@ -57,8 +59,9 @@ namespace WakuseiKojocho.Core
         /// <summary>「船の完成度」の目標 (%)。</summary>
         public const double ShipPercentTarget = 25;
 
+        // 「組立機の解放まで あと 123 個」では何の数か分からなかったので「部品あと」と添える (第9弾レビュー)
         private static readonly Milestone MAssembler = new Milestone(AssemblerUnlock, "組立機の解放", "個", 2,
-            s => (s.TotalPartsProduced, FactorySim.AssemblerUnlockParts));
+            s => (s.TotalPartsProduced, FactorySim.AssemblerUnlockParts), measure: "部品");
         private static readonly Milestone MFirstShip = new Milestone(FirstShipPart, "船の部品の初出荷", "個", 1,
             s => (s.ShippedRocketParts + s.ShippedHullPanels, 1));
         private static readonly Milestone MFirstExclusive = new Milestone(FirstExclusivePart, "惑星専用部品の初出荷", "個", 2,
@@ -144,7 +147,8 @@ namespace WakuseiKojocho.Core
         }
 
         /// <summary>
-        /// 次の目標の一行 (例: 「目標 1/5: 組立機の解放まで あと 123 個  ★2」)。全部済みなら完了の一行。
+        /// 次の目標の一行 (例: 「目標 1/7: 組立機の解放まで 部品あと 123 個  ★2」)。全部済みなら完了の一行。
+        /// グリッド拡張は買い物なので、足りない間は残りのクレジット、買えるようになったら買う場所を出す。
         /// </summary>
         public static string NextLine(GameState s)
         {
@@ -153,9 +157,15 @@ namespace WakuseiKojocho.Core
             if (m == null) return $"この惑星の目標 {list.Count}/{list.Count} 達成！";
             int index = 0;
             for (int i = 0; i < list.Count; i++) if (list[i] == m) index = i;
-            if (m.Id == Grid6) return $"目標 {index + 1}/{list.Count}: {m.Title} (アップグレードから)  ★{m.StarReward}";
+            if (m.Id == Grid6)
+            {
+                // 以前は常に「(アップグレードから)」で、いくら要るのか分からなかった (2万 Cr。5×5 から 6×6 へ)
+                double lack = s.GridSize >= GridTarget ? 0 : Math.Ceiling(FactorySim.GridExpandCost(GridTarget - 1) - s.Credits);
+                string where = lack > 0 ? $"あと {NumFormat.Jp(lack)} Cr" : "アップグレードから";
+                return $"目標 {index + 1}/{list.Count}: {m.Title} ({where})  ★{m.StarReward}";
+            }
             string rest = m.Unit == "%" ? $"{NumFormat.Jp(Remaining(s, m))}%" : $"{NumFormat.Jp(Remaining(s, m))} {m.Unit}";
-            return $"目標 {index + 1}/{list.Count}: {m.Title}まで あと {rest}  ★{m.StarReward}";
+            return $"目標 {index + 1}/{list.Count}: {m.Title}まで {m.Measure}あと {rest}  ★{m.StarReward}";
         }
     }
 

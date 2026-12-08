@@ -171,7 +171,7 @@ namespace WakuseiKojocho.UnitySide
             MakeText(_ornamentPanel.transform, "装飾品", 30);
             var desc = MakeText(_ornamentPanel.transform,
                 "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
-                "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
+                "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップ・出荷・長い放置 (8時間以上) でまれに見つかる", 16);
             desc.color = DimTextColor; // 説明は一歩引かせる (一覧と閉じるボタンを主役に)
             // 一覧はスクロールする (全15種を持つと 21:9 で「閉じる」が画面外に出ていた)。閉じるボタンは一覧の外で常に見える
             _ornamentList = MakeScrollList(_ornamentPanel.transform, 6, out _ornamentScroll); // 行の間 (変更前 4)
@@ -470,8 +470,11 @@ namespace WakuseiKojocho.UnitySide
             double baseRate = FactorySim.OutputRate(s, f.Recipe.Value, f.Level);
             double orn = Ornaments.Multiplier(s, cell);
             double boost = PlayBoost.Multiplier(s, cell);
-            if (adjacencyBonus <= 0 && orn <= 1.0 && boost <= 1.0) return "";
-            var sb = new System.Text.StringBuilder($"\n内訳: 基本 {baseRate:0.##}");
+            // 惑星の補正は基本レートに入っているので、取り出して見せる (以前は補正がどこにも出ていなかった)
+            double planet = PlanetSetup.PlanetModifier(s.PlanetIndex, f.Recipe.Value);
+            if (adjacencyBonus <= 0 && orn <= 1.0 && boost <= 1.0 && planet == 1.0) return "";
+            var sb = new System.Text.StringBuilder($"\n内訳: 基本 {baseRate / planet:0.##}");
+            if (planet != 1.0) sb.Append($" × 惑星 x{planet:0.##}");
             if (adjacencyBonus > 0) sb.Append($" × 隣接 x{1 + adjacencyBonus:0.##}");
             if (orn > 1.0) sb.Append($" × 装飾品 x{orn:0.##}");
             if (boost > 1.0) sb.Append($" × ブースト x{boost:0.#}");

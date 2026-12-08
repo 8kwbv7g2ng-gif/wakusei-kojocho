@@ -49,7 +49,12 @@ namespace WakuseiKojocho.UnitySide
         /// (0 番は bg_planet そのもの。PNG を消せばその惑星だけ共通の背景になる)。
         /// </summary>
         public static Texture2D Background(int planetIndex)
-            => (planetIndex > 0 ? LoadTexture(BackgroundPath + "_" + planetIndex) : null) ?? Background();
+        {
+            // 5つ目以降の惑星 (名前は「テンペスト II」…) は最後の惑星の背景を使う。以前は bg_planet_4 が無いので
+            // 最初の惑星 (プロメテウス) の背景に戻り、名前と見た目が食い違っていた (第9弾レビュー)
+            int i = Mathf.Min(planetIndex, PlanetSetup.PlanetNames.Length - 1);
+            return (i > 0 ? LoadTexture(BackgroundPath + "_" + i) : null) ?? Background();
+        }
 
         /// <summary>Resources からスプライトを読む。取り込み設定が Sprite でも Default でも動くようにする。</summary>
         public static Sprite LoadSprite(string path)

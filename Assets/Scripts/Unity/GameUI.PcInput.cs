@@ -138,7 +138,7 @@ namespace WakuseiKojocho.UnitySide
             if (!_buildMode) return;
             _buildMode = false;
             RefreshSelectionVisuals();
-            _bannerText = "配置モードを解除した";
+            _bannerText = "建設モードを解除した"; // ボタンの名前 (「建設モード」) に揃える
             _bannerUntil = Time.time + 1.5f;
         }
 
