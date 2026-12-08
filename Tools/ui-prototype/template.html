@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>惑星工場長 UI プロトタイプ (確認用・本体ではない)</title>
+<!--
+  確認用の静的プロトタイプ。Assets/Scripts/Unity/GameUI*.cs のレイアウト (アンカー・余白・フォントサイズ・色・文言) を
+  そのまま写している。数値はダミー (惑星1 グレイシア・中盤)。ゲームの動作は無い。
+  template.html を編集したら build.py で index.html を作り直すこと (index.html はアイコン埋め込み済みの生成物)。
+
+  再現のきまり (Unity 側の仕様をどう写したか):
+   - 基準解像度 1920x1080、CanvasScaler = ScaleWithScreenSize / match 0 (幅で合わせる)。
+     よって 2400x1080 (21:9) は倍率 1.25・基準単位で 1920x864 になる。ステージは基準単位で描き、全体を縮小表示する。
+   - VerticalLayoutGroup は「子を推奨サイズで上から積む・はみ出しても切らない」。CSS の flex 縦並び (縮まない) で写す。
+   - TMP の文字は折り返しあり・はみ出しは切らない (Overflow)。自動サイズ (enableAutoSizing) は min〜max の範囲で
+     枠に収まるまで縮める処理を JS で写す。行の高さは TMP の実フォント次第なので 1.3em で近似。
+   - ボタンの押せない状態 (interactable=false) は Unity 既定の disabledColor (0.784, 0.784, 0.784, 0.5) を掛ける。
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0f12; color: #d8d8d8;
+    font-family: "Noto Sans CJK JP", "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+  #bar { position: fixed; left: 0; right: 0; top: 0; height: 44px; display: flex; gap: 6px; align-items: center;
+    padding: 0 10px; background: #1b2026; border-bottom: 1px solid #333; font-size: 13px; z-index: 10; overflow-x: auto; white-space: nowrap; }
+  #bar .grp { display: flex; gap: 4px; align-items: center; margin-right: 10px; }
+  #bar button { font: inherit; color: #ddd; background: #2b333c; border: 1px solid #465260; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+  #bar button.on { background: #2f7f78; border-color: #6fd0c4; color: #fff; }
+  #bar .lbl { color: #8a97a5; }
+  #wrap { position: fixed; top: 45px; left: 0; right: 360px; bottom: 0; overflow: hidden; }
+  #diag { position: fixed; top: 45px; right: 0; width: 360px; bottom: 0; overflow: auto; background: #15191e;
+    border-left: 1px solid #333; font-size: 12px; line-height: 1.5; padding: 10px 12px; box-sizing: border-box; }
+  #diag h3 { font-size: 13px; margin: 10px 0 4px; color: #fff; }
+  #diag .bad { color: #ff8a80; } #diag .warn { color: #ffd27a; } #diag .ok { color: #9be39b; } #diag .note { color: #9fb3c8; }
+  #diag li { margin-bottom: 3px; } #diag ul { padding-left: 16px; margin: 0; }
+  body.shot #bar, body.shot #diag { display: none; }
+  body.shot #wrap { top: 0; right: 0; }
+
+  #stage { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; }
+  #stage * { box-sizing: border-box; }
+  .u { position: absolute; }
+  .f { position: relative; flex: none; }
+  .tb { display: flex; flex-direction: column; }            /* 文字の枠 */
+  .ti { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3; width: 100%; flex: none; }
+  .vl { display: flex; flex-direction: column; align-items: stretch; }
+  .hl { display: flex; flex-direction: row; }
+  img.ic { position: absolute; object-fit: contain; pointer-events: none; }
+  .ring { position: absolute; pointer-events: none; }
+  @keyframes pulse { 0% { opacity: 1; } 50% { opacity: .55; } 100% { opacity: 1; } }
+  .pulse { animation: pulse 1.4s ease-in-out infinite; }
+  body.noanim .pulse { animation: none; }
+  /* 診断の印 (プロトタイプ側の注記。ゲームの UI ではない) */
+  body.marks .x-over { outline: 2px dashed #ff3b3b; outline-offset: -1px; }
+  body.marks .x-wrap { outline: 2px dotted #ffc400; outline-offset: -1px; }
+  .x-panelline { position: absolute; left: 0; right: 0; height: 0; border-top: 3px dashed #ff3b3b; pointer-events: none; z-index: 50; }
+  .x-panelline span { position: absolute; right: 6px; top: -22px; background: #ff3b3b; color: #fff; font-size: 14px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+  body:not(.marks) .x-panelline, body:not(.marks) .x-note { display: none; }
+  .x-note { position: absolute; border: 3px dashed #e040fb; pointer-events: none; z-index: 60; }
+  .x-note span { position: absolute; right: 0; top: -26px; background: #e040fb; color: #fff; font-size: 15px; padding: 2px 8px; border-radius: 3px; white-space: nowrap; }
+</style>
+</head>
+<body class="marks">
+<div id="bar">
+  <div class="grp"><span class="lbl">状態</span>
+    <button data-state="1">1 通常</button>
+    <button data-state="2">2 アップグレード</button>
+    <button data-state="3">3 装飾品 (全15種)</button>
+    <button data-state="4">4 開拓ツリー</button>
+    <button data-state="5">5 脱出確認＋完成バナー</button>
+    <button data-state="6">6 不在中レポート</button>
+  </div>
+  <div class="grp"><span class="lbl">画面</span>
+    <button data-aspect="16">16:9 (1920×1080)</button>
+    <button data-aspect="21">21:9 (2400×1080)</button>
+  </div>
+  <div class="grp"><span class="lbl">ごほうび</span>
+    <button data-boost="active">2倍発動中</button>
+    <button data-boost="full">ゲージ満タン</button>
+  </div>
+  <div class="grp"><button id="marksBtn" class="on">はみ出しの印</button></div>
+</div>
+<div id="wrap"><div id="stage"></div></div>
+<div id="diag"></div>
+
+<script>
+"use strict";
+const ASSETS = "__ASSETS__";
+
+// ======================================================================
+// 実装の定数 (GameUI.cs / GameUI.Ornaments.cs / UiSkin.cs / IconLibrary.cs から)
+// ======================================================================
+const COL = {
+  Bg: [0.10, 0.14, 0.19], Panel: [0.16, 0.23, 0.30], Cell: [0.20, 0.28, 0.36], Vein: [0.55, 0.42, 0.25],
+  Teal: [0.25, 0.65, 0.63], Orange: [0.88, 0.54, 0.30], Good: [0.30, 0.62, 0.38], Warn: [0.72, 0.62, 0.25],
+  Bad: [0.72, 0.34, 0.30], Text: [0.91, 0.89, 0.85], VeinRock: [0.22, 0.19, 0.17], Boost: [1, 0.80, 0.30],
+  GaugeBack: [0.09, 0.13, 0.17], Select: [0.98, 0.92, 0.78], Switch: [0x8f / 255, 0xd6 / 255, 0xcf / 255],
+  BoostBtn: [0.78, 0.58, 0.20], Milestone: [1, 0.92, 0.55],
+};
+const SIDE_ALPHA = 0.90, CENTER_ALPHA = 0.80, OVERLAY_ALPHA = 0.97;
+const RARITY = { normal: "#6fbf7f", rare: "#4f8fd9", epic: "#f0b440" };
+const RARITY_NAME = { normal: "ノーマル", rare: "レア", epic: "エピック" };
+const RARITY_BONUS = { normal: 30, rare: 50, epic: 80 };
+const TARGET_NAME = { generic: "汎用", miner: "採掘機用", smelter: "精錬炉用", processor: "加工機用", assembler: "組立機用" };
+const KIND_NAME = { miner: "採掘機", smelter: "精錬炉", processor: "加工機", assembler: "組立機", port: "ポート", belt: "ベルト" };
+const VEIN_ACCENT = { iron_ore: "#b4553a", copper_ore: "#d9783a", coal: "#4c4e59", quartz: "#c9d6e2", crude_oil: "#3a2f38",
+  titanium_ore: "#a9c3d6", uranium_ore: "#8fe36a", ice_water: "#94d6ee", bauxite: "#ad5f3f" };
+
+// ResourceCatalog の並び (= 資源リストの既定の並び)。tier: 0 原料 / 1 素材 / 2 部品 / 3 製品
+const RES = [
+  ["iron_ore", "鉄鉱石", 0], ["copper_ore", "銅鉱石", 0], ["coal", "石炭", 0], ["quartz", "石英", 0], ["crude_oil", "原油", 0],
+  ["titanium_ore", "チタン鉱石", 0], ["uranium_ore", "ウラン鉱石", 0], ["ice_water", "氷結水", 0], ["bauxite", "ボーキサイト", 0],
+  ["iron", "鉄", 1], ["copper", "銅", 1], ["glass", "ガラス", 1], ["plastic", "プラスチック", 1], ["steel", "鋼鉄", 1],
+  ["aluminum", "アルミニウム", 1], ["silicon", "シリコン", 1], ["titanium", "チタン", 1], ["fuel", "燃料", 1],
+  ["iron_plate", "鉄板", 2], ["screw", "ネジ", 2], ["bolt", "ボルト", 2], ["spring", "バネ", 2], ["pipe", "パイプ", 2],
+  ["gear", "歯車", 2], ["bearing", "ベアリング", 2], ["wire", "導線", 2], ["coil", "コイル", 2], ["motor", "モーター", 2],
+  ["circuit_board", "電子基板", 2], ["chip", "半導体チップ", 2], ["sensor", "センサー", 2], ["battery", "バッテリー", 2],
+  ["solar_panel", "ソーラーパネル", 2], ["fuel_tank", "燃料タンク", 2],
+  ["industrial_machine", "産業機械", 3], ["mining_drone", "採掘ドローン", 3], ["robot_arm", "ロボットアーム", 3],
+  ["generator", "発電機", 3], ["rocket_part", "ロケット部品", 3], ["hull_panel", "船体パネル", 3],
+  ["cold_hull_panel", "耐寒船体パネル", 3], ["heat_rocket_part", "耐熱ロケット部品", 3],
+];
+const RNAME = Object.fromEntries(RES.map(r => [r[0], r[1]]));
+// 組立機のレシピ (カタログ順)。グレイシア 7x7 の鉱脈プールにウラン鉱石が無いので発電機はグレーアウト。耐熱ロケット部品は惑星2以降なので出ない
+const ASSEMBLER_RECIPES = ["industrial_machine", "mining_drone", "robot_arm", "generator", "rocket_part", "hull_panel", "cold_hull_panel"];
+const GREYED = new Set(["generator"]);
+
+// NumFormat.Jp: 1万未満は整数 (桁区切りなし)、以上は小数2桁 + 万/億…
+function jp(v) {
+  if (v < 10000) return String(Math.floor(v));
+  const suf = ["", "万", "億", "兆", "京", "垓"];
+  let tier = Math.min(Math.floor(Math.log10(v) / 4), suf.length - 1);
+  return (v / Math.pow(10000, tier)).toFixed(2) + suf[tier];
+}
+const rate = r => Math.abs(r) >= 0.05 ? ` (${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(1)}/s)` : "";
+const ornName = (r, t) => `${RARITY_NAME[r]}の飾り・${TARGET_NAME[t]} +${RARITY_BONUS[r] + (t === "generic" ? 0 : 20)}%`;
+const facName = f => f.recipe ? `${RNAME[f.recipe]}（${KIND_NAME[f.kind]}）` : KIND_NAME[f.kind];
+
+// ======================================================================
+// ダミーデータ: 惑星1 グレイシア・中盤 (数値はダミー。名前・書式・必要数の内訳は実装どおり)
+// ======================================================================
+// 必要数: 惑星1 は 1 側 19,200 (16,000 x1.2)。船体側は 70/30 で 船体パネル 13,440 + 耐寒船体パネル 5,760
+const SHIP = [
+  { name: "ロケット部品", need: 19200, mid: 3120 },
+  { name: "船体パネル", need: 13440, mid: 2480 },
+  { name: "耐寒船体パネル", need: 5760, mid: 760, exclusive: true },
+];
+// 在庫と ±/秒 (在庫 0 の素材・部品・製品は行ごと隠れる。原料は常に出る。製品はポートで自動出荷されるので在庫 0)
+const STOCK = {
+  iron_ore: [412, 1.2], copper_ore: [230, 0.4], coal: [96, 0.3], quartz: [160, 0.2], crude_oil: [54, -0.4],
+  titanium_ore: [88, 0.1], uranium_ore: [0, 0], ice_water: [37, -0.2], bauxite: [140, 0.3],
+  iron: [2380, 0.6], copper: [840, 0.2], glass: [120, 0], plastic: [46, 0], steel: [310, -0.1],
+  aluminum: [64, 0.1], silicon: [210, 0.1], titanium: [35, 0], fuel: [72, 0],
+  iron_plate: [520, 0.3], screw: [11240, 0.8], bolt: [3460, 0.4], pipe: [180, 0], gear: [96, 0],
+  wire: [2210, 0.5], coil: [40, 0], motor: [12, 0], chip: [22, -0.1], fuel_tank: [18, 0],
+};
+const AUTO_ON = new Set(["screw", "wire"]);
+
+// グリッド 7x7 (y=0 が上)。f: kind, recipe, lv, util, bonus(隣接%), st(状態の一言), orn, boost, conn
+const M = (recipe, lv, util, o = {}) => ({ kind: "miner", recipe, lv, util, ...o });
+const S = (recipe, lv, util, o = {}) => ({ kind: "smelter", recipe, lv, util, ...o });
+const P = (recipe, lv, util, o = {}) => ({ kind: "processor", recipe, lv, util, ...o });
+const A_ = (recipe, lv, util, o = {}) => ({ kind: "assembler", recipe, lv, util, ...o });
+const BELT = { kind: "belt" }, PORT = { kind: "port" }, E0 = null;
+const V = (res, f) => ({ vein: res, f });
+const GRID = [
+  [V("iron_ore", M("iron_ore", 3, 1, { bonus: 25, st: "整備 3.2h" })), { f: S("iron", 3, 0.95, { bonus: 50, st: "整備 3.2h" }) }, { f: P("iron_plate", 2, 0.92, { bonus: 25, st: "整備 2.8h" }) }, { f: P("bolt", 2, 1, { bonus: 25, st: "整備 2.8h" }) }, { f: BELT }, V("bauxite", M("bauxite", 2, 1, { st: "整備 3.0h" })), { f: S("aluminum", 2, 0.7, { bonus: 25, st: "整備 3.0h" }) }],
+  [V("iron_ore", M("iron_ore", 2, 1, { bonus: 25 })), { f: S("iron", 2, 0.9, { bonus: 50 }) }, { f: P("screw", 1, 0.6, { st: "整備 1.5h" }) }, { f: BELT }, { f: BELT }, V("crude_oil", M("crude_oil", 1, 1)), { f: S("fuel", 1, 0.45, { st: "！原油不足" }) }],
+  [V("coal", M("coal", 2, 1)), { f: S("steel", 2, 0.62, { bonus: 25 }) }, { f: P("pipe", 1, 0.9) }, { f: A_("cold_hull_panel", 2, 1, { bonus: 25, st: "整備 3.2h", orn: ["epic", "assembler"], sel: true }) }, { f: BELT }, V("ice_water", M("ice_water", 2, 1, { st: "整備 2.5h" })), { f: P("fuel_tank", 1, 0.8, { bonus: 25 }) }],
+  [V("quartz", M("quartz", 1, 1)), { f: S("silicon", 2, 0.9, { bonus: 25 }) }, { f: P("chip", 1, 0.2, { st: "！氷結水不足" }) }, { f: A_("rocket_part", 2, 0.55, { bonus: 25, st: "整備 2.1h" }) }, { f: BELT }, V("titanium_ore", M("titanium_ore", 1, 1)), { f: S("titanium", 1, 0.85, { bonus: 25 }) }],
+  [V("copper_ore", M("copper_ore", 1, 1)), { f: S("copper", 1, 0.9) }, { f: P("wire", 1, 1, { orn: ["normal", "generic"] }) }, { f: A_("hull_panel", 2, 1, { bonus: 50, st: "整備 3.2h", boost: true }) }, { f: BELT }, E0, { f: P("iron_plate", 1, 0.3, { st: "≫手伝い中" }) }],
+  [V("quartz", M("quartz", 1, 0, { conn: false, st: "！未接続" })), E0, V("coal"), { f: BELT }, { f: BELT }, { f: BELT }, { f: BELT }],
+  [E0, V("copper_ore"), E0, E0, V("iron_ore"), { f: BELT }, { f: PORT }],
+];
+
+// 装飾品: 全15種 (Ornament.All の順 = レア度 → 汎用・採掘機用・精錬炉用・加工機用・組立機用)
+const ORN_ALL = [];
+for (const r of ["normal", "rare", "epic"]) for (const t of ["generic", "miner", "smelter", "processor", "assembler"]) ORN_ALL.push([r, t]);
+const ORN_COUNT_15 = [3, 2, 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+// 装着中 (状態3 では 5 個: 行は clamp(16 - 15, 3, 8) = 3 行まで、残りは「…ほか」)
+const ATTACHED = [
+  { orn: ["epic", "assembler"], where: "耐寒船体パネル（組立機）", x: 4, y: 3 },
+  { orn: ["normal", "generic"], where: "導線（加工機）", x: 3, y: 5 },
+  { orn: ["rare", "miner"], where: "鉄鉱石（採掘機）", x: 1, y: 1 },
+  { orn: ["rare", "smelter"], where: "鉄（精錬炉）", x: 2, y: 1 },
+  { orn: ["normal", "processor"], where: "ボルト（加工機）", x: 4, y: 1 },
+];
+
+// ======================================================================
+// 描画の道具
+// ======================================================================
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const css = (c, a = 1) => `rgba(${Math.round(clamp01(c[0]) * 255)},${Math.round(clamp01(c[1]) * 255)},${Math.round(clamp01(c[2]) * 255)},${a})`;
+const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const DISABLED = 0.784;
+
+function E(parent, style = {}, cls = "u") {
+  const e = document.createElement("div");
+  e.className = cls;
+  Object.assign(e.style, style);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+/** RectTransform のアンカー (Unity は y が上向き) を親の大きさ pw x ph に当てて絶対配置する。 */
+function anchor(e, pw, ph, amin, amax, omin = [0, 0], omax = [0, 0]) {
+  const L = pw * amin[0] + omin[0], R = pw * amax[0] + omax[0];
+  const B = ph * amin[1] + omin[1], T = ph * amax[1] + omax[1];
+  Object.assign(e.style, { position: "absolute", left: L + "px", top: (ph - T) + "px", width: (R - L) + "px", height: (T - B) + "px" });
+  e._w = R - L; e._h = T - B;
+  return e;
+}
+/** UiSkin.StylePanel: 角丸14・中より少し明るい1pxの境界・下に4pxの薄い影。 */
+function panel(parent, color, alpha, radius = 14) {
+  const e = E(parent, {
+    background: css(color, alpha), border: `1px solid ${css(color.map(v => v / 0.88), 1)}`, borderRadius: radius + "px",
+    boxShadow: "0 4px 0 rgba(0,0,0,0.28)",
+  });
+  return e;
+}
+function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+/** TMP のリッチテキスト (<color=#xxxxxx>…</color> だけ使われている) を HTML に。 */
+function rich(s) {
+  return escapeHtml(s).replace(/&lt;color=(#[0-9A-Fa-f]{6})&gt;/g, '<span style="color:$1">').replace(/&lt;\/color&gt;/g, "</span>");
+}
+/**
+ * TMP の文字。box = 文字の枠 (abs: 親に対するアンカー配置 / それ以外はレイアウトの子)。
+ * o.align: "left" (TMP の Left = 左上) / "center" (中央・上下中央) / "tr" (右上)
+ * o.as: [min, max] 自動サイズ。o.fixed: 枠の大きさが決まっている (はみ出しを調べる)。o.name: 診断での名前
+ */
+function T(parent, str, size, o = {}) {
+  const box = E(parent, {}, (o.abs ? "u" : "f") + " tb");
+  const align = o.align || "left";
+  box.style.justifyContent = align === "center" ? "center" : "flex-start";
+  const inner = E(box, { fontSize: size + "px", color: o.color || css(COL.Text), textAlign: align === "left" ? "left" : align === "tr" ? "right" : "center",
+    fontWeight: o.bold ? "700" : "400" }, "ti");
+  if (o.outline) inner.style.textShadow = o.outline;
+  inner.innerHTML = rich(str);
+  if (o.as) { box.dataset.asMin = o.as[0]; box.dataset.asMax = o.as[1]; }
+  if (o.fixed) box.dataset.fixed = "1";
+  if (o.name) box.dataset.name = o.name;
+  box._size = size;
+  return box;
+}
+/** 画像。preserveAspect (MakeImage の既定) は object-fit: contain で写す。 */
+function img(parent, key, pw, ph, amin, amax, alpha = 1) {
+  const i = document.createElement("img");
+  i.className = "ic";
+  i.src = ASSETS[key] || "";
+  anchor(i, pw, ph, amin, amax);
+  if (alpha !== 1) i.style.opacity = alpha;
+  parent.appendChild(i);
+  return i;
+}
+/** UiSkin.Ring: 角丸の枠。inset で内側へ寄せる。 */
+function ring(parent, color, thick, inset = 0, radius = 10, alpha = 1, pulse = false) {
+  const r = E(parent, { left: inset + "px", top: inset + "px", right: inset + "px", bottom: inset + "px",
+    border: `${thick}px solid ${css(color, alpha)}`, borderRadius: radius + "px" }, "ring" + (pulse ? " pulse" : ""));
+  return r;
+}
+/**
+ * GameUI.MakeButton: 角丸10・下2pxの影・ラベルはボタンいっぱい (内側 4/2px) で折り返す。
+ * o: font(20) h(56) w(固定幅 = SetMinWidth(…, flexible:false)) minW(最小幅・余りは分け合う) grow
+ *    disabled selected icon{key,size} iconTop{key} keyHint as[min,max] name labelColor
+ */
+function Btn(parent, label, color, o = {}) {
+  const h = o.h ?? 56, font = o.font ?? 20;
+  const c = o.disabled ? color.map(v => v * DISABLED) : color;
+  const b = E(parent, { background: css(c, o.disabled ? 0.5 : 1), borderRadius: "10px", boxShadow: "0 2px 0 rgba(0,0,0,0.28)" }, "f");
+  if (o.abs) b.className = "u"; else { b.style.minHeight = h + "px"; b.style.height = o.stretchH ? "auto" : h + "px"; }
+  if (o.w) { b.style.width = o.w + "px"; b.style.flex = "none"; }
+  else if (o.minW) { b.style.minWidth = o.minW + "px"; b.style.flex = `1 0 ${o.minW}px`; }
+  else if (o.grow) b.style.flex = "1 1 0";
+  if (o.stretchH) b.style.alignSelf = "stretch";
+  let L = 4, R = 4, Tp = 2, Bt = 2, as = o.as;
+  if (o.icon) {
+    const s = o.icon.size;
+    const i = document.createElement("img");
+    i.className = "ic"; i.src = ASSETS[o.icon.key] || "";
+    Object.assign(i.style, { left: "8px", top: "50%", width: s + "px", height: s + "px", transform: "translateY(-50%)" });
+    b.appendChild(i);
+    L = s + 12;
+  }
+  if (o.iconTop) {
+    const i = document.createElement("img");
+    i.className = "ic"; i.src = ASSETS[o.iconTop.key] || "";
+    Object.assign(i.style, { left: "50%", top: "4px", width: "34px", height: "34px", transform: "translateX(-50%)", opacity: o.iconTop.alpha ?? 1 });
+    b.appendChild(i);
+    L = 2; R = 2; Tp = 38; Bt = 2; as = [9, 15];
+  }
+  const t = T(b, label, font, { abs: true, align: "center", as, fixed: true, name: o.name || `ボタン「${label.slice(0, 18)}」`, color: o.labelColor });
+  Object.assign(t.style, { left: L + "px", right: R + "px", top: Tp + "px", bottom: Bt + "px" });
+  if (o.keyHint) {
+    const k = T(b, o.keyHint, 13, { abs: true, align: "tr", color: css(COL.Text, 0.55) });
+    Object.assign(k.style, { left: "4px", right: "6px", top: "3px", bottom: "2px" });
+  }
+  if (o.selected) ring(b, COL.Select, 3, 0);
+  if (o.switchFrame) ring(b, COL.Switch, 3, 4);
+  return b;
+}
+
+// ======================================================================
+// 画面の組み立て
+// ======================================================================
+const params = new URLSearchParams(location.search);
+const view = {
+  state: +(params.get("state") || 1),
+  aspect: params.get("aspect") === "21" ? 21 : 16,
+  boost: params.get("boost") === "full" ? "full" : "active",
+  marks: params.get("marks") !== "0",
+};
+if (params.get("shot") === "1") document.body.classList.add("shot", "noanim");
+
+let W = 1920, H = 1080;
+
+function render() {
+  H = view.aspect === 21 ? 864 : 1080; // 2400x1080 は幅合わせで 1.25 倍 → 基準単位では 1920x864
+  const stage = document.getElementById("stage");
+  stage.innerHTML = "";
+  Object.assign(stage.style, { width: W + "px", height: H + "px", background: css(COL.Bg) });
+  document.body.classList.toggle("marks", view.marks);
+  const st = view.state;
+  const complete = st === 5;
+  const boostActive = view.boost === "active";
+
+  // 背景: 画像を縦横比を保って全面に (EnvelopeParent = はみ出す側を切る)
+  const bg = document.createElement("img");
+  bg.src = ASSETS.bg_planet;
+  Object.assign(bg.style, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover" });
+  stage.appendChild(bg);
+
+  buildLeft(stage);
+  buildCenter(stage, { complete, boostActive });
+  buildRight(stage, { complete, boostActive });
+  if (st === 2 || st === 4) buildUpgrade(stage, st === 4);
+  if (st === 3) buildOrnamentPanel(stage);
+  if (st === 6) buildReport(stage);
+
+  fitStage();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { autosizeAll(stage); diagnose(stage); });
+  else { autosizeAll(stage); diagnose(stage); }
+  syncBar();
+}
+
+// ---------------- 左カラム: 資源 ----------------
+function buildLeft(stage) {
+  const left = panel(stage, COL.Panel, SIDE_ALPHA);
+  anchor(left, W, H, [0, 0], [0.24, 1], [8, 8], [-4, -8]);
+  left.classList.add("vl");
+  Object.assign(left.style, { padding: "12px", gap: "4px" });
+  left.dataset.panel = "左カラム (資源 & 生産レーン)";
+  T(left, "資源 & 生産レーン", 26);
+  // 自動売却の残量 (HorizontalLayoutGroup spacing 6・幅は子で分け合う)
+  const keep = E(left, { gap: "6px", alignItems: "flex-start" }, "f hl");
+  const kl = T(keep, `自動売却の残量: ${jp(100)}`, 16);
+  kl.style.flex = "1 1 auto";
+  Btn(keep, "残量変更", COL.Cell, { font: 16, h: 30, grow: true });
+
+  // 行: 減っている資源 (赤) を上へ、同じ組はカタログ順
+  const order = RES.map((r, i) => ({ id: r[0], name: r[1], tier: r[2], i, amt: (STOCK[r[0]] || [0, 0])[0], rt: (STOCK[r[0]] || [0, 0])[1] }));
+  order.sort((a, b) => {
+    const ga = a.rt < -0.01 ? 0 : 1, gb = b.rt < -0.01 ? 0 : 1;
+    if (ga !== gb) return ga - gb;
+    if (ga === 0 && a.rt !== b.rt) return a.rt - b.rt;
+    return a.i - b.i;
+  });
+  let rows = 0;
+  for (const r of order) {
+    if (!(r.amt > 0 || r.tier === 0)) continue; // 在庫ありか原料だけ出す
+    rows++;
+    const row = E(left, { minHeight: "32px", padding: "2px 4px 2px 38px", gap: "6px", alignItems: "center",
+      background: "rgba(255,255,255,0.04)", borderRadius: "6px" }, "f hl");
+    const ic = document.createElement("img");
+    ic.className = "ic"; ic.src = ASSETS["res_" + r.id] || "";
+    Object.assign(ic.style, { left: "4px", top: "50%", width: "30px", height: "30px", transform: "translateY(-50%)" });
+    row.appendChild(ic);
+    const label = T(row, `${r.name}  ${jp(r.amt)}${rate(r.rt)}`, 18, { as: [12, 18], fixed: true, name: `資源行「${r.name}」`,
+      color: r.rt < -0.01 ? css(COL.Bad) : css(COL.Text) });
+    Object.assign(label.style, { flex: "1 1 auto", minWidth: 0, height: "28px", justifyContent: "center" });
+    if (r.tier !== 3) {
+      Btn(row, "x10", COL.Cell, { font: 15, h: 26, minW: 44 });
+      Btn(row, "全部", COL.Cell, { font: 15, h: 26, minW: 48 });
+      const on = AUTO_ON.has(r.id);
+      Btn(row, on ? "自動ON" : "自動", on ? COL.Teal : COL.Cell, { font: 15, h: 26, minW: 64, selected: on });
+    }
+  }
+  left._rows = rows;
+}
+
+// ---------------- 中央カラム: グリッド・パレット・情報・チップ ----------------
+function buildCenter(stage, ctx) {
+  const center = panel(stage, COL.Panel, CENTER_ALPHA);
+  anchor(center, W, H, [0.25, 0], [0.74, 1], [4, 8], [-4, -8]);
+  const cw = center._w, ch = center._h;
+
+  // グリッド (上 70%)。GridLayoutGroup: 左上寄せ (childAlignment 未設定 = UpperLeft)・余白12・間隔6
+  const gridArea = E(center);
+  anchor(gridArea, cw, ch, [0, 0.30], [1, 1]);
+  const n = 7;
+  const availW = gridArea._w - 24 - 6 * (n - 1), availH = gridArea._h - 24 - 6 * (n - 1);
+  const cell = Math.max(24, Math.min(Math.min(availW, availH) / n, 120));
+  center._cell = cell;
+  const grid = E(gridArea, { left: "12px", top: "12px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
+    gridAutoRows: cell + "px", gap: "6px" });
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) buildCell(grid, GRID[y][x], cell, ctx);
+
+  // パレット (0.22〜0.30)。HorizontalLayoutGroup 余白 12/12/6/6・間隔6・幅も高さも子を広げる
+  const pal = E(center, { padding: "6px 12px", gap: "6px", alignItems: "stretch" }, "u hl");
+  anchor(pal, cw, ch, [0, 0.22], [1, 0.30]);
+  Btn(pal, "建設モード", COL.Cell, { font: 18, grow: true, stretchH: true });
+  [["採掘機", "miner"], ["精錬炉", "smelter"], ["加工機", "processor"], ["組立機", "assembler"], ["ポート", "port"], ["ベルト", "belt"]]
+    .forEach(([label, kind], i) => Btn(pal, label, COL.Cell, { font: 18, grow: true, stretchH: true, keyHint: String(i + 1), icon: { key: "facility_" + kind, size: 34 } }));
+
+  // 選択中のマスの情報 (0.14〜0.22, 左右12) / バナー
+  const info = T(center, "", 20, { abs: true, fixed: true, name: "中央の情報テキスト" });
+  anchor(info, cw, ch, [0, 0.14], [1, 0.22], [12, 0], [-12, 0]);
+  const sel = GRID[2][3].f;
+  const ornTxt = `  /  ◆${ornName("epic", "assembler")}`;
+  let infoText;
+  if (ctx.complete) infoText = "船の部品がすべて揃った！「脱出する」で次の惑星へ";
+  else infoText = `組立 ${RNAME[sel.recipe]} Lv${sel.lv} +${sel.bonus}% ${sel.st}  /  強化: ${jp(15200)} Cr  稼働率 100%  /  整備あと 3.2h (オフラインでも高効率)${ornTxt}`;
+  info.firstChild.innerHTML = rich(infoText);
+
+  // チップ (0.05〜0.14): 強化・撤去・飾りを外す + 組立機のレシピ
+  const chips = E(center, { padding: "6px 12px", gap: "6px", alignItems: "stretch" }, "u hl");
+  anchor(chips, cw, ch, [0, 0.05], [1, 0.14]);
+  Btn(chips, "強化", COL.Teal, { font: 16, grow: true, stretchH: true });
+  Btn(chips, "撤去", COL.Orange, { font: 16, grow: true, stretchH: true });
+  Btn(chips, "飾りを外す", COL.Cell, { font: 16, grow: true, stretchH: true });
+  for (const id of ASSEMBLER_RECIPES) {
+    const on = id === sel.recipe, grey = GREYED.has(id);
+    Btn(chips, RNAME[id], on ? COL.Teal : COL.Cell, { font: 16, grow: true, stretchH: true, selected: on, disabled: grey,
+      iconTop: { key: "res_" + id, alpha: grey ? 0.35 : 1 }, name: `レシピチップ「${RNAME[id]}」` });
+  }
+}
+
+function utilColor(f) {
+  if (f.conn === false) return COL.Cell;
+  if (!f.recipe) return COL.Teal;
+  return f.util >= 0.9 ? COL.Good : f.util >= 0.4 ? COL.Warn : COL.Bad;
+}
+
+function buildCell(grid, spec, size, ctx) {
+  const f = spec && spec.f, vein = spec && spec.vein;
+  let bg = COL.Cell;
+  if (f) bg = utilColor(f);
+  else if (vein) bg = lerp(COL.VeinRock, hex(VEIN_ACCENT[vein]), 0.35);
+  const c = E(grid, { width: size + "px", height: size + "px", background: css(bg), borderRadius: "10px", boxShadow: "0 2px 0 rgba(0,0,0,0.28)" }, "f");
+  if (!f && !vein) return;
+  const mainKey = f ? "facility_" + f.kind : "res_" + vein;
+  img(c, mainKey, size, size, [0.14, 0.30], [0.86, 0.95], f && f.conn === false ? 0.55 : 1);
+  const strip = E(c, { background: "rgba(0,0,0,0.32)", borderRadius: "8px" });
+  anchor(strip, size, size, [0.04, 0.03], [0.96, 0.32]);
+  let label;
+  if (f) {
+    const name = f.recipe ? RNAME[f.recipe] : KIND_NAME[f.kind];
+    const lv = f.kind !== "belt" && f.kind !== "port" ? ` Lv${f.lv}` : "";
+    let state = f.st || "";
+    label = state ? `${name}${lv}\n${state}` : name + lv;
+  } else label = RNAME[vein];
+  if (f && f.recipe) {
+    const back = E(c, { background: "rgba(20,31,38,0.88)", borderRadius: "16px" });
+    anchor(back, size, size, [0.02, 0.64], [0.36, 0.98]);
+    img(c, "res_" + f.recipe, size, size, [0.05, 0.67], [0.33, 0.95]);
+  }
+  if (f && f.bonus) {
+    const badge = E(c, { background: "rgba(26,71,43,0.92)", borderRadius: "6px" });
+    anchor(badge, size, size, [0.56, 0.78], [0.98, 0.98]);
+    const bt = T(badge, `+${f.bonus}%`, 13, { abs: true, align: "center", bold: true, as: [8, 13], fixed: true, color: css([0.72, 0.95, 0.72]), name: "隣接バッジ" });
+    Object.assign(bt.style, { left: 0, top: 0, right: 0, bottom: 0 });
+  }
+  const lt = T(c, label, 15, { abs: true, align: "center", as: [9, 15], fixed: true, name: `マスの名前「${label.replace("\n", " / ")}」` });
+  anchor(lt, size, size, [0.05, 0.03], [0.95, 0.32]);
+  if (f && f.orn) {
+    const o = E(c);
+    anchor(o, size, size, [0.62, 0.32], [1.0, 0.72]);
+    img(o, `orn_${f.orn[0]}_${f.orn[1]}`, o._w, o._h, [0.2, 0.28], [0.98, 1]);
+    const bonus = RARITY_BONUS[f.orn[0]] + (f.orn[1] === "generic" ? 0 : 20);
+    const ot = T(o, `+${bonus}%`, 12, { abs: true, align: "center", bold: true, as: [7, 12], fixed: true, name: "マスの装飾品の%",
+      color: css(lerp([1, 1, 1], hex(RARITY[f.orn[0]]), 0.6)), outline: "0 0 1px #1d2b33, 0 0 1px #1d2b33" });
+    anchor(ot, o._w, o._h, [0, 0], [1, 0.36]);
+  }
+  if (f && f.sel) ring(c, COL.Select, 3, 0);
+  if (f && f.boost && ctx.boostActive) {
+    const pill = E(c, { background: css(COL.Boost), borderRadius: "8px" });
+    anchor(pill, size, size, [0.20, 0.42], [0.80, 0.60]);
+    const pt = T(pill, "x2 4:12", 13, { abs: true, align: "center", bold: true, as: [7, 13], fixed: true, color: css([0.15, 0.12, 0.08]), name: "ブーストの残り時間" });
+    Object.assign(pt.style, { left: 0, top: 0, right: 0, bottom: 0 });
+    ring(c, COL.Boost, 5, 0, 10, 1, true);
+  }
+}
+
+// ---------------- 右カラム ----------------
+function buildRight(stage, ctx) {
+  const right = panel(stage, COL.Panel, SIDE_ALPHA);
+  anchor(right, W, H, [0.75, 0], [1, 1], [4, 8], [-8, -8]);
+  right.classList.add("vl");
+  Object.assign(right.style, { padding: "12px", gap: "8px" });
+  right.dataset.panel = "右カラム";
+  const frontier = 190, stars = 12;
+  T(right, "惑星工場長 — グレイシア", 24, { name: "惑星名", wrapInfo: true });
+  T(right, `${jp(ctx.complete ? 214300 : 85420)} Cr   ★${stars}   開拓データ ${frontier}`, 30, { name: "クレジット行" }).dataset.watchWrap = "1";
+  let done = 0, total = 0;
+  const lines = SHIP.map(p => {
+    const shipped = ctx.complete ? p.need + 130 : p.mid;
+    done += Math.min(shipped, p.need); total += p.need;
+    let line = `${p.name} ${jp(shipped)}/${jp(p.need)}`;
+    if (p.exclusive) line = "  ＋" + line;
+    return shipped >= p.need ? `<color=#8FD6CF>${line}</color>` : line;
+  });
+  const dev = done / total;
+  T(right, `船の完成度 ${(dev * 100).toFixed(0)}%\n` + lines.join("\n"), 20, { name: "船の完成度と内訳" });
+  const g = E(right, { height: "18px", background: css(COL.GaugeBack), borderRadius: "8px" }, "f");
+  E(g, { left: 0, top: 0, bottom: 0, width: (dev * 100) + "%", background: css(COL.Teal), borderRadius: "8px" });
+  const ms = ctx.complete ? "この惑星の目標 5/5 達成！" : `目標 5/5: 船の完成度25%まで あと ${jp(25 - dev * 100)}%  ★3`;
+  T(right, ms, 18, { color: css(COL.Milestone), name: "目標の行" }).dataset.watchWrap = "1";
+  Btn(right, "↑ アップグレード", COL.Teal);
+  const confirm = "本当に脱出？ 工場・在庫・クレジットはリセット (開拓データ・恒久強化・装飾品は残る)。もう一度タップで確定";
+  Btn(right, ctx.complete ? confirm : "脱出する (船の完成で解放)", COL.Orange, { as: [12, 20], disabled: !ctx.complete, name: "脱出ボタン" });
+  Btn(right, "一括整備", COL.Cell);
+  // ごほうびゲージ (高さ22・文字14)
+  const rg = E(right, { height: "22px", background: css(COL.GaugeBack), borderRadius: "8px" }, "f");
+  const p = ctx.boostActive ? 0.05 : 1;
+  E(rg, { left: 0, top: 0, bottom: 0, width: (p * 100) + "%", background: css(COL.Boost, 0.75), borderRadius: "8px" });
+  const gaugeText = ctx.boostActive ? `2倍中: ${facName(GRID[4][3].f)} あと 4:12` : "ごほうびゲージ 満タン！";
+  const gt = T(rg, gaugeText, 14, { abs: true, align: "center", fixed: true, name: "ごほうびゲージの文字" });
+  Object.assign(gt.style, { left: "6px", right: "6px", top: 0, bottom: 0 });
+  if (!ctx.boostActive) Btn(right, "★ ごほうび: ランダムな1マスを5分間 2倍", COL.BoostBtn, { font: 18, h: 48, name: "ブーストボタン" });
+  Btn(right, "◆ 装飾品", COL.Cell, { font: 18, h: 48 });
+}
+
+// ---------------- オーバーレイ: アップグレード ----------------
+function buildUpgrade(stage, treeNote) {
+  const pn = panel(stage, COL.Panel, OVERLAY_ALPHA);
+  anchor(pn, W, H, [0.2, 0.04], [0.8, 0.96]);
+  pn.classList.add("vl");
+  Object.assign(pn.style, { padding: "16px", gap: "6px" });
+  pn.dataset.panel = "アップグレードパネル";
+  T(pn, "アップグレード", 30);
+  Btn(pn, "閉じる", COL.Cell, { font: 20, h: 48 });
+  const row = (label, cost, ok) => {
+    const r = E(pn, { gap: "8px", alignItems: "center" }, "f hl");
+    const t = T(r, label, 20, { name: `行「${label.slice(0, 16)}」` });
+    t.style.flex = "1 1 0"; t.style.minWidth = 0;
+    Btn(r, cost, ok ? COL.Teal : COL.Cell, { font: 18, h: 44, w: 220, disabled: !ok, name: `価格「${cost}」` });
+    return r;
+  };
+  row(`タップ強化 Lv6 — 1タップ 7 個`, `${jp(4320)} Cr`, true);
+  row(`マルチタップ x3 — 累計タップ 1840/3000`, `${jp(25000)} Cr`, false);
+  row(`グリッド拡張 7x7 → 8x8 (新しい鉱脈が出る)`, `${jp(20000 * 9)} Cr`, false);
+  row(`星のかけら率アップ Lv1`, `★${jp(6)}`, true);
+  row(`クリティカル強化 Lv0`, `★${jp(5)}`, true);
+  row(`全体生産アップ Lv1`, `★${jp(16)}`, false);
+  const header = T(pn, "開拓ツリー", 24);
+  const frontier = 190;
+  const nodes = [
+    ["着陸資金", "脱出後の開始クレジット 20,000 Cr", 1, 1, null],
+    ["設計図の持ち越し", "次の惑星で設備12基まで無料で置き直せる", 0, 1, 120],
+    ["自律制御", "オフライン効率 +10% (最大+30%)", 1, 3, 120],
+    ["留守番", "オフラインと整備の上限 +2時間 (最大+4時間)", 0, 2, 120],
+    ["製品ライン高速化", "製品の生産レート +25% (最大+50%)", 0, 2, 120],
+    ["熟練工", "採掘機・精錬炉が Lv2 で建つ", 1, 1, null],
+    ["船体設計の最適化", "船の必要数 -4% (何度でも購入可・最大10回)", 0, 10, 300],
+  ];
+  let last = header;
+  for (const [name, desc, lv, max, cost] of nodes)
+    last = row(`【開拓】${name} Lv${lv}/${max} — ${desc}`, cost == null ? "MAX" : `開拓データ ${jp(cost)}`, cost != null && frontier >= cost);
+  if (treeNote) pn._treeNote = [header, last];
+}
+
+// ---------------- オーバーレイ: 装飾品 ----------------
+function buildOrnamentPanel(stage) {
+  const pn = panel(stage, COL.Panel, OVERLAY_ALPHA);
+  anchor(pn, W, H, [0.2, 0.04], [0.8, 0.96]);
+  pn.classList.add("vl");
+  Object.assign(pn.style, { padding: "16px", gap: "6px" });
+  pn.dataset.panel = "装飾品パネル (全15種)";
+  T(pn, "装飾品", 30);
+  T(pn, "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
+    "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
+  const list = E(pn, { gap: "4px" }, "f vl");
+  const total = ORN_COUNT_15.reduce((a, b) => a + b, 0);
+  T(list, `手持ち (${total} 個)`, 22);
+  const orow = (o, text, btn, ok) => {
+    const r = E(list, { minHeight: "34px", gap: "8px", alignItems: "center" }, "f hl");
+    const ic = E(r, { width: "30px", height: "30px" }, "f");
+    const im = document.createElement("img"); im.className = "ic"; im.src = ASSETS[`orn_${o[0]}_${o[1]}`];
+    Object.assign(im.style, { left: 0, top: 0, width: "30px", height: "30px" }); ic.appendChild(im);
+    const t = T(r, text, 18, { color: css(lerp(COL.Text, hex(RARITY[o[0]]), 0.45)), name: `装飾品の行「${text.slice(0, 14)}」` });
+    t.style.flex = "1 1 0"; t.style.minWidth = 0;
+    Btn(r, btn, ok ? COL.Teal : COL.Cell, { font: 16, h: 32, w: 110, disabled: !ok });
+  };
+  let kinds = 0;
+  ORN_ALL.forEach((o, i) => { if (ORN_COUNT_15[i] > 0) { kinds++; orow(o, `${ornName(o[0], o[1])}  ×${ORN_COUNT_15[i]}`, "付ける", true); } });
+  T(list, `装着中 (${ATTACHED.length} 個)`, 22);
+  const limit = Math.max(3, Math.min(8, 16 - kinds));
+  let shown = 0;
+  for (const a of ATTACHED) {
+    if (shown >= limit) { T(list, `…ほか ${ATTACHED.length - shown} 個 (マスを選ぶと「飾りを外す」がある)`, 16); break; }
+    shown++;
+    orow(a.orn, `${ornName(a.orn[0], a.orn[1])}  →  ${a.where} [${a.x},${a.y}]`, "外す", true);
+  }
+  Btn(pn, "閉じる", COL.Cell, { font: 20, h: 48 });
+}
+
+// ---------------- オーバーレイ: 不在中レポート ----------------
+function buildReport(stage) {
+  const pn = panel(stage, COL.Panel, OVERLAY_ALPHA);
+  anchor(pn, W, H, [0.25, 0.15], [0.75, 0.85]);
+  pn.classList.add("vl");
+  Object.assign(pn.style, { padding: "16px", gap: "8px" });
+  pn.dataset.panel = "不在中レポート";
+  const lines = [
+    "おかえり！ 8時間12分の間に",
+    `クレジット +${jp(48210)} Cr`,
+    `出荷: ロケット部品 +${jp(212)} / 船体パネル +${jp(168)} / 耐寒船体パネル +${jp(74)}`,
+    `生産: 鉄鉱石 +${jp(21840)}`, `生産: 鉄 +${jp(9120)}`, `生産: 導線 +${jp(6300)}`, `生産: ネジ +${jp(5480)}`, `生産: ボルト +${jp(3960)}`,
+    `整備のおかげで 船の部品 +${jp(96)} (整備なしより +27%)`,
+    `<color=#F0B440>装飾品を見つけた: ${ornName("rare", "smelter")}</color>  (「◆ 装飾品」から付けられる)`,
+    `<color=#F0B440>出荷の中から装飾品を見つけた: ${ornName("normal", "generic")}</color>  (「◆ 装飾品」から付けられる)`,
+  ];
+  // StringBuilder.AppendLine なので末尾にも改行が残る (TMP では空行1つ分の高さになる)
+  T(pn, lines.join("\n") + "\n​", 22, { name: "レポート本文" });
+  Btn(pn, "閉じる", COL.Teal);
+}
+
+// ======================================================================
+// 自動サイズ・はみ出しの診断
+// ======================================================================
+function overflowing(box) {
+  const i = box.firstChild;
+  return i.scrollWidth > i.clientWidth + 0.5 || i.offsetHeight > box.clientHeight + 0.5;
+}
+function autosizeAll(root) {
+  root.querySelectorAll("[data-as-max]").forEach(box => {
+    const min = +box.dataset.asMin, max = +box.dataset.asMax, i = box.firstChild;
+    let fs = max;
+    i.style.fontSize = fs + "px";
+    while (fs > min && overflowing(box)) { fs = Math.max(min, fs - 0.5); i.style.fontSize = fs + "px"; }
+    box._fs = fs;
+  });
+}
+function lineCount(box) {
+  const i = box.firstChild, fs = parseFloat(i.style.fontSize);
+  return Math.round(i.offsetHeight / (fs * 1.3));
+}
+
+function diagnose(stage) {
+  const out = { bad: [], warn: [], ok: [] };
+  const s = view.aspect === 21 ? "21:9" : "16:9";
+  // パネル (VerticalLayoutGroup): 中身の下端が枠の下端を越えるか
+  stage.querySelectorAll("[data-panel]").forEach(p => {
+    const kids = [...p.children].filter(k => k.offsetHeight > 0);
+    const last = kids[kids.length - 1];
+    const pad = parseFloat(getComputedStyle(p).paddingBottom);
+    const bottom = last.offsetTop + last.offsetHeight + pad;
+    const over = bottom - p.clientHeight;
+    if (over > 0.5) {
+      out.bad.push(`<b>${p.dataset.panel}</b>: 中身が枠の下へ <b>${over.toFixed(0)}</b> はみ出す (中身 ${bottom.toFixed(0)} / 枠 ${p.clientHeight.toFixed(0)})`);
+      const line = E(p, { top: (p.clientHeight) + "px" }, "x-panelline");
+      line.innerHTML = `<span>${p.dataset.panel} の下端 (ここから下ははみ出し ${over.toFixed(0)})</span>`;
+    } else out.ok.push(`${p.dataset.panel}: 収まる (余り ${(-over).toFixed(0)})`);
+    if (p._rows) {
+      const avail = p.clientHeight - 24 - (kids[0].offsetHeight + 4) - (kids[1].offsetHeight + 4);
+      out.warn.push(`左カラムの資源行: ${p._rows} 行 (この画面で収まるのは ${Math.floor((avail + 4) / 36)} 行まで。行の高さ 32 + 間隔 4)`);
+    }
+  });
+  // 決まった大きさの文字の枠: はみ出し (自動サイズは下限まで縮めたあと)
+  const seen = new Map();
+  stage.querySelectorAll("[data-fixed]").forEach(box => {
+    if (!overflowing(box)) return;
+    box.classList.add("x-over");
+    const fs = parseFloat(box.firstChild.style.fontSize);
+    const key = box.dataset.name.replace(/「.*」/, "");
+    const msg = `${box.dataset.name}: ${fs}px で ${lineCount(box)} 行・高さ ${box.firstChild.offsetHeight.toFixed(0)} / 枠 ${box.clientHeight.toFixed(0)}`;
+    if (!seen.has(key)) seen.set(key, []);
+    seen.get(key).push(msg);
+  });
+  for (const [, msgs] of seen) {
+    out.bad.push(msgs[0] + (msgs.length > 1 ? ` <i>(同種 ほか ${msgs.length - 1} 件)</i>` : ""));
+  }
+  // 折り返し (はみ出しではないが、1行の想定が2行以上になっているもの)
+  stage.querySelectorAll("[data-watch-wrap]").forEach(box => {
+    const n = lineCount(box);
+    if (n > 1) { box.classList.add("x-wrap"); out.warn.push(`${box.dataset.name}: ${n} 行に折り返す`); }
+  });
+  stage.querySelectorAll("[data-fixed]").forEach(box => {
+    if (box.classList.contains("x-over") || !/^(ボタン|レシピチップ)/.test(box.dataset.name)) return;
+    const n = lineCount(box);
+    if (n > 1) { box.classList.add("x-wrap"); out.warn.push(`${box.dataset.name}: ${n} 行に折り返す (${parseFloat(box.firstChild.style.fontSize)}px)`); }
+  });
+  const center = stage.children[2];
+  out.warn.push(`グリッドのマス: 一辺 ${center._cell.toFixed(1)} (7x7)。左上寄せなので右に ${(center._w - 24 - 7 * center._cell - 36).toFixed(0)} の空き`);
+  // 状態4: 開拓ツリーの節を囲む注記
+  stage.querySelectorAll("[data-panel]").forEach(p => {
+    if (!p._treeNote) return;
+    const [a, b] = p._treeNote;
+    const note = E(p, { left: "8px", right: "8px", top: (a.offsetTop - 6) + "px", height: (b.offsetTop + b.offsetHeight - a.offsetTop + 12) + "px" }, "x-note");
+    note.innerHTML = "<span>注記: 開拓ツリーは独立パネルではなく、アップグレード画面の中の節</span>";
+  });
+
+  const d = document.getElementById("diag");
+  const li = (arr, cls) => arr.map(m => `<li class="${cls}">${m}</li>`).join("");
+  d.innerHTML = `<div><b>状態 ${view.state} / ${s}</b> — 基準単位 ${W}×${H}${view.aspect === 21 ? " (2400×1080 を幅合わせで ×1.25)" : ""}</div>
+    <h3>はみ出し (赤の破線)</h3><ul>${li(out.bad, "bad") || '<li class="ok">なし</li>'}</ul>
+    <h3>注意 (黄の点線ほか)</h3><ul>${li(out.warn, "warn")}</ul>
+    <h3>収まっている枠</h3><ul>${li(out.ok, "ok")}</ul>
+    <h3>このプロトタイプの近似</h3><ul class="note">
+      <li>文字の行の高さは 1.3em で近似 (TMP は実フォントの行送り)。±10% 程度ずれうる。</li>
+      <li>フォントはブラウザの日本語フォント (本体は Inspector の fontAsset)。</li>
+      <li>数値はダミー。文言・並び・大きさ・色は GameUI*.cs のとおり。</li></ul>`;
+  window.__diag = out;
+}
+
+// ======================================================================
+// ステージの拡大縮小とツールバー
+// ======================================================================
+function fitStage() {
+  const wrap = document.getElementById("wrap"), stage = document.getElementById("stage");
+  const k = Math.min(wrap.clientWidth / W, wrap.clientHeight / H);
+  stage.style.transform = `scale(${k})`;
+  stage.style.left = Math.max(0, (wrap.clientWidth - W * k) / 2) + "px";
+  stage.style.top = Math.max(0, (wrap.clientHeight - H * k) / 2) + "px";
+}
+function syncBar() {
+  document.querySelectorAll("[data-state]").forEach(b => b.classList.toggle("on", +b.dataset.state === view.state));
+  document.querySelectorAll("[data-aspect]").forEach(b => b.classList.toggle("on", +b.dataset.aspect === view.aspect));
+  document.querySelectorAll("[data-boost]").forEach(b => b.classList.toggle("on", b.dataset.boost === view.boost));
+  document.getElementById("marksBtn").classList.toggle("on", view.marks);
+}
+document.querySelectorAll("[data-state]").forEach(b => b.onclick = () => { view.state = +b.dataset.state; render(); });
+document.querySelectorAll("[data-aspect]").forEach(b => b.onclick = () => { view.aspect = +b.dataset.aspect; render(); });
+document.querySelectorAll("[data-boost]").forEach(b => b.onclick = () => { view.boost = b.dataset.boost; render(); });
+document.getElementById("marksBtn").onclick = () => { view.marks = !view.marks; render(); };
+window.addEventListener("resize", fitStage);
+render();
+</script>
+</body>
+</html>
