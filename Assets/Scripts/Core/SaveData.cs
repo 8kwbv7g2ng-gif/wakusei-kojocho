@@ -61,6 +61,9 @@ namespace WakuseiKojocho.Core
         public long ornamentTaps;
         public bool hasFoundOrnament;
         public bool ornamentHintShown;
+        // 版5: 中間目標 (この惑星で達成したもの) と一度だけの案内 (表示済み)
+        public List<string> milestonesDone = new List<string>();
+        public List<string> seenHints = new List<string>();
     }
 
     public static partial class SaveFormat
@@ -115,6 +118,10 @@ namespace WakuseiKojocho.Core
             foreach (var kv in s.FrontierUpgrades) d.frontierUpgrades.Add(new UpgradeEntry { key = kv.Key, level = kv.Value });
             foreach (var kv in s.OrnamentInventory) d.ornamentInventory.Add(new OrnamentStackEntry { code = kv.Key, count = kv.Value });
             foreach (var kv in s.CellOrnaments) d.cellOrnaments.Add(new OrnamentCellEntry { cell = kv.Key, code = kv.Value });
+            d.milestonesDone.AddRange(s.MilestonesDone);
+            d.milestonesDone.Sort(StringComparer.Ordinal);
+            d.seenHints.AddRange(s.SeenHints);
+            d.seenHints.Sort(StringComparer.Ordinal);
             return d;
         }
 
@@ -171,6 +178,8 @@ namespace WakuseiKojocho.Core
             if (d.cellOrnaments != null)
                 foreach (var e in d.cellOrnaments)
                     if (Ornament.TryFromCode(e.code, out _)) s.CellOrnaments[e.cell] = e.code;
+            if (d.milestonesDone != null) foreach (var id in d.milestonesDone) s.MilestonesDone.Add(id);
+            if (d.seenHints != null) foreach (var id in d.seenHints) s.SeenHints.Add(id);
             Migrate(s, d.version);
             return s;
         }
