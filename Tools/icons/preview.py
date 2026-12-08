@@ -82,14 +82,23 @@ def sheet(dirs, labels):
 
 
 def background_sheet(before=None, w=640):
-    """惑星ごとの背景を縮小して 2 列に並べる (before があれば先頭に変更前の bg_planet を置く)。"""
+    """惑星ごとの背景を縮小して 2 列に並べる。
+    before が PNG なら先頭に置き、フォルダなら惑星ごとに 変更前 | 変更後 を並べる。"""
     items = []
-    if before:
-        items.append(("before: bg_planet (flat)", before))
-    for i, name in enumerate(PLANETS):
-        f = os.path.join(BGS, "bg_planet.png" if i == 0 else f"bg_planet_{i}.png")
-        if os.path.exists(f):
-            items.append((f"after: {name}", f))
+    name_of = lambda i: "bg_planet.png" if i == 0 else f"bg_planet_{i}.png"
+    if before and os.path.isdir(before):
+        # 変更前の背景のフォルダ: 惑星ごとに 変更前 | 変更後 を横に並べる
+        for i, name in enumerate(PLANETS):
+            b, f = os.path.join(before, name_of(i)), os.path.join(BGS, name_of(i))
+            if os.path.exists(b) and os.path.exists(f):
+                items += [(f"before: {name}", b), (f"after: {name}", f)]
+    else:
+        if before:
+            items.append(("before: bg_planet (flat)", before))
+        for i, name in enumerate(PLANETS):
+            f = os.path.join(BGS, name_of(i))
+            if os.path.exists(f):
+                items.append((f"after: {name}", f))
     h = w // 2
     cols = 2
     rows = (len(items) + cols - 1) // cols
@@ -107,7 +116,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--before", help="比べる変更前のアイコンのフォルダ")
     ap.add_argument("--backgrounds", action="store_true", help="アイコンの代わりに惑星ごとの背景を並べる")
-    ap.add_argument("--before-bg", help="比べる変更前の背景 PNG")
+    ap.add_argument("--before-bg", help="比べる変更前の背景 PNG、または変更前の bg_planet*.png のフォルダ")
     a = ap.parse_args()
     if a.backgrounds:
         background_sheet(a.before_bg).save(BG_OUT, optimize=True)

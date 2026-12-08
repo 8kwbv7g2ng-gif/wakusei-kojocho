@@ -165,15 +165,16 @@ namespace WakuseiKojocho.UnitySide
             SetAnchors((RectTransform)_ornamentPanel.transform, new Vector2(0.2f, 0.04f), new Vector2(0.8f, 0.96f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(_ornamentPanel, PanelColor, OverlayPanelAlpha);
             var layout = _ornamentPanel.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(16, 16, 16, 16);
-            layout.spacing = 6;
+            layout.padding = new RectOffset(OverlayPad, OverlayPad, OverlayPad, OverlayPad);
+            layout.spacing = 9; // 変更前 6
             layout.childForceExpandHeight = false;
             MakeText(_ornamentPanel.transform, "装飾品", 30);
-            MakeText(_ornamentPanel.transform,
+            var desc = MakeText(_ornamentPanel.transform,
                 "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
                 "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
+            desc.color = DimTextColor; // 説明は一歩引かせる (一覧と閉じるボタンを主役に)
             // 一覧はスクロールする (全15種を持つと 21:9 で「閉じる」が画面外に出ていた)。閉じるボタンは一覧の外で常に見える
-            _ornamentList = MakeScrollList(_ornamentPanel.transform, 4, out _ornamentScroll);
+            _ornamentList = MakeScrollList(_ornamentPanel.transform, 6, out _ornamentScroll); // 行の間 (変更前 4)
             MakeButton(_ornamentPanel.transform, "閉じる", CellColor, () => _ornamentPanel.SetActive(false), 20, 48);
             _ornamentPanel.SetActive(false);
         }
@@ -252,11 +253,11 @@ namespace WakuseiKojocho.UnitySide
             var row = new GameObject("OrnamentRow");
             row.transform.SetParent(_ornamentList, false);
             var h = row.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 8;
+            h.spacing = 12; // 変更前 8
             h.childAlignment = TextAnchor.MiddleLeft;
             h.childForceExpandWidth = false;
             h.childForceExpandHeight = false;
-            row.AddComponent<LayoutElement>().minHeight = 34;
+            row.AddComponent<LayoutElement>().minHeight = 38; // 変更前 34
 
             var iconGo = new GameObject("Icon");
             iconGo.transform.SetParent(row.transform, false);
@@ -274,7 +275,7 @@ namespace WakuseiKojocho.UnitySide
             label.color = Color.Lerp(TextColor, IconLibrary.RarityColor(o.Rarity), 0.45f);
             label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
-            var btn = MakeButton(row.transform, buttonLabel, interactable ? AccentTeal : CellColor, onClick, 16, 32);
+            var btn = MakeButton(row.transform, buttonLabel, interactable ? AccentTeal : CellColor, onClick, 16, 34); // 変更前 32
             SetMinWidth(btn, 110, flexible: false);
             btn.interactable = interactable;
         }
