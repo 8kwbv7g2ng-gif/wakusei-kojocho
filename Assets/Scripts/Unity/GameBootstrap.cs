@@ -18,6 +18,8 @@ namespace WakuseiKojocho.UnitySide
 
         private DateTimeOffset _lastSeenUtc;
 
+        private static readonly System.Random DropRng = new System.Random();
+
         private void Awake()
         {
             if (SaveSystem.TryLoad(out var loaded))
@@ -28,6 +30,7 @@ namespace WakuseiKojocho.UnitySide
                 {
                     var report = OfflineProgress.Apply(State, away);
                     if (report.SecondsApplied >= 300) PendingReport = report;
+                    else State.PendingShipDrops.AddRange(report.ShipOrnaments); // レポートを出さない短い不在はバナーで知らせる
                 }
             }
             else
@@ -44,7 +47,7 @@ namespace WakuseiKojocho.UnitySide
             TapSystem.UpdateCombo(State, dt);
             // ごほうびゲージはアプリが前面にある間だけ溜まる (PC で裏に回して動かし続けている間は溜めない)
             if (Application.isFocused) PlayBoost.AddPlayTime(State, dt);
-            FactorySim.Tick(State, dt);
+            FactorySim.Tick(State, dt, dropRng: DropRng); // 自動出荷の装飾品の抽選込み
             _lastSeenUtc = DateTimeOffset.UtcNow;
         }
 
@@ -75,6 +78,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 var report = OfflineProgress.Apply(State, away);
                 if (report.SecondsApplied >= 300) PendingReport = report;
+                    else State.PendingShipDrops.AddRange(report.ShipOrnaments); // レポートを出さない短い不在はバナーで知らせる
                 SaveSystem.Save(State);
             }
         }

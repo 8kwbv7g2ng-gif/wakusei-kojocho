@@ -1,3 +1,5 @@
+using System;
+
 namespace WakuseiKojocho.Core
 {
     /// <summary>
@@ -13,19 +15,29 @@ namespace WakuseiKojocho.Core
     ///   2: 上の方針を正式化。保存形式は 1 と同じ
     ///   3: 装飾品 (所持・装着) とプレイ時間ブースト (ゲージ・対象マス・残り秒) を追加。
     ///      古いセーブには欄が無く既定値 (何も持っていない・ブーストなし) で読むので変換は要らない
+    ///   4: 装飾品の確定ドロップ用に、抽選に数える手動タップの累計・見つけたことがあるか・最初の案内を出したかを追加。
+    ///      版3以前は「装飾品を持っていれば見つけたことがある (案内も済み)」とし、タップ累計は鉱脈タップの累計から始める
+    ///      (持っていなくて 300 回を超えていれば、次のタップで確定ドロップする)
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
-        /// 今は形式の変換が要る版が無いので、何も書き換えない。
+        /// 版4より前: 確定ドロップの状態を、持っている装飾品とタップ累計から作る。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
         {
-            // 例: if (savedVersion < 3) { /* 版3で変えた形式をここで直す */ }
+            if (savedVersion < 4)
+            {
+                bool owns = s.CellOrnaments.Count > 0;
+                foreach (var kv in s.OrnamentInventory) if (kv.Value > 0) owns = true;
+                s.HasFoundOrnament = owns;
+                s.OrnamentHintShown = owns; // すでに持っている人には最初の案内を出さない
+                s.OrnamentTaps = Math.Max(s.OrnamentTaps, s.TotalTaps);
+            }
             return CurrentVersion;
         }
 

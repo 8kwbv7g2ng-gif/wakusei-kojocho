@@ -24,8 +24,9 @@ namespace WakuseiKojocho.Core.Tests
         public void TapChance_Boundary()
         {
             Assert.True(OrnamentDrops.TapHits(0));
-            Assert.True(OrnamentDrops.TapHits(0.000999));
-            Assert.False(OrnamentDrops.TapHits(0.001));
+            Assert.True(OrnamentDrops.TapHits(0.000199));   // 0.02%
+            Assert.False(OrnamentDrops.TapHits(0.0002));
+            Assert.False(OrnamentDrops.TapHits(0.001));     // 旧 0.1% の範囲はもう当たらない
             Assert.False(OrnamentDrops.TapHits(0.5));
         }
 
@@ -66,7 +67,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = TestWorld.Empty();
             // crit(外れ) → 星(外れ) → 装飾品(当たり) → レア度(レア) → 専用(はい) → 対象(精錬炉)
-            var r = TapSystem.TapMine(s, ResourceId.IronOre, new SeqRandom(0.99, 0.99, 0.0005, 0.8, 0.1, 0.3));
+            var r = TapSystem.TapMine(s, ResourceId.IronOre, new SeqRandom(0.99, 0.99, 0.0001, 0.8, 0.1, 0.3));
             Assert.False(r.IsCritical);
             Assert.False(r.GotStarFragment);
             Assert.True(r.FoundOrnament.HasValue);

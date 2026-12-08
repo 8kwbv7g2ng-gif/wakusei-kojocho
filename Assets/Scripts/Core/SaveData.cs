@@ -57,6 +57,10 @@ namespace WakuseiKojocho.Core
         public double rewardGaugeSeconds;
         public int boostCell = -1;
         public double boostSecondsLeft;
+        // 版4: 装飾品の確定ドロップと最初の案内
+        public long ornamentTaps;
+        public bool hasFoundOrnament;
+        public bool ornamentHintShown;
     }
 
     public static partial class SaveFormat
@@ -88,7 +92,10 @@ namespace WakuseiKojocho.Core
                 freePlacements = s.FreePlacements,
                 rewardGaugeSeconds = s.RewardGaugeSeconds,
                 boostCell = s.BoostCell,
-                boostSecondsLeft = s.BoostSecondsLeft
+                boostSecondsLeft = s.BoostSecondsLeft,
+                ornamentTaps = s.OrnamentTaps,
+                hasFoundOrnament = s.HasFoundOrnament,
+                ornamentHintShown = s.OrnamentHintShown
             };
             foreach (var kv in s.AutoSellKeep) d.autoSell.Add(new AutoSellEntry { id = (int)kv.Key, keep = kv.Value });
             foreach (var kv in s.Inventory) d.inventory.Add(new InvEntry { id = (int)kv.Key, amount = kv.Value });
@@ -137,7 +144,10 @@ namespace WakuseiKojocho.Core
                 FreePlacements = d.freePlacements,
                 RewardGaugeSeconds = d.rewardGaugeSeconds,
                 BoostCell = d.boostCell,
-                BoostSecondsLeft = d.boostSecondsLeft
+                BoostSecondsLeft = d.boostSecondsLeft,
+                OrnamentTaps = d.ornamentTaps,
+                HasFoundOrnament = d.hasFoundOrnament,
+                OrnamentHintShown = d.ornamentHintShown
             };
             if (d.autoSell != null) foreach (var e in d.autoSell) s.AutoSellKeep[(ResourceId)e.id] = e.keep;
             if (d.inventory != null) foreach (var e in d.inventory) s.Inventory[(ResourceId)e.id] = e.amount;

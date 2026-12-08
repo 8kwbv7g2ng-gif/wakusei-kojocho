@@ -142,6 +142,8 @@ namespace WakuseiKojocho.Core
             public double HeatRocketShipped;
             /// <summary>長い不在 (8時間以上) から戻ったときに見つけた装飾品 (無ければ null)。</summary>
             public Ornament? FoundOrnament;
+            /// <summary>不在中の自動出荷で見つけた装飾品 (無ければ空)。</summary>
+            public System.Collections.Generic.List<Ornament> ShipOrnaments = new System.Collections.Generic.List<Ornament>();
         }
 
         /// <summary>不在ぶんを進める。8時間以上の不在なら装飾品の抽選もする (rng を省くと共有の乱数)。</summary>
@@ -162,11 +164,13 @@ namespace WakuseiKojocho.Core
             foreach (var kv in counterfactual.Facilities) kv.Value.MaintainedSecondsLeft = 0;
             var cfProduced = new System.Collections.Generic.Dictionary<ResourceId, double>();
 
+            rng ??= TapSystem.Rng;
+            int pendingBefore = s.PendingShipDrops.Count;
             double remaining = applied;
             while (remaining > 0)
             {
                 double dt = Math.Min(step, remaining);
-                FactorySim.Tick(s, dt, offlineMode: true, report.Produced);
+                FactorySim.Tick(s, dt, offlineMode: true, report.Produced, rng);
                 FactorySim.Tick(counterfactual, dt, offlineMode: true, cfProduced);
                 remaining -= dt;
             }
@@ -187,7 +191,10 @@ namespace WakuseiKojocho.Core
             report.ColdHullShipped = s.ShippedColdHullPanels - coldHullBefore;
             report.HeatRocketShipped = s.ShippedHeatRocketParts - heatRocketBefore;
             // 抽選は不在の実時間で判定する (オフライン上限で切られた後の秒数ではない)
-            report.FoundOrnament = OrnamentDrops.RollOffline(s, awaySeconds, rng ?? TapSystem.Rng);
+            // 不在中の出荷で見つけた分はレポートで知らせる (UI のバナーには回さない)
+            for (int i = pendingBefore; i < s.PendingShipDrops.Count; i++) report.ShipOrnaments.Add(s.PendingShipDrops[i]);
+            s.PendingShipDrops.RemoveRange(pendingBefore, s.PendingShipDrops.Count - pendingBefore);
+            report.FoundOrnament = OrnamentDrops.RollOffline(s, awaySeconds, rng);
             return report;
         }
     }

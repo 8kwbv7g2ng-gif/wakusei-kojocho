@@ -94,6 +94,14 @@ namespace WakuseiKojocho.Core
         // 装飾品 (Ornaments.cs)。所持品: 種類 (Ornament.Code) -> 個数。装着: セル -> 種類。脱出しても手持ちに戻って残る
         public Dictionary<int, int> OrnamentInventory = new Dictionary<int, int>();
         public Dictionary<int, int> CellOrnaments = new Dictionary<int, int>();
+        /// <summary>装飾品の抽選に数える手動タップの累計 (鉱脈・設備・手伝い)。確定ドロップの判定に使う。版4で追加。</summary>
+        public long OrnamentTaps;
+        /// <summary>装飾品を1個でも見つけたことがあるか (確定ドロップ・最初の案内の判定)。版4で追加。</summary>
+        public bool HasFoundOrnament;
+        /// <summary>最初の装飾品の案内 (装飾品ボタンから付けられる) を出したか。版4で追加。</summary>
+        public bool OrnamentHintShown;
+        /// <summary>自動出荷で見つけた装飾品のうち、まだ UI が知らせていないもの (セーブ対象外)。</summary>
+        [NonSerialized] public List<Ornament> PendingShipDrops = new List<Ornament>();
 
         // プレイ時間ブースト (PlayBoost)。ゲージは前面にいた秒数 (満タンで止まる)、対象マスと残り秒数
         public double RewardGaugeSeconds;
@@ -163,6 +171,9 @@ namespace WakuseiKojocho.Core
                 AutoSellKeepDefault = AutoSellKeepDefault,
                 FreePlacements = FreePlacements,
                 RewardGaugeSeconds = RewardGaugeSeconds,
+                OrnamentTaps = OrnamentTaps,
+                HasFoundOrnament = HasFoundOrnament,
+                OrnamentHintShown = OrnamentHintShown,
                 BoostCell = BoostCell,
                 BoostSecondsLeft = BoostSecondsLeft,
                 ComboTimer = ComboTimer,

@@ -229,5 +229,42 @@ namespace WakuseiKojocho.UnitySide
             Application.Quit();
 #endif
         }
+
+        // ---------------- 一度だけの案内 (その場ヒント) ----------------
+
+        // 出す順に積む。チュートリアルの吹き出しを借りて1件ずつ出し、「わかった」で閉じる
+        private readonly Queue<string> _hintQueue = new Queue<string>();
+        private string _hintOpen; // 表示中の案内 (無ければ null)
+
+        /// <summary>案内を1件積む。表示済みフラグの管理は呼び出し側 (セーブに持つ)。</summary>
+        private void QueueHint(string text)
+        {
+            if (!string.IsNullOrEmpty(text)) _hintQueue.Enqueue(text);
+        }
+
+        /// <summary>
+        /// 吹き出しに案内を出すか。出していれば true (RefreshTutorial はそれ以上何もしない)。
+        /// 導入 (Welcome) の最中は待つ。それ以外のチュートリアルの段階は自動で進むので、案内を先に出してよい。
+        /// </summary>
+        private bool ShowHintIfAny(GameState s)
+        {
+            if (_hintOpen == null)
+            {
+                if (_hintQueue.Count == 0 || s.TutorialStep == TutorialStep.Welcome) return false;
+                _hintOpen = _hintQueue.Dequeue();
+            }
+            _tutorialBubble.SetActive(true);
+            _tutorialText.text = _hintOpen;
+            _tutorialAckButton.gameObject.SetActive(true);
+            return true;
+        }
+
+        /// <summary>「わかった」で案内を閉じる。閉じたら true。</summary>
+        private bool CloseHint()
+        {
+            if (_hintOpen == null) return false;
+            _hintOpen = null;
+            return true;
+        }
     }
 }
