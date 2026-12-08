@@ -535,8 +535,14 @@ function buildRight(stage, ctx) {
   T(right, `船の完成度 ${(dev * 100).toFixed(0)}%\n` + lines.join("\n"), 20, { name: "船の完成度と内訳" });
   const g = E(right, { height: "18px", background: css(COL.GaugeBack), borderRadius: "8px" }, "f");
   E(g, { left: 0, top: 0, bottom: 0, width: (dev * 100) + "%", background: css(COL.Teal), borderRadius: "8px" });
-  const ms = ctx.complete ? "この惑星の目標 5/5 達成！" : `目標 5/5: 船の完成度25%まで あと ${jp(25 - dev * 100)}%  ★3`;
-  T(right, ms, 18, { color: css(COL.Milestone), name: "目標の行" }).dataset.watchWrap = "1";
+  // 目標の行 (Milestones.NextLine)。いちばん長くなる文言で測る (?ms= で差し替え可)
+  const MS = {
+    long: "目標 5/7: 製品2,600個の出荷まで あと 2,600 個  ★2",
+    excl: "目標 3/7: 惑星専用部品の初出荷まで あと 1 個  ★2",
+    ship: `目標 7/7: 船の完成度25%まで あと ${jp(25 - dev * 100)}%  ★3`,
+  };
+  const ms = ctx.complete ? "この惑星の目標 7/7 達成！" : (MS[params.get("ms")] || MS.long);
+  T(right, ms, 18, { color: css(COL.Milestone), name: "目標の行", oneLine: [14, 18] }).dataset.watchWrap = "1";
   Btn(right, "↑ アップグレード", COL.Teal);
   const confirm = "本当に脱出？ 工場・在庫・クレジットはリセット (開拓データ・恒久強化・装飾品は残る)。もう一度タップで確定";
   Btn(right, ctx.complete ? confirm : "脱出する (船の完成で解放)", COL.Orange, { as: [12, 20], disabled: !ctx.complete, name: "脱出ボタン" });
@@ -716,7 +722,7 @@ function diagnose(stage) {
   out.ok.push(`グリッドのマス: 一辺 ${center._cell.toFixed(1)} (7x7)。中央寄せで左右の余白は各 ${(center._gridLeft).toFixed(0)}`);
   // 1行に収める文字の大きさ (縮んだ大きさを記録)
   stage.querySelectorAll("[data-ellipsis]").forEach(box => {
-    if (!/^(クレジット行|ボタン「(撤去|飾りを外す)」)/.test(box.dataset.name)) return;
+    if (!/^(クレジット行|目標の行|ボタン「(撤去|飾りを外す)」)/.test(box.dataset.name)) return;
     out.ok.push(`${box.dataset.name}: 1行・${parseFloat(box.firstChild.style.fontSize)}px`);
   });
   // スクロールする一覧: 枠に入る行数と、一番下までスクロールしたとき最後の行まで届くか

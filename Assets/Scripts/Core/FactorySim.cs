@@ -501,14 +501,6 @@ namespace WakuseiKojocho.Core
             return earned;
         }
 
-        /// <summary>出荷の優先度 (小さいほど先)。船の部品が最優先。</summary>
-        private static int ShipPriority(ResourceId id) => id switch
-        {
-            ResourceId.RocketPart => 0,
-            ResourceId.HullPanel => 1,
-            _ => 2
-        };
-
         /// <summary>
         /// 船の完成度 0..1 (UI表示名は「船の完成度」。内部名は開拓率のまま)。
         /// 内訳の全項目の合算 (各項目は自分の必要数で頭打ち) で、どれか1つだけ進んでもゲージが動く。

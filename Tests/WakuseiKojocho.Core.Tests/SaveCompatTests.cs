@@ -1,0 +1,130 @@
+using System.Linq;
+using System.Text.Json;
+using WakuseiKojocho.Core;
+using Xunit;
+
+namespace WakuseiKojocho.Core.Tests
+{
+    /// <summary>
+    /// 古い版 (1〜4) のセーブを JSON から読む (第8弾レビュー)。
+    /// 版ごとに「その版のセーブにあった欄だけ」を書いた JSON を作り、SaveData → FromData (移行込み) で読む。
+    ///
+    /// 本体は Unity の JsonUtility で読むが、Core のテストでは System.Text.Json (公開フィールドを読む設定) を使う。
+    /// どちらも JSON に無い欄は触らない。ただし JsonUtility が欄の初期値 (boostCell = -1 など) を残すかは
+    /// Editor で確かめていないので、初期値が 0 や null になった最悪の場合も別のテストで読む。
+    /// </summary>
+    public class SaveCompatTests
+    {
+        private static readonly JsonSerializerOptions Opt = new JsonSerializerOptions { IncludeFields = true };
+
+        private static GameState Load(string json) => SaveFormat.FromData(JsonSerializer.Deserialize<SaveData>(json, Opt));
+
+        private static string Q(string s) => s.Replace('\'', '"');
+
+        // 版1・2 にあった欄 (惑星1の途中。設備1基・在庫・自動売却・アップグレードあり)
+        private static string V1Fields(int version, int planet) => Q(
+            $"'version':{version},'inventory':[{{'id':{(int)ResourceId.IronOre},'amount':1234.5}}],'credits':5000,'frontierData':40,'starFragments':12," +
+            $"'gridSize':6,'facilities':[{{'cell':7,'kind':{(int)FacilityKind.Miner},'recipe':{(int)ResourceId.IronOre},'level':2,'paidAmount':60,'maintainedSeconds':3600}}]," +
+            $"'veins':[{{'cell':7,'resource':{(int)ResourceId.IronOre}}}],'tapPowerLevel':3,'multiTapLevel':1," +
+            "'starUpgrades':[{'key':'star_production','level':2}],'frontierUpgrades':[{'key':'product_rate','level':1}]," +
+            $"'planetIndex':{planet},'shippedRocketParts':900,'shippedHullPanels':1400,'totalPartsProduced':8000,'totalTaps':1000," +
+            $"'manualCounts':[],'totalShippedProducts':2600,'tutorialStep':{(int)TutorialStep.Done},'tutorialAcknowledged':true,'escapeExplained':true," +
+            $"'autoSell':[{{'id':{(int)ResourceId.IronOre},'keep':500}}],'autoSellKeepDefault':100,'freePlacements':0");
+
+        private static string V3Fields(bool withOrnament) => Q(
+            (withOrnament ? "'ornamentInventory':[{'code':0,'count':1}]," : "'ornamentInventory':[],") +
+            "'cellOrnaments':[],'rewardGaugeSeconds':600,'boostCell':-1,'boostSecondsLeft':0");
+
+        private const string V4Fields = "\"ornamentTaps\":250,\"hasFoundOrnament\":false,\"ornamentHintShown\":false";
+
+        [Fact]
+        public void Version1_PlanetOne_ReadsWithCurrentSpec()
+        {
+            var s = Load("{" + V1Fields(1, 1) + "}");
+            Assert.Equal(1, s.PlanetIndex);
+            Assert.Equal(5000, s.Credits);
+            Assert.Equal(1234.5, s.Get(ResourceId.IronOre));
+            Assert.Equal(2, s.Facilities[7].Level);
+            Assert.Equal(500, s.AutoSellKeep[ResourceId.IronOre]);
+            Assert.Equal(2, s.StarUpgrades["star_production"]);
+            Assert.Equal(0, s.ShippedColdHullPanels);                       // 版1には無い欄 → まだ出荷していない
+            Assert.Contains(FactorySim.ShipRequirementBreakdown(s), p => p.Part == ResourceId.ColdHullPanel);
+            Assert.Empty(s.OrnamentInventory);                              // 版3より前 → 装飾品なし
+            Assert.False(PlayBoost.IsActive(s));
+            Assert.False(s.HasFoundOrnament);
+            Assert.Equal(1000, s.OrnamentTaps);                             // タップ累計から始める (300 を超えているので次のタップで確定)
+            Assert.True(OrnamentDrops.GuaranteedDue(s));
+            Assert.Contains(OneTimeHints.FirstEscape, s.SeenHints);         // 惑星1以降 → 脱出済み
+        }
+
+        [Fact]
+        public void Version2_PlanetZero_StartsHintsAndMilestonesFresh()
+        {
+            var s = Load("{" + V1Fields(2, 0) + "}");
+            Assert.Empty(s.SeenHints);
+            Assert.Empty(s.MilestonesDone);
+            // 届いている目標は最初の判定でまとめて達成になり、報酬も出る (6×6・初出荷・製品100・製品2,600・組立機)
+            double before = s.StarFragments;
+            var reached = Milestones.CheckAndReward(s);
+            Assert.Equal(new[] { Milestones.AssemblerUnlock, Milestones.Grid6, Milestones.FirstShipPart, Milestones.Products100, Milestones.Products2600 },
+                reached.Select(m => m.Id).ToArray());
+            Assert.Equal(before + reached.Sum(m => m.StarReward), s.StarFragments);
+            Assert.Empty(Milestones.CheckAndReward(s)); // 二度目は何も出ない
+        }
+
+        [Fact]
+        public void Version3_WithOrnament_CountsAsFound()
+        {
+            var s = Load("{" + V1Fields(3, 0) + "," + V3Fields(withOrnament: true) + "}");
+            Assert.Equal(1, s.OrnamentInventory.Values.Sum());
+            Assert.True(s.HasFoundOrnament);
+            Assert.True(s.OrnamentHintShown);
+            Assert.False(OrnamentDrops.GuaranteedDue(s));
+            Assert.Equal(600, s.RewardGaugeSeconds);
+        }
+
+        [Fact]
+        public void Version4_KeepsOrnamentTapsAsSaved()
+        {
+            var s = Load("{" + V1Fields(4, 2) + "," + V3Fields(withOrnament: false) + "," + V4Fields + "}");
+            Assert.Equal(250, s.OrnamentTaps); // 版4は保存した値をそのまま使う (タップ累計からは作り直さない)
+            Assert.False(OrnamentDrops.GuaranteedDue(s));
+            Assert.Contains(OneTimeHints.FirstEscape, s.SeenHints);
+        }
+
+        [Fact]
+        public void Version5_RoundTrip()
+        {
+            var s = Load("{" + V1Fields(4, 1) + "," + V3Fields(withOrnament: true) + "," + V4Fields + "}");
+            Milestones.CheckAndReward(s);
+            var json = JsonSerializer.Serialize(SaveFormat.ToData(s), Opt);
+            var back = Load(json);
+            Assert.Equal(SaveFormat.CurrentVersion, SaveFormat.ToData(back).version);
+            Assert.Equal(s.MilestonesDone.OrderBy(x => x), back.MilestonesDone.OrderBy(x => x));
+            Assert.Equal(s.SeenHints.OrderBy(x => x), back.SeenHints.OrderBy(x => x));
+            Assert.Equal(s.StarFragments, back.StarFragments);
+            Assert.Equal(s.OrnamentTaps, back.OrnamentTaps);
+            Assert.Equal(json, JsonSerializer.Serialize(SaveFormat.ToData(back), Opt));
+        }
+
+        /// <summary>JsonUtility が欄の初期値を残さなかった場合 (リストは null、数は 0) でも読めて、ブーストも付かない。</summary>
+        [Fact]
+        public void MissingFields_AsZeroOrNull_StillLoad()
+        {
+            var d = new SaveData
+            {
+                version = 2, planetIndex = 0, gridSize = 5,
+                inventory = null, facilities = null, veins = null, starUpgrades = null, frontierUpgrades = null,
+                manualCounts = null, autoSell = null, ornamentInventory = null, cellOrnaments = null,
+                milestonesDone = null, seenHints = null,
+                boostCell = 0, boostSecondsLeft = 0, autoSellKeepDefault = 0
+            };
+            var s = SaveFormat.FromData(d);
+            Assert.False(PlayBoost.IsActive(s));
+            Assert.Equal(1.0, PlayBoost.Multiplier(s, 0));
+            Assert.Equal(100, s.AutoSellKeepDefault);
+            Assert.Empty(s.Facilities);
+            Assert.Empty(s.SeenHints);
+        }
+    }
+}
