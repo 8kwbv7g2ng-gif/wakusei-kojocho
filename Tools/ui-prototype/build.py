@@ -2,7 +2,7 @@
 """
 UI プロトタイプ (確認用) のビルド。
 
-template.html の "__ASSETS__" を、Assets/Resources のアイコン (縮小 PNG) と背景 (縮小 JPEG) を
+template.html の "__ASSETS__" を、Assets/Resources のアイコン (縮小 PNG) と惑星ごとの背景 (縮小 JPEG) を
 base64 で埋め込んだ JSON に置き換えて、外部依存のない単一ファイル index.html を作る。
 本体のアイコンを差し替えたら、これを再実行すれば index.html も追従する。
 
@@ -33,8 +33,10 @@ def main():
     for path in sorted((ROOT / "Assets/Resources/Icons").glob("*.png")):
         img = Image.open(path).convert("RGBA").resize((ICON_PX, ICON_PX), Image.LANCZOS)
         assets[path.stem] = data_uri(img, "PNG", optimize=True)
-    bg = Image.open(ROOT / "Assets/Resources/Backgrounds/bg_planet.png").convert("RGB").resize(BG_SIZE, Image.LANCZOS)
-    assets["bg_planet"] = data_uri(bg, "JPEG", quality=78)
+    # 背景: bg_planet (惑星0・共通) と、あれば惑星ごとの bg_planet_{i} (IconLibrary.Background(i) と同じ名前)
+    for path in sorted((ROOT / "Assets/Resources/Backgrounds").glob("bg_planet*.png")):
+        bg = Image.open(path).convert("RGB").resize(BG_SIZE, Image.LANCZOS)
+        assets[path.stem] = data_uri(bg, "JPEG", quality=78)
 
     template = (HERE / "template.html").read_text("utf-8")
     marker = '"__ASSETS__"'
