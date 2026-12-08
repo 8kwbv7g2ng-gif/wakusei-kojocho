@@ -28,6 +28,7 @@ namespace WakuseiKojocho.UnitySide
 
         private GameObject _ornamentPanel;
         private Transform _ornamentList;
+        private ScrollRect _ornamentScroll;
         /// <summary>付けるマスを選んでいる装飾品 (null = 装着モードではない)。</summary>
         private Ornament? _attachPick;
 
@@ -165,12 +166,8 @@ namespace WakuseiKojocho.UnitySide
             MakeText(_ornamentPanel.transform,
                 "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
                 "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
-            var list = new GameObject("OrnamentList");
-            list.transform.SetParent(_ornamentPanel.transform, false);
-            var listLayout = list.AddComponent<VerticalLayoutGroup>();
-            listLayout.spacing = 4;
-            listLayout.childForceExpandHeight = false;
-            _ornamentList = list.transform;
+            // 一覧はスクロールする (全15種を持つと 21:9 で「閉じる」が画面外に出ていた)。閉じるボタンは一覧の外で常に見える
+            _ornamentList = MakeScrollList(_ornamentPanel.transform, 4, out _ornamentScroll);
             MakeButton(_ornamentPanel.transform, "閉じる", CellColor, () => _ornamentPanel.SetActive(false), 20, 48);
             _ornamentPanel.SetActive(false);
         }
@@ -184,6 +181,7 @@ namespace WakuseiKojocho.UnitySide
             if (_upgradePanel != null) _upgradePanel.SetActive(false);
             RefreshOrnamentPanel();
             _ornamentPanel.SetActive(true);
+            ScrollToTop(_ornamentScroll);
             _ornamentPanel.transform.SetAsLastSibling();
             if (_tooltip != null) _tooltip.SetAsLastSibling();
         }
@@ -439,20 +437,21 @@ namespace WakuseiKojocho.UnitySide
             var attached = Ornaments.AttachedAt(s, cell);
             if (attached.HasValue)
             {
-                MakeButton(_recipeChips, "飾りを外す", CellColor, () =>
+                var detach = MakeButton(_recipeChips, "飾りを外す", CellColor, () =>
                 {
                     if (Ornaments.Detach(s, cell)) ShowBanner($"「{attached.Value.Name}」を外した (手持ちに戻った)", 2f);
                     RefreshInfo();
                     RefreshCellLabels();
                     if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();
                 }, 16);
+                FitOneLine(detach, 11, 16); // チップ幅 (約85) で「飾りを外／す」と折り返していたので1行で縮める
                 return;
             }
             foreach (var o in Ornament.All)
             {
                 if (Ornaments.Count(s, o) > 0 && o.CanAttachTo(fac.Kind))
                 {
-                    MakeButton(_recipeChips, "飾りを付ける", CellColor, OpenOrnamentPanel, 16);
+                    FitOneLine(MakeButton(_recipeChips, "飾りを付ける", CellColor, OpenOrnamentPanel, 16), 11, 16); // 折り返して「飾りを付け／る」にならないように
                     return;
                 }
             }

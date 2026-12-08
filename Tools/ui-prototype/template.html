@@ -15,6 +15,8 @@
    - TMP の文字は折り返しあり・はみ出しは切らない (Overflow)。自動サイズ (enableAutoSizing) は min〜max の範囲で
      枠に収まるまで縮める処理を JS で写す。行の高さは TMP の実フォント次第なので 1.3em で近似。
    - ボタンの押せない状態 (interactable=false) は Unity 既定の disabledColor (0.784, 0.784, 0.784, 0.5) を掛ける。
+   - スクロールする一覧 (GameUI.Scroll.cs の MakeScrollList: ScrollRect + RectMask2D、はみ出すときだけ幅10のバー + 間隔4) は
+     CSS の overflow-y: auto で写す。1行に収める文字 (FitOneLine: 折り返さず縮め、入らなければ「…」) は nowrap + ellipsis で写す。
 -->
 <style>
   html, body { margin: 0; height: 100%; background: #0c0f12; color: #d8d8d8;
@@ -44,6 +46,12 @@
   .hl { display: flex; flex-direction: row; }
   img.ic { position: absolute; object-fit: contain; pointer-events: none; }
   .ring { position: absolute; pointer-events: none; }
+  /* スクロールする一覧 (ScrollRect)。バーは幅10 + 本文との間隔4 */
+  .sl { flex: 1 1 0; min-height: 60px; overflow-y: auto; overflow-x: hidden; }
+  .sl::-webkit-scrollbar { width: 14px; }
+  .sl::-webkit-scrollbar-track { background: rgba(0,0,0,0.30); border-left: 4px solid transparent; background-clip: padding-box; border-radius: 5px; }
+  .sl::-webkit-scrollbar-thumb { background: rgba(232,227,217,0.55); border-left: 4px solid transparent; background-clip: padding-box; border-radius: 5px; }
+  .slc { display: flex; flex-direction: column; align-items: stretch; }
   @keyframes pulse { 0% { opacity: 1; } 50% { opacity: .55; } 100% { opacity: 1; } }
   .pulse { animation: pulse 1.4s ease-in-out infinite; }
   body.noanim .pulse { animation: none; }
@@ -224,6 +232,7 @@ function rich(s) {
  * TMP の文字。box = 文字の枠 (abs: 親に対するアンカー配置 / それ以外はレイアウトの子)。
  * o.align: "left" (TMP の Left = 左上) / "center" (中央・上下中央) / "tr" (右上)
  * o.as: [min, max] 自動サイズ。o.fixed: 枠の大きさが決まっている (はみ出しを調べる)。o.name: 診断での名前
+ * o.oneLine: [min, max] 1行に収める (FitOneLine: 折り返さず縮め、入らなければ「…」)
  */
 function T(parent, str, size, o = {}) {
   const box = E(parent, {}, (o.abs ? "u" : "f") + " tb");
@@ -233,6 +242,11 @@ function T(parent, str, size, o = {}) {
     fontWeight: o.bold ? "700" : "400" }, "ti");
   if (o.outline) inner.style.textShadow = o.outline;
   inner.innerHTML = rich(str);
+  if (o.oneLine) {
+    Object.assign(inner.style, { whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" });
+    box.dataset.ellipsis = "1";
+    o.as = o.oneLine;
+  }
   if (o.as) { box.dataset.asMin = o.as[0]; box.dataset.asMax = o.as[1]; }
   if (o.fixed) box.dataset.fixed = "1";
   if (o.name) box.dataset.name = o.name;
@@ -283,9 +297,10 @@ function Btn(parent, label, color, o = {}) {
     i.className = "ic"; i.src = ASSETS[o.iconTop.key] || "";
     Object.assign(i.style, { left: "50%", top: "4px", width: "34px", height: "34px", transform: "translateX(-50%)", opacity: o.iconTop.alpha ?? 1 });
     b.appendChild(i);
-    L = 2; R = 2; Tp = 38; Bt = 2; as = [9, 15];
+    L = 2; R = 2; Tp = 38; Bt = 2; as = null;
   }
-  const t = T(b, label, font, { abs: true, align: "center", as, fixed: true, name: o.name || `ボタン「${label.slice(0, 18)}」`, color: o.labelColor });
+  const oneLine = o.iconTop ? [9, 15] : o.oneLine;
+  const t = T(b, label, font, { abs: true, align: "center", as, oneLine, fixed: true, name: o.name || `ボタン「${label.slice(0, 18)}」`, color: o.labelColor });
   Object.assign(t.style, { left: L + "px", right: R + "px", top: Tp + "px", bottom: Bt + "px" });
   if (o.keyHint) {
     const k = T(b, o.keyHint, 13, { abs: true, align: "tr", color: css(COL.Text, 0.55) });
@@ -294,6 +309,13 @@ function Btn(parent, label, color, o = {}) {
   if (o.selected) ring(b, COL.Select, 3, 0);
   if (o.switchFrame) ring(b, COL.Switch, 3, 4);
   return b;
+}
+
+/** GameUI.MakeScrollList: 親の縦並びの残りの高さを全部使う一覧。戻り値 (中身) に行を足す。 */
+function scrollList(parent, gap, name) {
+  const v = E(parent, {}, "f sl");
+  v.dataset.scroll = name;
+  return E(v, { gap: gap + "px" }, "f slc");
 }
 
 // ======================================================================
@@ -352,6 +374,7 @@ function buildLeft(stage) {
   const kl = T(keep, `自動売却の残量: ${jp(100)}`, 16);
   kl.style.flex = "1 1 auto";
   Btn(keep, "残量変更", COL.Cell, { font: 16, h: 30, grow: true });
+  const list = scrollList(left, 4, "資源リスト");
 
   // 行: 減っている資源 (赤) を上へ、同じ組はカタログ順
   const order = RES.map((r, i) => ({ id: r[0], name: r[1], tier: r[2], i, amt: (STOCK[r[0]] || [0, 0])[0], rt: (STOCK[r[0]] || [0, 0])[1] }));
@@ -365,7 +388,7 @@ function buildLeft(stage) {
   for (const r of order) {
     if (!(r.amt > 0 || r.tier === 0)) continue; // 在庫ありか原料だけ出す
     rows++;
-    const row = E(left, { minHeight: "32px", padding: "2px 4px 2px 38px", gap: "6px", alignItems: "center",
+    const row = E(list, { minHeight: "32px", padding: "2px 4px 2px 38px", gap: "6px", alignItems: "center",
       background: "rgba(255,255,255,0.04)", borderRadius: "6px" }, "f hl");
     const ic = document.createElement("img");
     ic.className = "ic"; ic.src = ASSETS["res_" + r.id] || "";
@@ -381,7 +404,6 @@ function buildLeft(stage) {
       Btn(row, on ? "自動ON" : "自動", on ? COL.Teal : COL.Cell, { font: 15, h: 26, minW: 64, selected: on });
     }
   }
-  left._rows = rows;
 }
 
 // ---------------- 中央カラム: グリッド・パレット・情報・チップ ----------------
@@ -397,7 +419,10 @@ function buildCenter(stage, ctx) {
   const availW = gridArea._w - 24 - 6 * (n - 1), availH = gridArea._h - 24 - 6 * (n - 1);
   const cell = Math.max(24, Math.min(Math.min(availW, availH) / n, 120));
   center._cell = cell;
-  const grid = E(gridArea, { left: "12px", top: "12px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
+  // GridLayoutGroup.childAlignment = UpperCenter: 横の余りを左右に分ける
+  const gridW = n * cell + 6 * (n - 1);
+  center._gridLeft = 12 + (gridArea._w - 24 - gridW) / 2;
+  const grid = E(gridArea, { left: center._gridLeft + "px", top: "12px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
     gridAutoRows: cell + "px", gap: "6px" });
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) buildCell(grid, GRID[y][x], cell, ctx);
 
@@ -415,15 +440,16 @@ function buildCenter(stage, ctx) {
   const ornTxt = `  /  ◆${ornName("epic", "assembler")}`;
   let infoText;
   if (ctx.complete) infoText = "船の部品がすべて揃った！「脱出する」で次の惑星へ";
-  else infoText = `組立 ${RNAME[sel.recipe]} Lv${sel.lv} +${sel.bonus}% ${sel.st}  /  強化: ${jp(15200)} Cr  稼働率 100%  /  整備あと 3.2h (オフラインでも高効率)${ornTxt}`;
+  // 名前の側には整備の残りを入れない (後ろの「整備あと …」と二重になっていた)
+  else infoText = `組立 ${RNAME[sel.recipe]} Lv${sel.lv} +${sel.bonus}%  /  強化: ${jp(15200)} Cr  稼働率 100%  /  整備あと 3.2h (オフラインでも高効率)${ornTxt}`;
   info.firstChild.innerHTML = rich(infoText);
 
   // チップ (0.05〜0.14): 強化・撤去・飾りを外す + 組立機のレシピ
   const chips = E(center, { padding: "6px 12px", gap: "6px", alignItems: "stretch" }, "u hl");
   anchor(chips, cw, ch, [0, 0.05], [1, 0.14]);
   Btn(chips, "強化", COL.Teal, { font: 16, grow: true, stretchH: true });
-  Btn(chips, "撤去", COL.Orange, { font: 16, grow: true, stretchH: true });
-  Btn(chips, "飾りを外す", COL.Cell, { font: 16, grow: true, stretchH: true });
+  Btn(chips, "撤去", COL.Orange, { font: 16, grow: true, stretchH: true, oneLine: [11, 16] });
+  Btn(chips, "飾りを外す", COL.Cell, { font: 16, grow: true, stretchH: true, oneLine: [11, 16] });
   for (const id of ASSEMBLER_RECIPES) {
     const on = id === sel.recipe, grey = GREYED.has(id);
     Btn(chips, RNAME[id], on ? COL.Teal : COL.Cell, { font: 16, grow: true, stretchH: true, selected: on, disabled: grey,
@@ -496,7 +522,7 @@ function buildRight(stage, ctx) {
   right.dataset.panel = "右カラム";
   const frontier = 190, stars = 12;
   T(right, "惑星工場長 — グレイシア", 24, { name: "惑星名", wrapInfo: true });
-  T(right, `${jp(ctx.complete ? 214300 : 85420)} Cr   ★${stars}   開拓データ ${frontier}`, 30, { name: "クレジット行" }).dataset.watchWrap = "1";
+  T(right, `${jp(ctx.complete ? 214300 : 85420)} Cr   ★${stars}   開拓データ ${frontier}`, 30, { name: "クレジット行", oneLine: [18, 30], fixed: true }).dataset.watchWrap = "1";
   let done = 0, total = 0;
   const lines = SHIP.map(p => {
     const shipped = ctx.complete ? p.need + 130 : p.mid;
@@ -535,8 +561,9 @@ function buildUpgrade(stage, treeNote) {
   pn.dataset.panel = "アップグレードパネル";
   T(pn, "アップグレード", 30);
   Btn(pn, "閉じる", COL.Cell, { font: 20, h: 48 });
+  const list = scrollList(pn, 6, "アップグレードの一覧");
   const row = (label, cost, ok) => {
-    const r = E(pn, { gap: "8px", alignItems: "center" }, "f hl");
+    const r = E(list, { gap: "8px", alignItems: "center" }, "f hl");
     const t = T(r, label, 20, { name: `行「${label.slice(0, 16)}」` });
     t.style.flex = "1 1 0"; t.style.minWidth = 0;
     Btn(r, cost, ok ? COL.Teal : COL.Cell, { font: 18, h: 44, w: 220, disabled: !ok, name: `価格「${cost}」` });
@@ -548,7 +575,7 @@ function buildUpgrade(stage, treeNote) {
   row(`星のかけら率アップ Lv1`, `★${jp(6)}`, true);
   row(`クリティカル強化 Lv0`, `★${jp(5)}`, true);
   row(`全体生産アップ Lv1`, `★${jp(16)}`, false);
-  const header = T(pn, "開拓ツリー", 24);
+  const header = T(list, "開拓ツリー", 24);
   const frontier = 190;
   const nodes = [
     ["着陸資金", "脱出後の開始クレジット 20,000 Cr", 1, 1, null],
@@ -562,7 +589,7 @@ function buildUpgrade(stage, treeNote) {
   let last = header;
   for (const [name, desc, lv, max, cost] of nodes)
     last = row(`【開拓】${name} Lv${lv}/${max} — ${desc}`, cost == null ? "MAX" : `開拓データ ${jp(cost)}`, cost != null && frontier >= cost);
-  if (treeNote) pn._treeNote = [header, last];
+  if (treeNote) list._treeNote = [header, last];
 }
 
 // ---------------- オーバーレイ: 装飾品 ----------------
@@ -575,7 +602,7 @@ function buildOrnamentPanel(stage) {
   T(pn, "装飾品", 30);
   T(pn, "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
     "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップや長い放置でまれに見つかる", 16);
-  const list = E(pn, { gap: "4px" }, "f vl");
+  const list = scrollList(pn, 4, "装飾品の一覧");
   const total = ORN_COUNT_15.reduce((a, b) => a + b, 0);
   T(list, `手持ち (${total} 個)`, 22);
   const orow = (o, text, btn, ok) => {
@@ -616,8 +643,7 @@ function buildReport(stage) {
     `<color=#F0B440>装飾品を見つけた: ${ornName("rare", "smelter")}</color>  (「◆ 装飾品」から付けられる)`,
     `<color=#F0B440>出荷の中から装飾品を見つけた: ${ornName("normal", "generic")}</color>  (「◆ 装飾品」から付けられる)`,
   ];
-  // StringBuilder.AppendLine なので末尾にも改行が残る (TMP では空行1つ分の高さになる)
-  T(pn, lines.join("\n") + "\n​", 22, { name: "レポート本文" });
+  T(pn, lines.join("\n"), 22, { name: "レポート本文" }); // 末尾の空行は TrimEnd で除いた
   Btn(pn, "閉じる", COL.Teal);
 }
 
@@ -657,15 +683,15 @@ function diagnose(stage) {
       const line = E(p, { top: (p.clientHeight) + "px" }, "x-panelline");
       line.innerHTML = `<span>${p.dataset.panel} の下端 (ここから下ははみ出し ${over.toFixed(0)})</span>`;
     } else out.ok.push(`${p.dataset.panel}: 収まる (余り ${(-over).toFixed(0)})`);
-    if (p._rows) {
-      const avail = p.clientHeight - 24 - (kids[0].offsetHeight + 4) - (kids[1].offsetHeight + 4);
-      out.warn.push(`左カラムの資源行: ${p._rows} 行 (この画面で収まるのは ${Math.floor((avail + 4) / 36)} 行まで。行の高さ 32 + 間隔 4)`);
-    }
   });
   // 決まった大きさの文字の枠: はみ出し (自動サイズは下限まで縮めたあと)
   const seen = new Map();
   stage.querySelectorAll("[data-fixed]").forEach(box => {
     if (!overflowing(box)) return;
+    if (box.dataset.ellipsis) { // 1行に収める文字: 下限まで縮めても入らなければ「…」で省略 (はみ出しではない)
+      out.warn.push(`${box.dataset.name}: ${parseFloat(box.firstChild.style.fontSize)}px でも入らず「…」で省略`);
+      return;
+    }
     box.classList.add("x-over");
     const fs = parseFloat(box.firstChild.style.fontSize);
     const key = box.dataset.name.replace(/「.*」/, "");
@@ -687,9 +713,43 @@ function diagnose(stage) {
     if (n > 1) { box.classList.add("x-wrap"); out.warn.push(`${box.dataset.name}: ${n} 行に折り返す (${parseFloat(box.firstChild.style.fontSize)}px)`); }
   });
   const center = stage.children[2];
-  out.warn.push(`グリッドのマス: 一辺 ${center._cell.toFixed(1)} (7x7)。左上寄せなので右に ${(center._w - 24 - 7 * center._cell - 36).toFixed(0)} の空き`);
+  out.ok.push(`グリッドのマス: 一辺 ${center._cell.toFixed(1)} (7x7)。中央寄せで左右の余白は各 ${(center._gridLeft).toFixed(0)}`);
+  // 1行に収める文字の大きさ (縮んだ大きさを記録)
+  stage.querySelectorAll("[data-ellipsis]").forEach(box => {
+    if (!/^(クレジット行|ボタン「(撤去|飾りを外す)」)/.test(box.dataset.name)) return;
+    out.ok.push(`${box.dataset.name}: 1行・${parseFloat(box.firstChild.style.fontSize)}px`);
+  });
+  // スクロールする一覧: 枠に入る行数と、一番下までスクロールしたとき最後の行まで届くか
+  out.scroll = [];
+  stage.querySelectorAll("[data-scroll]").forEach(v => {
+    const c = v.firstChild, rows = [...c.children].filter(k => k.offsetHeight > 0 && !k.classList.contains("x-note"));
+    const viewH = v.clientHeight, contentH = c.offsetHeight;
+    const visible = rows.filter(k => k.offsetTop + k.offsetHeight <= viewH + 0.5).length;
+    v.scrollTop = v.scrollHeight;
+    const lastRow = rows[rows.length - 1];
+    const reach = lastRow.offsetTop + lastRow.offsetHeight - v.scrollTop <= viewH + 0.5;
+    v.scrollTop = 0;
+    const scrolls = contentH > viewH + 0.5;
+    const rec = { name: v.dataset.scroll, viewH: Math.round(viewH), contentH: Math.round(contentH), rows: rows.length, visible, scrolls, reach };
+    out.scroll.push(rec);
+    const msg = `${rec.name}: 表示 ${rec.viewH} / 中身 ${rec.contentH} — ${rec.rows} 行中 ${visible} 行が見えている` +
+      (scrolls ? `。スクロールあり、一番下までスクロールすると最後の行に${reach ? "届く" : "<b>届かない</b>"}` : "。スクロール不要");
+    (reach ? out.ok : out.bad).push(msg);
+  });
+  // 閉じるボタン: 画面 (基準単位 0〜H) の中にあるか
+  out.close = [];
+  const k = window.__k || 1, top0 = stage.getBoundingClientRect().top;
+  stage.querySelectorAll('[data-name="ボタン「閉じる」"]').forEach(t => {
+    const b = t.parentElement, r = b.getBoundingClientRect();
+    const y0 = (r.top - top0) / k, y1 = (r.bottom - top0) / k;
+    const panelName = b.closest("[data-panel]").dataset.panel;
+    const inside = y0 >= 0 && y1 <= H + 0.5;
+    out.close.push({ panel: panelName, top: Math.round(y0), bottom: Math.round(y1), inside });
+    (inside ? out.ok : out.bad).push(`${panelName} の「閉じる」: y ${y0.toFixed(0)}〜${y1.toFixed(0)} (画面の高さ ${H}) — ${inside ? "画面内" : "<b>画面外</b>"}`);
+  });
+  if (params.get("scroll") === "bottom") stage.querySelectorAll("[data-scroll]").forEach(v => v.scrollTop = v.scrollHeight);
   // 状態4: 開拓ツリーの節を囲む注記
-  stage.querySelectorAll("[data-panel]").forEach(p => {
+  stage.querySelectorAll("[data-scroll] > .slc").forEach(p => {
     if (!p._treeNote) return;
     const [a, b] = p._treeNote;
     const note = E(p, { left: "8px", right: "8px", top: (a.offsetTop - 6) + "px", height: (b.offsetTop + b.offsetHeight - a.offsetTop + 12) + "px" }, "x-note");
@@ -716,6 +776,7 @@ function fitStage() {
   const wrap = document.getElementById("wrap"), stage = document.getElementById("stage");
   const k = Math.min(wrap.clientWidth / W, wrap.clientHeight / H);
   stage.style.transform = `scale(${k})`;
+  window.__k = k;
   stage.style.left = Math.max(0, (wrap.clientWidth - W * k) / 2) + "px";
   stage.style.top = Math.max(0, (wrap.clientHeight - H * k) / 2) + "px";
 }

@@ -68,6 +68,7 @@ namespace WakuseiKojocho.UnitySide
         private Transform _recipeChips;
         private GameObject _upgradePanel;
         private Transform _upgradeList;
+        private ScrollRect _upgradeScroll;
         private TextMeshProUGUI _tutorialText;
         private GameObject _tutorialBubble;
         private Button _tutorialAckButton;
@@ -291,9 +292,8 @@ namespace WakuseiKojocho.UnitySide
                 var lrt = (RectTransform)label.transform;
                 lrt.offsetMax = new Vector2(-2, -(size + 4));
                 lrt.offsetMin = new Vector2(2, 2);
-                label.enableAutoSizing = true;
-                label.fontSizeMin = 9;
-                label.fontSizeMax = 15;
+                // 2行に折り返すと「採掘ドロー／ン」のように単語の途中で切れるので、1行のまま縮める (入らなければ「…」)
+                FitOneLine(label, 9, 15);
             }
             return img;
         }
@@ -382,7 +382,6 @@ namespace WakuseiKojocho.UnitySide
             leftLayout.padding = new RectOffset(12, 12, 12, 12);
             leftLayout.spacing = 4;
             leftLayout.childForceExpandHeight = false;
-            _resourceList = left.transform;
             // 自動売却の残量 (全資源共通)。タップで 50/100/500/1000 を巡回
             var keepRow = new GameObject("KeepRow");
             keepRow.transform.SetParent(left.transform, false);
@@ -390,6 +389,8 @@ namespace WakuseiKojocho.UnitySide
             keepLayout.spacing = 6; keepLayout.childForceExpandHeight = false;
             _keepLabel = MakeText(keepRow.transform, "", 16);
             MakeButton(keepRow.transform, "残量変更", CellColor, CycleAutoSellKeep, 16, 30);
+            // 資源の行はスクロールする一覧に入れる (中盤は28行ほどになり、縦に収まらない)。見出しと残量の行は固定
+            _resourceList = MakeScrollList(left.transform, 4, out _);
 
             // 中央カラム: グリッド
             var center = MakePanel(root, PanelColor);
@@ -401,6 +402,8 @@ namespace WakuseiKojocho.UnitySide
             gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             gridLayout.spacing = new Vector2(6, 6);
             gridLayout.padding = new RectOffset(12, 12, 12, 12);
+            // 横に余る幅 (16:9 で約190、21:9 で約340) を左右に分ける。マスの判定はレイキャストなので位置が動いても変わらない
+            gridLayout.childAlignment = TextAnchor.UpperCenter;
             _gridRoot = gridGo.transform;
             // ベルトのドラッグ配置: マス (Button) で始まったドラッグは親のこのグリッドに届く。
             // ベルト選択中以外は無効にしておく (無効ならドラッグの受け手にならず、ボタンのタップは従来どおり)
@@ -446,6 +449,8 @@ namespace WakuseiKojocho.UnitySide
             rightLayout.childForceExpandHeight = false;
             _planetText = MakeText(right.transform, "", 24);
             _creditsText = MakeText(right.transform, "", 30);
+            // 10万 Cr 以上 (例 21.43万) で2行に折り返し「開拓データ / 190」と切れていたので、1行に収まるまで縮める
+            FitOneLine(_creditsText, 18, 30);
             _devText = MakeText(right.transform, "", 20);
             // 船の完成度ゲージ (文字の数値はそのまま残し、ひと目で分かるバーを足す)
             var gauge = MakePanel(right.transform, new Color(0.09f, 0.13f, 0.17f));
@@ -488,9 +493,10 @@ namespace WakuseiKojocho.UnitySide
             upLayout.padding = new RectOffset(16, 16, 16, 16);
             upLayout.spacing = 6;
             upLayout.childForceExpandHeight = false;
-            _upgradeList = _upgradePanel.transform;
-            MakeText(_upgradeList, "アップグレード", 30);
-            MakeButton(_upgradeList, "閉じる", CellColor, () => _upgradePanel.SetActive(false), 20, 48);
+            MakeText(_upgradePanel.transform, "アップグレード", 30);
+            MakeButton(_upgradePanel.transform, "閉じる", CellColor, () => _upgradePanel.SetActive(false), 20, 48);
+            // 行 (基本6行 + 開拓ツリー7行) はスクロールする一覧に入れる (21:9 では最後の行が画面外に出ていた)
+            _upgradeList = MakeScrollList(_upgradePanel.transform, 6, out _upgradeScroll);
             _upgradePanel.SetActive(false);
 
             // チュートリアルの吹き出し (下部)
@@ -586,7 +592,7 @@ namespace WakuseiKojocho.UnitySide
             foreach (var o in r.ShipOrnaments)
                 sb.AppendLine($"<color=#F0B440>出荷の中から装飾品を見つけた: {o.Name}</color>  (「◆ 装飾品」から付けられる)");
             if (r.FoundOrnament.HasValue || r.ShipOrnaments.Count > 0) MaybeQueueOrnamentHint(State);
-            _reportText.text = sb.ToString();
+            _reportText.text = sb.ToString().TrimEnd(); // AppendLine の最後の改行で、閉じるボタンの上に空行が出ていた
             _reportPanel.SetActive(true);
         }
 
@@ -867,7 +873,7 @@ namespace WakuseiKojocho.UnitySide
         /// 設備の状態の一言 (手伝い中 / 材料不足 / 未接続 / 鉱脈違い / hint / 整備の残り)。無ければ空文字。
         /// hint は「必要数に届いた船部品を作っている → レシピ切替」の促し (SwitchHint)。止まっている理由より後、整備より先。
         /// </summary>
-        private static string StateText(PlacedFacility f, string hint = "")
+        private static string StateText(PlacedFacility f, string hint = "", bool includeMaintenance = true)
         {
             if (f.HelpSecondsLeft > 0) return $"{Glyph.Help}手伝い中";
             if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
@@ -875,11 +881,11 @@ namespace WakuseiKojocho.UnitySide
             if (f.Stall == StallReason.NotConnected) return $"{Glyph.Warn}未接続";
             if (f.Stall == StallReason.WrongVein) return $"{Glyph.Warn}鉱脈違い";
             if (!string.IsNullOrEmpty(hint)) return hint;
-            if (f.MaintainedSecondsLeft > 0) return $"整備 {FormatDuration(f.MaintainedSecondsLeft)}";
+            if (includeMaintenance && f.MaintainedSecondsLeft > 0) return $"整備 {FormatDuration(f.MaintainedSecondsLeft)}";
             return "";
         }
 
-        private string FacilityLabel(GameState s, int cell, PlacedFacility f)
+        private string FacilityLabel(GameState s, int cell, PlacedFacility f, bool includeMaintenance = true)
         {
             string kind = f.Kind switch
             {
@@ -895,7 +901,7 @@ namespace WakuseiKojocho.UnitySide
             string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $"\nLv{f.Level}" : "";
             double bonus = s != null ? FactorySim.AdjacencyBonus(s, cell) : 0;
             string bonusText = bonus > 0 ? $"\n+{bonus * 100:F0}%" : "";
-            string st = StateText(f, SwitchHint(f));
+            string st = StateText(f, SwitchHint(f), includeMaintenance);
             string state = st.Length > 0 ? "\n" + st : "";
             return kind + recipe + lv + bonusText + state;
         }
@@ -1250,7 +1256,8 @@ namespace WakuseiKojocho.UnitySide
                 _infoText.text = "設備を選ぶか、空きマスに設備を置こう (止まった設備のタップで「手伝い」ブースト)";
                 return;
             }
-            string name = FacilityLabel(s, _selectedCell, fac).Replace("\n", " ");
+            // 整備の残りは後ろの「整備あと …」で出すので、名前の側には入れない (二重に出ていた)
+            string name = FacilityLabel(s, _selectedCell, fac, includeMaintenance: false).Replace("\n", " ");
             double upCost = FactorySim.FacilityLevelUpCost(fac, s);
             string status;
             if (fac.HelpSecondsLeft > 0) status = $"{Glyph.Help}手伝い中 あと{Mathf.Ceil((float)fac.HelpSecondsLeft)}秒";
@@ -1287,7 +1294,7 @@ namespace WakuseiKojocho.UnitySide
             int cell = _selectedCell;
             MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);
             bool armed = IsRemoveArmed(cell);
-            MakeButton(_recipeChips, armed ? "もう一度で撤去" : "撤去", AccentOrange, () => RequestRemove(cell, "もう一度「撤去」"), 16);
+            FitOneLine(MakeButton(_recipeChips, armed ? "もう一度で撤去" : "撤去", AccentOrange, () => RequestRemove(cell, "もう一度「撤去」"), 16), 11, 16);
             AddOrnamentChip(s, cell, fac);
 
             // レシピ切替チップ (生産設備のみ)
@@ -1406,7 +1413,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_resourceLabels.Count > 0 && !force) return;
                 // 見出しと残量行以外の既存行を消す
                 var toRemove = new List<GameObject>();
-                for (int i = 2; i < _resourceList.childCount; i++) toRemove.Add(_resourceList.GetChild(i).gameObject);
+                for (int i = 0; i < _resourceList.childCount; i++) toRemove.Add(_resourceList.GetChild(i).gameObject);
                 foreach (var go in toRemove) Destroy(go);
                 _resourceLabels.Clear();
                 _autoSellButtons.Clear();
@@ -1492,7 +1499,7 @@ namespace WakuseiKojocho.UnitySide
             // 並べ替えは5秒に1回まで (行が動いて誤タップするのを防ぐ)
             bool doSort = Time.time - _lastSortAt >= 5f;
             if (doSort) _lastSortAt = Time.time;
-            int sibling = 2;
+            int sibling = 0; // 一覧 (スクロールの中身) には資源の行だけが入っている
             foreach (var def in ordered)
             {
                 double amount = s.Get(def.Id);
@@ -1526,6 +1533,7 @@ namespace WakuseiKojocho.UnitySide
             _upgradePanel.transform.SetAsLastSibling();
             if (_tooltip != null) _tooltip.SetAsLastSibling();
             RefreshUpgradePanel(force: true);
+            ScrollToTop(_upgradeScroll);
         }
 
         /// <summary>アップグレードパネルの1行分 (見出しなら Header = true)。</summary>
@@ -1598,7 +1606,7 @@ namespace WakuseiKojocho.UnitySide
 
             // 見出しと閉じるボタン以外を作り直す
             var toRemove = new List<GameObject>();
-            for (int i = 2; i < _upgradeList.childCount; i++) toRemove.Add(_upgradeList.GetChild(i).gameObject);
+            for (int i = 0; i < _upgradeList.childCount; i++) toRemove.Add(_upgradeList.GetChild(i).gameObject);
             foreach (var go in toRemove) Destroy(go);
             foreach (var r in _upgradeSpecs)
             {
