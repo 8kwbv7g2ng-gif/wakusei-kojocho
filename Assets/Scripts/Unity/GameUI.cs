@@ -167,6 +167,7 @@ namespace WakuseiKojocho.UnitySide
                 else UpdateInfoText();
                 if (_upgradePanel.activeSelf) RefreshUpgradePanel();
                 if (_attachPick.HasValue && Ornaments.Count(s, _attachPick.Value) <= 0) CancelAttach(silent: true);
+                DrainShipDrops(s);
                 RefreshSelectionVisuals();
                 RefreshTooltip();
             }
@@ -501,6 +502,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 // 脱出の説明 (割り込み) を出しているときは、それを閉じるだけ
                 if (_escapeTutorialOpen) { _escapeTutorialOpen = false; return; }
+                if (CloseHint()) return; // 一度だけの案内を閉じる
                 if (State != null) State.TutorialAcknowledged = true;
             }, 18);
             SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
@@ -574,6 +576,9 @@ namespace WakuseiKojocho.UnitySide
                 sb.AppendLine($"整備のおかげで 船の部品 +{NumFormat.Jp(r.MaintenanceShipParts)} (整備なしより +{r.MaintenanceShipPercent:0}%)");
             if (r.FoundOrnament.HasValue)
                 sb.AppendLine($"<color=#F0B440>装飾品を見つけた: {r.FoundOrnament.Value.Name}</color>  (「◆ 装飾品」から付けられる)");
+            foreach (var o in r.ShipOrnaments)
+                sb.AppendLine($"<color=#F0B440>出荷の中から装飾品を見つけた: {o.Name}</color>  (「◆ 装飾品」から付けられる)");
+            if (r.FoundOrnament.HasValue || r.ShipOrnaments.Count > 0) MaybeQueueOrnamentHint(State);
             _reportText.text = sb.ToString();
             _reportPanel.SetActive(true);
         }
@@ -1654,6 +1659,7 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             TutorialDirector.AdvanceIfComplete(s);
+            if (ShowHintIfAny(s)) return;
             var step = s.TutorialStep;
             if (step == TutorialStep.Done)
             {

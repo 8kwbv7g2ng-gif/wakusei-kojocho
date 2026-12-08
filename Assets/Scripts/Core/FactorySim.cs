@@ -290,9 +290,11 @@ namespace WakuseiKojocho.Core
         /// あわせて各設備の稼働率 (Utilization / Stall / MissingInput) と資源レートを更新する。
         /// offlineMode のときは設備ごとにオフライン効率 (整備済みは高効率) が掛かる。
         /// producedSink / maintenanceBonusSink は不在中レポート用の集計 (任意)。
+        /// dropRng を渡すと、この tick の自動出荷ぶんの装飾品を抽選し、当たりを s.PendingShipDrops に積む
+        /// (省くと抽選しない。テスト・シミュレーションの比較・反実仮想は省いて決定的に回す)。
         /// </summary>
         public static double Tick(GameState s, double dt, bool offlineMode = false,
-            Dictionary<ResourceId, double> producedSink = null)
+            Dictionary<ResourceId, double> producedSink = null, Random dropRng = null)
         {
             if (dt <= 0) return 0;
             var connected = ConnectedCells(s);
@@ -408,8 +410,17 @@ namespace WakuseiKojocho.Core
 
             var shipped = new Dictionary<ResourceId, double>();
             double earned = ShipProducts(s, dt, shipped);
+            double shippedCount = 0;
             foreach (var kv in shipped)
+            {
                 delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d2) ? d2 : 0) - kv.Value;
+                shippedCount += kv.Value;
+            }
+            if (dropRng != null)
+            {
+                var found = OrnamentDrops.RollShipment(s, shippedCount, dropRng);
+                if (found.HasValue) s.PendingShipDrops.Add(found.Value);
+            }
 
             // 自動売却 (設定した資源の余剰を買取価格で売る)。
             // 残量は「この tick の需要量」を下回らない (ラインが細るのを防ぐ)

@@ -201,8 +201,20 @@ namespace WakuseiKojocho.Core
     /// </summary>
     public static class OrnamentDrops
     {
-        /// <summary>手動タップ1回あたりのドロップ率 (星のかけら 0.2% の半分)。</summary>
-        public const double TapChance = 0.001;
+        /// <summary>
+        /// 手動タップ (鉱脈・設備・手伝い) 1回あたりのドロップ率。
+        /// 2026-12-08 に 0.1% から下げた (0.1% だと惑星0の脱出までに約19個入り、惑星1の途中で全設備に行き渡るため)。
+        /// </summary>
+        public const double TapChance = 0.0002;
+        /// <summary>
+        /// 自動出荷 (船の部品・製品) 1個あたりのドロップ率。放置中心でも装飾品に触れられるようにする経路。
+        /// 惑星0全体の出荷は約4.6万個 (balance_sim) なので、期待値は約1.4個。
+        /// </summary>
+        public const double ShipChance = 0.00003;
+        /// <summary>まだ1個も見つけていなければ、手動タップがこの回数に届いたタップで確定ドロップする。</summary>
+        public const long GuaranteedTapCount = 300;
+        /// <summary>確定ドロップの中身: ノーマルの汎用品 (どの生産設備にも付けられる)。</summary>
+        public static readonly Ornament FirstOrnament = new Ornament(OrnamentRarity.Normal);
         /// <summary>長い不在から戻ったときのドロップ率。</summary>
         public const double OfflineChance = 0.30;
         /// <summary>この秒数以上の不在で、復帰時の抽選が起きる (8時間)。</summary>
@@ -213,6 +225,20 @@ namespace WakuseiKojocho.Core
         public const double SpecialistShare = 0.5;
 
         public static bool TapHits(double u) => u < TapChance;
+
+        /// <summary>この手動タップ (数え終わった後の累計 tapCount) で確定ドロップするか。</summary>
+        public static bool GuaranteedDue(GameState s) => !s.HasFoundOrnament && s.OrnamentTaps >= GuaranteedTapCount;
+
+        /// <summary>n 個出荷したときに1個以上当たる確率 (1個ずつ独立に ShipChance で抽選したのと同じ)。</summary>
+        public static double ShipHitChance(double shipped) => shipped <= 0 ? 0 : 1 - Math.Pow(1 - ShipChance, shipped);
+
+        /// <summary>ドロップした品を手持ちに加え、「見つけたことがある」を記録する。</summary>
+        private static Ornament Give(GameState s, Ornament o)
+        {
+            Ornaments.AddToInventory(s, o);
+            s.HasFoundOrnament = true;
+            return o;
+        }
 
         public static bool OfflineHits(double awaySeconds, double u) => awaySeconds >= OfflineMinSeconds && u < OfflineChance;
 
@@ -230,13 +256,28 @@ namespace WakuseiKojocho.Core
             return new Ornament(rarity, Ornament.Targets[t]);
         }
 
-        /// <summary>手動タップ1回ぶんの抽選。当たれば手持ちに加えて返す (外れは null)。乱数は1つ (当たりなら +3つ) 使う。</summary>
+        /// <summary>
+        /// 手動タップ1回ぶんの抽選。タップを数え、まだ1個も見つけていなくて累計が 300 回に届いていれば
+        /// 確定でノーマルの汎用品を渡す。それ以外は通常の抽選 (乱数は1つ、当たりなら +3つ)。
+        /// 当たれば手持ちに加えて返す (外れは null)。
+        /// </summary>
         public static Ornament? RollTap(GameState s, Random rng)
         {
+            s.OrnamentTaps++;
+            if (GuaranteedDue(s)) return Give(s, FirstOrnament);
             if (!TapHits(rng.NextDouble())) return null;
-            var o = Pick(rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
-            Ornaments.AddToInventory(s, o);
-            return o;
+            return Give(s, Pick(rng.NextDouble(), rng.NextDouble(), rng.NextDouble()));
+        }
+
+        /// <summary>
+        /// 自動出荷ぶんの抽選 (Tick から呼ぶ)。shipped 個を1個ずつ ShipChance で引いたのと同じ確率で、
+        /// 1回の呼び出しにつき最大1個。当たれば手持ちに加えて返す。
+        /// </summary>
+        public static Ornament? RollShipment(GameState s, double shipped, Random rng)
+        {
+            if (shipped <= 0) return null;
+            if (rng.NextDouble() >= ShipHitChance(shipped)) return null;
+            return Give(s, Pick(rng.NextDouble(), rng.NextDouble(), rng.NextDouble()));
         }
 
         /// <summary>復帰時の抽選 (8時間以上の不在のときだけ)。当たれば手持ちに加えて返す。</summary>
@@ -244,9 +285,7 @@ namespace WakuseiKojocho.Core
         {
             if (awaySeconds < OfflineMinSeconds) return null;
             if (!OfflineHits(awaySeconds, rng.NextDouble())) return null;
-            var o = Pick(rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
-            Ornaments.AddToInventory(s, o);
-            return o;
+            return Give(s, Pick(rng.NextDouble(), rng.NextDouble(), rng.NextDouble()));
         }
     }
 

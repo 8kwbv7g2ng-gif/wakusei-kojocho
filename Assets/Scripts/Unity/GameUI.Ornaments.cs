@@ -120,11 +120,33 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- ドロップの知らせ ----------------
 
-        private void NotifyOrnamentFound(Ornament? found)
+        /// <summary>最初の1個の案内 (吹き出し)。同じセーブでは一度だけ。</summary>
+        public const string FirstOrnamentHint =
+            "装飾品を手に入れた！右の「◆ 装飾品」を開いて「付ける」を押し、光ったマスを選ぶと、その設備の生産が上がる。付け替えは自由。";
+
+        private void NotifyOrnamentFound(Ornament? found, bool fromShipment = false)
         {
             if (!found.HasValue) return;
-            ShowBanner($"{Glyph.Sparkle} 装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
+            string where = fromShipment ? "出荷の中から" : "";
+            ShowBanner($"{Glyph.Sparkle} {where}装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
             if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();
+            MaybeQueueOrnamentHint(State);
+        }
+
+        /// <summary>初めて装飾品を手に入れたときだけ、付け方の案内を積む (表示済みはセーブに残す)。</summary>
+        private void MaybeQueueOrnamentHint(GameState s)
+        {
+            if (s == null || s.OrnamentHintShown) return;
+            s.OrnamentHintShown = true;
+            QueueHint(FirstOrnamentHint);
+        }
+
+        /// <summary>自動出荷で見つけた装飾品 (Tick が積む) をバナーで知らせる。</summary>
+        private void DrainShipDrops(GameState s)
+        {
+            if (s.PendingShipDrops.Count == 0) return;
+            foreach (var o in s.PendingShipDrops) NotifyOrnamentFound(o, fromShipment: true);
+            s.PendingShipDrops.Clear();
         }
 
         // ---------------- 装飾品パネル ----------------
@@ -183,7 +205,7 @@ namespace WakuseiKojocho.UnitySide
                 bool placeable = HasAttachTarget(s, o);
                 AddOrnamentRow(o, $"{o.Name}  ×{n}", placeable ? "付ける" : "付け先なし", placeable, () => BeginAttach(captured));
             }
-            if (kinds == 0) MakeText(_ornamentList, "まだない (鉱脈・設備のタップで 0.1%、8時間以上の放置から戻ると 30% で見つかる)", 16);
+            if (kinds == 0) MakeText(_ornamentList, "まだない (鉱脈・設備のタップや製品の出荷でまれに、8時間以上の放置から戻ると 30% で見つかる。タップ300回までに1個は必ず見つかる)", 16);
 
             MakeText(_ornamentList, $"装着中 ({s.CellOrnaments.Count} 個)", 22);
             var cells = new List<int>(s.CellOrnaments.Keys);
