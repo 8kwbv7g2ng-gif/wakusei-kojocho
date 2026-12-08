@@ -258,7 +258,9 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private void CheckOneTimeHints(GameState s)
         {
-            if (_hintOpen != null || _hintQueue.Count > 0) return;
+            // 導入 (Welcome) の間は吹き出しに出せない。ここで取り出すと表示済みになったまま待つので、
+            // その間にアプリを閉じると案内が出ないまま失われる。導入が終わってから調べる
+            if (_hintOpen != null || _hintQueue.Count > 0 || s.TutorialStep == TutorialStep.Welcome) return;
             string id = OneTimeHints.TakeDue(s);
             if (id == null) return;
             if (id == OneTimeHints.FirstEscape)
@@ -267,11 +269,24 @@ namespace WakuseiKojocho.UnitySide
                 QueueHint(OneTimeHints.Lines[id]);
         }
 
-        /// <summary>中間目標の達成を調べ、達成したらバナーで知らせる (星のかけらは Core が渡す)。</summary>
+        /// <summary>
+        /// 中間目標の達成を調べ、達成したらバナーで知らせる (星のかけらは Core が渡す)。
+        /// 同時に複数達成したとき (版4以前のセーブを読んだ直後など) は1本のバナーにまとめる
+        /// (1件ずつ出すと最後の1件で上書きされ、ほかの達成と報酬が見えなかった)。
+        /// </summary>
         private void CheckMilestones(GameState s)
         {
-            foreach (var m in Milestones.CheckAndReward(s))
-                ShowBanner($"{Glyph.Sparkle} 目標達成！「{m.Title}」  星のかけら +{m.StarReward}", 4f, important: true);
+            var reached = Milestones.CheckAndReward(s);
+            if (reached.Count == 0) return;
+            ShowBanner(MilestoneBannerText(reached), 4f + 1.5f * (reached.Count - 1), important: true);
+        }
+
+        internal static string MilestoneBannerText(IReadOnlyList<Milestone> reached)
+        {
+            int stars = 0;
+            var titles = new List<string>();
+            foreach (var m in reached) { stars += m.StarReward; titles.Add($"「{m.Title}」"); }
+            return $"{Glyph.Sparkle} 目標達成！{string.Join("", titles)}  星のかけら +{stars}";
         }
 
         /// <summary>

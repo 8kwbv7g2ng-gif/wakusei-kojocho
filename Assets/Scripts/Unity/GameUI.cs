@@ -466,6 +466,9 @@ namespace WakuseiKojocho.UnitySide
             // 中間目標 (完成度ゲージの直下に1行。次の目標と残り)
             _milestoneText = MakeText(right.transform, "", 18);
             _milestoneText.color = new Color(1f, 0.92f, 0.55f);
+            // いちばん長い文言 (「目標 5/7: 製品2,600個の出荷まで あと 2,600 個  ★2」) はプロトタイプで枠の 93%。
+            // フォントの差で折り返さないよう、1行のまま縮める (第8弾レビュー)
+            FitOneLine(_milestoneText, 14, 18);
             MakeButton(right.transform, $"{Glyph.Up} アップグレード", AccentTeal, OpenUpgradePanel);
             _escapeButton = MakeButton(right.transform, "脱出する", AccentOrange, OnEscape);
             _escapeLabel = _escapeButton.GetComponentInChildren<TextMeshProUGUI>();
