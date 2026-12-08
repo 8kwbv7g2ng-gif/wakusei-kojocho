@@ -100,6 +100,10 @@ namespace WakuseiKojocho.Core
         public bool HasFoundOrnament;
         /// <summary>最初の装飾品の案内 (装飾品ボタンから付けられる) を出したか。版4で追加。</summary>
         public bool OrnamentHintShown;
+        /// <summary>この惑星で達成した中間目標 (Milestones の Id)。脱出で空になる。版5で追加。</summary>
+        public HashSet<string> MilestonesDone = new HashSet<string>();
+        /// <summary>表示済みの一度だけの案内 (OneTimeHints の Id)。脱出しても残る。版5で追加。</summary>
+        public HashSet<string> SeenHints = new HashSet<string>();
         /// <summary>自動出荷で見つけた装飾品のうち、まだ UI が知らせていないもの (セーブ対象外)。</summary>
         [NonSerialized] public List<Ornament> PendingShipDrops = new List<Ornament>();
 
@@ -174,6 +178,8 @@ namespace WakuseiKojocho.Core
                 OrnamentTaps = OrnamentTaps,
                 HasFoundOrnament = HasFoundOrnament,
                 OrnamentHintShown = OrnamentHintShown,
+                MilestonesDone = new HashSet<string>(MilestonesDone),
+                SeenHints = new HashSet<string>(SeenHints),
                 BoostCell = BoostCell,
                 BoostSecondsLeft = BoostSecondsLeft,
                 ComboTimer = ComboTimer,

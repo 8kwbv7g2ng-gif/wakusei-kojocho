@@ -115,6 +115,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly Dictionary<FacilityKind, Button> _paletteButtons = new Dictionary<FacilityKind, Button>();
         private Button _buildModeButton;
         private RectTransform _devGaugeFill;
+        private TextMeshProUGUI _milestoneText;
 
         /// <summary>グリッド1マスの表示部品。</summary>
         private sealed class CellView
@@ -169,6 +170,8 @@ namespace WakuseiKojocho.UnitySide
                 if (_upgradePanel.activeSelf) RefreshUpgradePanel();
                 if (_attachPick.HasValue && Ornaments.Count(s, _attachPick.Value) <= 0) CancelAttach(silent: true);
                 DrainShipDrops(s);
+                CheckMilestones(s);
+                CheckOneTimeHints(s);
                 RefreshSelectionVisuals();
                 RefreshTooltip();
             }
@@ -460,6 +463,9 @@ namespace WakuseiKojocho.UnitySide
             gaugeFill.GetComponent<Image>().raycastTarget = false;
             _devGaugeFill = (RectTransform)gaugeFill.transform;
             SetAnchors(_devGaugeFill, Vector2.zero, new Vector2(0, 1), Vector2.zero, Vector2.zero);
+            // 中間目標 (完成度ゲージの直下に1行。次の目標と残り)
+            _milestoneText = MakeText(right.transform, "", 18);
+            _milestoneText.color = new Color(1f, 0.92f, 0.55f);
             MakeButton(right.transform, $"{Glyph.Up} アップグレード", AccentTeal, OpenUpgradePanel);
             _escapeButton = MakeButton(right.transform, "脱出する", AccentOrange, OnEscape);
             _escapeLabel = _escapeButton.GetComponentInChildren<TextMeshProUGUI>();
@@ -512,6 +518,7 @@ namespace WakuseiKojocho.UnitySide
                 if (State != null) State.TutorialAcknowledged = true;
             }, 18);
             SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
+            _tutorialAckLabel = _tutorialAckButton.GetComponentInChildren<TextMeshProUGUI>();
 
             // 不在中レポート (オーバーレイ)
             _reportPanel = MakePanel(root, PanelColor);
@@ -1366,6 +1373,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_devGaugeFill.gameObject.activeSelf != showFill) _devGaugeFill.gameObject.SetActive(showFill);
             }
             _devText.text = DevelopmentText(s);
+            if (_milestoneText != null) _milestoneText.text = Milestones.NextLine(s);
             RefreshReward(s);
             bool can = FactorySim.CanEscape(s);
             // 一括整備は組立機の解放 (部品500個生産) 後にだけ出す
