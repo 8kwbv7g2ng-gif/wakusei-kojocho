@@ -18,10 +18,13 @@ namespace WakuseiKojocho.Core
     ///   4: 装飾品の確定ドロップ用に、抽選に数える手動タップの累計・見つけたことがあるか・最初の案内を出したかを追加。
     ///      版3以前は「装飾品を持っていれば見つけたことがある (案内も済み)」とし、タップ累計は鉱脈タップの累計から始める
     ///      (持っていなくて 300 回を超えていれば、次のタップで確定ドロップする)
+    ///   5: 中間目標 (この惑星で達成したもの) と一度だけの案内 (表示済み) を追加。
+    ///      版4以前で惑星1以降にいるセーブは脱出済みなので「初めての脱出」の案内は出さない。
+    ///      途中の惑星の目標は、読み込んだ後の最初の判定で届いているものがまとめて達成になる (報酬も出る)
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
@@ -38,6 +41,7 @@ namespace WakuseiKojocho.Core
                 s.OrnamentHintShown = owns; // すでに持っている人には最初の案内を出さない
                 s.OrnamentTaps = Math.Max(s.OrnamentTaps, s.TotalTaps);
             }
+            if (savedVersion < 5 && s.PlanetIndex >= 1) s.SeenHints.Add(OneTimeHints.FirstEscape);
             return CurrentVersion;
         }
 
