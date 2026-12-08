@@ -150,6 +150,7 @@ namespace WakuseiKojocho.UnitySide
 
             HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
             UpdateTooltipPosition();
+            AnimateCellFx(s);     // マスの稼働アニメ (見た目だけ。GameUI.CellFx.cs)
 
             _refreshTimer -= Time.deltaTime;
             if (_refreshTimer <= 0)
@@ -164,6 +165,7 @@ namespace WakuseiKojocho.UnitySide
                 ShowPendingReport();
                 if (_gridDirty) RebuildGrid();
                 else RefreshCellLabels();
+                RefreshCellFxSpeeds(s);
                 CheckRecovery();
                 if (Time.time < _bannerUntil) _infoText.text = _bannerText;
                 else UpdateInfoText();
@@ -659,6 +661,7 @@ namespace WakuseiKojocho.UnitySide
             _gridDirty = false;
             foreach (Transform child in _gridRoot) Destroy(child.gameObject);
             _cells.Clear();
+            _cellFx.Clear(); // 稼働アニメの部品はマスと一緒に消える (GameUI.CellFx.cs)
             // 消したマスからはポインタの「出た」が届かないので、ホバーはここで切る (マウスが乗っていれば作り直したマスに入り直す)
             _hoverCell = -1;
             HideTooltip();
@@ -685,6 +688,7 @@ namespace WakuseiKojocho.UnitySide
                     };
                     SetupCellIcons(s, cell, view);
                     SetupCellExtras(s, cell, view);
+                    SetupCellFx(s, cell, view);
                     UpdateCell(s, cell, view, connected, null, null, 0f);
                     _cells[cell] = view;
                     AttachCellPointer(btn, cell); // マウスホバー (ツールチップ・右クリック撤去の対象)
