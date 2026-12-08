@@ -932,9 +932,10 @@ function buildUpgrade(stage, treeNote) {
   row(`タップ強化 Lv6 — 1タップ 7 個`, `${jp(4320)} Cr`, true);
   row(`マルチタップ x3 — 累計タップ 1840/3000`, `${jp(25000)} Cr`, false);
   row(`グリッド拡張 7x7 → 8x8 (新しい鉱脈が出る)`, `${jp(20000 * 9)} Cr`, false);
-  row(`星のかけら率アップ Lv1`, `★${jp(6)}`, true);
-  row(`クリティカル強化 Lv0`, `★${jp(5)}`, true);
-  row(`全体生産アップ Lv1`, `★${jp(16)}`, false);
+  // 星のかけらの強化は「いま → 次」の効果を添える (GameUI.AddStarRow と同じ文言)
+  row(`星のかけら率アップ Lv1 — 鉱脈タップで星のかけらが出る確率 0.3% → 0.4%`, `★${jp(6)}`, true);
+  row(`クリティカル強化 Lv0 — クリティカルの倍率 x10 → x12`, `★${jp(5)}`, true);
+  row(`全体生産アップ Lv1 — 全設備の生産 +6% → +12%`, `★${jp(16)}`, false);
   const header = T(list, "開拓ツリー", 24);
   const frontier = 190;
   const nodes = [
