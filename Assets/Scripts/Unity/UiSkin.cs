@@ -8,7 +8,8 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 画面の質感 (角丸・ごく薄い影・1px の境界・選択枠・押下枠) をまとめたもの。
     /// 角丸などのスプライトは起動時にコードで生成する (外部画像に頼らない / Editor 作業が要らない)。
-    /// 質感はマットなフラット塗り: グラデーションや光沢は使わない。
+    /// 質感はマットなフラット塗り。Textured のときだけ、縁の内側にごく薄い面取り (上が明るく下が暗い) を
+    /// 重ねて、アイコン (左上から光・右下に陰) と同じ光の向きにそろえる。
     /// </summary>
     public static class UiSkin
     {
@@ -20,6 +21,18 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.28f);
 
         private const string SelectFrameName = "SelectFrame";
+        private const string BevelName = "Bevel";
+
+        /// <summary>
+        /// 面取り・マスの素材感を付けるか。GameUI が起動時に「アイコンを使う」設定と同じ値にする
+        /// (Use Icons を外すと、アイコンと一緒にこの質感も消えて従来の見た目に戻る)。
+        /// </summary>
+        public static bool Textured = true;
+
+        // 面取りの濃さ (0..1)。上の縁の明るさ / 下の縁の暗さ
+        private const float BevelLight = 0.16f;
+        private const float BevelShade = 0.22f;
+        private const float BevelWidth = 3f;
 
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
@@ -71,6 +84,120 @@ namespace WakuseiKojocho.UnitySide
             var sprite = MakeSprite(px, size, radius + 1);
             Cache[key] = sprite;
             return sprite;
+        }
+
+        /// <summary>
+        /// 面取りの重ね (9スライス): 外周1pxの内側 BevelWidth px の帯に、上半分は白・下半分は黒をごく薄く乗せる。
+        /// 中央の行は透明なので、縦に伸ばしても左右の辺の真ん中には何も出ない。
+        /// </summary>
+        public static Sprite BevelSprite(int radius)
+        {
+            string key = $"bevel:{radius}";
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            int size = radius * 2 + 4;
+            float c = size / 2f;
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = RoundedRectDistance(x + 0.5f, y + 0.5f, size, radius);
+                float band = BevelBand(d);
+                float v = Mathf.Clamp((y + 0.5f - c) / (c - 1f), -1f, 1f); // 下 -1 … 上 +1 (テクスチャは下が y=0)
+                float a = v >= 0f ? band * v * BevelLight : band * -v * BevelShade;
+                byte g = v >= 0f ? (byte)255 : (byte)0;
+                px[y * size + x] = new Color32(g, g, g, (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f));
+            }
+            var sprite = MakeSprite(px, size, radius + 1);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>面取りの帯の強さ: 外周1pxの内側から BevelWidth px で 1→0 に薄れる (形の外は 0)。</summary>
+        internal static float BevelBand(float signedDistance)
+        {
+            float depth = -signedDistance - 1f; // 外周1pxの内側からの距離
+            if (signedDistance > 0f) return 0f;
+            if (depth < 0f) return Mathf.Clamp01(1f + depth); // 外周1pxの上は少しだけ
+            return Mathf.Clamp01(1f - depth / BevelWidth);
+        }
+
+        /// <summary>
+        /// マスの素材 (タイル状に繰り返せる 128px)。rock = 岩盤 (なめらかなまだら + 小さな粒)、
+        /// metal = 金属床 (2x2 の板の継ぎ目 + 角のリベット + 横方向のヘアライン)。
+        /// 白と黒の半透明で描くので、下地の色を変えずに明暗だけを足す。
+        /// </summary>
+        public static Texture2D CellMaterial(bool metal)
+        {
+            string key = metal ? "mat:metal" : "mat:rock";
+            if (MaterialCache.TryGetValue(key, out var cached)) return cached;
+            const int n = 128;
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float v = metal ? MetalValue(x, y, n) : RockValue(x, y, n); // -1 (暗) … +1 (明)
+                byte g = v >= 0f ? (byte)255 : (byte)0;
+                px[y * n + x] = new Color32(g, g, g, (byte)Mathf.RoundToInt(Mathf.Clamp01(Mathf.Abs(v)) * 255f));
+            }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+                name = "UiSkinMaterial"
+            };
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            MaterialCache[key] = tex;
+            return tex;
+        }
+
+        private static readonly Dictionary<string, Texture2D> MaterialCache = new Dictionary<string, Texture2D>();
+
+        /// <summary>岩盤: 2段のなめらかなまだら + まばらな粒 (-1..1)。端でつながる (繰り返しても継ぎ目が出ない)。</summary>
+        internal static float RockValue(int x, int y, int n)
+        {
+            float v = 0.65f * TileNoise(x, y, n, 8, 11) + 0.35f * TileNoise(x, y, n, 32, 23);
+            uint h = Hash((uint)x, (uint)y, 97);
+            if ((h & 63) == 0) v += (h & 64) != 0 ? 0.9f : -0.9f; // 粒
+            return Mathf.Clamp(v, -1f, 1f);
+        }
+
+        /// <summary>金属床: 板の継ぎ目 (暗い線の下に明るい線) + 角のリベット + ヘアライン (-1..1)。</summary>
+        internal static float MetalValue(int x, int y, int n)
+        {
+            int half = n / 2;
+            int lx = x % half, ly = y % half;
+            // 継ぎ目: 板の左端と下端に暗い線、その内側に明るい線
+            if (lx == 0 || ly == 0) return -0.9f;
+            if (lx == 1 || ly == 1) return 0.45f;
+            // リベット: 板の四隅の少し内側
+            int rx = lx < half / 2 ? lx - 6 : lx - (half - 6);
+            int ry = ly < half / 2 ? ly - 6 : ly - (half - 6);
+            if (rx * rx + ry * ry <= 4) return rx + ry > 0 ? 0.7f : -0.5f; // 左上が光る (y は上向き)
+            // ヘアライン: 横方向に細い筋
+            float line = ((Hash(0, (uint)y, 5) & 255) / 255f - 0.5f) * 0.35f;
+            return line + 0.12f * TileNoise(x, y, n, 4, 31);
+        }
+
+        /// <summary>周期 n で端がつながるバリューノイズ (-1..1)。cells = 一辺の格子数。</summary>
+        private static float TileNoise(int x, int y, int n, int cells, uint seed)
+        {
+            float fx = x * (float)cells / n, fy = y * (float)cells / n;
+            int x0 = Mathf.FloorToInt(fx), y0 = Mathf.FloorToInt(fy);
+            float tx = fx - x0, ty = fy - y0;
+            tx = tx * tx * (3f - 2f * tx);
+            ty = ty * ty * (3f - 2f * ty);
+            float Corner(int cx, int cy) => (Hash((uint)(cx % cells), (uint)(cy % cells), seed) & 1023) / 511.5f - 1f;
+            float a = Mathf.Lerp(Corner(x0, y0), Corner(x0 + 1, y0), tx);
+            float b = Mathf.Lerp(Corner(x0, y0 + 1), Corner(x0 + 1, y0 + 1), tx);
+            return Mathf.Lerp(a, b, ty);
+        }
+
+        private static uint Hash(uint x, uint y, uint seed)
+        {
+            uint h = x * 374761393u + y * 668265263u + seed * 2246822519u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return h ^ (h >> 16);
         }
 
         /// <summary>塗りつぶしの円 (レシピアイコンの下敷き)。</summary>
@@ -134,6 +261,20 @@ namespace WakuseiKojocho.UnitySide
             img.color = new Color(Mathf.Clamp01(color.r / fillGray), Mathf.Clamp01(color.g / fillGray),
                 Mathf.Clamp01(color.b / fillGray), color.a);
             AddShadow(go, new Vector2(0, -4));
+            AddBevel(go, radius);
+        }
+
+        /// <summary>
+        /// 面取りを子に足す (親いっぱい・レイアウトの計算から外す・最背面 = 文字やアイコンの後ろ)。
+        /// Textured が false なら何もしない。2回呼んでも1枚だけ。
+        /// </summary>
+        public static void AddBevel(GameObject go, int radius)
+        {
+            if (!Textured || go == null || go.transform.Find(BevelName) != null) return;
+            var img = AddFrame(go, BevelName, Color.white, radius, 0);
+            img.sprite = BevelSprite(radius);
+            img.gameObject.SetActive(true);
+            img.transform.SetAsFirstSibling();
         }
 
         /// <summary>ごく薄い落ち影 (UI 標準の Shadow を薄く使う)。</summary>
@@ -154,6 +295,7 @@ namespace WakuseiKojocho.UnitySide
             var press = btn.gameObject.AddComponent<PressFeedback>();
             press.Frame = AddFrame(btn.gameObject, "PressFrame", PressFrameColor, radius, 2);
             press.Target = btn;
+            AddBevel(btn.gameObject, radius);
         }
 
         /// <summary>

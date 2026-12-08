@@ -105,6 +105,7 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             ShowBanner($"{FacilityDisplayName(f)}のマスが5分間 2倍！", 4f, important: true);
+            GlowStrong(cell, BoostColor); // 対象マスを強めに光らせる (演出)
             RefreshReward(s);
             RefreshCellLabels();
         }
@@ -125,9 +126,14 @@ namespace WakuseiKojocho.UnitySide
         public const string FirstOrnamentHint =
             "装飾品を手に入れた！右の「◆ 装飾品」を開いて「付ける」を押し、光ったマスを選ぶと、その設備の生産が上がる。付け替えは自由。";
 
-        private void NotifyOrnamentFound(Ornament? found, bool fromShipment = false)
+        private void NotifyOrnamentFound(Ornament? found, bool fromShipment = false, int cell = -1)
         {
             if (!found.HasValue) return;
+            // 見つけたマス (タップしたマス / 出荷ならつながったポート) を強めに光らせる (演出)
+            if (cell >= 0) GlowStrong(cell, DropGlowColor);
+            else if (fromShipment && State != null)
+                foreach (var kv in State.Facilities)
+                    if (kv.Value.Kind == FacilityKind.Port) GlowStrong(kv.Key, DropGlowColor);
             string where = fromShipment ? "出荷の中から" : "";
             ShowBanner($"{Glyph.Sparkle} {where}装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
             if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();

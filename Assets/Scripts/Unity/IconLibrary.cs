@@ -10,7 +10,7 @@ namespace WakuseiKojocho.UnitySide
     ///   設備: Resources/Icons/facility_{種類}.png   (例: facility_miner)
     ///   装飾品: Resources/Icons/orn_{レア度}_{対象}.png (例: orn_rare_miner)
     ///   資源: Resources/Icons/res_{ResourceId をスネークケース}.png (例: IronOre -> res_iron_ore)
-    ///   背景: Resources/Backgrounds/bg_planet.png
+    ///   背景: Resources/Backgrounds/bg_planet_{惑星番号}.png (無ければ bg_planet.png)
     /// 見つからないものは null を返す。呼び出し側は null のとき従来の色ボックス + 文字の表示に戻す
     /// (アイコンが1枚も無くてもゲームは動く)。
     /// </summary>
@@ -43,6 +43,13 @@ namespace WakuseiKojocho.UnitySide
         };
 
         public static Texture2D Background() => LoadTexture(BackgroundPath);
+
+        /// <summary>
+        /// 惑星ごとの背景 (色違い)。bg_planet_{i} が無ければ共通の bg_planet に戻す
+        /// (0 番は bg_planet そのもの。PNG を消せばその惑星だけ共通の背景になる)。
+        /// </summary>
+        public static Texture2D Background(int planetIndex)
+            => (planetIndex > 0 ? LoadTexture(BackgroundPath + "_" + planetIndex) : null) ?? Background();
 
         /// <summary>Resources からスプライトを読む。取り込み設定が Sprite でも Default でも動くようにする。</summary>
         public static Sprite LoadSprite(string path)

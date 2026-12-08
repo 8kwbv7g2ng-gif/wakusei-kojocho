@@ -151,6 +151,7 @@ namespace WakuseiKojocho.UnitySide
             HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
             UpdateTooltipPosition();
             AnimateCellFx(s);     // マスの稼働アニメ (見た目だけ。GameUI.CellFx.cs)
+            AnimateJuice();       // タップの数字・マスの光 (見た目だけ。GameUI.Juice.cs)
 
             _refreshTimer -= Time.deltaTime;
             if (_refreshTimer <= 0)
@@ -357,16 +358,19 @@ namespace WakuseiKojocho.UnitySide
             EnsureEventSystem();
             var root = canvas.transform;
             IconLibrary.ForceFallback = !useIcons;
+            UiSkin.Textured = useIcons; // 面取り・マスの素材感もアイコンと一緒に切り替える
 
             var bg = MakePanel(root, BgColor);
             SetAnchors((RectTransform)bg.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // 背景: 大きな惑星の弧と岩肌の地面 (画像が無ければ単色の背景のまま)
-            var bgTex = IconLibrary.Background();
+            _backdropPlanet = State != null ? State.PlanetIndex : 0; // 惑星ごとの背景 (無ければ共通の背景)
+            var bgTex = IconLibrary.Background(_backdropPlanet);
             if (bgTex != null)
             {
                 var art = new GameObject("PlanetBackdrop");
                 art.transform.SetParent(bg.transform, false);
                 var raw = art.AddComponent<RawImage>();
+                _backdrop = raw;
                 raw.texture = bgTex;
                 raw.raycastTarget = false;
                 // 画面の縦横比が変わっても歪ませず、はみ出す側を切る
@@ -416,6 +420,7 @@ namespace WakuseiKojocho.UnitySide
             _gridPainter.Ended = OnPaintEnd;
             _gridPainter.Cancelled = () => FinishPaint(false);
             SetAnchors((RectTransform)gridGo.transform, new Vector2(0, 0.30f), new Vector2(1, 1), Vector2.zero, Vector2.zero);
+            BuildFxLayer(center.transform, (RectTransform)gridGo.transform); // タップの数字・マスの光と演出の設定 (GameUI.Juice.cs)
 
             // パレット (設備の選択)
             var palette = new GameObject("Palette");
@@ -683,6 +688,7 @@ namespace WakuseiKojocho.UnitySide
                         Label = btn.GetComponentInChildren<TextMeshProUGUI>(),
                         Signature = CellSignature(s, cell)
                     };
+                    SetupCellMaterial(s, cell, view, layout.cellSize.x);
                     SetupCellIcons(s, cell, view);
                     SetupCellExtras(s, cell, view);
                     SetupCellFx(s, cell, view);
@@ -966,10 +972,14 @@ namespace WakuseiKojocho.UnitySide
                 if (f.Stall == StallReason.InputShortage) _shortageSeen[kv.Key] = Time.time;
                 else if (_shortageSeen.TryGetValue(kv.Key, out var seenAt))
                 {
-                    if (f.Utilization >= 0.9f && Time.time - seenAt <= 1.3f && Time.time >= _importantBannerUntil)
+                    if (f.Utilization >= 0.9f && Time.time - seenAt <= 1.3f)
                     {
-                        _bannerText = "ライン復旧！";
-                        _bannerUntil = Time.time + 1.5f;
+                        GlowRecovery(kv.Key); // そのマスに小さな光 (演出)
+                        if (Time.time >= _importantBannerUntil)
+                        {
+                            _bannerText = "ライン復旧！";
+                            _bannerUntil = Time.time + 1.5f;
+                        }
                     }
                     done.Add(kv.Key);
                 }
@@ -993,7 +1003,8 @@ namespace WakuseiKojocho.UnitySide
             if (!s.Facilities.ContainsKey(cell) && s.Veins.TryGetValue(cell, out var veinRes))
             {
                 var tap = TapSystem.TapMine(s, veinRes);
-                NotifyOrnamentFound(tap.FoundOrnament);
+                PopTap(cell, tap); // 獲得量の数字 (演出)
+                NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
                 RefreshCellLabels();
                 return;
             }
@@ -1004,10 +1015,12 @@ namespace WakuseiKojocho.UnitySide
                 _selectedCell = cell;
                 if (fac.Recipe.HasValue)
                 {
-                    if (FactorySim.HelpFacility(s, cell)) TapSystem.RegisterTapCombo(s);
-                    FactorySim.MaintainFacility(s, cell);
+                    bool helped = FactorySim.HelpFacility(s, cell);
+                    if (helped) TapSystem.RegisterTapCombo(s);
+                    bool maintained = FactorySim.MaintainFacility(s, cell);
+                    PopFacilityTap(s, cell, helped, maintained); // 「≫ x2」「整備 満タン」(演出)
                 }
-                NotifyOrnamentFound(TapSystem.TapFacility(s)); // 設備タップ (手伝いを含む) 1回ぶんの抽選
+                NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
                 RefreshInfo();
                 RefreshSelectionVisuals();
                 return;
@@ -1368,6 +1381,7 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
             _planetText.text = $"惑星工場長 — {PlanetSetup.PlanetNames[Mathf.Min(s.PlanetIndex, PlanetSetup.PlanetNames.Length - 1)]}";
+            RefreshBackdrop(s.PlanetIndex);
             _creditsText.text = $"{NumFormat.Jp(s.Credits)} Cr   ★{NumFormat.Jp(s.StarFragments)}   開拓データ {NumFormat.Jp(s.FrontierData)}";
             if (_devGaugeFill != null)
             {

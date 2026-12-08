@@ -953,43 +953,115 @@ ORNAMENTS = {f"orn_{r}_{t}": (lambda r=r, t=t: ornament(r, t))
 # 背景 (2048x1024): 大きな惑星の弧 + 岩肌とクレーターの地面。UI の背面に敷く前提で暗く抑える
 # =====================================================================
 
-def background():
+# 惑星ごとの色調 (0 プロメテウスは従来の青緑。1 氷、2 火山、3 嵐)。
+# コードには惑星テーマ色の定義が無いため、惑星の特徴 (氷結水・耐熱部品・耐寒船体) から決めてここにまとめる。
+PLANET_THEMES = [
+    # sky_top, sky_bottom, planet_lit, planet_dark, band, rim, far_ridge, ground, ground_dark, rock
+    dict(sky0="#0a141a", sky1="#13262d", lit="#2f8a8e", mid="#1f5a60", dark="#123a40", band="#24676d",
+         band2="#1a5055", rim="#7fd6cf", ridge="#1d2a2f", ground="#2b2622", ground2="#1f1b18", rock="#3a332d"),
+    dict(sky0="#0a1220", sky1="#16283c", lit="#9cc8e6", mid="#5f8fb4", dark="#30506e", band="#b8dcf0",
+         band2="#4f7fa4", rim="#d6f0ff", ridge="#22303e", ground="#3a4652", ground2="#28323c", rock="#58687a"),
+    dict(sky0="#170c0a", sky1="#2c1410", lit="#d8703a", mid="#9a3e24", dark="#561e14", band="#f0a040",
+         band2="#7a2e1c", rim="#ffb070", ridge="#2c1c18", ground="#2e221d", ground2="#1e1512", rock="#4a3026"),
+    dict(sky0="#100c1c", sky1="#211a34", lit="#8e7fc0", mid="#5a4c8a", dark="#30285a", band="#b0a4dc",
+         band2="#463a76", rim="#cfc4ff", ridge="#221e30", ground="#2a2632", ground2="#1c1a24", rock="#423c52"),
+]
+
+
+def background(planet=0):
+    t = PLANET_THEMES[planet]
     W, H = 2048, 1024
-    s = f'<rect width="{W}" height="{H}" fill="#0e1c23"/>'
-    # 星 (決定的な擬似乱数で配置)
-    seed = 12345
-    for i in range(140):
+    defs = (
+        f'<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0" stop-color="{t["sky0"]}"/><stop offset="1" stop-color="{t["sky1"]}"/></linearGradient>'
+        # 惑星本体: 左下から光が当たる球の陰影 (中心をずらした放射グラデーション)
+        f'<radialGradient id="pl" cx="0.30" cy="0.78" r="0.95">'
+        f'<stop offset="0" stop-color="{t["lit"]}"/><stop offset="0.45" stop-color="{t["mid"]}"/>'
+        f'<stop offset="1" stop-color="{t["dark"]}"/></radialGradient>'
+        # 大気の縁: 惑星の外へ薄く広がる光
+        f'<radialGradient id="atm" cx="0.5" cy="0.5" r="0.5">'
+        f'<stop offset="0.86" stop-color="{t["rim"]}" stop-opacity="0"/>'
+        f'<stop offset="0.905" stop-color="{t["rim"]}" stop-opacity="0.45"/>'
+        f'<stop offset="1" stop-color="{t["rim"]}" stop-opacity="0"/></radialGradient>'
+        # 地平の霞 (遠景の山の上に薄くかかる)
+        f'<linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0" stop-color="{t["rim"]}" stop-opacity="0"/>'
+        f'<stop offset="1" stop-color="{t["rim"]}" stop-opacity="0.10"/></linearGradient>'
+        f'<linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0" stop-color="{t["ground"]}"/><stop offset="1" stop-color="{t["ground2"]}"/></linearGradient>'
+        f'<radialGradient id="crater" cx="0.5" cy="0.35" r="0.6">'
+        f'<stop offset="0" stop-color="#000" stop-opacity="0.42"/><stop offset="1" stop-color="#000" stop-opacity="0.10"/></radialGradient>'
+        f'<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>'
+        f'<filter id="term" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="36"/></filter>'
+        f'<clipPath id="plc"><circle cx="1820" cy="-120" r="640"/></clipPath>'
+    )
+    s = f'<defs>{defs}</defs><rect width="{W}" height="{H}" fill="url(#sky)"/>'
+    # 星: 3層 (遠い=小さく暗く多い / 中 / 近い=大きく明るく少ない・にじみ付き) で奥行きを出す
+    seed = 12345 + planet * 977
+
+    def rnd():
+        nonlocal seed
         seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-        x = seed % W
-        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-        y = seed % 700
-        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-        r = 1.2 + (seed % 100) / 60.0
-        op = 0.25 + (seed % 50) / 100.0
-        s += f'<circle cx="{x}" cy="{y}" r="{r:.1f}" fill="#d9e6e8" opacity="{op:.2f}"/>'
-    # 大きな惑星 (右上に弧)。光の当たらない側をフラットな1段の陰で
-    s += '<circle cx="1820" cy="-120" r="640" fill="#1f5a60"/>'
-    s += '<path d="M1180,-120 A640,640 0 0 0 1700,508 A700,700 0 0 1 1300,-120 Z" fill="#194b51"/>'
-    for (cx, cy, rx, ry, c) in ((1640, 180, 120, 34, "#24676d"), (1880, 330, 170, 40, "#24676d"),
-                                (1520, 360, 70, 22, "#1a5055"), (2000, 120, 90, 26, "#1a5055")):
-        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{c}"/>'
-    s += '<circle cx="1820" cy="-120" r="640" fill="none" stroke="#2c7a7e" stroke-width="6" opacity="0.6"/>'
-    # 小さな衛星
-    s += '<circle cx="330" cy="170" r="46" fill="#2a3a40"/><path d="M296,140 A46,46 0 0 0 330,216 A52,52 0 0 1 296,140 Z" fill="#22313a"/>'
-    # 遠景の山並み
+        return seed
+
+    for (n, r0, r1, op0, op1, blur) in ((220, 0.7, 1.3, 0.15, 0.35, False),
+                                         (110, 1.2, 2.0, 0.30, 0.60, False),
+                                         (26, 2.2, 3.2, 0.55, 0.90, True)):
+        for _ in range(n):
+            x = rnd() % W
+            y = rnd() % 720
+            r = r0 + (rnd() % 100) / 100.0 * (r1 - r0)
+            op = op0 + (rnd() % 100) / 100.0 * (op1 - op0)
+            if blur:
+                s += f'<circle cx="{x}" cy="{y}" r="{r * 3:.1f}" fill="#d9e6e8" opacity="{op * 0.25:.2f}" filter="url(#soft)"/>'
+            s += f'<circle cx="{x}" cy="{y}" r="{r:.1f}" fill="#e6f0f2" opacity="{op:.2f}"/>'
+    # 大気の縁 (惑星より少し大きい円)
+    s += '<circle cx="1820" cy="-120" r="720" fill="url(#atm)"/>'
+    # 惑星本体 + 帯 + クレーター (惑星の円で切り抜く)
+    s += '<circle cx="1820" cy="-120" r="640" fill="url(#pl)"/>'
+    s += '<g clip-path="url(#plc)">'
+    for (cx, cy, rx, ry, c, op) in ((1640, 180, 160, 30, t["band"], 0.35), (1880, 330, 220, 36, t["band"], 0.30),
+                                    (1520, 360, 90, 18, t["band2"], 0.55), (2000, 120, 120, 22, t["band2"], 0.55),
+                                    (1760, 440, 260, 20, t["band2"], 0.35)):
+        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{c}" opacity="{op}"/>'
+    # クレーター: 暗い窪み + 光の当たる側 (左下) の明るい縁
+    for (cx, cy, r) in ((1450, 260, 38), (1600, 420, 26), (1960, 470, 44), (1720, 300, 18), (1380, 120, 22)):
+        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{r}" ry="{r * 0.8:.0f}" fill="url(#crater)"/>'
+        s += (f'<path d="M{cx - r},{cy} A{r},{r * 0.8:.0f} 0 0 0 {cx + r * 0.6:.0f},{cy + r * 0.64:.0f}" '
+              f'fill="none" stroke="{t["rim"]}" stroke-width="3" opacity="0.35"/>')
+    # 夜側 (右上) の影: 太い影の円をずらして重ねる
+    s += f'<circle cx="2060" cy="-360" r="700" fill="{t["dark"]}" opacity="0.6" filter="url(#term)"/>'
+    s += '</g>'
+    s += f'<circle cx="1820" cy="-120" r="640" fill="none" stroke="{t["rim"]}" stroke-width="3" opacity="0.55"/>'
+    # 小さな衛星 (球の陰影つき)
+    s += (f'<circle cx="330" cy="170" r="46" fill="{t["ridge"]}"/>'
+          f'<circle cx="318" cy="182" r="40" fill="{t["mid"]}" opacity="0.35"/>'
+          f'<path d="M296,140 A46,46 0 0 0 330,216 A52,52 0 0 1 296,140 Z" fill="#000" opacity="0.25"/>'
+          f'<circle cx="330" cy="170" r="46" fill="none" stroke="{t["rim"]}" stroke-width="1.5" opacity="0.4"/>')
+    # 遠景の山並み (2段: 奥を薄く)
+    s += ('<path d="M0,730 L160,690 L300,712 L460,660 L600,700 L760,676 L900,700 L1060,650 L1220,690 L1380,664 '
+          f'L1540,700 L1700,656 L1860,690 L2048,668 L2048,1024 L0,1024 Z" fill="{t["ridge"]}" opacity="0.55"/>')
     s += ('<path d="M0,760 L120,700 L240,730 L380,650 L520,710 L640,680 L800,720 L940,640 L1100,700 L1240,670 '
-          'L1400,720 L1560,660 L1720,700 L1880,650 L2048,690 L2048,1024 L0,1024 Z" fill="#1d2a2f"/>')
-    # 手前の地面 (岩肌)
+          f'L1400,720 L1560,660 L1720,700 L1880,650 L2048,690 L2048,1024 L0,1024 Z" fill="{t["ridge"]}"/>')
+    s += f'<rect x="0" y="600" width="{W}" height="240" fill="url(#haze)"/>'
+    # 手前の地面 (上から下へ暗く)
     s += ('<path d="M0,840 L160,812 L300,830 L460,800 L640,826 L820,806 L1000,834 L1180,810 L1360,830 '
-          'L1540,804 L1720,828 L1900,812 L2048,826 L2048,1024 L0,1024 Z" fill="#2b2622"/>')
-    # クレーター
+          'L1540,804 L1720,828 L1900,812 L2048,826 L2048,1024 L0,1024 Z" fill="url(#gnd)"/>')
+    # 地面の縁の明かり
+    s += ('<path d="M0,840 L160,812 L300,830 L460,800 L640,826 L820,806 L1000,834 L1180,810 L1360,830 '
+          f'L1540,804 L1720,828 L1900,812 L2048,826" fill="none" stroke="{t["rock"]}" stroke-width="3" opacity="0.8"/>')
+    # クレーター (内側の陰 + 手前の縁の明かり)
     for (cx, cy, rx, ry) in ((240, 930, 120, 26), (760, 900, 80, 18), (1220, 950, 150, 30), (1700, 910, 96, 20),
                              (1960, 980, 70, 16), (480, 990, 60, 12)):
-        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="#221e1b"/>'
-        s += f'<path d="M{cx - rx},{cy} A{rx},{ry} 0 0 0 {cx + rx},{cy}" fill="none" stroke="#3a332d" stroke-width="5"/>'
-    # 岩
+        s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="url(#crater)"/>'
+        s += f'<path d="M{cx - rx},{cy} A{rx},{ry} 0 0 0 {cx + rx},{cy}" fill="none" stroke="{t["rock"]}" stroke-width="5"/>'
+        s += (f'<path d="M{cx - rx * 0.8:.0f},{cy - ry * 0.4:.0f} A{rx},{ry} 0 0 1 {cx + rx * 0.5:.0f},{cy - ry * 0.85:.0f}" '
+              f'fill="none" stroke="#000" stroke-width="4" opacity="0.25"/>')
+    # 岩 (光の当たる面を明るく)
     for (x, y, w) in ((90, 860, 50), (1010, 870, 40), (1450, 880, 60), (1830, 870, 44), (620, 900, 34)):
-        s += f'<path d="M{x},{y} L{x + w * 0.3},{y - w * 0.5} L{x + w * 0.8},{y - w * 0.45} L{x + w},{y} Z" fill="#3a332d"/>'
+        s += f'<path d="M{x},{y} L{x + w * 0.3},{y - w * 0.5} L{x + w * 0.8},{y - w * 0.45} L{x + w},{y} Z" fill="{t["rock"]}"/>'
+        s += f'<path d="M{x},{y} L{x + w * 0.3},{y - w * 0.5} L{x + w * 0.45},{y} Z" fill="#fff" opacity="0.10"/>'
+        s += f'<ellipse cx="{x + w * 0.5}" cy="{y + 3}" rx="{w * 0.6}" ry="4" fill="#000" opacity="0.3"/>'
     return svg(s, W, H)
 
 
@@ -1008,9 +1080,14 @@ def main():
     for name, fn in ORNAMENTS.items():
         with open(os.path.join(BUILD, f"{name}.svg"), "w", encoding="utf-8") as f:
             f.write(icon_svg(fn))
+    # bg_planet.png は 0 プロメテウス (どの惑星でも最後の頼り)。bg_planet_{i}.png は惑星ごとの色違い
     with open(os.path.join(BUILD, "bg_planet.svg"), "w", encoding="utf-8") as f:
-        f.write(background())
-    print(f"{len(FACILITIES)} facilities, {len(RESOURCES)} resources, {len(ORNAMENTS)} ornaments, 1 background -> {BUILD}")
+        f.write(background(0))
+    for i in range(1, len(PLANET_THEMES)):
+        with open(os.path.join(BUILD, f"bg_planet_{i}.svg"), "w", encoding="utf-8") as f:
+            f.write(background(i))
+    print(f"{len(FACILITIES)} facilities, {len(RESOURCES)} resources, {len(ORNAMENTS)} ornaments, "
+          f"{len(PLANET_THEMES)} backgrounds -> {BUILD}")
 
 
 if __name__ == "__main__":

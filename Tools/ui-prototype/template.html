@@ -425,6 +425,10 @@ function buildCenter(stage, ctx) {
   const grid = E(gridArea, { left: center._gridLeft + "px", top: "12px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
     gridAutoRows: cell + "px", gap: "6px" });
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) buildCell(grid, GRID[y][x], cell, ctx);
+  // 演出の設定 (GameUI.Juice.cs): 中央パネルの右上 (88x30・端から8)。グリッドの右の余白に置く
+  const fx = Btn(center, "演出 ON", COL.Cell, { font: 14, abs: true, name: "演出の設定" });
+  Object.assign(fx.style, { right: "8px", top: "8px", width: "88px", height: "30px" });
+  center._fxGap = (cw - 8 - 88) - (center._gridLeft + gridW); // ボタンの左端とマスの右端の間 (負なら重なる)
 
   // パレット (0.22〜0.30)。HorizontalLayoutGroup 余白 12/12/6/6・間隔6・幅も高さも子を広げる
   const pal = E(center, { padding: "6px 12px", gap: "6px", alignItems: "stretch" }, "u hl");
@@ -714,6 +718,7 @@ function diagnose(stage) {
   });
   const center = stage.children[2];
   out.ok.push(`グリッドのマス: 一辺 ${center._cell.toFixed(1)} (7x7)。中央寄せで左右の余白は各 ${(center._gridLeft).toFixed(0)}`);
+  (center._fxGap >= 0 ? out.ok : out.bad).push(`演出の設定ボタン (右上 88x30): マスの右端との間 ${center._fxGap.toFixed(0)}${center._fxGap >= 0 ? "" : " — <b>グリッドに重なる</b>"}`);
   // 1行に収める文字の大きさ (縮んだ大きさを記録)
   stage.querySelectorAll("[data-ellipsis]").forEach(box => {
     if (!/^(クレジット行|ボタン「(撤去|飾りを外す)」)/.test(box.dataset.name)) return;

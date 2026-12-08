@@ -4,7 +4,9 @@
   python3 Tools/icons/preview.py                         # 今のアイコンだけ
   python3 Tools/icons/preview.py --before DIR            # DIR の PNG (変更前) と並べて比べる
 
-出力: Tools/icons/preview_icons.png
+  python3 Tools/icons/preview.py --backgrounds [--before-bg FILE]   # 惑星ごとの背景を並べる
+
+出力: Tools/icons/preview_icons.png (背景は Tools/icons/preview_backgrounds.png)
 各アイコンは 96px (マスの設備アイコンの大きさ) と 40px (左上のレシピの小アイコン) に縮小して並べる。
 縮小は LANCZOS (Unity はミップマップ + バイリニアなので、見え方はおおむね近い)。
 """
@@ -17,6 +19,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ICONS = os.path.join(ROOT, "Assets", "Resources", "Icons")
 OUT = os.path.join(HERE, "preview_icons.png")
+BG_OUT = os.path.join(HERE, "preview_backgrounds.png")
+BGS = os.path.join(ROOT, "Assets", "Resources", "Backgrounds")
+PLANETS = ["0 Prometheus", "1 Glacia", "2 Volcan", "3 Tempest"]  # PlanetSetup.PlanetNames の順 (ラベルは英字: 既定フォントに仮名が無いため)
 
 SAMPLES = [
     "facility_miner", "facility_smelter", "facility_processor", "facility_assembler", "facility_port", "facility_belt",
@@ -76,10 +81,38 @@ def sheet(dirs, labels):
     return out
 
 
+def background_sheet(before=None, w=640):
+    """惑星ごとの背景を縮小して 2 列に並べる (before があれば先頭に変更前の bg_planet を置く)。"""
+    items = []
+    if before:
+        items.append(("before: bg_planet (flat)", before))
+    for i, name in enumerate(PLANETS):
+        f = os.path.join(BGS, "bg_planet.png" if i == 0 else f"bg_planet_{i}.png")
+        if os.path.exists(f):
+            items.append((f"after: {name}", f))
+    h = w // 2
+    cols = 2
+    rows = (len(items) + cols - 1) // cols
+    out = Image.new("RGB", (cols * (w + 10) + 10, rows * (h + 34) + 10), BACK)
+    d = ImageDraw.Draw(out)
+    fnt = font(18)
+    for k, (label, f) in enumerate(items):
+        x, y = 10 + (k % cols) * (w + 10), 10 + (k // cols) * (h + 34)
+        d.text((x, y), label, fill=(230, 230, 220), font=fnt)
+        out.paste(Image.open(f).convert("RGB").resize((w, h), Image.LANCZOS), (x, y + 26))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--before", help="比べる変更前のアイコンのフォルダ")
+    ap.add_argument("--backgrounds", action="store_true", help="アイコンの代わりに惑星ごとの背景を並べる")
+    ap.add_argument("--before-bg", help="比べる変更前の背景 PNG")
     a = ap.parse_args()
+    if a.backgrounds:
+        background_sheet(a.before_bg).save(BG_OUT, optimize=True)
+        print(f"wrote {BG_OUT}")
+        return
     if a.before:
         img = sheet([a.before, ICONS], ["before (v1: flat, 256px)", "after (v2: shaded, 512px)"])
     else:
