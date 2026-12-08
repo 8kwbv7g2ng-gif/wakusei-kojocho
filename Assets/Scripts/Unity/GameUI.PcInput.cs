@@ -376,7 +376,7 @@ namespace WakuseiKojocho.UnitySide
                     break;
             }
             if (f.HelpSecondsLeft > 0)
-                sb.Append($"\n⚡手伝い中 x{FactorySim.HelpMultiplier(s, f):0.#}  あと{Mathf.Ceil((float)f.HelpSecondsLeft)}秒");
+                sb.Append($"\n{Glyph.Help}手伝い中 x{FactorySim.HelpMultiplier(s, f):0.#}  あと{Mathf.Ceil((float)f.HelpSecondsLeft)}秒");
             if (f.MaintainedSecondsLeft > 0)
                 sb.Append($"\n整備 あと {FormatDuration(f.MaintainedSecondsLeft)}");
             if (bonus > 0) sb.Append($"\n隣接ボーナス +{bonus * 100:F0}%");

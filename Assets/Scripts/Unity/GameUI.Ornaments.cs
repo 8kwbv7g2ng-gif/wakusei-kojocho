@@ -22,6 +22,7 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color GaugeBackColor = new Color(0.09f, 0.13f, 0.17f);
         /// <summary>手持ち・装着中の一覧に出す装着中の行の上限 (多いときは「ほか N 個」にまとめる)。</summary>
         private const int AttachedRowsShown = 8;
+        private const int MaxOrnamentRows = 16; // 手持ち + 装着中の行の合計の目安 (1080p でパネルに収まる数)
 
         private static readonly System.Random UiRng = new System.Random();
 
@@ -122,7 +123,7 @@ namespace WakuseiKojocho.UnitySide
         private void NotifyOrnamentFound(Ornament? found)
         {
             if (!found.HasValue) return;
-            ShowBanner($"✨ 装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
+            ShowBanner($"{Glyph.Sparkle} 装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
             if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();
         }
 
@@ -131,7 +132,8 @@ namespace WakuseiKojocho.UnitySide
         private void BuildOrnamentPanel(Transform root)
         {
             _ornamentPanel = MakePanel(root, PanelColor);
-            SetAnchors((RectTransform)_ornamentPanel.transform, new Vector2(0.2f, 0.08f), new Vector2(0.8f, 0.92f), Vector2.zero, Vector2.zero);
+            // 全15種 + 装着中の一覧が入るよう、縦はほぼ全面を使う (行数は RefreshOrnamentPanel で抑える)
+            SetAnchors((RectTransform)_ornamentPanel.transform, new Vector2(0.2f, 0.04f), new Vector2(0.8f, 0.96f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(_ornamentPanel, PanelColor, OverlayPanelAlpha);
             var layout = _ornamentPanel.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(16, 16, 16, 16);
@@ -156,6 +158,8 @@ namespace WakuseiKojocho.UnitySide
             if (_ornamentPanel == null) return;
             CancelAttach(silent: true);
             HideTooltip();
+            // パネルは同時に1枚だけ (重なると「閉じる」がどちらのものか分からなくなる)
+            if (_upgradePanel != null) _upgradePanel.SetActive(false);
             RefreshOrnamentPanel();
             _ornamentPanel.SetActive(true);
             _ornamentPanel.transform.SetAsLastSibling();
@@ -169,27 +173,29 @@ namespace WakuseiKojocho.UnitySide
             foreach (Transform child in _ornamentList) Destroy(child.gameObject);
 
             MakeText(_ornamentList, $"手持ち ({CountInventory(s)} 個)", 22);
-            bool any = false;
+            int kinds = 0;
             foreach (var o in Ornament.All) // レア度 → 汎用・採掘機用… の順
             {
                 int n = Ornaments.Count(s, o);
                 if (n <= 0) continue;
-                any = true;
+                kinds++;
                 var captured = o;
                 bool placeable = HasAttachTarget(s, o);
                 AddOrnamentRow(o, $"{o.Name}  ×{n}", placeable ? "付ける" : "付け先なし", placeable, () => BeginAttach(captured));
             }
-            if (!any) MakeText(_ornamentList, "まだない (鉱脈・設備のタップで 0.1%、8時間以上の放置から戻ると 30% で見つかる)", 16);
+            if (kinds == 0) MakeText(_ornamentList, "まだない (鉱脈・設備のタップで 0.1%、8時間以上の放置から戻ると 30% で見つかる)", 16);
 
             MakeText(_ornamentList, $"装着中 ({s.CellOrnaments.Count} 個)", 22);
             var cells = new List<int>(s.CellOrnaments.Keys);
             cells.Sort();
+            // パネルからはみ出さないよう、手持ちの種類が多いほど装着中の行を減らす (全15種でも3行は出す)
+            int attachedRows = Mathf.Clamp(MaxOrnamentRows - kinds, 3, AttachedRowsShown);
             int shown = 0;
             foreach (var cell in cells)
             {
                 var o = Ornaments.AttachedAt(s, cell);
                 if (!o.HasValue) continue;
-                if (shown >= AttachedRowsShown)
+                if (shown >= attachedRows)
                 {
                     MakeText(_ornamentList, $"…ほか {cells.Count - shown} 個 (マスを選ぶと「飾りを外す」がある)", 16);
                     break;
@@ -224,7 +230,7 @@ namespace WakuseiKojocho.UnitySide
             h.childAlignment = TextAnchor.MiddleLeft;
             h.childForceExpandWidth = false;
             h.childForceExpandHeight = false;
-            row.AddComponent<LayoutElement>().minHeight = 40;
+            row.AddComponent<LayoutElement>().minHeight = 34;
 
             var iconGo = new GameObject("Icon");
             iconGo.transform.SetParent(row.transform, false);
@@ -235,14 +241,14 @@ namespace WakuseiKojocho.UnitySide
             icon.preserveAspect = true;
             icon.raycastTarget = false;
             var ile = iconGo.AddComponent<LayoutElement>();
-            ile.minWidth = ile.preferredWidth = 36;
-            ile.minHeight = ile.preferredHeight = 36;
+            ile.minWidth = ile.preferredWidth = 30;
+            ile.minHeight = ile.preferredHeight = 30;
 
             var label = MakeText(row.transform, text, 18);
             label.color = Color.Lerp(TextColor, IconLibrary.RarityColor(o.Rarity), 0.45f);
             label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
-            var btn = MakeButton(row.transform, buttonLabel, interactable ? AccentTeal : CellColor, onClick, 16, 36);
+            var btn = MakeButton(row.transform, buttonLabel, interactable ? AccentTeal : CellColor, onClick, 16, 32);
             SetMinWidth(btn, 110, flexible: false);
             btn.interactable = interactable;
         }
