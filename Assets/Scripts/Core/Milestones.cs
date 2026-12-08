@@ -28,9 +28,10 @@ namespace WakuseiKojocho.Core
 
     /// <summary>
     /// 中間目標 (2026-12-08、第7弾レビュー 2-1)。必要数・レート・価格は変えずに、
-    /// 最初の1日に「進んでいる手応え」を見せるための小さな目標を惑星ごとに5つ置く。
+    /// 最初の1日に「進んでいる手応え」を見せるための小さな目標を惑星ごとに置く (惑星0は7つ、惑星1以降も7つ)。
     /// 達成はその惑星で一度だけ (GameState.MilestonesDone。脱出で空になり、次の惑星の目標に切り替わる)。
-    /// 報酬の星のかけらは惑星0の全目標で10個 (タップの 0.2% の抽選とは別枠で直接渡す)。
+    /// 報酬の星のかけらは惑星0の全目標で14個 (タップの 0.2% の抽選とは別枠で直接渡す)。
+    /// 5〜30時間の空白を埋める目標 (製品2,600個・完成度5%/10%) は後から足したもので、既存の目標の条件・報酬は変えていない。
     /// </summary>
     public static class Milestones
     {
@@ -40,9 +41,17 @@ namespace WakuseiKojocho.Core
         public const string Products100 = "products_100";
         public const string Grid6 = "grid_6";
         public const string Ship25 = "ship_25";
+        public const string Products2600 = "products_2600";
+        public const string Ship5 = "ship_5";
+        public const string Ship10 = "ship_10";
 
         /// <summary>「製品を出荷」の目標数。</summary>
         public const double ProductsTarget = 100;
+        /// <summary>
+        /// 「製品をたくさん出荷」の目標数 (惑星0の5〜30時間の空白を埋める)。指示の仮の値は 5,000 個だったが、
+        /// balance_sim の標準プレイヤーでは 25.5h で完成度10% (24.4h) と重なるため、5〜10時間おきになる 2,600 個 (14.9h) にした。
+        /// </summary>
+        public const double ProductsManyTarget = 2600;
         /// <summary>「グリッドを広げる」の目標の一辺。</summary>
         public const int GridTarget = 6;
         /// <summary>「船の完成度」の目標 (%)。</summary>
@@ -62,17 +71,26 @@ namespace WakuseiKojocho.Core
             s => (s.GridSize >= GridTarget ? 1 : 0, 1));
         private static readonly Milestone MShip25 = new Milestone(Ship25, "船の完成度25%", "%", 3,
             s => (FactorySim.DevelopmentRate(s) * 100.0, ShipPercentTarget));
+        // ---- 5〜30時間の空白を埋める目標 (後から追加) ----
+        private static readonly Milestone MProductsMany = new Milestone(Products2600, "製品2,600個の出荷", "個", 2,
+            s => (s.TotalShippedProducts, ProductsManyTarget));
+        private static readonly Milestone MShip5 = new Milestone(Ship5, "船の完成度5%", "%", 1,
+            s => (FactorySim.DevelopmentRate(s) * 100.0, 5));
+        private static readonly Milestone MShip10 = new Milestone(Ship10, "船の完成度10%", "%", 2,
+            s => (FactorySim.DevelopmentRate(s) * 100.0, 10));
 
         /// <summary>
-        /// 惑星0: 組立機の解放 → 6×6 → 船の部品の初出荷 → 製品100個 → 完成度25% (報酬 計10)。
-        /// 並びは balance_sim の標準プレイヤーで届く順 (0.4h / 4.7h / 4.8h / 5.1h / 30.7h)。
+        /// 惑星0: 組立機の解放 → 6×6 → 船の部品の初出荷 → 製品100個 → 製品2,600個 → 完成度10% → 完成度25% (報酬 計14)。
+        /// 並びは balance_sim の標準プレイヤーで届く順 (0.4h / 4.7h / 4.8h / 5.1h / 14.9h / 24.4h / 30.7h)。
         /// </summary>
-        private static readonly IReadOnlyList<Milestone> Planet0 = new[] { MAssembler, MGrid, MFirstShip, MProducts0, MShip25 };
+        private static readonly IReadOnlyList<Milestone> Planet0 = new[] { MAssembler, MGrid, MFirstShip, MProducts0, MProductsMany, MShip10, MShip25 };
         /// <summary>
-        /// 惑星1以降: 組立機は解放済みなので、代わりに惑星専用部品の初出荷を置く (報酬 計9)。
+        /// 惑星1以降: 組立機は解放済みなので、代わりに惑星専用部品の初出荷を置く (元の5つで報酬 計9)。
         /// 惑星1以降には必ず専用部品がある (PlanetSetup.ExclusiveHullPart / ExclusiveRocketPart)。
+        /// 空白を埋めるため完成度5%・10%を25%の前に足す (報酬 計12)。標準プレイヤーでの時刻:
+        /// 惑星1 0.3h(製品100) / 6.2h(5%) / 11.0h(専用部品) / 12.3h(10%) / 20.7h(25%)、惑星2 0.8 / 6.8 / 11.2 / 18.0h、惑星3 0.4 / 5.3 / 7.3 / 13.6h。
         /// </summary>
-        private static readonly IReadOnlyList<Milestone> Later = new[] { MGrid, MFirstShip, MFirstExclusive, MProducts, MShip25 };
+        private static readonly IReadOnlyList<Milestone> Later = new[] { MGrid, MFirstShip, MFirstExclusive, MProducts, MShip5, MShip10, MShip25 };
 
         /// <summary>その惑星の目標 (表示順 = だいたい達成する順)。</summary>
         public static IReadOnlyList<Milestone> For(int planetIndex) => planetIndex <= 0 ? Planet0 : Later;
