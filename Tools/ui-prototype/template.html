@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>惑星工場長 UI プロトタイプ (確認用・本体ではない)</title>
 <!--
   確認用の静的プロトタイプ。Assets/Scripts/Unity/GameUI*.cs のレイアウト (アンカー・余白・フォントサイズ・色・文言) を
@@ -17,6 +18,11 @@
    - ボタンの押せない状態 (interactable=false) は Unity 既定の disabledColor (0.784, 0.784, 0.784, 0.5) を掛ける。
    - スクロールする一覧 (GameUI.Scroll.cs の MakeScrollList: ScrollRect + RectMask2D、はみ出すときだけ幅10のバー + 間隔4) は
      CSS の overflow-y: auto で写す。1行に収める文字 (FitOneLine: 折り返さず縮め、入らなければ「…」) は nowrap + ellipsis で写す。
+   - グラフィック第2弾 (#20・#21): 面取り (UiSkin.AddBevel) は内側の影 (inset box-shadow)、マスの素材 (UiSkin.CellMaterial) は
+     実装と同じ式でキャンバスに描いたテクスチャ、背景は惑星ごとの bg_planet_{i}.png (無ければ bg_planet.png)。
+   - 稼働アニメ (GameUI.CellFx.cs) とタップ演出 (GameUI.Juice.cs) は Web Animations API の近似。実装の毎フレームの式
+     (速さ・周期・振幅・色・不透明度) を keyframes に写した。出荷・タップ・ドロップ・復旧のきっかけは、実際のゲームの出来事の
+     代わりに決まった間隔で繰り返す (下の FX_TIMELINE)。
 -->
 <style>
   html, body { margin: 0; height: 100%; background: #0c0f12; color: #d8d8d8;
@@ -35,6 +41,15 @@
   #diag li { margin-bottom: 3px; } #diag ul { padding-left: 16px; margin: 0; }
   body.shot #bar, body.shot #diag { display: none; }
   body.shot #wrap { top: 0; right: 0; }
+  #diagBtn { display: none; }
+  /* スマホなど幅の狭い画面: 診断欄は「診断」ボタンで下半分に出す (ふだんはステージを全幅に) */
+  @media (max-width: 900px) {
+    #wrap { right: 0; }
+    #diag { display: none; top: auto; left: 0; width: auto; height: 50%; border-left: none; border-top: 1px solid #333; }
+    body.showdiag #diag { display: block; }
+    body.showdiag #wrap { bottom: 50%; }
+    #diagBtn { display: inline-block; }
+  }
 
   #stage { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; }
   #stage * { box-sizing: border-box; }
@@ -54,7 +69,13 @@
   .slc { display: flex; flex-direction: column; align-items: stretch; }
   @keyframes pulse { 0% { opacity: 1; } 50% { opacity: .55; } 100% { opacity: 1; } }
   .pulse { animation: pulse 1.4s ease-in-out infinite; }
-  body.noanim .pulse { animation: none; }
+  body.noanim .pulse { animation-play-state: paused; }
+  /* 演出 (GameUI.Juice.cs): 浮かぶ数字・マスの光。グリッドと同じ範囲の層に置き、タップは横取りしない */
+  .fxl { position: absolute; pointer-events: none; }
+  .popup { position: absolute; width: 200px; height: 40px; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 700; white-space: pre; opacity: 0; -webkit-text-stroke: 2.2px #1d2b33; paint-order: stroke fill; }
+  .glow { position: absolute; opacity: 0; pointer-events: none; }
+  .soft { position: absolute; pointer-events: none; opacity: 0; }
   /* 診断の印 (プロトタイプ側の注記。ゲームの UI ではない) */
   body.marks .x-over { outline: 2px dashed #ff3b3b; outline-offset: -1px; }
   body.marks .x-wrap { outline: 2px dotted #ffc400; outline-offset: -1px; }
@@ -83,7 +104,21 @@
     <button data-boost="active">2倍発動中</button>
     <button data-boost="full">ゲージ満タン</button>
   </div>
-  <div class="grp"><button id="marksBtn" class="on">はみ出しの印</button></div>
+  <div class="grp"><span class="lbl">背景の惑星</span>
+    <button data-planet="0">0 プロメテウス</button>
+    <button data-planet="1">1 グレイシア</button>
+    <button data-planet="2">2 ヴォルカン</button>
+    <button data-planet="3">3 テンペスト</button>
+  </div>
+  <div class="grp"><span class="lbl">Use Icons</span>
+    <button data-icons="1">ON</button>
+    <button data-icons="0">OFF (従来表示)</button>
+  </div>
+  <div class="grp"><span class="lbl">演出</span>
+    <button data-fx="1">ON</button>
+    <button data-fx="0">OFF</button>
+  </div>
+  <div class="grp"><button id="marksBtn" class="on">はみ出しの印</button><button id="diagBtn">診断</button></div>
 </div>
 <div id="wrap"><div id="stage"></div></div>
 <div id="diag"></div>
@@ -110,6 +145,19 @@ const TARGET_NAME = { generic: "汎用", miner: "採掘機用", smelter: "精錬
 const KIND_NAME = { miner: "採掘機", smelter: "精錬炉", processor: "加工機", assembler: "組立機", port: "ポート", belt: "ベルト" };
 const VEIN_ACCENT = { iron_ore: "#b4553a", copper_ore: "#d9783a", coal: "#4c4e59", quartz: "#c9d6e2", crude_oil: "#3a2f38",
   titanium_ore: "#a9c3d6", uranium_ore: "#8fe36a", ice_water: "#94d6ee", bauxite: "#ad5f3f" };
+
+// ---- グラフィック第2弾 (GameUI.CellFx.cs / GameUI.Juice.cs / UiSkin.cs / GameUI.Backdrop.cs) ----
+const MAX_GRID = 16;                                   // GameState.MaxGridSize (マス番号 = x + y * 16)
+const STOP_UTIL = 0.05, BELT_DOTS = 3, BELT_SPEED = 0.55, PORT_FLASH = 0.45; // CellFx
+const POPUP_SEC = 0.85, POPUP_RISE = 46;               // Juice: 浮かぶ数字
+const TIER_COLORS = [[0.95, 0.93, 0.86], [0.56, 0.84, 0.81], [0.95, 0.66, 0.36], [1, 0.86, 0.35]];
+const TIER_SCALE = [1, 1.08, 1.18, 1.3];
+const CRIT_COLOR = [1, 0.48, 0.30], STAR_COLOR = [1, 0.92, 0.55], MAINT_COLOR = [0.72, 0.95, 0.72];
+const RECOVERY_GLOW = [0.56, 0.84, 0.81], DROP_GLOW = [1, 0.86, 0.45];
+const FX_OFF_COLOR = [0.14, 0.18, 0.22];               // 演出 OFF のときのボタンの色
+const ROCK_ALPHA = 0.16, METAL_ALPHA = 0.20, MATERIAL_INSET = 5, ROCK_TILE = 128; // GameUI.Backdrop.cs
+const comboTier = m => m >= 2.0 - 1e-9 ? 3 : m >= 1.7 ? 2 : m >= 1.3 ? 1 : 0;
+const fxSpeed = (u, conn) => (!conn || u < STOP_UTIL) ? 0 : 0.35 + 0.65 * Math.max(0, Math.min(1, u));
 
 // ResourceCatalog の並び (= 資源リストの既定の並び)。tier: 0 原料 / 1 素材 / 2 部品 / 3 製品
 const RES = [
@@ -170,7 +218,7 @@ const BELT = { kind: "belt" }, PORT = { kind: "port" }, E0 = null;
 const V = (res, f) => ({ vein: res, f });
 const GRID = [
   [V("iron_ore", M("iron_ore", 3, 1, { bonus: 25, st: "整備 3.2h" })), { f: S("iron", 3, 0.95, { bonus: 50, st: "整備 3.2h" }) }, { f: P("iron_plate", 2, 0.92, { bonus: 25, st: "整備 2.8h" }) }, { f: P("bolt", 2, 1, { bonus: 25, st: "整備 2.8h" }) }, { f: BELT }, V("bauxite", M("bauxite", 2, 1, { st: "整備 3.0h" })), { f: S("aluminum", 2, 0.7, { bonus: 25, st: "整備 3.0h" }) }],
-  [V("iron_ore", M("iron_ore", 2, 1, { bonus: 25 })), { f: S("iron", 2, 0.9, { bonus: 50 }) }, { f: P("screw", 1, 0.6, { st: "整備 1.5h" }) }, { f: BELT }, { f: BELT }, V("crude_oil", M("crude_oil", 1, 1)), { f: S("fuel", 1, 0.45, { st: "！原油不足" }) }],
+  [V("iron_ore", M("iron_ore", 2, 1, { bonus: 25 })), { f: S("iron", 2, 0.9, { bonus: 50 }) }, { f: P("screw", 1, 0.6, { st: "整備 1.5h" }) }, { f: BELT }, { f: BELT }, V("crude_oil", M("crude_oil", 1, 1)), { f: S("fuel", 1, 0, { st: "！原油不足" }) }],
   [V("coal", M("coal", 2, 1)), { f: S("steel", 2, 0.62, { bonus: 25 }) }, { f: P("pipe", 1, 0.9) }, { f: A_("cold_hull_panel", 2, 1, { bonus: 25, st: "整備 3.2h", orn: ["epic", "assembler"], sel: true }) }, { f: BELT }, V("ice_water", M("ice_water", 2, 1, { st: "整備 2.5h" })), { f: P("fuel_tank", 1, 0.8, { bonus: 25 }) }],
   [V("quartz", M("quartz", 1, 1)), { f: S("silicon", 2, 0.9, { bonus: 25 }) }, { f: P("chip", 1, 0.2, { st: "！氷結水不足" }) }, { f: A_("rocket_part", 2, 0.55, { bonus: 25, st: "整備 2.1h" }) }, { f: BELT }, V("titanium_ore", M("titanium_ore", 1, 1)), { f: S("titanium", 1, 0.85, { bonus: 25 }) }],
   [V("copper_ore", M("copper_ore", 1, 1)), { f: S("copper", 1, 0.9) }, { f: P("wire", 1, 1, { orn: ["normal", "generic"] }) }, { f: A_("hull_panel", 2, 1, { bonus: 50, st: "整備 3.2h", boost: true }) }, { f: BELT }, E0, { f: P("iron_plate", 1, 0.3, { st: "≫手伝い中" }) }],
@@ -191,6 +239,21 @@ const ATTACHED = [
   { orn: ["normal", "processor"], where: "ボルト（加工機）", x: 4, y: 1 },
 ];
 
+// 演出の見本 (きっかけの代わりに FX_LOOP 秒ごとに繰り返す)。cell は [x, y]。数値はダミー:
+// 1タップ = タップ強化 Lv6 の 7 個 x マルチタップ x2 = 14 個。コンボ倍率・クリティカル x10 は TapSystem のとおり掛ける
+const FX_LOOP = 6.4, TAP_BASE = 7 * 2;
+const FX_TIMELINE = [
+  { t: 0.0, cell: [2, 5], what: "鉱脈タップ (コンボ x1.0 = 段0)", tap: { mult: 1.0 } },
+  { t: 0.8, cell: [1, 6], what: "鉱脈タップ (コンボ x1.3 = 段1)", tap: { mult: 1.3 } },
+  { t: 1.6, cell: [4, 6], what: "鉱脈タップ (コンボ x1.7 = 段2)", tap: { mult: 1.7 } },
+  { t: 2.4, cell: [2, 5], what: "鉱脈タップ (コンボ x2.0 = 段3)", tap: { mult: 2.0 } },
+  { t: 3.2, cell: [1, 6], what: "鉱脈タップ クリティカル + 星のかけら", tap: { mult: 1.0, crit: true, star: true } },
+  { t: 4.0, cell: [6, 4], what: "設備タップ: 手伝いを始めた + 整備で満タン", help: { combo: 1.0 }, maintained: true },
+  { t: 4.8, cell: [4, 6], what: "鉱脈タップで装飾品ドロップ (マスの光・強)", tap: { mult: 1.0 }, glow: [DROP_GLOW, 0.8, 1.2] },
+  { t: 5.2, cell: [2, 2], what: "ライン復旧 (マスの光・弱)", glow: [RECOVERY_GLOW, 0.45, 0.7] },
+  { t: 0.0, cell: [3, 4], what: "ブースト発動 (ブースト中のマスの光・強。2倍発動中のときだけ)", glow: [null, 0.8, 1.2], boostOnly: true },
+];
+
 // ======================================================================
 // 描画の道具
 // ======================================================================
@@ -199,6 +262,77 @@ const css = (c, a = 1) => `rgba(${Math.round(clamp01(c[0]) * 255)},${Math.round(
 const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const DISABLED = 0.784;
+
+/** UiSkin.AddBevel: 縁の内側 3px に上は白・下は黒をごく薄く (Use Icons を外すと付かない)。 */
+const bevel = () => view.icons ? ", inset 0 3px 2px -1px rgba(255,255,255,0.14), inset 0 -3px 2px -1px rgba(0,0,0,0.19)" : "";
+
+// ---- UiSkin.CellMaterial と同じ式のテクスチャ (128px・端でつながる・白と黒の半透明) ----
+function hash32(x, y, seed) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 2246822519 | 0)) >>> 0;
+  h = Math.imul((h ^ (h >>> 13)) >>> 0, 1274126177) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+function tileNoise(x, y, n, cells, seed) {
+  const fx = x * cells / n, fy = y * cells / n, x0 = Math.floor(fx), y0 = Math.floor(fy);
+  let tx = fx - x0, ty = fy - y0;
+  tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+  const corner = (cx, cy) => (hash32(cx % cells, cy % cells, seed) & 1023) / 511.5 - 1;
+  const a = corner(x0, y0) + (corner(x0 + 1, y0) - corner(x0, y0)) * tx;
+  const b = corner(x0, y0 + 1) + (corner(x0 + 1, y0 + 1) - corner(x0, y0 + 1)) * tx;
+  return a + (b - a) * ty;
+}
+function rockValue(x, y, n) {
+  let v = 0.65 * tileNoise(x, y, n, 8, 11) + 0.35 * tileNoise(x, y, n, 32, 23);
+  const h = hash32(x, y, 97);
+  if ((h & 63) === 0) v += (h & 64) ? 0.9 : -0.9;
+  return Math.max(-1, Math.min(1, v));
+}
+function metalValue(x, y, n) {
+  const half = n / 2, lx = x % half, ly = y % half;
+  if (lx === 0 || ly === 0) return -0.9;
+  if (lx === 1 || ly === 1) return 0.45;
+  const rx = lx < half / 2 ? lx - 6 : lx - (half - 6), ry = ly < half / 2 ? ly - 6 : ly - (half - 6);
+  if (rx * rx + ry * ry <= 4) return rx + ry > 0 ? 0.7 : -0.5;
+  const line = ((hash32(0, y, 5) & 255) / 255 - 0.5) * 0.35;
+  return line + 0.12 * tileNoise(x, y, n, 4, 31);
+}
+const MATERIAL = {};
+function materialUri(metal) {
+  const key = metal ? "metal" : "rock";
+  if (MATERIAL[key]) return MATERIAL[key];
+  const n = 128, cv = document.createElement("canvas");
+  cv.width = cv.height = n;
+  const ctx = cv.getContext("2d"), im = ctx.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = metal ? metalValue(x, y, n) : rockValue(x, y, n);
+    const o = ((n - 1 - y) * n + x) * 4, g = v >= 0 ? 255 : 0; // テクスチャは下が y=0
+    im.data[o] = im.data[o + 1] = im.data[o + 2] = g;
+    im.data[o + 3] = Math.round(Math.min(1, Math.abs(v)) * 255);
+  }
+  ctx.putImageData(im, 0, 0);
+  return MATERIAL[key] = cv.toDataURL("image/png");
+}
+/** GameUI.RockOffset: 岩盤の模様のずらし (マスの位置で決まる)。 */
+function rockOffset(cell) {
+  let h = Math.imul(cell, 2654435761 | 0) >>> 0;
+  h = (h ^ (h >>> 15)) >>> 0;
+  return [(h & 1023) / 1024, ((h >>> 10) & 1023) / 1024];
+}
+/** GameUI.SetupCellMaterial: マスの最背面 (角丸の内側 5)。空き地・鉱脈 = 岩盤、設備 = 金属床。 */
+function material(c, size, metal, cellIndex) {
+  const w = size - MATERIAL_INSET * 2;
+  const m = E(c, { left: MATERIAL_INSET + "px", top: MATERIAL_INSET + "px", width: w + "px", height: w + "px",
+    backgroundImage: `url(${materialUri(metal)})`, opacity: metal ? METAL_ALPHA : ROCK_ALPHA, pointerEvents: "none" });
+  if (metal) { // uvRect (0.5, 0.5, 1, 1): 1マスに 2x2 の板 (継ぎ目がマスの中心で十字)
+    Object.assign(m.style, { backgroundSize: `${w}px ${w}px`, backgroundPosition: `left ${-w / 2}px bottom ${-w / 2}px` });
+  } else {     // 128px を等倍で、マスごとにずらす
+    const [ox, oy] = rockOffset(cellIndex);
+    Object.assign(m.style, { backgroundSize: `${ROCK_TILE}px ${ROCK_TILE}px`, backgroundPosition: `left ${-ox * 128}px bottom ${-oy * 128}px` });
+  }
+  return m;
+}
+/** CellFx.SoftGlow: 中心が明るく外へ (1 - 距離)^2 で消える丸。枠いっぱいに伸ばす (preserveAspect なし)。 */
+const softGlow = c => `radial-gradient(ellipse closest-side, ${css(c, 1)} 0%, ${css(c, 0.5625)} 25%, ${css(c, 0.25)} 50%, ${css(c, 0.0625)} 75%, ${css(c, 0)} 100%)`;
 
 function E(parent, style = {}, cls = "u") {
   const e = document.createElement("div");
@@ -219,7 +353,7 @@ function anchor(e, pw, ph, amin, amax, omin = [0, 0], omax = [0, 0]) {
 function panel(parent, color, alpha, radius = 14) {
   const e = E(parent, {
     background: css(color, alpha), border: `1px solid ${css(color.map(v => v / 0.88), 1)}`, borderRadius: radius + "px",
-    boxShadow: "0 4px 0 rgba(0,0,0,0.28)",
+    boxShadow: "0 4px 0 rgba(0,0,0,0.28)" + bevel(),
   });
   return e;
 }
@@ -253,8 +387,9 @@ function T(parent, str, size, o = {}) {
   box._size = size;
   return box;
 }
-/** 画像。preserveAspect (MakeImage の既定) は object-fit: contain で写す。 */
+/** 画像。preserveAspect (MakeImage の既定) は object-fit: contain で写す。Use Icons を外すと画像は使わない (null)。 */
 function img(parent, key, pw, ph, amin, amax, alpha = 1) {
+  if (!view.icons) return null;
   const i = document.createElement("img");
   i.className = "ic";
   i.src = ASSETS[key] || "";
@@ -277,14 +412,14 @@ function ring(parent, color, thick, inset = 0, radius = 10, alpha = 1, pulse = f
 function Btn(parent, label, color, o = {}) {
   const h = o.h ?? 56, font = o.font ?? 20;
   const c = o.disabled ? color.map(v => v * DISABLED) : color;
-  const b = E(parent, { background: css(c, o.disabled ? 0.5 : 1), borderRadius: "10px", boxShadow: "0 2px 0 rgba(0,0,0,0.28)" }, "f");
+  const b = E(parent, { background: css(c, o.disabled ? 0.5 : 1), borderRadius: "10px", boxShadow: "0 2px 0 rgba(0,0,0,0.28)" + bevel() }, "f");
   if (o.abs) b.className = "u"; else { b.style.minHeight = h + "px"; b.style.height = o.stretchH ? "auto" : h + "px"; }
   if (o.w) { b.style.width = o.w + "px"; b.style.flex = "none"; }
   else if (o.minW) { b.style.minWidth = o.minW + "px"; b.style.flex = `1 0 ${o.minW}px`; }
   else if (o.grow) b.style.flex = "1 1 0";
   if (o.stretchH) b.style.alignSelf = "stretch";
   let L = 4, R = 4, Tp = 2, Bt = 2, as = o.as;
-  if (o.icon) {
+  if (o.icon && view.icons) { // AttachIcon: アイコンが無ければ文字だけ (従来表示)
     const s = o.icon.size;
     const i = document.createElement("img");
     i.className = "ic"; i.src = ASSETS[o.icon.key] || "";
@@ -292,14 +427,14 @@ function Btn(parent, label, color, o = {}) {
     b.appendChild(i);
     L = s + 12;
   }
-  if (o.iconTop) {
+  if (o.iconTop && view.icons) { // AttachIconTop: アイコンが無ければ文字だけで、1行に縮める処理も付かない
     const i = document.createElement("img");
     i.className = "ic"; i.src = ASSETS[o.iconTop.key] || "";
     Object.assign(i.style, { left: "50%", top: "4px", width: "34px", height: "34px", transform: "translateX(-50%)", opacity: o.iconTop.alpha ?? 1 });
     b.appendChild(i);
     L = 2; R = 2; Tp = 38; Bt = 2; as = null;
   }
-  const oneLine = o.iconTop ? [9, 15] : o.oneLine;
+  const oneLine = o.iconTop && view.icons ? [9, 15] : o.oneLine;
   const t = T(b, label, font, { abs: true, align: "center", as, oneLine, fixed: true, name: o.name || `ボタン「${label.slice(0, 18)}」`, color: o.labelColor });
   Object.assign(t.style, { left: L + "px", right: R + "px", top: Tp + "px", bottom: Bt + "px" });
   if (o.keyHint) {
@@ -327,8 +462,14 @@ const view = {
   aspect: params.get("aspect") === "21" ? 21 : 16,
   boost: params.get("boost") === "full" ? "full" : "active",
   marks: params.get("marks") !== "0",
+  planet: params.has("planet") ? Math.max(0, Math.min(3, +params.get("planet"))) : 1, // ダミーは惑星1 グレイシア
+  icons: params.get("icons") !== "0",   // GameUI.useIcons (Use Icons)
+  fx: params.get("fx") !== "0",         // 演出の設定 (PlayerPrefs wk_fx_enabled)
 };
+// shot=1: バーと診断欄を隠し、アニメは t ミリ秒 (既定 1700) の時点で止める (スクリーンショット用)
 if (params.get("shot") === "1") document.body.classList.add("shot", "noanim");
+if (params.get("still") === "1") document.body.classList.add("noanim");
+let FX_CELLS = [];
 
 let W = 1920, H = 1080;
 
@@ -342,11 +483,15 @@ function render() {
   const complete = st === 5;
   const boostActive = view.boost === "active";
 
-  // 背景: 画像を縦横比を保って全面に (EnvelopeParent = はみ出す側を切る)
-  const bg = document.createElement("img");
-  bg.src = ASSETS.bg_planet;
-  Object.assign(bg.style, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover" });
-  stage.appendChild(bg);
+  FX_CELLS = [];
+  // 背景: 惑星ごとの画像 (IconLibrary.Background(i): bg_planet_{i}、無ければ bg_planet)。縦横比を保って全面に
+  // (EnvelopeParent = はみ出す側を切る)。Use Icons を外すと画像なし (単色の BgColor)
+  if (view.icons) {
+    const bg = document.createElement("img");
+    bg.src = (view.planet > 0 && ASSETS["bg_planet_" + view.planet]) || ASSETS.bg_planet;
+    Object.assign(bg.style, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover" });
+    stage.appendChild(bg);
+  }
 
   buildLeft(stage);
   buildCenter(stage, { complete, boostActive });
@@ -356,9 +501,16 @@ function render() {
   if (st === 6) buildReport(stage);
 
   fitStage();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { autosizeAll(stage); diagnose(stage); });
-  else { autosizeAll(stage); diagnose(stage); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { autosizeAll(stage); diagnose(stage); freezeIfStill(); });
+  else { autosizeAll(stage); diagnose(stage); freezeIfStill(); }
   syncBar();
+}
+
+/** still / shot のとき: アニメを t ミリ秒の時点で止める (毎回同じ絵になるように)。 */
+function freezeIfStill() {
+  if (!document.body.classList.contains("noanim") || !document.getAnimations) return;
+  const t = +(params.get("t") || 1700);
+  for (const a of document.getAnimations()) { a.currentTime = t; a.pause(); }
 }
 
 // ---------------- 左カラム: 資源 ----------------
@@ -388,12 +540,15 @@ function buildLeft(stage) {
   for (const r of order) {
     if (!(r.amt > 0 || r.tier === 0)) continue; // 在庫ありか原料だけ出す
     rows++;
-    const row = E(list, { minHeight: "32px", padding: "2px 4px 2px 38px", gap: "6px", alignItems: "center",
+    // アイコンが無ければ左の余白は 6 (アイコンの分の 38 を空けない)
+    const row = E(list, { minHeight: "32px", padding: `2px 4px 2px ${view.icons ? 38 : 6}px`, gap: "6px", alignItems: "center",
       background: "rgba(255,255,255,0.04)", borderRadius: "6px" }, "f hl");
-    const ic = document.createElement("img");
-    ic.className = "ic"; ic.src = ASSETS["res_" + r.id] || "";
-    Object.assign(ic.style, { left: "4px", top: "50%", width: "30px", height: "30px", transform: "translateY(-50%)" });
-    row.appendChild(ic);
+    if (view.icons) {
+      const ic = document.createElement("img");
+      ic.className = "ic"; ic.src = ASSETS["res_" + r.id] || "";
+      Object.assign(ic.style, { left: "4px", top: "50%", width: "30px", height: "30px", transform: "translateY(-50%)" });
+      row.appendChild(ic);
+    }
     const label = T(row, `${r.name}  ${jp(r.amt)}${rate(r.rt)}`, 18, { as: [12, 18], fixed: true, name: `資源行「${r.name}」`,
       color: r.rt < -0.01 ? css(COL.Bad) : css(COL.Text) });
     Object.assign(label.style, { flex: "1 1 auto", minWidth: 0, height: "28px", justifyContent: "center" });
@@ -410,6 +565,7 @@ function buildLeft(stage) {
 function buildCenter(stage, ctx) {
   const center = panel(stage, COL.Panel, CENTER_ALPHA);
   anchor(center, W, H, [0.25, 0], [0.74, 1], [4, 8], [-4, -8]);
+  center.dataset.center = "1";
   const cw = center._w, ch = center._h;
 
   // グリッド (上 70%)。GridLayoutGroup: 左上寄せ (childAlignment 未設定 = UpperLeft)・余白12・間隔6
@@ -424,10 +580,13 @@ function buildCenter(stage, ctx) {
   center._gridLeft = 12 + (gridArea._w - 24 - gridW) / 2;
   const grid = E(gridArea, { left: center._gridLeft + "px", top: "12px", display: "grid", gridTemplateColumns: `repeat(${n}, ${cell}px)`,
     gridAutoRows: cell + "px", gap: "6px" });
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) buildCell(grid, GRID[y][x], cell, ctx);
-  // 演出の設定 (GameUI.Juice.cs): 中央パネルの右上 (88x30・端から8)。グリッドの右の余白に置く
-  const fx = Btn(center, "演出 ON", COL.Cell, { font: 14, abs: true, name: "演出の設定" });
-  Object.assign(fx.style, { right: "8px", top: "8px", width: "88px", height: "30px" });
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) buildCell(grid, GRID[y][x], cell, ctx, x, y);
+  // 演出の層 (FxLayer): グリッドと同じ範囲で、グリッドより手前。光は奥・数字は手前
+  buildJuice(center, gridArea, cell, center._gridLeft, ctx);
+  // 演出の設定 (GameUI.Juice.cs): 中央パネルの右上 (88x30・端から8)。グリッドの右の余白に置く。押すと切り替わる
+  const fx = Btn(center, view.fx ? "演出 ON" : "演出 OFF", view.fx ? COL.Cell : FX_OFF_COLOR, { font: 14, abs: true, name: "演出の設定" });
+  Object.assign(fx.style, { right: "8px", top: "8px", width: "88px", height: "30px", cursor: "pointer", pointerEvents: "auto" });
+  fx.onclick = () => { view.fx = !view.fx; render(); };
   center._fxGap = (cw - 8 - 88) - (center._gridLeft + gridW); // ボタンの左端とマスの右端の間 (負なら重なる)
 
   // パレット (0.22〜0.30)。HorizontalLayoutGroup 余白 12/12/6/6・間隔6・幅も高さも子を広げる
@@ -467,41 +626,67 @@ function utilColor(f) {
   return f.util >= 0.9 ? COL.Good : f.util >= 0.4 ? COL.Warn : COL.Bad;
 }
 
-function buildCell(grid, spec, size, ctx) {
+/** GameUI.FacilityLabel (Use Icons を外した従来表示の文字): 種類 / レシピ / Lv / 隣接 / 状態 を1行ずつ。 */
+const KIND_SHORT = { miner: "採掘", smelter: "精錬", processor: "加工", assembler: "組立", port: "ポート", belt: "ベルト" };
+function fallbackLabel(f) {
+  const recipe = f.recipe ? "\n" + RNAME[f.recipe] : "";
+  const lv = f.kind !== "belt" && f.kind !== "port" ? `\nLv${f.lv}` : "";
+  const bonus = f.bonus ? `\n+${f.bonus}%` : "";
+  const st = f.st ? "\n" + f.st : "";
+  return KIND_SHORT[f.kind] + recipe + lv + bonus + st;
+}
+
+function buildCell(grid, spec, size, ctx, X, Y) {
   const f = spec && spec.f, vein = spec && spec.vein;
   let bg = COL.Cell;
   if (f) bg = utilColor(f);
-  else if (vein) bg = lerp(COL.VeinRock, hex(VEIN_ACCENT[vein]), 0.35);
-  const c = E(grid, { width: size + "px", height: size + "px", background: css(bg), borderRadius: "10px", boxShadow: "0 2px 0 rgba(0,0,0,0.28)" }, "f");
-  if (!f && !vein) return;
-  const mainKey = f ? "facility_" + f.kind : "res_" + vein;
-  img(c, mainKey, size, size, [0.14, 0.30], [0.86, 0.95], f && f.conn === false ? 0.55 : 1);
-  const strip = E(c, { background: "rgba(0,0,0,0.32)", borderRadius: "8px" });
-  anchor(strip, size, size, [0.04, 0.03], [0.96, 0.32]);
+  else if (vein) bg = view.icons ? lerp(COL.VeinRock, hex(VEIN_ACCENT[vein]), 0.35) : COL.Vein; // 従来表示は VeinColor
+  // マスもボタン (MakeButton → StyleButton): 角丸10・下2pxの影・面取り
+  const c = E(grid, { width: size + "px", height: size + "px", background: css(bg), borderRadius: "10px", boxShadow: "0 2px 0 rgba(0,0,0,0.28)" + bevel() }, "f");
+  if (view.icons) material(c, size, !!f, X + Y * MAX_GRID); // 素材は最背面
+  if (!f && !vein) return c;
+
   let label;
-  if (f) {
-    const name = f.recipe ? RNAME[f.recipe] : KIND_NAME[f.kind];
-    const lv = f.kind !== "belt" && f.kind !== "port" ? ` Lv${f.lv}` : "";
-    let state = f.st || "";
-    label = state ? `${name}${lv}\n${state}` : name + lv;
-  } else label = RNAME[vein];
-  if (f && f.recipe) {
-    const back = E(c, { background: "rgba(20,31,38,0.88)", borderRadius: "16px" });
-    anchor(back, size, size, [0.02, 0.64], [0.36, 0.98]);
-    img(c, "res_" + f.recipe, size, size, [0.05, 0.67], [0.33, 0.95]);
+  if (!view.icons) {
+    // 従来表示: 文字だけ (ラベルはボタンいっぱい・16px・自動サイズなし)。稼働アニメ・隣接バッジ・レシピの小アイコンは無い
+    label = f ? fallbackLabel(f) : `${RNAME[vein]}\n鉱脈`;
+    const lt = T(c, label, 16, { abs: true, align: "center", fixed: true, name: `マスの文字 (従来表示)「${label.replace(/\n/g, " / ")}」` });
+    Object.assign(lt.style, { left: "4px", right: "4px", top: "2px", bottom: "2px" });
+  } else {
+    const mainKey = f ? "facility_" + f.kind : "res_" + vein;
+    const icon = img(c, mainKey, size, size, [0.14, 0.30], [0.86, 0.95], f && f.conn === false ? 0.55 : 1);
+    if (f) cellFx(c, f, icon, size, X, Y); // 稼働アニメの部品はアイコンのすぐ上 (名前の帯より下)
+    const strip = E(c, { background: "rgba(0,0,0,0.32)", borderRadius: "8px" });
+    anchor(strip, size, size, [0.04, 0.03], [0.96, 0.32]);
+    if (f) {
+      const name = f.recipe ? RNAME[f.recipe] : KIND_NAME[f.kind];
+      const lv = f.kind !== "belt" && f.kind !== "port" ? ` Lv${f.lv}` : "";
+      let state = f.st || "";
+      label = state ? `${name}${lv}\n${state}` : name + lv;
+    } else label = RNAME[vein];
+    if (f && f.recipe) {
+      const back = E(c, { background: "rgba(20,31,38,0.88)", borderRadius: "16px" });
+      anchor(back, size, size, [0.02, 0.64], [0.36, 0.98]);
+      img(c, "res_" + f.recipe, size, size, [0.05, 0.67], [0.33, 0.95]);
+    }
+    if (f && f.bonus) {
+      const badge = E(c, { background: "rgba(26,71,43,0.92)", borderRadius: "6px" });
+      anchor(badge, size, size, [0.56, 0.78], [0.98, 0.98]);
+      const bt = T(badge, `+${f.bonus}%`, 13, { abs: true, align: "center", bold: true, as: [8, 13], fixed: true, color: css([0.72, 0.95, 0.72]), name: "隣接バッジ" });
+      Object.assign(bt.style, { left: 0, top: 0, right: 0, bottom: 0 });
+    }
+    const lt = T(c, label, 15, { abs: true, align: "center", as: [9, 15], fixed: true, name: `マスの名前「${label.replace("\n", " / ")}」` });
+    anchor(lt, size, size, [0.05, 0.03], [0.95, 0.32]);
   }
-  if (f && f.bonus) {
-    const badge = E(c, { background: "rgba(26,71,43,0.92)", borderRadius: "6px" });
-    anchor(badge, size, size, [0.56, 0.78], [0.98, 0.98]);
-    const bt = T(badge, `+${f.bonus}%`, 13, { abs: true, align: "center", bold: true, as: [8, 13], fixed: true, color: css([0.72, 0.95, 0.72]), name: "隣接バッジ" });
-    Object.assign(bt.style, { left: 0, top: 0, right: 0, bottom: 0 });
-  }
-  const lt = T(c, label, 15, { abs: true, align: "center", as: [9, 15], fixed: true, name: `マスの名前「${label.replace("\n", " / ")}」` });
-  anchor(lt, size, size, [0.05, 0.03], [0.95, 0.32]);
   if (f && f.orn) {
     const o = E(c);
     anchor(o, size, size, [0.62, 0.32], [1.0, 0.72]);
-    img(o, `orn_${f.orn[0]}_${f.orn[1]}`, o._w, o._h, [0.2, 0.28], [0.98, 1]);
+    if (view.icons) img(o, `orn_${f.orn[0]}_${f.orn[1]}`, o._w, o._h, [0.2, 0.28], [0.98, 1]);
+    else { // アイコンが無ければレア度の色の丸 (UiSkin.Circle・preserveAspect)
+      const box = E(o); anchor(box, o._w, o._h, [0.2, 0.28], [0.98, 1]);
+      const d = Math.min(box._w, box._h);
+      E(box, { left: (box._w - d) / 2 + "px", top: (box._h - d) / 2 + "px", width: d + "px", height: d + "px", borderRadius: "50%", background: RARITY[f.orn[0]] });
+    }
     const bonus = RARITY_BONUS[f.orn[0]] + (f.orn[1] === "generic" ? 0 : 20);
     const ot = T(o, `+${bonus}%`, 12, { abs: true, align: "center", bold: true, as: [7, 12], fixed: true, name: "マスの装飾品の%",
       color: css(lerp([1, 1, 1], hex(RARITY[f.orn[0]]), 0.6)), outline: "0 0 1px #1d2b33, 0 0 1px #1d2b33" });
@@ -514,6 +699,148 @@ function buildCell(grid, spec, size, ctx) {
     const pt = T(pill, "x2 4:12", 13, { abs: true, align: "center", bold: true, as: [7, 13], fixed: true, color: css([0.15, 0.12, 0.08]), name: "ブーストの残り時間" });
     Object.assign(pt.style, { left: 0, top: 0, right: 0, bottom: 0 });
     ring(c, COL.Boost, 5, 0, 10, 1, true);
+  }
+  return c;
+}
+
+// ---------------- 稼働アニメ (GameUI.CellFx.cs の近似) ----------------
+const gridAt = (x, y) => (y >= 0 && y < GRID.length && x >= 0 && x < GRID[y].length) ? GRID[y][x] : null;
+const facAt = (x, y) => { const g = gridAt(x, y); return g && g.f ? g.f : null; };
+/** BeltIsVertical: 上下に設備・ベルトがあり、左右に無い。 */
+function beltVertical(x, y) {
+  const horizontal = !!(facAt(x - 1, y) || facAt(x + 1, y)), vertical = !!(facAt(x, y - 1) || facAt(x, y + 1));
+  return vertical && !horizontal;
+}
+/** BeltActivity: 隣 (上下左右) の生産設備の稼働率の最大。無ければ、つながった生産設備の平均。 */
+function beltActivity(x, y) {
+  let best = -1;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const f = facAt(x + dx, y + dy);
+    if (f && f.recipe && f.conn !== false) best = Math.max(best, f.util);
+  }
+  if (best >= 0) return best;
+  let sum = 0, n = 0;
+  GRID.forEach(row => row.forEach(g => { if (g && g.f && g.f.recipe && g.f.conn !== false) { sum += g.f.util; n++; } }));
+  return n ? sum / n : 0;
+}
+function cellSpeed(f, x, y) {
+  const conn = f.conn !== false;
+  if (f.kind === "belt") return fxSpeed(conn ? beltActivity(x, y) : 0, conn);
+  if (f.kind === "port") return conn ? 1 : 0;
+  return fxSpeed(f.util, conn);
+}
+function loop(el, frames, seconds, iterationStart = 0) {
+  return el.animate(frames, { duration: seconds * 1000, iterations: Infinity, iterationStart: iterationStart % 1, easing: "linear" });
+}
+function cellFx(c, f, icon, size, X, Y) {
+  if (!["belt", "smelter", "miner", "port"].includes(f.kind)) return; // 加工機・組立機は動かさない
+  const phase = ((X + Y * MAX_GRID) * 0.618) % 1;
+  const speed = cellSpeed(f, X, Y);
+  const rec = { x: X, y: Y, kind: f.kind, recipe: f.recipe, util: f.kind === "belt" ? beltActivity(X, Y) : f.util, speed, period: 0 };
+  FX_CELLS.push(rec);
+  if (!view.fx || speed <= 0) return; // 演出 OFF・止まっている設備は動かさない (部品は出さない = 不透明度 0 と同じ見た目)
+  if (f.kind === "belt") {
+    const root = E(c, { pointerEvents: "none" });
+    anchor(root, size, size, [0.16, 0.36], [0.84, 0.50]);
+    rec.vertical = beltVertical(X, Y);
+    if (rec.vertical) root.style.transform = "rotate(90deg)"; // Unity の z -90 度 = 画面で時計回り
+    const rw = root._w, rh = root._h, d = rh * 0.7;
+    rec.period = 1 / (BELT_SPEED * speed);
+    for (let i = 0; i < BELT_DOTS; i++) {
+      const dot = E(root, { left: -d / 2 + "px", top: rh * 0.15 + "px", width: d + "px", height: d + "px", borderRadius: "50%",
+        background: css([0.98, 0.92, 0.78]), opacity: 0 });
+      // 端で消えて端から出る: 不透明度 = 0.9 * clamp01(min(u, 1-u) * 8)
+      loop(dot, [
+        { offset: 0, transform: "translateX(0px)", opacity: 0 },
+        { offset: 0.125, transform: `translateX(${rw * 0.125}px)`, opacity: 0.9 },
+        { offset: 0.875, transform: `translateX(${rw * 0.875}px)`, opacity: 0.9 },
+        { offset: 1, transform: `translateX(${rw}px)`, opacity: 0 },
+      ], rec.period, i / BELT_DOTS + phase);
+    }
+  } else if (f.kind === "smelter") {
+    const g = E(c, { background: softGlow([1, 0.62, 0.25]) }, "soft");
+    anchor(g, size, size, [0.30, 0.30], [0.70, 0.72]);
+    // 不透明度 = 速さ * (0.22 + 0.14 sin(t (1.5 + 2 速さ)))
+    rec.period = 2 * Math.PI / (1.5 + 2 * speed);
+    const a = k => speed * (0.22 + 0.14 * Math.sin(k * 2 * Math.PI));
+    loop(g, [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map(k => ({ offset: k, opacity: a(k) })), rec.period, phase);
+  } else if (f.kind === "miner" && icon) {
+    // 掘る動き: アイコンが下へ |sin| で押し込んで戻る (振幅 = アイコンの高さ x 2%)
+    const amp = icon._h * 0.02;
+    rec.period = Math.PI / (6 + 8 * speed);
+    rec.amp = amp;
+    loop(icon, [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map(k => ({ offset: k, transform: `translateY(${amp * Math.sin(k * Math.PI)}px)` })),
+      rec.period, (phase * 2) % 1);
+  } else if (f.kind === "port") {
+    const g = E(c, { background: softGlow([0.75, 0.98, 0.95]) }, "soft");
+    anchor(g, size, size, [0.05, 0.25], [0.95, 1.0]);
+    // 出荷1個ごとに 0.45 秒の光 (不透明度 0.55 → 0、拡大 0.85 → 1.15)。ここでは 1.6 秒ごとに出荷があるとみなす (近似)
+    rec.period = 1.6;
+    loop(g, [
+      { offset: 0, opacity: 0.55, transform: "scale(0.85)" },
+      { offset: PORT_FLASH / 1.6, opacity: 0, transform: "scale(1.15)" },
+      { offset: 1, opacity: 0, transform: "scale(1.15)" },
+    ], rec.period, phase);
+  }
+}
+
+// ---------------- タップの数字・マスの光 (GameUI.Juice.cs の近似) ----------------
+function popupCurve(k) {
+  const rise = POPUP_RISE * (1 - (1 - k) * (1 - k));
+  const alpha = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
+  const pop = k < 0.12 ? 1.25 - 0.25 * (k / 0.12) : 1;
+  return [rise, alpha, pop];
+}
+const glowCurve = k => k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+/** 決まった時刻 t0 から seconds 秒だけ出て、残りは消えている keyframes (FX_LOOP 秒で繰り返す)。 */
+function oneShot(t0, seconds, ks, frame) {
+  const L = FX_LOOP, out = [];
+  const hidden = frame(0, true);
+  out.push({ offset: 0, ...hidden });
+  if (t0 > 0) out.push({ offset: t0 / L - 1e-4, ...hidden });
+  for (const k of ks) out.push({ offset: (t0 + k * seconds) / L, ...frame(k, false) });
+  out.push({ offset: Math.min(1, (t0 + seconds) / L + 1e-4), ...hidden });
+  if (out[out.length - 1].offset < 1) out.push({ offset: 1, ...hidden });
+  return out;
+}
+function buildJuice(center, gridArea, cell, gridLeft, ctx) {
+  if (!view.fx) return;
+  const layer = E(center, {}, "fxl");
+  anchor(layer, center._w, center._h, [0, 0.30], [1, 1]);
+  const centerOf = ([x, y]) => [gridLeft + x * (cell + 6) + cell / 2, 12 + y * (cell + 6) + cell / 2];
+  const KS = [0, 0.06, 0.12, 0.25, 0.5, 0.75, 1];
+  const popup = (ev, text, color, scale, yOff) => {
+    const [cx, cy] = centerOf(ev.cell);
+    const p = E(layer, { left: cx - 100 + "px", top: cy - 20 + "px", color: css(color) }, "popup");
+    p.textContent = text;
+    loop(p, oneShot(ev.t, POPUP_SEC, KS, (k, hidden) => {
+      if (hidden) return { opacity: 0, transform: `translateY(${-yOff}px) scale(${scale * 1.25})` };
+      const [rise, alpha, pop] = popupCurve(k);
+      return { opacity: alpha, transform: `translateY(${-(yOff + rise)}px) scale(${scale * pop})` };
+    }), FX_LOOP);
+  };
+  const glow = (ev, color, strength, seconds) => {
+    const [cx, cy] = centerOf(ev.cell), d = cell * 1.6;
+    const g = E(layer, { left: cx - d / 2 + "px", top: cy - d / 2 + "px", width: d + "px", height: d + "px", background: softGlow(color) }, "glow");
+    layer.insertBefore(g, layer.firstChild); // 光は数字より奥
+    loop(g, oneShot(ev.t, seconds, [0, 0.15, 0.5, 1], (k, hidden) => hidden
+      ? { opacity: 0, transform: "scale(0.85)" }
+      : { opacity: strength * glowCurve(k), transform: `scale(${0.85 + 0.2 * k})` }), FX_LOOP);
+  };
+  for (const ev of FX_TIMELINE) {
+    if (ev.boostOnly && !ctx.boostActive) continue;
+    if (ev.tap) {
+      const tier = comboTier(ev.tap.mult);
+      const amount = TAP_BASE * ev.tap.mult * (ev.tap.crit ? 10 : 1);
+      popup(ev, "+" + jp(amount) + (ev.tap.crit ? "!" : ""), ev.tap.crit ? CRIT_COLOR : TIER_COLORS[tier], TIER_SCALE[tier] * (ev.tap.crit ? 1.25 : 1), 0);
+      if (ev.tap.star) popup(ev, "★+1", STAR_COLOR, 1.1, 22);
+    }
+    if (ev.help) { // HelpMultiplier: コンボ x2.0 以上なら x2.5、それ以外は x2
+      const tier = comboTier(ev.help.combo), mult = ev.help.combo >= 2 ? 2.5 : 2;
+      popup(ev, `≫ x${mult}`, TIER_COLORS[tier], TIER_SCALE[tier], 0);
+      if (ev.maintained) popup(ev, "整備 満タン", MAINT_COLOR, 0.85, 22);
+    }
+    if (ev.glow) glow(ev, ev.glow[0] || COL.Boost, ev.glow[1], ev.glow[2]);
   }
 }
 
@@ -618,8 +945,10 @@ function buildOrnamentPanel(stage) {
   const orow = (o, text, btn, ok) => {
     const r = E(list, { minHeight: "34px", gap: "8px", alignItems: "center" }, "f hl");
     const ic = E(r, { width: "30px", height: "30px" }, "f");
-    const im = document.createElement("img"); im.className = "ic"; im.src = ASSETS[`orn_${o[0]}_${o[1]}`];
-    Object.assign(im.style, { left: 0, top: 0, width: "30px", height: "30px" }); ic.appendChild(im);
+    if (view.icons) {
+      const im = document.createElement("img"); im.className = "ic"; im.src = ASSETS[`orn_${o[0]}_${o[1]}`];
+      Object.assign(im.style, { left: 0, top: 0, width: "30px", height: "30px" }); ic.appendChild(im);
+    } else E(ic, { left: 0, top: 0, width: "30px", height: "30px", borderRadius: "50%", background: RARITY[o[0]] }); // レア度の色の丸
     const t = T(r, text, 18, { color: css(lerp(COL.Text, hex(RARITY[o[0]]), 0.45)), name: `装飾品の行「${text.slice(0, 14)}」` });
     t.style.flex = "1 1 0"; t.style.minWidth = 0;
     Btn(r, btn, ok ? COL.Teal : COL.Cell, { font: 16, h: 32, w: 110, disabled: !ok });
@@ -722,7 +1051,7 @@ function diagnose(stage) {
     const n = lineCount(box);
     if (n > 1) { box.classList.add("x-wrap"); out.warn.push(`${box.dataset.name}: ${n} 行に折り返す (${parseFloat(box.firstChild.style.fontSize)}px)`); }
   });
-  const center = stage.children[2];
+  const center = stage.querySelector("[data-center]");
   out.ok.push(`グリッドのマス: 一辺 ${center._cell.toFixed(1)} (7x7)。中央寄せで左右の余白は各 ${(center._gridLeft).toFixed(0)}`);
   (center._fxGap >= 0 ? out.ok : out.bad).push(`演出の設定ボタン (右上 88x30): マスの右端との間 ${center._fxGap.toFixed(0)}${center._fxGap >= 0 ? "" : " — <b>グリッドに重なる</b>"}`);
   // 1行に収める文字の大きさ (縮んだ大きさを記録)
@@ -773,11 +1102,39 @@ function diagnose(stage) {
     <h3>はみ出し (赤の破線)</h3><ul>${li(out.bad, "bad") || '<li class="ok">なし</li>'}</ul>
     <h3>注意 (黄の点線ほか)</h3><ul>${li(out.warn, "warn")}</ul>
     <h3>収まっている枠</h3><ul>${li(out.ok, "ok")}</ul>
+    ${fxDiag()}
     <h3>このプロトタイプの近似</h3><ul class="note">
       <li>文字の行の高さは 1.3em で近似 (TMP は実フォントの行送り)。±10% 程度ずれうる。</li>
       <li>フォントはブラウザの日本語フォント (本体は Inspector の fontAsset)。</li>
-      <li>数値はダミー。文言・並び・大きさ・色は GameUI*.cs のとおり。</li></ul>`;
+      <li>数値はダミー。文言・並び・大きさ・色は GameUI*.cs のとおり。</li>
+      <li>稼働アニメ・数字・光は Web Animations による近似 (README「アニメと演出の近似」)。</li></ul>`;
   window.__diag = out;
+}
+
+/** 診断欄: 稼働アニメの速さ・周期 (止まっている設備も) と、演出の見本の時刻表。 */
+function fxDiag() {
+  const P = ["プロメテウス", "グレイシア", "ヴォルカン", "テンペスト"][view.planet];
+  const bgName = view.icons ? (view.planet > 0 && ASSETS["bg_planet_" + view.planet] ? `bg_planet_${view.planet}.png` : "bg_planet.png") : "なし (単色)";
+  let h = `<h3>グラフィック第2弾</h3><ul class="note">
+    <li>背景: ${view.planet} ${P} → ${bgName}。ダミーデータ (資源・必要数など) はグレイシアのまま</li>
+    <li>Use Icons ${view.icons ? "ON: アイコン・背景・面取り・マスの素材あり" : "OFF (従来表示): アイコン・背景・面取り・マスの素材なし。稼働アニメも無い (アイコン表示のマスだけ動く)"}</li>
+    <li>演出 ${view.fx ? "ON" : "OFF: 稼働アニメ・数字・光は出ない (ブーストの光る枠の脈動は情報の表示なので残る)"}</li></ul>`;
+  const KN = { belt: "ベルト", smelter: "精錬炉", miner: "採掘機", port: "ポート" };
+  if (FX_CELLS.length && view.icons) {
+    const rows = FX_CELLS.map(r => {
+      const where = `${KN[r.kind]}${r.recipe ? " " + RNAME[r.recipe] : ""} [${r.x},${r.y}]`;
+      if (r.speed <= 0) return `<li class="warn">${where}: 稼働率 ${(r.util * 100).toFixed(0)}% → 止まっている (動かない)</li>`;
+      const detail = r.kind === "belt" ? `粒が1周 ${r.period.toFixed(2)} 秒${r.vertical ? "・縦向き" : ""}`
+        : r.kind === "smelter" ? `明滅の周期 ${r.period.toFixed(2)} 秒・不透明度 ${(r.speed * 0.08).toFixed(2)}〜${(r.speed * 0.36).toFixed(2)}`
+        : r.kind === "miner" ? `上下の周期 ${r.period.toFixed(2)} 秒・振幅 ${r.amp ? r.amp.toFixed(1) : "-"}`
+        : `出荷の光 0.45 秒 (${r.period} 秒ごとの近似)`;
+      return `<li class="${view.fx ? "ok" : "note"}">${where}: ${r.kind === "belt" ? "隣の" : ""}稼働率 ${(r.util * 100).toFixed(0)}% → 速さ ${r.speed.toFixed(2)}、${detail}${view.fx ? "" : " (演出 OFF で停止)"}</li>`;
+    });
+    h += `<h3>稼働アニメ (${FX_CELLS.filter(r => r.speed > 0).length} / ${FX_CELLS.length} マスが動く)</h3><ul>${rows.join("")}</ul>`;
+  }
+  h += `<h3>演出の見本 (${FX_LOOP} 秒ごとに繰り返す)</h3><ul class="note">` +
+    FX_TIMELINE.map(e => `<li>${e.t.toFixed(1)} 秒 [${e.cell}] ${e.what}${e.boostOnly ? "" : ""}</li>`).join("") + "</ul>";
+  return h;
 }
 
 // ======================================================================
@@ -796,11 +1153,19 @@ function syncBar() {
   document.querySelectorAll("[data-aspect]").forEach(b => b.classList.toggle("on", +b.dataset.aspect === view.aspect));
   document.querySelectorAll("[data-boost]").forEach(b => b.classList.toggle("on", b.dataset.boost === view.boost));
   document.getElementById("marksBtn").classList.toggle("on", view.marks);
+  document.querySelectorAll("[data-planet]").forEach(b => b.classList.toggle("on", +b.dataset.planet === view.planet));
+  document.querySelectorAll("[data-icons]").forEach(b => b.classList.toggle("on", (b.dataset.icons === "1") === view.icons));
+  document.querySelectorAll("[data-fx]").forEach(b => b.classList.toggle("on", (b.dataset.fx === "1") === view.fx));
+  document.getElementById("diagBtn").classList.toggle("on", document.body.classList.contains("showdiag"));
 }
 document.querySelectorAll("[data-state]").forEach(b => b.onclick = () => { view.state = +b.dataset.state; render(); });
 document.querySelectorAll("[data-aspect]").forEach(b => b.onclick = () => { view.aspect = +b.dataset.aspect; render(); });
 document.querySelectorAll("[data-boost]").forEach(b => b.onclick = () => { view.boost = b.dataset.boost; render(); });
 document.getElementById("marksBtn").onclick = () => { view.marks = !view.marks; render(); };
+document.querySelectorAll("[data-planet]").forEach(b => b.onclick = () => { view.planet = +b.dataset.planet; render(); });
+document.querySelectorAll("[data-icons]").forEach(b => b.onclick = () => { view.icons = b.dataset.icons === "1"; render(); });
+document.querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { view.fx = b.dataset.fx === "1"; render(); });
+document.getElementById("diagBtn").onclick = () => { document.body.classList.toggle("showdiag"); syncBar(); fitStage(); };
 window.addEventListener("resize", fitStage);
 render();
 </script>
