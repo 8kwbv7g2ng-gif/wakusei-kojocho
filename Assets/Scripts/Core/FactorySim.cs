@@ -196,7 +196,7 @@ namespace WakuseiKojocho.Core
         {
             double boost = 1.0;
             if (s.FrontierUpgrades.TryGetValue("overclock", out var lv)) boost += 0.06 * lv;
-            if (s.StarUpgrades.TryGetValue("star_production", out var slv)) boost += 0.06 * slv;
+            if (s.StarUpgrades.TryGetValue(TapSystem.StarProductionKey, out var slv)) boost += TapSystem.StarProductionPerLevel * slv;
             return boost;
         }
 
@@ -750,6 +750,53 @@ namespace WakuseiKojocho.Core
     public static class PlanetSetup
     {
         public static readonly string[] PlanetNames = { "プロメテウス", "グレイシア", "ヴォルカン", "テンペスト" };
+
+        /// <summary>
+        /// 画面に出す惑星名。名前は4つしかないので、5つ目 (index 4) 以降は「テンペスト II」「テンペスト III」…と番号を付ける
+        /// (第9弾レビュー: 以前は同じ「テンペスト」のままで、脱出しても同じ惑星に戻ったように見えた)。
+        /// </summary>
+        public static string DisplayName(int planetIndex)
+        {
+            int last = PlanetNames.Length - 1;
+            if (planetIndex <= last) return PlanetNames[Math.Max(0, planetIndex)];
+            return $"{PlanetNames[last]} {Roman(planetIndex - last + 1)}";
+        }
+
+        private static string Roman(int n)
+        {
+            var sb = new System.Text.StringBuilder();
+            int[] values = { 1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1 };
+            string[] marks = { "M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I" };
+            for (int i = 0; i < values.Length; i++)
+                while (n >= values[i]) { sb.Append(marks[i]); n -= values[i]; }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// その惑星の生産補正を一言で (例: 「採掘機 ×1.5・精錬炉 ×0.8」)。補正が無ければ空。
+        /// 着陸のバナーと生産の内訳に出す (第9弾レビュー: 補正がどこにも表示されず、惑星の個性が伝わらなかった)。
+        /// </summary>
+        public static string TraitText(int planetIndex)
+        {
+            var parts = new List<string>();
+            foreach (var kind in new[] { FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler })
+            {
+                double m = 1.0;
+                foreach (var def in ResourceCatalog.All.Values)
+                    if (def.MadeBy == kind) { m = PlanetModifier(planetIndex, def.Id); break; }
+                if (m != 1.0) parts.Add($"{KindLabel(kind)} ×{m:0.##}");
+            }
+            return string.Join("・", parts);
+        }
+
+        private static string KindLabel(FacilityKind kind) => kind switch
+        {
+            FacilityKind.Miner => "採掘機",
+            FacilityKind.Smelter => "精錬炉",
+            FacilityKind.Processor => "加工機",
+            FacilityKind.Assembler => "組立機",
+            _ => kind.ToString()
+        };
 
         /// <summary>惑星ごとの生産補正。</summary>
         public static double PlanetModifier(int planetIndex, ResourceId id)

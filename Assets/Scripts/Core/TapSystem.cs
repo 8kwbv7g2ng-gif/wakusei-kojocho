@@ -41,6 +41,19 @@ namespace WakuseiKojocho.Core
 
         public static int MultiTapCount(GameState s) => 1 + s.MultiTapLevel; // 最大 x5
 
+        // 星のかけらの強化 (アップグレード画面)。効果の式はここだけに置き、画面の説明もここから作る
+        public const string StarRateKey = "star_rate";
+        public const string StarCritKey = "star_crit";
+        public const string StarProductionKey = "star_production";
+        /// <summary>星のかけら率アップ Lv での、鉱脈タップ1回で星のかけらが出る確率 (1段ごとに +50%)。</summary>
+        public static double StarChanceAt(int level) => StarChance * (1 + 0.5 * level);
+        /// <summary>クリティカル強化 Lv での、クリティカルの倍率 (1段ごとに +20%)。</summary>
+        public static double CritMultiplierAt(int level) => CritMultiplier * (1 + 0.2 * level);
+        /// <summary>全体生産アップの1段ごとの全設備の生産 (+6%)。FactorySim.GlobalBoost が使う。</summary>
+        public const double StarProductionPerLevel = 0.06;
+
+        public static int StarLevel(GameState s, string key) => s.StarUpgrades.TryGetValue(key, out var lv) ? lv : 0;
+
         public static double TapPower(GameState s)
         {
             double power = 1 + s.TapPowerLevel; // 直線的な伸び (インフレ防止)
@@ -70,10 +83,10 @@ namespace WakuseiKojocho.Core
             s.ComboDecayAcc = 0;
 
             bool crit = rng.NextDouble() < CritChance;
-            bool star = rng.NextDouble() < StarChance * (s.StarUpgrades.TryGetValue("star_rate", out var sl) ? 1 + 0.5 * sl : 1.0);
+            bool star = rng.NextDouble() < StarChanceAt(StarLevel(s, StarRateKey));
 
             double amount = TapPower(s) * MultiTapCount(s) * ComboMultiplier(s);
-            if (crit) amount *= CritMultiplier * (s.StarUpgrades.TryGetValue("star_crit", out var sc) ? 1 + 0.2 * sc : 1.0);
+            if (crit) amount *= CritMultiplierAt(StarLevel(s, StarCritKey));
             s.Add(raw, amount);
             if (star) s.StarFragments += 1;
             var ornament = OrnamentDrops.RollTap(s, rng); // 装飾品のレアドロップ (星のかけらの隣で抽選)
@@ -120,12 +133,19 @@ namespace WakuseiKojocho.Core
         }
     }
 
-    /// <summary>オフライン進行 (上限は開拓ツリーで 8→10→12時間)。</summary>
+    /// <summary>オフライン進行 (上限は基本11時間。開拓ツリー「留守番」で1段ごとに +2時間)。</summary>
     public static class OfflineProgress
     {
         public sealed class Report
         {
             public double SecondsApplied;
+            /// <summary>実際に離れていた秒数 (上限で切る前)。SecondsApplied より長ければ、その差の間は工場が止まっていた。</summary>
+            public double AwaySeconds;
+            /// <summary>オフライン進行の上限 (秒。そのときの開拓ツリー込み)。</summary>
+            public double CapSeconds;
+            /// <summary>船の完成度 (0..1) の不在前と不在後。</summary>
+            public double DevelopmentBefore;
+            public double DevelopmentAfter;
             public double CreditsEarned;
             /// <summary>不在中に生産された量 (資源ごと)。</summary>
             public System.Collections.Generic.Dictionary<ResourceId, double> Produced =
@@ -149,8 +169,15 @@ namespace WakuseiKojocho.Core
         /// <summary>不在ぶんを進める。8時間以上の不在なら装飾品の抽選もする (rng を省くと共有の乱数)。</summary>
         public static Report Apply(GameState s, double awaySeconds, Random rng = null)
         {
-            double applied = Math.Min(Math.Max(awaySeconds, 0), FrontierTree.OfflineCapSeconds(s));
-            var report = new Report { SecondsApplied = applied };
+            double cap = FrontierTree.OfflineCapSeconds(s);
+            double applied = Math.Min(Math.Max(awaySeconds, 0), cap);
+            var report = new Report
+            {
+                SecondsApplied = applied,
+                AwaySeconds = Math.Max(awaySeconds, 0),
+                CapSeconds = cap,
+                DevelopmentBefore = FactorySim.DevelopmentRate(s)
+            };
             double creditsBefore = s.Credits;
             double rocketBefore = s.ShippedRocketParts;
             double hullBefore = s.ShippedHullPanels;
@@ -190,6 +217,7 @@ namespace WakuseiKojocho.Core
             report.HullShipped = s.ShippedHullPanels - hullBefore;
             report.ColdHullShipped = s.ShippedColdHullPanels - coldHullBefore;
             report.HeatRocketShipped = s.ShippedHeatRocketParts - heatRocketBefore;
+            report.DevelopmentAfter = FactorySim.DevelopmentRate(s);
             // 抽選は不在の実時間で判定する (オフライン上限で切られた後の秒数ではない)
             // 不在中の出荷で見つけた分はレポートで知らせる (UI のバナーには回さない)
             for (int i = pendingBefore; i < s.PendingShipDrops.Count; i++) report.ShipOrnaments.Add(s.PendingShipDrops[i]);

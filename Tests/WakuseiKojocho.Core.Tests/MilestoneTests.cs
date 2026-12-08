@@ -180,9 +180,13 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = TestWorld.Empty(gridSize: 5);
             s.TotalPartsProduced = 377;
-            Assert.Equal("目標 1/7: 組立機の解放まで あと 123 個  ★2", Milestones.NextLine(s));
+            Assert.Equal("目標 1/7: 組立機の解放まで 部品あと 123 個  ★2", Milestones.NextLine(s));
             s.TotalPartsProduced = 500;
             Milestones.CheckAndReward(s);
+            // グリッド拡張は買い物: 足りない間は残りのクレジット、買えるようになったら買う場所
+            s.Credits = 8000;
+            Assert.Equal("目標 2/7: グリッドを6×6に拡張 (あと 1.20万 Cr)  ★2", Milestones.NextLine(s));
+            s.Credits = FactorySim.GridExpandCost(5);
             Assert.Equal("目標 2/7: グリッドを6×6に拡張 (アップグレードから)  ★2", Milestones.NextLine(s));
             s.GridSize = 6;
             Milestones.CheckAndReward(s);

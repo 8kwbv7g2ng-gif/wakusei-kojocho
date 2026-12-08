@@ -119,6 +119,7 @@ namespace WakuseiKojocho.UnitySide
         private bool _paintStopped;         // クレジット切れで止めた
         private int _paintCount;
         private double _paintSpent;
+        private int _paintSkippedVeins; // なぞった中で飛ばした鉱脈のマス (ベルトは置けない。終わったときに知らせる)
         private int _paintLastPlaced = -1;
         private readonly HashSet<int> _paintVisited = new HashSet<int>(); // このドラッグで通ったマス (同じマスは1回だけ試す)
         private const string TutorialVeinFrameName = "TutorialVeinFrame";
@@ -443,7 +444,7 @@ namespace WakuseiKojocho.UnitySide
             var palLayout = palette.AddComponent<HorizontalLayoutGroup>();
             palLayout.spacing = 9; palLayout.padding = new RectOffset(PanelPad, PanelPad, 8, 8); // 変更前 6 / (12,12,6,6)
             SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f), new Vector2(1, 0.30f), Vector2.zero, Vector2.zero);
-            _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, () => { _buildMode = !_buildMode; if (_buildMode) CancelAttach(silent: true); RefreshSelectionVisuals(); }, 18);
+            _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, ToggleBuildMode, 18);
             AddPaletteButton(palette.transform, "採掘機", FacilityKind.Miner);
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
             AddPaletteButton(palette.transform, "加工機", FacilityKind.Processor);
@@ -592,9 +593,13 @@ namespace WakuseiKojocho.UnitySide
             var r = bootstrap.PendingReport;
             bootstrap.PendingReport = null;
             var sb = new System.Text.StringBuilder();
-            int hours = (int)(r.SecondsApplied / 3600);
-            int mins = (int)(r.SecondsApplied % 3600 / 60);
-            sb.AppendLine($"おかえり！ {(hours > 0 ? hours + "時間" : "")}{mins}分の間に");
+            sb.AppendLine($"おかえり！ {HoursMinutes(r.SecondsApplied)}の間に");
+            // 上限より長く離れていたら、止まっていた時間を知らせる (以前は黙って切られ、なぜ少ないのか分からなかった)
+            if (r.AwaySeconds - r.SecondsApplied >= 60)
+                sb.AppendLine($"<color={DimTextHex}>(離れていたのは {HoursMinutes(r.AwaySeconds)}。工場が動けるのは最大 {HoursMinutes(r.CapSeconds)}で、残りは止まっていた。開拓ツリー「留守番」で延びる)</color>");
+            // 船の完成度がどれだけ進んだか (いちばん知りたい数字)
+            if (r.DevelopmentAfter > r.DevelopmentBefore)
+                sb.AppendLine($"船の完成度 {DevPercent(r.DevelopmentBefore, r.DevelopmentAfter)}");
             sb.AppendLine($"クレジット +{NumFormat.Jp(r.CreditsEarned)} Cr");
             if (r.RocketShipped > 0 || r.HullShipped > 0 || r.HeatRocketShipped > 0 || r.ColdHullShipped > 0)
             {
@@ -623,6 +628,22 @@ namespace WakuseiKojocho.UnitySide
             _reportPanel.SetActive(true);
         }
 
+        /// <summary>「3時間5分」「45分」の形 (不在中レポート用)。</summary>
+        internal static string HoursMinutes(double seconds)
+        {
+            int hours = (int)(seconds / 3600);
+            int mins = (int)(seconds % 3600 / 60);
+            return $"{(hours > 0 ? hours + "時間" : "")}{(hours > 0 && mins == 0 ? "" : mins + "分")}";
+        }
+
+        /// <summary>完成度の前後 (例: 「12% → 15% (+3%)」)。差が 1% 未満なら小数1桁で出す。</summary>
+        internal static string DevPercent(double before, double after)
+        {
+            double b = before * 100, a = after * 100, d = a - b;
+            string f = d < 1 ? "0.0" : "0";
+            return $"{b.ToString(f)}% → {a.ToString(f)}% (+{d.ToString(f)}%)";
+        }
+
         private void AddPaletteButton(Transform parent, string label, FacilityKind kind)
         {
             var btn = MakeButton(parent, label, CellColor, () => SelectPalette(kind), 18);
@@ -638,14 +659,20 @@ namespace WakuseiKojocho.UnitySide
             CancelAttach(silent: true); // 装飾品の装着モードは抜ける
             _buildMode = true; // パレットを選んだら建設モードに入る
             _selectedCell = -1;
+            // 価格と置き場所の案内 (選んだときだけ短く出す。ボタン・数字キー共通。ベルトはドラッグ配置の案内も兼ねる)
+            if (State != null) ShowBanner(PaletteHintText(State, kind), 3f);
             RefreshInfo();
             RefreshSelectionVisuals();
-            if (kind == FacilityKind.Belt)
-            {
-                // ドラッグ配置の案内 (選んだときだけ短く出す。ボタン・数字キーの6 共通)
-                _bannerText = $"ベルト: マスをなぞると続けて敷ける (1マス {NumFormat.Jp(FactorySim.FacilityCost(FacilityKind.Belt, null, 0))} Cr)";
-                _bannerUntil = Time.time + 2.5f;
-            }
+        }
+
+        /// <summary>「建設モード」ボタン: 入るときは選んでいる設備の案内を出す。</summary>
+        private void ToggleBuildMode()
+        {
+            _buildMode = !_buildMode;
+            if (_buildMode) CancelAttach(silent: true);
+            if (State != null)
+                ShowBanner(_buildMode ? PaletteHintText(State, _paletteKind) : "建設モードを解除した", _buildMode ? 3f : 1.5f);
+            RefreshSelectionVisuals();
         }
 
         /// <summary>
@@ -841,9 +868,10 @@ namespace WakuseiKojocho.UnitySide
                 v.Bg.color = bottleneck != null && bottleneck.Contains(veinRes) ? Color.Lerp(baseColor, AccentOrange, pulse) : baseColor;
             }
             else v.Bg.color = CellColor;
-            // チュートリアル「光っている鉱脈をタップ」: 設備の無い鉄鉱石の鉱脈を光る枠で示す (文面どおりにする)
+            // チュートリアル「光っている鉱脈をタップ」: 設備の無い鉄鉱石の鉱脈を光る枠で示す (文面どおりにする)。
+            // 次の「採掘機を置く」でも同じ鉱脈を示し続ける (以前は枠が消え、文面の「この鉱脈」がどれか分からなかった)
             bool tutorialVein = hasVein && !hasFacility && veinRes == ResourceId.IronOre
-                && s.TutorialStep == TutorialStep.TapVein;
+                && (s.TutorialStep == TutorialStep.TapVein || s.TutorialStep == TutorialStep.PlaceMiner);
             UiSkin.SetFrame(v.Button, TutorialVeinFrameName, TutorialVeinColor, tutorialVein, 10, 4, inset: 1f);
             if (tutorialVein)
             {
@@ -1013,54 +1041,144 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
 
-            // 装飾品の装着モード: タップしたマスに付ける (採掘・手伝い・設置はしない)
-            if (_attachPick.HasValue)
+            // 振り分けは Core (CellTap.Resolve)。建設モードで採掘機を選んでいれば、鉱脈のタップは手掘りではなく設置
+            switch (CellTap.Resolve(s, cell, _attachPick.HasValue, _buildMode, _paletteKind))
             {
-                HandleAttachTap(s, cell);
-                return;
-            }
-
-            // 鉱脈 (設備なし) はタップ採掘 (装飾品のレアドロップは星のかけらの隣で TapMine が引く)
-            if (!s.Facilities.ContainsKey(cell) && s.Veins.TryGetValue(cell, out var veinRes))
-            {
-                var tap = TapSystem.TapMine(s, veinRes);
-                PopTap(cell, tap); // 獲得量の数字 (演出)
-                NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
-                RefreshCellLabels();
-                return;
-            }
-
-            // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する (コンボにも数える)
-            if (s.Facilities.TryGetValue(cell, out var fac))
-            {
-                _selectedCell = cell;
-                if (fac.Recipe.HasValue)
+                case CellTapAction.Attach:
+                    // 装飾品の装着モード: タップしたマスに付ける (採掘・手伝い・設置はしない)
+                    HandleAttachTap(s, cell);
+                    return;
+                case CellTapAction.MineVein:
                 {
-                    bool helped = FactorySim.HelpFacility(s, cell);
-                    if (helped) TapSystem.RegisterTapCombo(s);
-                    bool maintained = FactorySim.MaintainFacility(s, cell);
-                    PopFacilityTap(s, cell, helped, maintained); // 「≫ x2」「整備 満タン」(演出)
+                    // 鉱脈 (設備なし) はタップ採掘 (装飾品のレアドロップは星のかけらの隣で TapMine が引く)
+                    var tap = TapSystem.TapMine(s, s.Veins[cell]);
+                    PopTap(cell, tap); // 獲得量の数字 (演出)
+                    NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
+                    RefreshCellLabels();
+                    return;
                 }
-                NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
-                RefreshInfo();
-                RefreshSelectionVisuals();
-                return;
+                case CellTapAction.TouchFacility:
+                {
+                    // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する (コンボにも数える)
+                    var fac = s.Facilities[cell];
+                    _selectedCell = cell;
+                    if (fac.Recipe.HasValue)
+                    {
+                        bool helped = FactorySim.HelpFacility(s, cell);
+                        if (helped) TapSystem.RegisterTapCombo(s);
+                        bool maintained = FactorySim.MaintainFacility(s, cell);
+                        PopFacilityTap(s, cell, helped, maintained); // 「≫ x2」「整備 満タン」(演出)
+                    }
+                    NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
+                    RefreshInfo();
+                    RefreshSelectionVisuals();
+                    return;
+                }
+                case CellTapAction.PlaceFacility:
+                    // 空きセル (採掘機なら鉱脈) への設置は建設モード中だけ (鉱脈の連打で指がずれて誤購入しないように)
+                    TryPlace(cell);
+                    return;
             }
-
-            // 空きセルへの設置は建設モード中だけ (鉱脈の連打で指がずれて誤購入しないように)
-            if (_buildMode) TryPlace(cell);
         }
 
         private void TryPlace(int cell)
         {
             var s = State;
-            if (PlaceFacility(s, cell, _paletteKind, out _) != PlaceResult.Placed) return;
+            var result = PlaceFacility(s, cell, _paletteKind, out double cost);
+            if (result != PlaceResult.Placed)
+            {
+                // 置けない理由を出す (以前は黙って何も起きず、押せていないのか置けないのか分からなかった)
+                string why = PlaceFailText(s, cell, _paletteKind, result);
+                if (why.Length > 0) ShowBanner(why, 3f);
+                return;
+            }
             _selectedCell = cell;
             _gridDirty = true;
+            if (_paletteKind != FacilityKind.Belt)
+                ShowBanner(cost > 0 ? $"{KindName(_paletteKind)}を置いた (-{NumFormat.Jp(cost)} Cr)" : $"{KindName(_paletteKind)}を置いた (設計図の無料枠)", 2f);
             RefreshInfo();
         }
 
-        private enum PlaceResult { Placed, Occupied, WrongCell, Locked, NoCredits }
+        /// <summary>設置できなかった理由の一言 (無ければ空)。</summary>
+        internal static string PlaceFailText(GameState s, int cell, FacilityKind kind, PlaceResult result)
+        {
+            switch (result)
+            {
+                case PlaceResult.NoCredits:
+                {
+                    double cost = PlacementCost(s, cell, kind);
+                    return $"クレジットが足りない: {KindName(kind)} {NumFormat.Jp(cost)} Cr (あと {NumFormat.Jp(Math.Ceiling(cost - s.Credits))} Cr)";
+                }
+                case PlaceResult.WrongCell:
+                    return kind == FacilityKind.Miner
+                        ? "採掘機は鉱脈 (資源の出るマス) の上にだけ置ける"
+                        : $"鉱脈のマスには採掘機だけ置ける。{KindName(kind)}は空きマスへ";
+                case PlaceResult.Locked:
+                    return AssemblerLockText(s);
+                default:
+                    return "";
+            }
+        }
+
+        private static string AssemblerLockText(GameState s)
+            => $"組立機は部品を累計 {NumFormat.Jp(FactorySim.AssemblerUnlockParts)} 個作ると解放 (あと {NumFormat.Jp(Math.Max(0, Math.Ceiling(FactorySim.AssemblerUnlockParts - s.TotalPartsProduced)))} 個)";
+
+        /// <summary>そのマスに置くときの代金 (設計図の無料枠も込み)。PlaceFacility と同じ決め方。</summary>
+        private static double PlacementCost(GameState s, int cell, FacilityKind kind)
+        {
+            var recipe = DefaultRecipe(s, cell, kind);
+            bool useFree = s.FreePlacements > 0 && kind != FacilityKind.Belt && kind != FacilityKind.Port;
+            return useFree ? 0 : FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
+        }
+
+        /// <summary>置いた直後のレシピ (採掘機はそのマスの鉱脈、ほかは各設備の最初のレシピ)。</summary>
+        private static ResourceId? DefaultRecipe(GameState s, int cell, FacilityKind kind)
+        {
+            switch (kind)
+            {
+                case FacilityKind.Miner: return s.Veins.TryGetValue(cell, out var vein) ? vein : (ResourceId?)null;
+                case FacilityKind.Smelter: return ResourceId.Iron;
+                case FacilityKind.Processor: return ResourceId.IronPlate;
+                case FacilityKind.Assembler: return ResourceId.IndustrialMachine;
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// パレットで設備を選んだときの一言: 価格と置き場所 (第9弾レビュー: 価格がどこにも出ておらず、
+        /// 足りないと黙って置けなかった)。採掘機は空いている鉱脈のうち一番安い価格を出す (資源ごとに価格が上がる)。
+        /// </summary>
+        internal static string PaletteHintText(GameState s, FacilityKind kind)
+        {
+            if (kind == FacilityKind.Belt)
+                return $"ベルト: マスをなぞると続けて敷ける (1マス {NumFormat.Jp(FactorySim.FacilityCost(FacilityKind.Belt, null, 0))} Cr。鉱脈には置けない)";
+            if (kind == FacilityKind.Assembler && !FactorySim.CanPlace(s, kind)) return AssemblerLockText(s);
+            string price;
+            if (kind == FacilityKind.Miner)
+            {
+                double min = double.MaxValue, max = 0;
+                foreach (var kv in s.Veins)
+                {
+                    if (s.Facilities.ContainsKey(kv.Key)) continue;
+                    double c = PlacementCost(s, kv.Key, kind);
+                    min = Math.Min(min, c);
+                    max = Math.Max(max, c);
+                }
+                if (min == double.MaxValue) return "採掘機: 空いている鉱脈がない (グリッドを広げると新しい鉱脈が出る)";
+                price = min <= 0 ? "無料 (設計図の無料枠)" : $"{NumFormat.Jp(min)} Cr{(max > min ? "〜" : "")}";
+                return $"採掘機 {price}: 鉱脈のマスをタップして置く (同じ資源の2台目からは高くなる)";
+            }
+            double cost = PlacementCost(s, -1, kind);
+            price = cost <= 0 ? "無料 (設計図の無料枠)" : $"{NumFormat.Jp(cost)} Cr";
+            string what = kind switch
+            {
+                FacilityKind.Port => "出荷が毎秒 0.5個 増える",
+                _ => DefaultRecipe(s, -1, kind) is ResourceId r ? $"最初は「{ResourceCatalog.All[r].Name}」。置いた後にレシピを切り替えられる" : ""
+            };
+            return $"{KindName(kind)} {price}: 空きマスをタップして置く ({what})";
+        }
+
+        internal enum PlaceResult { Placed, Occupied, WrongCell, Locked, NoCredits }
 
         /// <summary>
         /// 空きマスに設備を1基置いて代金を払う (表示の更新はしない)。タップ配置とドラッグ配置の共通部分。
@@ -1069,21 +1187,15 @@ namespace WakuseiKojocho.UnitySide
         {
             cost = 0;
             if (s.Facilities.ContainsKey(cell)) return PlaceResult.Occupied;
-            bool isVein = s.Veins.TryGetValue(cell, out var veinRes);
+            bool isVein = s.Veins.ContainsKey(cell);
             if (kind == FacilityKind.Miner && !isVein) return PlaceResult.WrongCell;  // 採掘機は鉱脈の上だけ
             if (kind != FacilityKind.Miner && isVein) return PlaceResult.WrongCell;   // 鉱脈マスは採掘機専用
             if (kind == FacilityKind.Assembler && !FactorySim.CanPlace(s, kind)) return PlaceResult.Locked; // 解放条件
 
-            ResourceId? recipe = null;
-            if (kind == FacilityKind.Miner) recipe = veinRes;
-            else if (kind == FacilityKind.Smelter) recipe = ResourceId.Iron;
-            else if (kind == FacilityKind.Processor) recipe = ResourceId.IronPlate;
-            else if (kind == FacilityKind.Assembler) recipe = ResourceId.IndustrialMachine;
-
-            cost = FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
-            // 設計図の持ち越し: 生産設備は無料枠から置ける (ベルト・ポートは対象外)
+            ResourceId? recipe = DefaultRecipe(s, cell, kind);
+            // 設計図の持ち越し: 生産設備は無料枠から置ける (ベルト・ポートは対象外)。代金の決め方は PlacementCost と共通
             bool useFree = s.FreePlacements > 0 && kind != FacilityKind.Belt && kind != FacilityKind.Port;
-            if (useFree) cost = 0;
+            cost = PlacementCost(s, cell, kind);
             if (s.Credits < cost) return PlaceResult.NoCredits;
             s.Credits -= cost;
             if (useFree) s.FreePlacements--;
@@ -1138,6 +1250,7 @@ namespace WakuseiKojocho.UnitySide
             _paintStopped = false;
             _paintCount = 0;
             _paintSpent = 0;
+            _paintSkippedVeins = 0;
             _paintLastPlaced = -1;
             _paintVisited.Clear();
         }
@@ -1196,6 +1309,7 @@ namespace WakuseiKojocho.UnitySide
                 _paintStopped = true; // ここで止める (置けた分はそのまま)
                 return;
             }
+            if (result == PlaceResult.WrongCell) _paintSkippedVeins++;
             if (result != PlaceResult.Placed) return; // 鉱脈・設備のあるマスは飛ばす
             _paintCount++;
             _paintSpent += cost;
@@ -1259,6 +1373,13 @@ namespace WakuseiKojocho.UnitySide
                 _bannerText = $"ベルトを {_paintCount} マス敷いた (-{NumFormat.Jp(_paintSpent)} Cr)";
                 _bannerUntil = Time.time + 2f;
             }
+            // 鉱脈は黙って飛ばしていたので、途中が切れているのに気づけなかった (最初の惑星はポートの周りが鉱脈)
+            if (_paintSkippedVeins > 0 && !_paintStopped)
+            {
+                _bannerText = (_paintCount > 0 ? _bannerText + "  " : "")
+                    + $"鉱脈 {_paintSkippedVeins} マスは飛ばした (ベルトは置けない。採掘機を置くと、そこもラインの一部になる)";
+                _bannerUntil = Time.time + 4f;
+            }
         }
 
         /// <summary>
@@ -1296,7 +1417,6 @@ namespace WakuseiKojocho.UnitySide
             }
             // 整備の残りは後ろの「整備あと …」で出すので、名前の側には入れない (二重に出ていた)
             string name = FacilityLabel(s, _selectedCell, fac, includeMaintenance: false).Replace("\n", " ");
-            double upCost = FactorySim.FacilityLevelUpCost(fac, s);
             string status;
             if (fac.HelpSecondsLeft > 0) status = $"{Glyph.Help}手伝い中 あと{Mathf.Ceil((float)fac.HelpSecondsLeft)}秒";
             else if (fac.Recipe == null) status = "";
@@ -1315,7 +1435,9 @@ namespace WakuseiKojocho.UnitySide
             var orn = Ornaments.AttachedAt(s, _selectedCell);
             if (orn.HasValue) status += $"  /  ◆{orn.Value.Name}";
             if (PlayBoost.IsActive(s) && s.BoostCell == _selectedCell) status += $"  /  ★2倍 あと {FormatMmSs(s.BoostSecondsLeft)}";
-            _infoText.text = $"{name}  /  強化: {NumFormat.Jp(upCost)} Cr  {status}";
+            // 強化は生産設備だけ (ベルト・ポートは Lv で変わらない)
+            string upgrade = fac.Recipe.HasValue ? $"  /  強化: {NumFormat.Jp(FactorySim.FacilityLevelUpCost(fac, s))} Cr" : "";
+            _infoText.text = $"{name}{upgrade}  {status}";
         }
 
         private void RefreshInfo()
@@ -1330,7 +1452,9 @@ namespace WakuseiKojocho.UnitySide
             UpdateInfoText();
 
             int cell = _selectedCell;
-            MakeButton(_recipeChips, "強化", AccentTeal, () => { if (FactorySim.TryLevelUp(s, cell)) { _gridDirty = true; RefreshInfo(); } }, 16);
+            // 強化は生産設備だけ (ベルト・ポートは Lv で何も変わらないのに、押すとクレジットだけ減っていた)
+            if (fac.Recipe.HasValue)
+                MakeButton(_recipeChips, "強化", AccentTeal, () => LevelUpFacility(s, cell, fac), 16);
             bool armed = IsRemoveArmed(cell);
             FitOneLine(MakeButton(_recipeChips, armed ? "もう一度で撤去" : "撤去", AccentOrange, () => RequestRemove(cell, "もう一度「撤去」"), 16), 11, 16);
             AddOrnamentChip(s, cell, fac);
@@ -1347,20 +1471,7 @@ namespace WakuseiKojocho.UnitySide
                     if (fac.Kind == FacilityKind.Miner && (!s.Veins.TryGetValue(cell, out var vr) || vr != def.Id)) continue;
                     var captured = def.Id;
                     var chip = MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
-                        () =>
-                        {
-                            if (captured == fac.Recipe) return;
-                            // レシピ切替は有料: 新レシピの現在価格と支払済み額の差額を払う
-                            // (安い既定レシピで置いてから切り替える価格すり抜けを防ぐ)
-                            double newPrice = FactorySim.FacilityCost(fac.Kind, captured, FactorySim.CountOwned(s, fac.Kind, captured));
-                            double charge = Math.Max(0, newPrice - fac.PaidAmount);
-                            if (s.Credits < charge) return;
-                            s.Credits -= charge;
-                            fac.PaidAmount += charge;
-                            fac.Recipe = captured;
-                            _gridDirty = true;
-                            RefreshInfo();
-                        }, 16);
+                        () => SwitchRecipe(s, fac, captured), 16);
                     var chipIcon = AttachIconTop(chip, IconLibrary.Resource(def.Id));
                     UiSkin.SetSelected(chip, def.Id == fac.Recipe.Value);
                     // 必要数に届いた船部品の組立機: 切替先のおすすめを枠で示す
@@ -1375,6 +1486,46 @@ namespace WakuseiKojocho.UnitySide
                     if (!chip.interactable && chipIcon != null) chipIcon.color = new Color(1f, 1f, 1f, 0.35f);
                 }
             }
+        }
+
+        /// <summary>「強化」チップ: 生産設備の Lv を1つ上げる。足りなければ残りの額を知らせる (以前は黙って何も起きなかった)。</summary>
+        private void LevelUpFacility(GameState s, int cell, PlacedFacility fac)
+        {
+            double upCost = FactorySim.FacilityLevelUpCost(fac);
+            if (!FactorySim.TryLevelUp(s, cell))
+            {
+                ShowBanner($"クレジットが足りない: 強化 {NumFormat.Jp(upCost)} Cr (あと {NumFormat.Jp(Math.Ceiling(upCost - s.Credits))} Cr)", 2.5f);
+                return;
+            }
+            _gridDirty = true;
+            ShowBanner($"{FacilityDisplayName(fac)}を Lv{fac.Level} に強化した (-{NumFormat.Jp(upCost)} Cr。生産 +100%/Lv)", 2f);
+            RefreshInfo();
+        }
+
+        /// <summary>
+        /// レシピ切替チップ。切替は有料: 新レシピの現在価格と支払済み額の差額を払う
+        /// (安い既定レシピで置いてから切り替える価格すり抜けを防ぐ)。払った額・足りない額をバナーで知らせる
+        /// (第9弾レビュー: 以前は黙ってクレジットが減るか、足りなければ黙って何も起きなかった)。
+        /// </summary>
+        private void SwitchRecipe(GameState s, PlacedFacility fac, ResourceId to)
+        {
+            if (to == fac.Recipe) return;
+            double newPrice = FactorySim.FacilityCost(fac.Kind, to, FactorySim.CountOwned(s, fac.Kind, to));
+            double charge = Math.Max(0, newPrice - fac.PaidAmount);
+            string name = ResourceCatalog.All[to].Name;
+            if (s.Credits < charge)
+            {
+                ShowBanner($"クレジットが足りない: 「{name}」への切替 {NumFormat.Jp(charge)} Cr (あと {NumFormat.Jp(Math.Ceiling(charge - s.Credits))} Cr。新しいレシピの価格との差額)", 3f);
+                return;
+            }
+            s.Credits -= charge;
+            fac.PaidAmount += charge;
+            fac.Recipe = to;
+            _gridDirty = true;
+            ShowBanner(charge > 0
+                ? $"レシピを「{name}」に切り替えた (-{NumFormat.Jp(charge)} Cr: 新しいレシピの価格との差額)"
+                : $"レシピを「{name}」に切り替えた (追加の支払いなし)", 2.5f);
+            RefreshInfo();
         }
 
         /// <summary>
@@ -1401,7 +1552,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
-            _planetText.text = $"惑星工場長 — {PlanetSetup.PlanetNames[Mathf.Min(s.PlanetIndex, PlanetSetup.PlanetNames.Length - 1)]}";
+            _planetText.text = $"惑星工場長 — {PlanetSetup.DisplayName(s.PlanetIndex)}";
             RefreshBackdrop(s.PlanetIndex);
             _creditsText.text = $"{NumFormat.Jp(s.Credits)} Cr   ★{NumFormat.Jp(s.StarFragments)}   開拓データ {NumFormat.Jp(s.FrontierData)}";
             if (_devGaugeFill != null)
@@ -1636,9 +1787,13 @@ namespace WakuseiKojocho.UnitySide
                     });
             }
 
-            AddStarRow("star_rate", "星のかけら率アップ", 3);
-            AddStarRow("star_crit", "クリティカル強化", 5);
-            AddStarRow("star_production", "全体生産アップ", 8);
+            // 効果の説明は「いま → 次」(第9弾レビュー: 名前と Lv だけで、何が変わるのか分からなかった)
+            AddStarRow(TapSystem.StarRateKey, "星のかけら率アップ", 3,
+                lv => $"鉱脈タップで星のかけらが出る確率 {TapSystem.StarChanceAt(lv) * 100:0.##}% → {TapSystem.StarChanceAt(lv + 1) * 100:0.##}%");
+            AddStarRow(TapSystem.StarCritKey, "クリティカル強化", 5,
+                lv => $"クリティカルの倍率 x{TapSystem.CritMultiplierAt(lv):0.#} → x{TapSystem.CritMultiplierAt(lv + 1):0.#}");
+            AddStarRow(TapSystem.StarProductionKey, "全体生産アップ", 8,
+                lv => $"全設備の生産 +{TapSystem.StarProductionPerLevel * lv * 100:0}% → +{TapSystem.StarProductionPerLevel * (lv + 1) * 100:0}%");
 
             _upgradeSpecs.Add(new UpgradeRowSpec { Label = "開拓ツリー", Header = true });
             foreach (var node in FrontierTree.Nodes) AddTreeRow(node);
@@ -1673,12 +1828,12 @@ namespace WakuseiKojocho.UnitySide
                 () => { FrontierTree.TryBuy(s, node.Id); });
         }
 
-        private void AddStarRow(string key, string name, double baseCost)
+        private void AddStarRow(string key, string name, double baseCost, Func<int, string> effect)
         {
             var s = State;
-            int lv = s.StarUpgrades.TryGetValue(key, out var v) ? v : 0;
+            int lv = TapSystem.StarLevel(s, key);
             double cost = baseCost * Mathf.Pow(2, lv);
-            AddUpgradeRow($"{name} Lv{lv}", $"★{NumFormat.Jp(cost)}",
+            AddUpgradeRow($"{name} Lv{lv} — {effect(lv)}", $"★{NumFormat.Jp(cost)}",
                 s.StarFragments >= cost,
                 () => { if (s.StarFragments >= cost) { s.StarFragments -= cost; s.StarUpgrades[key] = lv + 1; } });
         }
@@ -1720,7 +1875,9 @@ namespace WakuseiKojocho.UnitySide
                 _tutorialAckButton.gameObject.SetActive(true);
                 return;
             }
-            TutorialDirector.AdvanceIfComplete(s);
+            // 最後のステップを終えた瞬間に「基礎は以上」を一度だけ出す (以前は Done の文面が一度も表示されなかった)
+            if (TutorialDirector.AdvanceIfComplete(s) && s.TutorialStep == TutorialStep.Done)
+                QueueHint(TutorialDirector.Lines[TutorialStep.Done]);
             if (ShowHintIfAny(s)) return;
             var step = s.TutorialStep;
             if (step == TutorialStep.Done)
@@ -1729,7 +1886,7 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             _tutorialBubble.SetActive(true);
-            _tutorialText.text = TutorialDirector.Lines[step];
+            _tutorialText.text = TutorialDirector.BubbleText(s); // 文面 + 進み具合 (例: 「(12/30回)」「(いま 12/30 Cr)」)
             _tutorialAckButton.gameObject.SetActive(step == TutorialStep.Welcome);
         }
 
@@ -1745,13 +1902,31 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             _escapeArmUntil = -1;
-            if (FactorySim.Escape(s) > 0)
+            double gained = FactorySim.Escape(s);
+            if (gained > 0)
             {
                 _selectedCell = -1;
                 CancelAttach(silent: true); // 装飾品は Core が手持ちに戻している
                 _gridDirty = true;
                 SaveSystem.Save(s);
+                // 着いた惑星の特徴を知らせる (以前は何も出ず、名前が変わるだけで新しい惑星の違いが分からなかった)
+                ShowBanner(ArrivalText(s, gained), 8f, important: true);
             }
+        }
+
+        /// <summary>脱出して着いた惑星の一言: 名前・生産の補正・専用部品・持ってきた開拓データ。</summary>
+        internal static string ArrivalText(GameState s, double gained)
+        {
+            var sb = new System.Text.StringBuilder($"{Glyph.Sparkle} 惑星「{PlanetSetup.DisplayName(s.PlanetIndex)}」に着いた！ 開拓データ +{NumFormat.Jp(gained)}");
+            string trait = PlanetSetup.TraitText(s.PlanetIndex);
+            if (trait.Length > 0) sb.Append($"  /  この惑星: {trait}");
+            var parts = new List<string>();
+            var hull = PlanetSetup.ExclusiveHullPart(s.PlanetIndex);
+            var rocket = PlanetSetup.ExclusiveRocketPart(s.PlanetIndex);
+            if (hull.HasValue) parts.Add(ResourceCatalog.All[hull.Value].Name);
+            if (rocket.HasValue) parts.Add(ResourceCatalog.All[rocket.Value].Name);
+            if (parts.Count > 0) sb.Append($"  /  専用部品: {string.Join("・", parts)} (組立機で作る)");
+            return sb.ToString();
         }
     }
 
