@@ -25,13 +25,7 @@ namespace WakuseiKojocho.UnitySide
             if (SaveSystem.TryLoad(out var loaded))
             {
                 State = loaded;
-                double away = SaveSystem.SecondsSinceLastSave();
-                if (away > 10)
-                {
-                    var report = OfflineProgress.Apply(State, away);
-                    if (report.SecondsApplied >= 300) PendingReport = report;
-                    else State.PendingShipDrops.AddRange(report.ShipOrnaments); // レポートを出さない短い不在はバナーで知らせる
-                }
+                ApplyOffline(SaveSystem.SecondsSinceLastSave());
             }
             else
             {
@@ -74,13 +68,20 @@ namespace WakuseiKojocho.UnitySide
         {
             double away = (DateTimeOffset.UtcNow - _lastSeenUtc).TotalSeconds;
             _lastSeenUtc = DateTimeOffset.UtcNow;
-            if (away > 10)
-            {
-                var report = OfflineProgress.Apply(State, away);
-                if (report.SecondsApplied >= 300) PendingReport = report;
-                    else State.PendingShipDrops.AddRange(report.ShipOrnaments); // レポートを出さない短い不在はバナーで知らせる
-                SaveSystem.Save(State);
-            }
+            if (ApplyOffline(away)) SaveSystem.Save(State);
+        }
+
+        /// <summary>
+        /// 不在ぶんを進める (起動時と復帰時の共通部分)。10秒以下の不在は何もしない。進めたら true。
+        /// 5分以上ならレポートを出し、それより短ければ不在中の出荷で見つけた装飾品だけバナーで知らせる。
+        /// </summary>
+        private bool ApplyOffline(double away)
+        {
+            if (away <= 10) return false;
+            var report = OfflineProgress.Apply(State, away);
+            if (report.SecondsApplied >= 300) PendingReport = report;
+            else State.PendingShipDrops.AddRange(report.ShipOrnaments);
+            return true;
         }
     }
 }
