@@ -170,7 +170,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>Esc (PC) / 戻るボタン (Android。旧 Input Manager では Esc として届く)。</summary>
         private void OnEscapeKey()
         {
-            bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil;
+            bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil || IsResetArmed;
             switch (ResolveBack(IsQuitDialogOpen(), _reportPanel != null && _reportPanel.activeSelf,
                         _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported(),
                         IsOrnamentPanelOpen(), IsAttachMode))
@@ -183,6 +183,7 @@ namespace WakuseiKojocho.UnitySide
                 case BackAction.CancelAttach: CancelAttach(); break;
                 case BackAction.CancelConfirm:
                     CancelRemoveArm();
+                    CancelResetArm();
                     _escapeArmUntil = -1;
                     ShowBanner("確認を取り消した", 1.5f);
                     break;

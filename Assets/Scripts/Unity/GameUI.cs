@@ -508,6 +508,8 @@ namespace WakuseiKojocho.UnitySide
             });
             // ごほうびゲージ・ブースト・装飾品 (GameUI.Ornaments.cs)
             BuildRewardUI(right.transform);
+            // 右カラムの下端: バージョン表示と「セーブを消して最初から」(GameUI.Settings.cs)
+            BuildSettingsFooter(right.transform);
 
             // アップグレードパネル (オーバーレイ)
             _upgradePanel = MakePanel(root, PanelColor);
@@ -1417,6 +1419,7 @@ namespace WakuseiKojocho.UnitySide
             if (_maintainAllButton != null)
                 _maintainAllButton.gameObject.SetActive(s.TotalPartsProduced >= FactorySim.AssemblerUnlockParts);
             _escapeButton.interactable = can;
+            RefreshResetButton();
             if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
                 _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
         }

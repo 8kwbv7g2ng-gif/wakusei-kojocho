@@ -35,6 +35,21 @@ namespace WakuseiKojocho.UnitySide
             _lastSeenUtc = DateTimeOffset.UtcNow;
         }
 
+        /// <summary>
+        /// 「セーブを消して最初から」: セーブ (本体・一時ファイル・.bak) を消し、新規ゲームとしてすぐ最初から始める。
+        /// タイトルには戻さず、アプリの再起動も要らない。消した直後に新規ゲームを保存するので、
+        /// この後の自動保存やアプリの中断で前のゲームが書き戻されることはない。
+        /// </summary>
+        public void ResetToNewGame()
+        {
+            SaveSystem.DeleteAll();
+            State = new GameState();
+            PlanetSetup.InitNewGame(State);
+            PendingReport = null;
+            _lastSeenUtc = DateTimeOffset.UtcNow;
+            SaveSystem.Save(State);
+        }
+
         private void Update()
         {
             double dt = Time.deltaTime;

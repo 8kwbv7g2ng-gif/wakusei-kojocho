@@ -479,6 +479,7 @@ const view = {
   planet: params.has("planet") ? Math.max(0, Math.min(3, +params.get("planet"))) : 1, // ダミーは惑星1 グレイシア
   icons: params.get("icons") !== "0",   // GameUI.useIcons (Use Icons)
   fx: params.get("fx") !== "0",         // 演出の設定 (PlayerPrefs wk_fx_enabled)
+  resetArmed: params.get("reset") === "armed", // 「セーブを消して最初から」を1回押した後 (確認待ち)
 };
 // shot=1: バーと診断欄を隠し、アニメは t ミリ秒 (既定 1700) の時点で止める (スクリーンショット用)
 if (params.get("shot") === "1") document.body.classList.add("shot", "noanim");
@@ -509,7 +510,7 @@ function render() {
 
   buildLeft(stage);
   buildCenter(stage, { complete, boostActive });
-  buildRight(stage, { complete, boostActive });
+  buildRight(stage, { complete, boostActive, resetArmed: view.resetArmed });
   if (st === 2 || st === 4) buildUpgrade(stage, st === 4);
   if (st === 3) buildOrnamentPanel(stage);
   if (st === 6) buildReport(stage);
@@ -902,6 +903,11 @@ function buildRight(stage, ctx) {
   Object.assign(gt.style, { left: "6px", right: "6px", top: 0, bottom: 0 });
   if (!ctx.boostActive) Btn(right, "★ ごほうび: ランダムな1マスを5分間 2倍", COL.BoostBtn, { font: 18, h: 48, name: "ブーストボタン" });
   Btn(right, "◆ 装飾品", COL.Cell, { font: 18, h: 48 });
+  // 右カラムの下端 (GameUI.Settings.cs): 余りを吸う空き → バージョン表示 → 「セーブを消して最初から」(2段階確認)
+  E(right, { flex: "1 1 0", minHeight: "0" }, "f");
+  T(right, "v0.1.0 / save 6", 13, { align: "tr", color: css(COL.Dim), name: "バージョン表示", fixed: true });
+  Btn(right, ctx.resetArmed ? "もう一度押すと消えます (元に戻せません)" : "セーブを消して最初から", COL.Cell,
+    { font: 14, h: 32, as: [10, 14], name: "セーブを消すボタン" });
 }
 
 // ---------------- オーバーレイ: アップグレード ----------------
