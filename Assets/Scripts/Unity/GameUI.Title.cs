@@ -276,7 +276,8 @@ namespace WakuseiKojocho.UnitySide
         private void BuildSettingsPanel(Transform canvas)
         {
             _settingsPanel = MakeScrim(canvas, "SettingsPanel");
-            var box = MakeOverlayBox(_settingsPanel.transform, new Vector2(0.32f, 0.24f), new Vector2(0.68f, 0.76f), 14);
+            // 音の段を足したので縦に広げた (21:9 で基準の高さが 810 前後でも収まる大きさ)
+            var box = MakeOverlayBox(_settingsPanel.transform, new Vector2(0.30f, 0.15f), new Vector2(0.70f, 0.85f), 14);
             MakeText(box.transform, "設定", 30);
 
             var row = new GameObject("FxRow", typeof(RectTransform));
@@ -296,8 +297,11 @@ namespace WakuseiKojocho.UnitySide
             _settingsFxButton = MakeButton(row.transform, "", CellColor, () => SetFxEnabled(!CellFxEnabled), 20, 48);
             SetMinWidth(_settingsFxButton, 140, flexible: false);
 
+            // 音: BGM と効果音の音量 (GameUI.Sound.cs)
+            BuildSoundSettings(box.transform);
+
             var note = MakeText(box.transform,
-                "設定はすべてのスロットで共通。OFF にしても、バナーや枠などの知らせはそのまま出る。本編の中央パネル右上のボタンでも切り替えられる", 16);
+                "設定はすべてのスロットで共通。演出を OFF にしても、バナーや枠などの知らせと音はそのまま (演出は本編の中央パネル右上のボタンでも切り替えられる)。音量は 0% で無音になる", 16);
             note.color = DimTextColor;
             var spacer = new GameObject("Spacer", typeof(RectTransform));
             spacer.transform.SetParent(box.transform, false);
@@ -729,6 +733,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void CloseSharedPanels()
         {
+            if (_audio != null) _audio.FlushVolumes(); // 動かした音量をすぐ書き出す (閉じてすぐブラウザを閉じても残るように)
             if (_settingsPanel != null) _settingsPanel.SetActive(false);
             if (_achievementsPanel != null) _achievementsPanel.SetActive(false);
         }
@@ -767,6 +772,7 @@ namespace WakuseiKojocho.UnitySide
             if (label != null) label.text = CellFxEnabled ? "ON" : "OFF";
             ((Image)_settingsFxButton.targetGraphic).color = CellFxEnabled ? AccentTeal : DisabledButtonColor;
             UiSkin.SetSelected(_settingsFxButton, CellFxEnabled);
+            RefreshSoundSettings();
         }
 
         /// <summary>開いているパネルの中身を更新する (本編で 0.25 秒ごと。実績の進み具合はタップで動く)。</summary>
@@ -830,6 +836,7 @@ namespace WakuseiKojocho.UnitySide
             }
             if (_pendingAchievements.Count == 0 || Time.time < _importantBannerUntil) return;
             ShowBanner($"{Glyph.Sparkle} {Achievements.BannerText(_pendingAchievements)}", 4f, important: true);
+            Sound(Sfx.Fanfare);
             _pendingAchievements.Clear();
         }
 

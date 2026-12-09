@@ -26,6 +26,7 @@
   - `Achievements.cs` / `Profile.cs` — 実績16件の定義と判定、全スロット共通のプロフィール（生涯統計の差分集計）
 - `Assets/Scripts/Unity/` — Unity 側の入口（MonoBehaviour）。画面と演出はここから足す
   - 起動 → タイトル画面（`GameUI.Title.cs`）→ セーブスロット（3つ。`SaveSystem.cs`）→ 本編。実績のプロフィールは `ProfileStore.cs`（`profile.json`）
+  - 音（BGM・効果音）は `GameAudio.cs` でコードから合成する（音声ファイルは無い）。鳴らす場面と音量の設定は `GameUI.Sound.cs`
 
 ## Core のビルド・テスト（Unity Editor 不要）
 

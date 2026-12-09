@@ -277,6 +277,8 @@ namespace WakuseiKojocho.UnitySide
             le.preferredHeight = height;
             UiSkin.StyleButton(btn);
             btn.onClick.AddListener(onClick);
+            // ごく小さいクリック音。押した処理より後に足すので、同じ操作でほかの音 (購入・失敗など) が鳴ればそちらだけになる
+            btn.onClick.AddListener(OnAnyButtonClicked);
             return btn;
         }
 
@@ -405,6 +407,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var canvas = FindOrCreateCanvas();
             EnsureEventSystem();
+            SetupAudio(); // 音 (GameUI.Sound.cs)。設定パネルが音量を読むので画面より先に
             // 本編の画面一式はこの下に置く (タイトル画面では丸ごと隠す)
             _gameRoot = new GameObject("GameRoot", typeof(RectTransform));
             _gameRoot.transform.SetParent(canvas.transform, false);
@@ -1094,7 +1097,8 @@ namespace WakuseiKojocho.UnitySide
                 {
                     // 鉱脈 (設備なし) はタップ採掘 (装飾品のレアドロップは星のかけらの隣で TapMine が引く)
                     var tap = TapSystem.TapMine(s, s.Veins[cell]);
-                    PopTap(cell, tap); // 獲得量の数字 (演出)
+                    PopTap(cell, tap); // 獲得量の数字とバースト (演出)
+                    PlayTapSound(tap); // 音は演出の ON/OFF と関係なく鳴らす
                     NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
                     RefreshCellLabels();
                     return;
@@ -1110,6 +1114,7 @@ namespace WakuseiKojocho.UnitySide
                         if (helped) TapSystem.RegisterTapCombo(s);
                         bool maintained = FactorySim.MaintainFacility(s, cell);
                         PopFacilityTap(s, cell, helped, maintained); // 「≫ x2」「整備 満タン」(演出)
+                        if (helped) Sound(Sfx.Tap, ComboTier(TapSystem.ComboMultiplier(s))); // 手伝いもタップの音 (選んだだけならクリック音)
                     }
                     NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
                     RefreshInfo();
@@ -1132,8 +1137,10 @@ namespace WakuseiKojocho.UnitySide
                 // 置けない理由を出す (以前は黙って何も起きず、押せていないのか置けないのか分からなかった)
                 string why = PlaceFailText(s, cell, _paletteKind, result);
                 if (why.Length > 0) ShowBanner(why, 3f);
+                Sound(Sfx.Fail);
                 return;
             }
+            Sound(Sfx.Place);
             _selectedCell = cell;
             _gridDirty = true;
             if (_paletteKind != FacilityKind.Belt)
@@ -1362,6 +1369,7 @@ namespace WakuseiKojocho.UnitySide
             _paintCount++;
             _paintSpent += cost;
             _paintLastPlaced = cell;
+            Sound(Sfx.Place);
             ShowPaintedCell(s, cell);
             _bannerText = $"ベルトを敷いています: {_paintCount} マス (-{NumFormat.Jp(_paintSpent)} Cr)";
             _bannerUntil = Time.time + 1f;
@@ -1411,6 +1419,7 @@ namespace WakuseiKojocho.UnitySide
             }
             if (_paintStopped)
             {
+                Sound(Sfx.Fail);
                 _bannerText = _paintCount > 0
                     ? $"クレジットが足りなくなったので止めた: ベルト {_paintCount} マス (-{NumFormat.Jp(_paintSpent)} Cr)"
                     : $"クレジットが足りない (ベルト 1マス {NumFormat.Jp(FactorySim.FacilityCost(FacilityKind.Belt, null, 0))} Cr)";
@@ -1543,9 +1552,11 @@ namespace WakuseiKojocho.UnitySide
             if (!FactorySim.TryLevelUp(s, cell))
             {
                 ShowBanner($"クレジットが足りない: 強化 {NumFormat.Jp(upCost)} Cr (あと {NumFormat.Jp(Math.Ceiling(upCost - s.Credits))} Cr)", 2.5f);
+                Sound(Sfx.Fail);
                 return;
             }
             _gridDirty = true;
+            Sound(Sfx.Purchase);
             ShowBanner($"{FacilityDisplayName(fac)}を Lv{fac.Level} に強化した (-{NumFormat.Jp(upCost)} Cr。生産 +100%/Lv)", 2f);
             RefreshInfo();
         }
@@ -1564,12 +1575,14 @@ namespace WakuseiKojocho.UnitySide
             if (s.Credits < charge)
             {
                 ShowBanner($"クレジットが足りない: 「{name}」への切替 {NumFormat.Jp(charge)} Cr (あと {NumFormat.Jp(Math.Ceiling(charge - s.Credits))} Cr。新しいレシピの価格との差額)", 3f);
+                Sound(Sfx.Fail);
                 return;
             }
             s.Credits -= charge;
             fac.PaidAmount += charge;
             fac.Recipe = to;
             _gridDirty = true;
+            Sound(Sfx.Purchase);
             ShowBanner(charge > 0
                 ? $"レシピを「{name}」に切り替えた (-{NumFormat.Jp(charge)} Cr: 新しいレシピの価格との差額)"
                 : $"レシピを「{name}」に切り替えた (追加の支払いなし)", 2.5f);
@@ -1697,7 +1710,7 @@ namespace WakuseiKojocho.UnitySide
                     if (def.Tier != ResourceTier.Product)
                     {
                         var captured = def.Id;
-                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { Economy.SellResource(s, captured, 10); }, 15, RowButtonHeight), 44);
+                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { SellWithSound(s, captured, 10); }, 15, RowButtonHeight), 44);
                         var sellAll = MakeButton(row.transform, "全部", CellColor, () =>
                         {
                             // 工場で使っている資源の全売却は確認を挟む (行の並べ替えで誤タップしやすいため)
@@ -1714,7 +1727,7 @@ namespace WakuseiKojocho.UnitySide
                                 return;
                             }
                             _sellAllArmed = null;
-                            Economy.SellResource(s, captured, s.Get(captured));
+                            SellWithSound(s, captured, s.Get(captured));
                         }, 15, RowButtonHeight);
                         SetMinWidth(sellAll, 48);
                         var autoBtn = MakeButton(row.transform, "自動", CellColor, () =>
@@ -1900,7 +1913,14 @@ namespace WakuseiKojocho.UnitySide
             text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             var onBuy = spec.OnBuy;
             var btn = MakeButton(row.transform, spec.CostLabel, spec.Affordable ? AccentTeal : CellColor,
-                () => { onBuy(); RefreshUpgradePanel(force: true); }, 18, 44);
+                () =>
+                {
+                    var st = State;
+                    double cr = st != null ? st.Credits : 0, stars = st != null ? st.StarFragments : 0, data = st != null ? st.FrontierData : 0;
+                    onBuy();
+                    Sound(Spent(cr, stars, data, st) ? Sfx.Purchase : Sfx.Fail);
+                    RefreshUpgradePanel(force: true);
+                }, 18, 44);
             SetMinWidth(btn, 220, flexible: false);
             btn.interactable = spec.Affordable;
         }
@@ -1958,6 +1978,7 @@ namespace WakuseiKojocho.UnitySide
                 bootstrap.SaveNow();
                 // 着いた惑星の特徴を知らせる (以前は何も出ず、名前が変わるだけで新しい惑星の違いが分からなかった)
                 ShowBanner(ArrivalText(s, gained), 8f, important: true);
+                Sound(Sfx.Fanfare);
             }
         }
 
