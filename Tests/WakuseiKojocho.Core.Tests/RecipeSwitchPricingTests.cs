@@ -40,7 +40,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void FacilityCost_GrowsWithSameRecipeCount_AndBeltIsFlat()
+        public void FacilityCost_GrowsWithSameRecipeCount()
         {
             double prev = 0;
             for (int n = 0; n < 6; n++)
@@ -48,7 +48,6 @@ namespace WakuseiKojocho.Core.Tests
                 double c = FactorySim.FacilityCost(FacilityKind.Smelter, ResourceId.Steel, n);
                 Assert.True(c > prev);
                 prev = c;
-                Assert.Equal(15, FactorySim.FacilityCost(FacilityKind.Belt, null, n));
             }
         }
 

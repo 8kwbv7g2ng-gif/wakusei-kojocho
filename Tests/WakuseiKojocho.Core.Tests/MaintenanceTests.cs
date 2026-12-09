@@ -56,8 +56,10 @@ namespace WakuseiKojocho.Core.Tests
         public void BeltsAndPortsCannotBeMaintained()
         {
             var s = TestWorld.Empty();
-            int port = TestWorld.Place(s, 0, 0, FacilityKind.Port);
-            int belt = TestWorld.Place(s, 1, 0, FacilityKind.Belt);
+            // フェーズ2: ポートは設備ではない。旧セーブの読み込みで残っていても整備はできない
+            int port = Board.PortCell;
+            int belt = Board.Cell(Stage.Smelting, 1, 0);
+            s.Facilities[belt] = new PlacedFacility { Kind = FacilityKind.Belt, Level = 1 };
 
             Assert.False(FactorySim.MaintainFacility(s, port));
             Assert.False(FactorySim.MaintainFacility(s, belt));

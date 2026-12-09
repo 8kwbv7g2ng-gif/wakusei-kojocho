@@ -190,7 +190,6 @@ namespace WakuseiKojocho.Core.Tests
         public void LaggingExclusivePart_ShipsFirst()
         {
             var s = TestWorld.Empty(planet: 1);
-            TestWorld.Place(s, 0, 0, FacilityKind.Port); // 1ポート = 0.5個/秒
             var needs = Needs(s);
             s.ShippedRocketParts = needs[ResourceId.RocketPart] * 0.5;
             s.ShippedHullPanels = needs[ResourceId.HullPanel] * 0.4;
@@ -210,7 +209,6 @@ namespace WakuseiKojocho.Core.Tests
             // 耐寒船体パネル 100 個は、船体パネル 100 個より進捗が大きい (必要数が 3/7 しかない)。
             // 個数ではなく「自分の必要数に対する割合」で遅れている側を決める
             var s = TestWorld.Empty(planet: 1);
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             s.ShippedRocketParts = FactorySim.ShipRequirement(s); // ロケット側は完成
             s.ShippedHullPanels = 100;
             s.ShippedColdHullPanels = 100;
@@ -227,7 +225,6 @@ namespace WakuseiKojocho.Core.Tests
         public void FinishedExclusivePart_IsShippedLikeAnOrdinaryProduct()
         {
             var s = TestWorld.Empty(planet: 2);
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             var needs = Needs(s);
             s.ShippedHeatRocketParts = needs[ResourceId.HeatRocketPart]; // 専用部品は完成
             s.ShippedRocketParts = needs[ResourceId.RocketPart] * 0.9;
@@ -249,7 +246,6 @@ namespace WakuseiKojocho.Core.Tests
         public void AllFourParts_TieBreakInCatalogOrder()
         {
             var s = TestWorld.Empty(planet: 3);
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             foreach (var id in new[] { ResourceId.HeatRocketPart, ResourceId.ColdHullPanel, ResourceId.HullPanel, ResourceId.RocketPart })
                 s.Inventory[id] = 1;
 
@@ -322,7 +318,6 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(0, s.ShippedOf(ResourceId.ColdHullPanel));
             Assert.False(s.TryConsume(ResourceId.ColdHullPanel, 1));
             // Tick・出荷・内訳が新資源のキー無しでも動く
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             FactorySim.Tick(s, 1.0);
             Assert.Equal(3, FactorySim.ShipRequirementBreakdown(s).Count);
         }

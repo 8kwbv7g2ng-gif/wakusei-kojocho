@@ -57,7 +57,6 @@ namespace WakuseiKojocho.Core
         public const string FirstBoost = "first_boost";
 
         private static string PlanetLabel(double v) => $"惑星{Math.Floor(v):0}";
-        private static string GridLabel(double v) => $"{Math.Floor(v):0}×{Math.Floor(v):0}";
 
         private static double ReachedPlanet(Profile p, GameState s) => Math.Max(p.Stats.MaxPlanet, s != null ? s.PlanetIndex : 0);
 
@@ -103,9 +102,10 @@ namespace WakuseiKojocho.Core
             new Achievement(Products10K, "製品を累計10,000個出荷",
                 "製品 (船の部品を含む) を全データの通算で 10,000 個出荷する",
                 10000, false, (p, s) => p.Stats.ProductsShipped, "出荷した製品", "個"),
-            new Achievement(GridMax, "工場を最大まで広げる",
-                $"工場を {FactorySim.GridSizeLimit}×{FactorySim.GridSizeLimit} まで広げる (遊んでいるデータで判定)",
-                FactorySim.GridSizeLimit, true, (p, s) => s.GridSize, "工場の広さ", "", GridLabel),
+            // id は旧「工場を最大まで広げる」のまま (解除済みの記録を引き継ぐ)。フェーズ2でグリッド拡張が無くなったので中身を差し替えた
+            new Achievement(GridMax, "全ての鉱石を解放する",
+                $"採掘場で {OreUnlock.Order.Length} 種類の鉱石を全て解放する (遊んでいるデータで判定)",
+                OreUnlock.Order.Length, true, (p, s) => s.OresUnlocked, "解放した鉱石", "種"),
             new Achievement(AssemblerUnlocked, "組立機を解放する",
                 $"部品を {Count(FactorySim.AssemblerUnlockParts)} 個作って組立機を解放する (遊んでいるデータで判定)",
                 FactorySim.AssemblerUnlockParts, true, (p, s) => s.TotalPartsProduced, "このデータの部品", "個"),

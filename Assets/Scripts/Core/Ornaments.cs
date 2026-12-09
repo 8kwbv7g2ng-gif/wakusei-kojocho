@@ -9,7 +9,7 @@ namespace WakuseiKojocho.Core
     /// <summary>
     /// 装飾品の種類 = レア度 x 対象 (汎用 / 採掘機用 / 精錬炉用 / 加工機用 / 組立機用)。全15種。
     /// グリッドの1マスに1個まで装着でき、そのマスの設備の生産レートに (1 + 効果量) を掛ける
-    /// (隣接ボーナスとは別枠の乗算)。セーブには Code (0..14) で持つ。
+    /// (フェーズ2で隣接ボーナスは廃止)。セーブには Code (0..14) で持つ。
     /// </summary>
     public readonly struct Ornament : IEquatable<Ornament>
     {
@@ -324,7 +324,7 @@ namespace WakuseiKojocho.Core
         public static bool IsActive(GameState s) => s.BoostCell >= 0 && s.BoostSecondsLeft > 0;
 
         /// <summary>
-        /// 対象になれるマス (セル番号の昇順): 生産設備があり、ポートに繋がっていて鉱脈も合い、稼働率が 0 より大きい。
+        /// 対象になれるマス (セル番号の昇順): 生産設備があり、鉱脈も合い、稼働率が 0 より大きい。
         /// </summary>
         public static List<int> Candidates(GameState s)
         {
@@ -333,7 +333,7 @@ namespace WakuseiKojocho.Core
             {
                 var f = kv.Value;
                 if (!f.Recipe.HasValue) continue;
-                if (f.Stall == StallReason.NotConnected || f.Stall == StallReason.WrongVein) continue;
+                if (f.Stall == StallReason.WrongVein) continue;
                 if (f.Utilization <= 0) continue;
                 list.Add(kv.Key);
             }

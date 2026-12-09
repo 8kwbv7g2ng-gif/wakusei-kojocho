@@ -21,22 +21,22 @@ namespace WakuseiKojocho.Core.Tests
         public void BaseRate_MatchesCatalogAndLevel()
         {
             var s = TestWorld.Empty(planet: 0);
-            Assert.Equal(0.2, FactorySim.OutputRate(s, ResourceId.Iron, 1), 12);
-            Assert.Equal(0.6, FactorySim.OutputRate(s, ResourceId.Iron, 3), 12);
-            Assert.Equal(0.2, FactorySim.OutputRate(s, ResourceId.Screw, 1), 12); // 部品 0.1 回/秒 x 2個
-            Assert.Equal(0.1, FactorySim.BaseCycleRate(s, ResourceId.Screw, 1), 12);
+            // フェーズ2: 隣接ボーナス廃止の分 (平均 +25%) を基礎の速さに入れた (素材 0.2→0.25、部品 0.1→0.125、製品 0.05→0.0625)
+            Assert.Equal(0.25, FactorySim.OutputRate(s, ResourceId.Iron, 1), 12);
+            Assert.Equal(0.75, FactorySim.OutputRate(s, ResourceId.Iron, 3), 12);
+            Assert.Equal(0.25, FactorySim.OutputRate(s, ResourceId.Screw, 1), 12); // 部品 0.125 回/秒 x 2個
+            Assert.Equal(0.125, FactorySim.BaseCycleRate(s, ResourceId.Screw, 1), 12);
         }
 
         [Fact]
-        public void PlanetModifier_And_ProductRate_And_Adjacency_AreApplied()
+        public void PlanetModifier_And_ProductRate_AreApplied()
         {
             var s = TestWorld.Empty(planet: 1);
-            Assert.Equal(0.16, FactorySim.OutputRate(s, ResourceId.Iron, 1), 12);  // グレイシア: 精錬 x0.8
+            Assert.Equal(0.2, FactorySim.OutputRate(s, ResourceId.Iron, 1), 12);   // グレイシア: 精錬 x0.8
             Assert.Equal(1.5, FactorySim.OutputRate(s, ResourceId.IronOre, 1), 12); // 採掘 x1.5 (原料の基礎 1.0/s)
             s.FrontierUpgrades["product_rate"] = 2;
-            Assert.Equal(0.05 * 1.5, FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 1), 12);
-            Assert.Equal(0.05 * 1.5 * 1.25, FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 1, 0.25), 12);
-            Assert.Equal(0.2, FactorySim.OutputRate(s, ResourceId.IronPlate, 2), 12); // 部品には製品ライン高速化が掛からない
+            Assert.Equal(0.0625 * 1.5, FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 1), 12);
+            Assert.Equal(0.25, FactorySim.OutputRate(s, ResourceId.IronPlate, 2), 12); // 部品には製品ライン高速化が掛からない
         }
 
         public static IEnumerable<object[]> Lines => new[]
@@ -64,20 +64,17 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(FactorySim.OutputRate(s, recipe, level) * 2.0, produced, 9);
         }
 
-        /// <summary>隣接ボーナスが付く配置でも、OutputRate にそのボーナスを渡せば Tick と一致する (ツールチップの値)。</summary>
+        /// <summary>フェーズ2: 隣接ボーナスは廃止。OutputRate (ツールチップの値) は Tick の実際の生産量と一致する。</summary>
         [Fact]
-        public void OutputRate_WithAdjacency_EqualsActualTickProduction()
+        public void OutputRate_ForAssembler_EqualsActualTickProduction()
         {
             var s = TestWorld.Empty(planet: 0);
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
-            int asm = TestWorld.Place(s, 1, 0, FacilityKind.Assembler, ResourceId.IndustrialMachine, 2); // ポート隣接 +25%
-            TestWorld.Place(s, 2, 0, FacilityKind.Processor, ResourceId.Gear);                           // 上流の隣 +25%
+            TestWorld.Place(s, 1, 0, FacilityKind.Assembler, ResourceId.IndustrialMachine, 2);
+            TestWorld.Place(s, 2, 0, FacilityKind.Processor, ResourceId.Gear);
             foreach (var input in ResourceCatalog.All[ResourceId.IndustrialMachine].Recipe) s.Add(input.Key, 1e6);
             s.Add(ResourceId.Iron, 1e6);
-            double bonus = FactorySim.AdjacencyBonus(s, asm);
-            Assert.Equal(0.5, bonus, 12);
             double produced = ProducedInOneTick(s, ResourceId.IndustrialMachine);
-            Assert.Equal(FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 2, bonus), produced, 9);
+            Assert.Equal(FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 2), produced, 9);
         }
     }
 }

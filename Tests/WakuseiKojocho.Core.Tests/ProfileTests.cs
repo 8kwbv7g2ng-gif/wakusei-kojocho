@@ -139,7 +139,6 @@ namespace WakuseiKojocho.Core.Tests
         public void Shipping_AddsToTheAllTimeShipments()
         {
             var s = TestWorld.Empty();
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             s.Add(ResourceId.IndustrialMachine, 5);
             FactorySim.Tick(s, 10.0); // ポート1基で 0.5 個/秒
             FactorySim.Tick(s, 10.0);

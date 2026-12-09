@@ -41,7 +41,7 @@ namespace WakuseiKojocho.Core
         public const string FirstShipPart = "first_ship_part";
         public const string FirstExclusivePart = "first_exclusive_part";
         public const string Products100 = "products_100";
-        public const string Grid6 = "grid_6";
+        public const string OresUnlock = "ores_unlock";
         public const string Ship25 = "ship_25";
         public const string Products2600 = "products_2600";
         public const string Ship5 = "ship_5";
@@ -54,8 +54,12 @@ namespace WakuseiKojocho.Core
         /// balance_sim の標準プレイヤーでは 25.5h で完成度10% (24.4h) と重なるため、5〜10時間おきになる 2,600 個 (14.9h) にした。
         /// </summary>
         public const double ProductsManyTarget = 2600;
-        /// <summary>「グリッドを広げる」の目標の一辺。</summary>
-        public const int GridTarget = 6;
+        /// <summary>
+        /// 「鉱石の解放」の目標の種類数。フェーズ2でグリッド拡張 (6×6 に 2万 Cr) の代わりにした。
+        /// 惑星0は 6種 (5回目の解放が 2万 Cr で、旧グリッド6×6 と同じ額)。2つ目以降の惑星は最初から解放済みの数 +1。
+        /// </summary>
+        public static int OreTarget(int planet) =>
+            planet == 0 ? 6 : Math.Min(OreUnlock.Order.Length, OreUnlock.PreUnlocked(planet) + 1);
         /// <summary>「船の完成度」の目標 (%)。</summary>
         public const double ShipPercentTarget = 25;
 
@@ -70,8 +74,8 @@ namespace WakuseiKojocho.Core
             s => (s.TotalShippedProducts, ProductsTarget));
         private static readonly Milestone MProducts = new Milestone(Products100, "製品100個の出荷", "個", 1,
             s => (s.TotalShippedProducts, ProductsTarget));
-        private static readonly Milestone MGrid = new Milestone(Grid6, "グリッドを6×6に拡張", "回", 2,
-            s => (s.GridSize >= GridTarget ? 1 : 0, 1));
+        private static readonly Milestone MOres = new Milestone(OresUnlock, "新しい鉱石の解放", "種", 2,
+            s => (s.OresUnlocked >= OreTarget(s.PlanetIndex) ? 1 : 0, 1));
         private static readonly Milestone MShip25 = new Milestone(Ship25, "船の完成度25%", "%", 3,
             s => (FactorySim.DevelopmentRate(s) * 100.0, ShipPercentTarget));
         // ---- 5〜30時間の空白を埋める目標 (後から追加) ----
@@ -86,14 +90,14 @@ namespace WakuseiKojocho.Core
         /// 惑星0: 組立機の解放 → 6×6 → 船の部品の初出荷 → 製品100個 → 製品2,600個 → 完成度10% → 完成度25% (報酬 計14)。
         /// 並びは balance_sim の標準プレイヤーで届く順 (0.4h / 4.7h / 4.8h / 5.1h / 14.9h / 24.4h / 30.7h)。
         /// </summary>
-        private static readonly IReadOnlyList<Milestone> Planet0 = new[] { MAssembler, MGrid, MFirstShip, MProducts0, MProductsMany, MShip10, MShip25 };
+        private static readonly IReadOnlyList<Milestone> Planet0 = new[] { MAssembler, MOres, MFirstShip, MProducts0, MProductsMany, MShip10, MShip25 };
         /// <summary>
         /// 惑星1以降: 組立機は解放済みなので、代わりに惑星専用部品の初出荷を置く (元の5つで報酬 計9)。
         /// 惑星1以降には必ず専用部品がある (PlanetSetup.ExclusiveHullPart / ExclusiveRocketPart)。
         /// 空白を埋めるため完成度5%・10%を25%の前に足す (報酬 計12)。標準プレイヤーでの時刻:
         /// 惑星1 0.3h(製品100) / 6.2h(5%) / 11.0h(専用部品) / 12.3h(10%) / 20.7h(25%)、惑星2 0.8 / 6.8 / 11.2 / 18.0h、惑星3 0.4 / 5.3 / 7.3 / 13.6h。
         /// </summary>
-        private static readonly IReadOnlyList<Milestone> Later = new[] { MGrid, MFirstShip, MFirstExclusive, MProducts, MShip5, MShip10, MShip25 };
+        private static readonly IReadOnlyList<Milestone> Later = new[] { MOres, MFirstShip, MFirstExclusive, MProducts, MShip5, MShip10, MShip25 };
 
         /// <summary>その惑星の目標 (表示順 = だいたい達成する順)。</summary>
         public static IReadOnlyList<Milestone> For(int planetIndex) => planetIndex <= 0 ? Planet0 : Later;
@@ -148,7 +152,7 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// 次の目標の一行 (例: 「目標 1/7: 組立機の解放まで 部品あと 123 個  ★2」)。全部済みなら完了の一行。
-        /// グリッド拡張は買い物なので、足りない間は残りのクレジット、買えるようになったら買う場所を出す。
+        /// 鉱石の解放は買い物なので、足りない間は次の解放までのクレジット、買えるようになったら買う場所を出す。
         /// </summary>
         public static string NextLine(GameState s)
         {
@@ -157,12 +161,14 @@ namespace WakuseiKojocho.Core
             if (m == null) return $"この惑星の目標 {list.Count}/{list.Count} 達成！";
             int index = 0;
             for (int i = 0; i < list.Count; i++) if (list[i] == m) index = i;
-            if (m.Id == Grid6)
+            if (m.Id == OresUnlock)
             {
-                // 以前は常に「(アップグレードから)」で、いくら要るのか分からなかった (2万 Cr。5×5 から 6×6 へ)
-                double lack = s.GridSize >= GridTarget ? 0 : Math.Ceiling(FactorySim.GridExpandCost(GridTarget - 1) - s.Credits);
-                string where = lack > 0 ? $"あと {NumFormat.Jp(lack)} Cr" : "アップグレードから";
-                return $"目標 {index + 1}/{list.Count}: {m.Title} ({where})  ★{m.StarReward}";
+                // 買い物なので、足りない間は次の解放までのクレジット、買えるなら買う場所を出す
+                int target = OreTarget(s.PlanetIndex);
+                var next = OreUnlock.Next(s);
+                double lack = next == null ? 0 : Math.Ceiling(OreUnlock.NextCost(s) - s.Credits);
+                string where = lack > 0 ? $"次の解放まで あと {NumFormat.Jp(lack)} Cr" : "アップグレードから";
+                return $"目標 {index + 1}/{list.Count}: 鉱石を{target}種まで解放 ({where})  ★{m.StarReward}";
             }
             string rest = m.Unit == "%" ? $"{NumFormat.Jp(Remaining(s, m))}%" : $"{NumFormat.Jp(Remaining(s, m))} {m.Unit}";
             return $"目標 {index + 1}/{list.Count}: {m.Title}まで {m.Measure}あと {rest}  ★{m.StarReward}";

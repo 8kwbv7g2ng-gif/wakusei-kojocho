@@ -7,14 +7,14 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// マスの稼働アニメーション (グラフィック第2弾)。GameUI の続き (partial)。
-    /// - ベルト: 上を小さな粒が流れる (稼働中の隣の設備の稼働率で速さが変わる)
     /// - 精錬炉: 炉の口がほんのり明滅する (稼働率で明るさと速さが変わる)
     /// - 採掘機: 本体が小刻みに上下する (稼働率で速さが変わる)
-    /// - 出荷ポート: 1個出荷するたびに小さな光が広がって消える
+    /// - 出荷ポート (採掘場の中央に固定): 1個出荷するたびに小さな光が広がって消える
+    /// フェーズ2でベルトは廃止 (粒の流れのアニメも撤去)。
     ///
     /// 決まり:
-    /// - 見た目だけ。GameState は読むだけで書き換えない (稼働率・接続・出荷数を見るだけ)。
-    /// - 止まっている設備 (稼働率が StopUtilization 未満・ポートに未接続) は動かさない。
+    /// - 見た目だけ。GameState は読むだけで書き換えない (稼働率・出荷数を見るだけ)。
+    /// - 止まっている設備 (稼働率が StopUtilization 未満) は動かさない。
     /// - 1マスのアニメは RectTransform の位置・回転・拡大と Image の色だけ (レイアウトの再計算や生成をしない)。
     /// - アイコン表示のマスだけ (Use Icons を外した従来表示では何もしない)。
     /// </summary>
@@ -22,13 +22,10 @@ namespace WakuseiKojocho.UnitySide
     {
         /// <summary>これ未満の稼働率の設備は止まっているとみなし、動かさない。</summary>
         internal const float StopUtilization = 0.05f;
-        /// <summary>ベルトの粒の数と、流れる速さ (マス/秒。稼働率 100% のとき)。</summary>
-        internal const int BeltDots = 3;
-        internal const float BeltSpeed = 0.55f;
         /// <summary>ポートの光の長さ (秒)。</summary>
         internal const float PortFlashSeconds = 0.45f;
 
-        private enum CellFxKind { Belt, Smelter, Miner, Port }
+        private enum CellFxKind { Smelter, Miner, Port }
 
         private sealed class CellFx
         {
@@ -36,10 +33,7 @@ namespace WakuseiKojocho.UnitySide
             public CellFxKind Kind;
             public float Phase;          // マスごとにずらす (全部が同時に動かないように)
             public float Speed;          // 0 = 止まっている。0.25 秒ごとに稼働率から決め直す
-            public float Travel;         // ベルトの粒の進み (0..1 で一周)
-            public RectTransform Root;   // ベルトの粒の入れ物 / 採掘機のアイコン
-            public RectTransform[] Dots;
-            public Image[] DotImages;
+            public RectTransform Root;   // 採掘機のアイコン
             public Image Glow;           // 精錬炉の炉の口 / ポートの光
             public Vector2 IconBase;     // 採掘機のアイコンの元の位置
             public float FlashLeft;      // ポートの光の残り (秒)
@@ -80,34 +74,16 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>マスを作るときに呼ぶ (RebuildGrid)。アニメの部品を足して一覧に積む。</summary>
         private void SetupCellFx(GameState s, int cell, CellView view)
         {
-            if (!view.IconMode || view.Icon == null || !s.Facilities.TryGetValue(cell, out var fac)) return;
+            if (!view.IconMode || view.Icon == null) return;
+            FacilityKind kind;
+            if (cell == Board.PortCell) kind = FacilityKind.Port; // 中央の固定ポート (設備ではないが光らせる)
+            else if (s.Facilities.TryGetValue(cell, out var fac)) kind = fac.Kind;
+            else return;
             var root = view.Button.transform;
             int iconIndex = view.Icon.transform.GetSiblingIndex();
             var fx = new CellFx { Cell = cell, Phase = (cell * 0.618f) % 1f };
-            switch (fac.Kind)
+            switch (kind)
             {
-                case FacilityKind.Belt:
-                {
-                    fx.Kind = CellFxKind.Belt;
-                    var go = new GameObject("BeltFlow", typeof(RectTransform));
-                    go.transform.SetParent(root, false);
-                    fx.Root = (RectTransform)go.transform;
-                    SetAnchors(fx.Root, new Vector2(0.16f, 0.36f), new Vector2(0.84f, 0.50f), Vector2.zero, Vector2.zero);
-                    // 縦につながっているベルトは粒の流れも縦にする (アイコンは横向きのまま)
-                    if (BeltIsVertical(s, cell)) fx.Root.localRotation = Quaternion.Euler(0, 0, -90f);
-                    fx.Dots = new RectTransform[BeltDots];
-                    fx.DotImages = new Image[BeltDots];
-                    for (int i = 0; i < BeltDots; i++)
-                    {
-                        // 横幅は毎フレーム高さに合わせる (作った直後はまだレイアウトが決まっていない)
-                        var dot = MakeImage(fx.Root, "Dot", UiSkin.Circle(), new Color(0.98f, 0.92f, 0.78f, 0f),
-                            new Vector2(0f, 0.15f), new Vector2(0f, 0.85f));
-                        fx.Dots[i] = dot.rectTransform;
-                        fx.DotImages[i] = dot;
-                    }
-                    fx.Root.SetSiblingIndex(iconIndex + 1);
-                    break;
-                }
                 case FacilityKind.Smelter:
                     fx.Kind = CellFxKind.Smelter;
                     fx.Glow = MakeImage(root, "FurnaceGlow", SoftGlow(), new Color(1f, 0.62f, 0.25f, 0f),
@@ -131,73 +107,30 @@ namespace WakuseiKojocho.UnitySide
             _cellFx.Add(fx);
         }
 
-        /// <summary>縦につながったベルトか (上下に設備・ベルトがあり、左右に無い)。見た目の向きを決めるだけ。</summary>
-        internal static bool BeltIsVertical(GameState s, int cell)
-        {
-            var (x, y) = GameState.CellXY(cell); // マス番号は x + y * MaxGridSize (GridSize ではない)
-            bool Has(int cx, int cy) => cx >= 0 && cy >= 0 && cx < s.GridSize && cy < s.GridSize && s.Facilities.ContainsKey(s.CellIndex(cx, cy));
-            bool horizontal = Has(x - 1, y) || Has(x + 1, y);
-            bool vertical = Has(x, y - 1) || Has(x, y + 1);
-            return vertical && !horizontal;
-        }
-
         /// <summary>
         /// 稼働率からアニメの速さ (0 = 止める)。止まっている設備は 0、動いていれば 0.35〜1 (稼働率に比例。下限は
         /// 少しでも動いていると分かるように)。
         /// </summary>
-        internal static float FxSpeed(double utilization, bool connected)
+        internal static float FxSpeed(double utilization)
         {
-            if (!connected || utilization < StopUtilization) return 0f;
+            if (utilization < StopUtilization) return 0f;
             return Mathf.Lerp(0.35f, 1f, Mathf.Clamp01((float)utilization));
-        }
-
-        private static readonly (int, int)[] Neighbors4 = { (1, 0), (-1, 0), (0, 1), (0, -1) };
-
-        /// <summary>ベルトの稼働: 隣 (上下左右) の生産設備の稼働率の最大。隣に生産設備が無ければ、つながった生産設備の平均。</summary>
-        internal static double BeltActivity(GameState s, int cell, HashSet<int> connected)
-        {
-            var (x, y) = GameState.CellXY(cell); // マス番号は x + y * MaxGridSize (GridSize ではない)
-            double best = -1;
-            foreach (var (dx, dy) in Neighbors4)
-            {
-                int cx = x + dx, cy = y + dy;
-                if (cx < 0 || cy < 0 || cx >= s.GridSize || cy >= s.GridSize) continue;
-                if (s.Facilities.TryGetValue(s.CellIndex(cx, cy), out var f) && f.Recipe.HasValue && connected.Contains(s.CellIndex(cx, cy)))
-                    best = System.Math.Max(best, f.Utilization);
-            }
-            if (best >= 0) return best;
-            double sum = 0;
-            int n = 0;
-            foreach (var kv in s.Facilities)
-            {
-                if (!kv.Value.Recipe.HasValue || !connected.Contains(kv.Key)) continue;
-                sum += kv.Value.Utilization;
-                n++;
-            }
-            return n > 0 ? sum / n : 0;
         }
 
         /// <summary>0.25 秒ごと (RefreshCellLabels の後): 稼働率からアニメの速さを決め直す。</summary>
         private void RefreshCellFxSpeeds(GameState s)
         {
             if (_cellFx.Count == 0) return;
-            var connected = FactorySim.ConnectedCells(s);
             foreach (var fx in _cellFx)
             {
-                if (!s.Facilities.TryGetValue(fx.Cell, out var f)) { fx.Speed = 0; continue; }
-                bool isConnected = connected.Contains(fx.Cell);
-                fx.Speed = fx.Kind switch
-                {
-                    CellFxKind.Belt => FxSpeed(isConnected ? BeltActivity(s, fx.Cell, connected) : 0, isConnected),
-                    CellFxKind.Port => isConnected ? 1f : 0f,
-                    _ => FxSpeed(f.Utilization, isConnected)
-                };
+                if (fx.Kind == CellFxKind.Port) { fx.Speed = 1f; continue; }
+                fx.Speed = s.Facilities.TryGetValue(fx.Cell, out var f) ? FxSpeed(f.Utilization) : 0f;
             }
         }
 
         /// <summary>
-        /// ポートの光: 前回からの出荷数を、つながったポートに等分して積み、1個ぶん溜まったポートを光らせる
-        /// (出荷は全ポートの合計の枠で進むので、どのポートから出たかは区別しない)。
+        /// ポートの光: 前回からの出荷数を積み、1個ぶん溜まるごとにポートを光らせる
+        /// (フェーズ2でポートは中央の1つだけ。表示中のステージに無ければ光らない)。
         /// </summary>
         internal static int FlashesFor(ref double carry, double shippedShare)
         {
@@ -226,26 +159,6 @@ namespace WakuseiKojocho.UnitySide
                 float speed = on ? fx.Speed : 0f;
                 switch (fx.Kind)
                 {
-                    case CellFxKind.Belt:
-                    {
-                        fx.Travel = (fx.Travel + dt * BeltSpeed * speed) % 1f;
-                        var r = fx.Root.rect;
-                        float dotW = r.height * 0.7f;
-                        for (int i = 0; i < fx.Dots.Length; i++)
-                        {
-                            float u = (fx.Travel + (float)i / fx.Dots.Length + fx.Phase) % 1f;
-                            var rt = fx.Dots[i];
-                            if (!Mathf.Approximately(rt.sizeDelta.x, dotW)) rt.sizeDelta = new Vector2(dotW, 0f);
-                            rt.anchoredPosition = new Vector2(u * r.width, 0f);
-                            // 端で消えて端から出る (飛び移りが目立たないように)
-                            float edge = Mathf.Clamp01(Mathf.Min(u, 1f - u) * 8f);
-                            var img = fx.DotImages[i];
-                            var c = img.color;
-                            float a = speed > 0 ? 0.9f * edge : 0f;
-                            if (!Mathf.Approximately(c.a, a)) img.color = new Color(c.r, c.g, c.b, a);
-                        }
-                        break;
-                    }
                     case CellFxKind.Smelter:
                     {
                         float a = speed > 0 ? speed * (0.22f + 0.14f * Mathf.Sin((t * (1.5f + 2f * speed) + fx.Phase * 6.28f))) : 0f;

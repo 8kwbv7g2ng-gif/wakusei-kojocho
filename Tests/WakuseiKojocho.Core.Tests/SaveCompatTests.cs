@@ -44,7 +44,10 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, s.PlanetIndex);
             Assert.Equal(5000, s.Credits);
             Assert.Equal(1234.5, s.Get(ResourceId.IronOre));
-            Assert.Equal(2, s.Facilities[7].Level);
+            // フェーズ2 (版9): 旧盤面の採掘機は新しいフィールドの同じ鉱石の鉱脈へ移る
+            var miner = Assert.Single(s.Facilities.Values);
+            Assert.Equal(FacilityKind.Miner, miner.Kind);
+            Assert.Equal(2, miner.Level);
             Assert.Equal(500, s.AutoSellKeep[ResourceId.IronOre]);
             Assert.Equal(2, s.StarUpgrades["star_production"]);
             Assert.Equal(0, s.ShippedColdHullPanels);                       // 版1には無い欄 → まだ出荷していない
@@ -63,10 +66,11 @@ namespace WakuseiKojocho.Core.Tests
             var s = Load("{" + V1Fields(2, 0) + "}");
             Assert.Empty(s.SeenHints);
             Assert.Empty(s.MilestonesDone);
-            // 届いている目標は最初の判定でまとめて達成になり、報酬も出る (6×6・初出荷・製品100・製品2,600・組立機)
+            // 届いている目標は最初の判定でまとめて達成になり、報酬も出る (初出荷・製品100・製品2,600・組立機)。
+            // 旧 6×6 の目標は「鉱石の解放」に変わり、鉄鉱石しか持たないこのセーブではまだ届かない
             double before = s.StarFragments;
             var reached = Milestones.CheckAndReward(s);
-            Assert.Equal(new[] { Milestones.AssemblerUnlock, Milestones.Grid6, Milestones.FirstShipPart, Milestones.Products100, Milestones.Products2600 },
+            Assert.Equal(new[] { Milestones.AssemblerUnlock, Milestones.FirstShipPart, Milestones.Products100, Milestones.Products2600 },
                 reached.Select(m => m.Id).ToArray());
             Assert.Equal(before + reached.Sum(m => m.StarReward), s.StarFragments);
             Assert.Empty(Milestones.CheckAndReward(s)); // 二度目は何も出ない
@@ -142,13 +146,13 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Version7_HasNoPlanetNames_UsesDefaultNames()
         {
-            // 版7以前には惑星の名前の欄が無い: 全部既定の名前で読み、保存し直すと版8になる
+            // 版7以前には惑星の名前の欄が無い: 全部既定の名前で読み、保存し直すと現在の版になる
             var s = Load("{" + V1Fields(7, 2) + "," + V3Fields(withOrnament: false) + "," + V4Fields +
                 ",\"escapeCount\":2,\"shippedProductsAllTime\":0,\"boostActivations\":0}");
             Assert.Empty(s.CustomPlanetNames);
             Assert.Equal("ヴォルカン", PlanetSetup.DisplayName(s));
             var d = SaveFormat.ToData(s);
-            Assert.Equal(8, d.version);
+            Assert.Equal(SaveFormat.CurrentVersion, d.version);
             Assert.Empty(d.planetNames);
         }
 

@@ -30,6 +30,7 @@ namespace WakuseiKojocho.Core
         public double credits;
         public double frontierData;
         public double starFragments;
+        // 版8まで: 工場グリッドの一辺 (版9からは使わない。移行で解放数の目安にだけ使う)
         public int gridSize;
         public List<FacilityEntry> facilities = new List<FacilityEntry>();
         public List<VeinEntry> veins = new List<VeinEntry>();
@@ -75,6 +76,9 @@ namespace WakuseiKojocho.Core
         public int boostActivations;
         // 版8: プレイヤーが付けた惑星の名前 (付けた惑星だけ)。版7以前には無く、空 = 全部既定の名前で読む
         public List<PlanetNameEntry> planetNames = new List<PlanetNameEntry>();
+        // 版9: 鉱石の解放数とポートの強化。セル番号はステージ付き (Board.Cell)。版8以前は SaveFormat.Migrate で作り直す
+        public int oresUnlocked;
+        public int portLevel;
     }
 
     public static partial class SaveFormat
@@ -88,7 +92,8 @@ namespace WakuseiKojocho.Core
                 credits = s.Credits,
                 frontierData = s.FrontierData,
                 starFragments = s.StarFragments,
-                gridSize = s.GridSize,
+                oresUnlocked = s.OresUnlocked,
+                portLevel = s.PortLevel,
                 tapPowerLevel = s.TapPowerLevel,
                 multiTapLevel = s.MultiTapLevel,
                 planetIndex = s.PlanetIndex,
@@ -152,7 +157,8 @@ namespace WakuseiKojocho.Core
                 Credits = d.credits,
                 FrontierData = d.frontierData,
                 StarFragments = d.starFragments,
-                GridSize = d.gridSize,
+                OresUnlocked = Math.Max(1, d.oresUnlocked),
+                PortLevel = Math.Max(0, d.portLevel),
                 TapPowerLevel = d.tapPowerLevel,
                 MultiTapLevel = d.multiTapLevel,
                 PlanetIndex = d.planetIndex,

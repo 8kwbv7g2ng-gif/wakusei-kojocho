@@ -7,7 +7,6 @@ namespace WakuseiKojocho.Core
     public enum StallReason
     {
         None,           // 順調 (または生産設備でない)
-        NotConnected,   // ポートに繋がっていない
         InputShortage,  // 材料不足 (MissingInput が不足している資源)
         WrongVein       // 採掘機が鉱脈の上にない / 鉱脈の種類と合っていない
     }
@@ -48,14 +47,16 @@ namespace WakuseiKojocho.Core
         /// <summary>手動タップ限定のレア素材「星のかけら」。</summary>
         public double StarFragments;
 
-        // グリッド
-        public int GridSize = 5; // 5x5 から開始し、アップグレードで拡張
-        /// <summary>セルキーの固定ストライド。GridSize で割ると拡張時に位置がずれるため最大サイズで固定する。</summary>
-        public const int MaxGridSize = 16;
-        /// <summary>キー: x + y * MaxGridSize。鉱脈セルは Veins に別管理。</summary>
+        // 盤面 (フェーズ2): ステージごとのマス。セル番号は Board.Cell(stage, x, y) (ステージ x 1024 + x + y x 32)。
+        // 採掘ステージは鉱脈のフィールド (最大 29x29、中央に出荷ポート)。精錬・加工・組立は 8x8 の専用面
+        /// <summary>設備 (セル番号 -> 設備)。ステージはセル番号から分かる (Board.StageOf)。</summary>
         public Dictionary<int, PlacedFacility> Facilities = new Dictionary<int, PlacedFacility>();
-        /// <summary>鉱脈があるセル -> 採れる原料。採掘機はこの上に置き、レシピは鉱脈の種類で決まる。</summary>
+        /// <summary>鉱脈があるセル (採掘ステージ) -> 採れる原料。採掘機はこの上に置き、レシピは鉱脈の種類で決まる。</summary>
         public Dictionary<int, ResourceId> Veins = new Dictionary<int, ResourceId>();
+        /// <summary>解放済みの鉱石の種類数 (OreUnlock.Order の先頭から)。1 = 鉄鉱石だけ。フィールドの広さもこれで決まる。版9で追加。</summary>
+        public int OresUnlocked = 1;
+        /// <summary>出荷ポートの強化段数 (ポートは中央に1つ固定。出荷は毎秒 0.5 x (1 + 段数))。版9で追加。</summary>
+        public int PortLevel;
 
         // タップ強化
         public int TapPowerLevel;       // タップ強化
@@ -162,9 +163,10 @@ namespace WakuseiKojocho.Core
             }
         }
 
-        public int CellIndex(int x, int y) => x + y * MaxGridSize;
-        public static (int x, int y) CellXY(int index) => (index % MaxGridSize, index / MaxGridSize);
-        public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < GridSize && y < GridSize;
+        /// <summary>採掘ステージのセル番号 (Board.Cell(Stage.Mining, x, y) の略)。</summary>
+        public int CellIndex(int x, int y) => Board.Cell(Stage.Mining, x, y);
+        /// <summary>セル番号のステージ内の座標。</summary>
+        public static (int x, int y) CellXY(int index) => Board.XY(index);
 
         /// <summary>深いコピー (不在中レポートの反実仮想計算などに使う)。</summary>
         public GameState Clone()
@@ -174,7 +176,8 @@ namespace WakuseiKojocho.Core
                 Credits = Credits,
                 FrontierData = FrontierData,
                 StarFragments = StarFragments,
-                GridSize = GridSize,
+                OresUnlocked = OresUnlocked,
+                PortLevel = PortLevel,
                 TapPowerLevel = TapPowerLevel,
                 MultiTapLevel = MultiTapLevel,
                 PlanetIndex = PlanetIndex,

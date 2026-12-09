@@ -29,16 +29,21 @@ namespace WakuseiKojocho.Core
     ///      (前の惑星の分は残っていない)、発動回数 = 0 (発動中なら 1)
     ///   8: プレイヤーが付けた惑星の名前 (惑星ごと) を追加 (フェーズ1)。版7以前には欄が無く、全部既定の名前
     ///      (プロメテウス／グレイシア／ヴォルカン／テンペスト…) で読むので変換は要らない
+    ///   9: 盤面の作り直し (フェーズ2): ステージ別の設備・鉱石の解放制の採掘フィールド・中央に固定のポート。
+    ///      セル番号がステージ付きになった。版8以前は MigrateBoardFromLegacy で配置ごと移す
+    ///      (採掘機は同じ鉱石の新しい鉱脈へ、ほかの設備は各ステージへ。移せない分とベルトは全額返金、2基目以降のポートはポート強化に)。
+    ///      チュートリアルの「ベルトで繋ぐ」は「鉱石を解放する」に置き換える
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
         /// 版4より前: 確定ドロップの状態を、持っている装飾品とタップ累計から作る。
         /// 版6より前 (と、確定値の欠けたセーブ): 船の必要数を現行の式で確定する。
         /// 版7より前: このデータの通算 (脱出した回数・製品の出荷の通算・ゲージの発動回数) を分かる範囲で埋める。
+        /// 版9より前: 盤面をステージ別・解放制に作り直す (MigrateBoardFromLegacy)。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
@@ -58,6 +63,13 @@ namespace WakuseiKojocho.Core
                 s.EscapeCount = Math.Max(s.EscapeCount, s.PlanetIndex);
                 s.ShippedProductsAllTime = Math.Max(s.ShippedProductsAllTime, s.TotalShippedProducts);
                 if (s.BoostCell >= 0) s.BoostActivations = Math.Max(s.BoostActivations, 1);
+            }
+            if (savedVersion < 9)
+            {
+                MigrateBoardFromLegacy(s);
+                if (s.TutorialStep == TutorialStep.ConnectLine) s.TutorialStep = TutorialStep.UnlockOre;
+                // 旧「グリッドを6×6に拡張」は「鉱石の解放」に置き換わった。達成済みなら引き継ぐ (報酬は二重に出さない)
+                if (s.MilestonesDone.Remove("grid_6")) s.MilestonesDone.Add(Milestones.OresUnlock);
             }
             return CurrentVersion;
         }

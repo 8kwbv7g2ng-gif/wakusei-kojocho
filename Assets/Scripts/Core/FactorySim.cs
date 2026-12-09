@@ -4,8 +4,9 @@ using System.Collections.Generic;
 namespace WakuseiKojocho.Core
 {
     /// <summary>
-    /// 工場グリッドのシミュレーション。
-    /// 出荷ポートに「繋がっている」ライン (設備・ベルトの隣接連結) だけが流れる。
+    /// 工場のシミュレーション。
+    /// フェーズ2: 設備はステージ (採掘・精錬・加工・組立) ごとに置き、資源は在庫を共有して自動で流れる
+    /// (ベルトの接続・ポートの配置・隣接ボーナスは廃止)。置いた生産設備はすべて動く。
     /// 入力の取り合いは需要比例配分: 同じ資源を欲しがる設備同士で供給を分け合う
     /// (先に処理された設備が全部持っていく事故を防ぐ)。
     /// </summary>
@@ -17,14 +18,12 @@ namespace WakuseiKojocho.Core
         /// </summary>
         public static double FacilityCost(FacilityKind kind, ResourceId? recipe, int ownedSameKindAndRecipe)
         {
-            if (kind == FacilityKind.Belt) return 15; // ベルトは固定価格 (延長ケーブル扱い)
             double baseCost = kind switch
             {
                 FacilityKind.Miner => 60,
                 FacilityKind.Smelter => 180,
                 FacilityKind.Processor => 550,
                 FacilityKind.Assembler => 8000,
-                FacilityKind.Port => 300,
                 _ => 100
             };
             return Math.Floor(baseCost * Math.Pow(1.9, ownedSameKindAndRecipe));
@@ -62,88 +61,20 @@ namespace WakuseiKojocho.Core
             return true;
         }
 
-        /// <summary>グリッド拡張の上限。スマホのワンスクリーンで操作できるのは 10x10 まで。</summary>
-        public const int GridSizeLimit = 10;
+        /// <summary>出荷ポートの強化の価格 (以前のポート追加と同じ伸び: 300 x 1.9^段)。</summary>
+        public static double PortUpgradeCost(int level) => Math.Floor(300 * Math.Pow(1.9, level));
 
-        public static double GridExpandCost(int currentSize)
-        {
-            int step = currentSize - 5;
-            return Math.Floor(20000 * Math.Pow(3.0, step));
-        }
+        /// <summary>出荷の速さ (個/秒) = 0.5 x (1 + 強化段数)。以前の「ポート1基あたり 0.5/秒」と同じ。</summary>
+        public static double ShipRatePerSecond(GameState s) => 0.5 * (1 + s.PortLevel);
 
-        /// <summary>ポートに接続しているセル集合を返す (BFS)。</summary>
-        public static HashSet<int> ConnectedCells(GameState s)
+        /// <summary>出荷ポートを1段強化する。戻り値は強化できたか。</summary>
+        public static bool TryUpgradePort(GameState s)
         {
-            var connected = new HashSet<int>();
-            var queue = new Queue<int>();
-            foreach (var kv in s.Facilities)
-            {
-                if (kv.Value.Kind == FacilityKind.Port)
-                {
-                    connected.Add(kv.Key);
-                    queue.Enqueue(kv.Key);
-                }
-            }
-            int[] dx = { 1, -1, 0, 0 };
-            int[] dy = { 0, 0, 1, -1 };
-            while (queue.Count > 0)
-            {
-                int cur = queue.Dequeue();
-                var (cx, cy) = GameState.CellXY(cur);
-                for (int i = 0; i < 4; i++)
-                {
-                    int nx = cx + dx[i], ny = cy + dy[i];
-                    if (!s.InBounds(nx, ny)) continue;
-                    int ni = s.CellIndex(nx, ny);
-                    if (connected.Contains(ni)) continue;
-                    if (!s.Facilities.ContainsKey(ni)) continue; // 設備かベルトがあるセルだけ通れる
-                    connected.Add(ni);
-                    queue.Enqueue(ni);
-                }
-            }
-            return connected;
-        }
-
-        /// <summary>
-        /// 隣接ボーナス (配置パズル)。戻り値は倍率の加算分 (0.25 = +25%)。
-        /// - 自分の入力を作る設備 (上流) と辺で接するごとに +25%、上限 +50%
-        /// - 自分の出力を消費する設備 (下流) と接しても同じく数える (ラインを固める意味)
-        /// - 組立機が出荷ポートと接すると追加で +25%
-        /// ただし数えるのは「ポートに繋がっていて、実際に稼働している (前tickの稼働率 > 0)」
-        /// 隣だけ。止まった設備を隣に置くだけでボーナスを稼ぐ「お飾りの隣人」を防ぐ。
-        /// </summary>
-        public static double AdjacencyBonus(GameState s, int cell, HashSet<int> connected = null)
-        {
-            if (!s.Facilities.TryGetValue(cell, out var self) || self.Recipe == null) return 0;
-            connected ??= ConnectedCells(s);
-            var selfDef = ResourceCatalog.All[self.Recipe.Value];
-            var (x, y) = GameState.CellXY(cell);
-            int[] dx = { 1, -1, 0, 0 };
-            int[] dy = { 0, 0, 1, -1 };
-            int edges = 0;
-            bool portAdjacent = false;
-            for (int i = 0; i < 4; i++)
-            {
-                int nx = x + dx[i], ny = y + dy[i];
-                if (!s.InBounds(nx, ny)) continue;
-                int ncell = s.CellIndex(nx, ny);
-                if (!s.Facilities.TryGetValue(ncell, out var other)) continue;
-                if (other.Kind == FacilityKind.Port)
-                {
-                    if (self.Kind == FacilityKind.Assembler) portAdjacent = true;
-                    continue;
-                }
-                if (other.Recipe == null) continue;
-                if (!connected.Contains(ncell)) continue;   // 繋がっていない隣は数えない
-                if (other.Utilization <= 0) continue;        // 止まっている隣は数えない
-                var otherDef = ResourceCatalog.All[other.Recipe.Value];
-                bool upstream = selfDef.Recipe.ContainsKey(otherDef.Id);   // 隣が自分の材料を作る
-                bool downstream = otherDef.Recipe.ContainsKey(selfDef.Id); // 隣が自分の出力を消費する
-                if (upstream || downstream) edges++;
-            }
-            double bonus = Math.Min(0.50, edges * 0.25);
-            if (portAdjacent) bonus += 0.25;
-            return bonus;
+            double cost = PortUpgradeCost(s.PortLevel);
+            if (s.Credits < cost) return false;
+            s.Credits -= cost;
+            s.PortLevel++;
+            return true;
         }
 
         /// <summary>ボトルネック追跡の結果。どちらか一方が入る。</summary>
@@ -202,8 +133,8 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// 1基あたりの素のサイクル数 (回/秒): レシピの基本レート x Lv x 全体ブースト x 惑星補正 x 製品ライン高速化。
-        /// 隣接ボーナス・手伝い・オフライン効率・材料不足は含まない。設備の種類はレシピで決まる (ResourceDef.MadeBy)。
-        /// Tick の希望サイクル数はこれに (1 + 隣接ボーナス) x 効率 x dt を掛けたもの。
+        /// 手伝い・オフライン効率・材料不足は含まない。設備の種類はレシピで決まる (ResourceDef.MadeBy)。
+        /// Tick の希望サイクル数はこれにマスの倍率 x 効率 x dt を掛けたもの。
         /// </summary>
         public static double BaseCycleRate(GameState s, ResourceId recipe, int level)
             => BaseCycleRate(s, ResourceCatalog.All[recipe], level, GlobalBoost(s));
@@ -215,24 +146,24 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// 1基あたりの生産レート (個/秒、フル稼働・オンライン・手伝いなし)。
-        /// adjacencyBonus を省くと隣接なしの素のレート。UI のツールチップはここを表示する (式を UI 側に複写しない)。
+        /// UI のツールチップはここを表示する (式を UI 側に複写しない)。
         /// </summary>
-        public static double OutputRate(GameState s, ResourceId recipe, int level, double adjacencyBonus = 0, double cellMultiplier = 1.0)
-            => ResourceCatalog.All[recipe].OutputCount * BaseCycleRate(s, recipe, level) * (1.0 + adjacencyBonus) * cellMultiplier;
+        public static double OutputRate(GameState s, ResourceId recipe, int level, double cellMultiplier = 1.0)
+            => ResourceCatalog.All[recipe].OutputCount * BaseCycleRate(s, recipe, level) * cellMultiplier;
 
         /// <summary>
-        /// マスごとの倍率: 装飾品 (1 + 効果量) x プレイ時間ブースト (対象マスなら x2)。隣接ボーナスとは別枠の乗算。
+        /// マスごとの倍率: 装飾品 (1 + 効果量) x プレイ時間ブースト (対象マスなら x2)。
         /// </summary>
         public static double CellMultiplier(GameState s, int cell) => Ornaments.Multiplier(s, cell) * PlayBoost.Multiplier(s, cell);
 
         /// <summary>
         /// 置いてある設備1基の生産レート (個/秒、フル稼働・オンライン・手伝いなし)。
-        /// 隣接ボーナス・装飾品・プレイ時間ブーストを含む (Tick の希望サイクル数と同じ式)。生産設備でなければ 0。
+        /// 装飾品・プレイ時間ブーストを含む (Tick の希望サイクル数と同じ式)。生産設備でなければ 0。
         /// </summary>
         public static double CellOutputRate(GameState s, int cell)
         {
             if (!s.Facilities.TryGetValue(cell, out var f) || !f.Recipe.HasValue) return 0;
-            return OutputRate(s, f.Recipe.Value, f.Level, AdjacencyBonus(s, cell), CellMultiplier(s, cell));
+            return OutputRate(s, f.Recipe.Value, f.Level, CellMultiplier(s, cell));
         }
 
         /// <summary>全設備を一括整備する (組立機の解放後に使える後半の手間対策)。戻り値は整備した基数。</summary>
@@ -297,7 +228,6 @@ namespace WakuseiKojocho.Core
             Dictionary<ResourceId, double> producedSink = null, Random dropRng = null)
         {
             if (dt <= 0) return 0;
-            var connected = ConnectedCells(s);
             double boost = GlobalBoost(s);
             var delta = new Dictionary<ResourceId, double>(); // この tick の在庫増減 (レート表示用)
 
@@ -309,7 +239,6 @@ namespace WakuseiKojocho.Core
                 // 整備時間はオフライン中だけ減る (オンラインで遊んでいる間に溶けない)
                 if (offlineMode && f.MaintainedSecondsLeft > 0) f.MaintainedSecondsLeft = Math.Max(0, f.MaintainedSecondsLeft - dt);
                 if (f.Recipe == null) { f.Utilization = 1.0; f.Stall = StallReason.None; f.MissingInput = null; continue; }
-                if (!connected.Contains(kv.Key)) { f.Utilization = 0; f.Stall = StallReason.NotConnected; f.MissingInput = null; continue; }
                 if (f.Kind == FacilityKind.Miner &&
                     (!s.Veins.TryGetValue(kv.Key, out var vr) || vr != f.Recipe.Value))
                 { f.Utilization = 0; f.Stall = StallReason.WrongVein; f.MissingInput = null; continue; }
@@ -321,7 +250,6 @@ namespace WakuseiKojocho.Core
             var producers = new List<KeyValuePair<int, PlacedFacility>>();
             foreach (var kv in s.Facilities)
             {
-                if (!connected.Contains(kv.Key)) continue;
                 var f = kv.Value;
                 if (f.Recipe == null) continue;
                 if (f.Kind == FacilityKind.Miner)
@@ -351,7 +279,6 @@ namespace WakuseiKojocho.Core
                 double eff = !offlineMode ? 1.0
                     : (f.MaintainedSecondsLeft > 0 ? offlineMaintained : offlineBase);
                 double baseWant = BaseCycleRate(s, def, f.Level, boost)
-                    * (1.0 + AdjacencyBonus(s, kv.Key, connected))
                     * CellMultiplier(s, kv.Key) // 装飾品・プレイ時間ブースト (無ければ 1)
                     * eff * dt;
                 baseWants[kv.Key] = baseWant;
@@ -454,10 +381,7 @@ namespace WakuseiKojocho.Core
         /// <summary>製品を自動出荷してクレジット化する。船の部品 (惑星専用部品を含む) は開拓率にも加算。</summary>
         public static double ShipProducts(GameState s, double dt, Dictionary<ResourceId, double> shippedSink = null)
         {
-            int ports = 0;
-            foreach (var kv in s.Facilities) if (kv.Value.Kind == FacilityKind.Port) ports++;
-            if (ports == 0) return 0;
-            double budget = ports * 0.5 * dt;
+            double budget = ShipRatePerSecond(s) * dt; // ポートは中央に1つ固定。強化で速くなる
             double earned = 0;
             // 出荷優先は動的: 必要数に届いていない船の部品を先にし、その中では
             // 進捗率の低い (遅れている) ものを先にする。惑星専用部品も内訳の1項目として同じ規則で並ぶ。
@@ -645,7 +569,6 @@ namespace WakuseiKojocho.Core
         public static double FacilityInvestment(PlacedFacility f)
         {
             double total = f.PaidAmount;
-            if (f.Kind == FacilityKind.Belt || f.Kind == FacilityKind.Port) return total;
             double baseCost = FacilityCost(f.Kind, f.Recipe, 0);
             for (int lv = 1; lv < f.Level; lv++) total += Math.Floor(baseCost * Math.Pow(2.0, lv));
             return total;
@@ -653,7 +576,7 @@ namespace WakuseiKojocho.Core
 
         /// <summary>
         /// 撤去に確認を挟むか: 組立機は常に、ほかは注ぎ込んだ額が RemovalConfirmThreshold 以上のとき。
-        /// ベルトや安い設備は従来どおり即撤去。
+        /// 安い設備は従来どおり即撤去。
         /// </summary>
         public static bool RemovalNeedsConfirm(PlacedFacility f)
             => f.Kind == FacilityKind.Assembler || FacilityInvestment(f) >= RemovalConfirmThreshold;
@@ -670,7 +593,7 @@ namespace WakuseiKojocho.Core
         public static double EscapeGainPreview(GameState s)
             => Math.Floor(Math.Sqrt(s.TotalShippedProducts) * 2.0);
 
-        /// <summary>脱出 (転生)。開拓データを得て次の惑星へ。在庫・グリッド・クレジットはリセット。</summary>
+        /// <summary>脱出 (転生)。開拓データを得て次の惑星へ。在庫・設備・クレジット・鉱石の解放・ポートの強化はリセット。</summary>
         public static double Escape(GameState s)
         {
             if (!CanEscape(s)) return 0;
@@ -691,7 +614,7 @@ namespace WakuseiKojocho.Core
             s.ShippedHeatRocketParts = 0;
             s.TotalShippedProducts = 0;
             s.MilestonesDone.Clear(); // 中間目標は次の惑星の目標に切り替わる
-            s.GridSize = 5;
+            s.PortLevel = 0;
             s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
             return gain;
@@ -881,14 +804,15 @@ namespace WakuseiKojocho.Core
             return true;
         }
 
-        /// <summary>新規ゲーム / 転生直後の初期配置: 船の必要数を確定し、鉱脈を蒔き、出荷ポートを1基無料で置く。</summary>
+        /// <summary>
+        /// 新規ゲーム / 転生直後の初期配置: 船の必要数を確定し、惑星ごとの初期の解放数でフィールドを作って鉱脈を蒔く。
+        /// 出荷ポートはフィールドの中央に固定 (Board.PortCell。設備としては置かない)。
+        /// </summary>
         public static void InitNewGame(GameState s)
         {
             LockShipRequirement(s);
-            // ポートは右下の角に置く (鉱脈と重ならないように先に確保)
-            int portCell = s.CellIndex(s.GridSize - 1, s.GridSize - 1);
-            s.Facilities[portCell] = new PlacedFacility { Kind = FacilityKind.Port };
-            SeedVeins(s, excludeCell: portCell);
+            s.OresUnlocked = OreUnlock.PreUnlocked(s.PlanetIndex);
+            OreUnlock.InitField(s);
         }
 
         /// <summary>
@@ -901,88 +825,5 @@ namespace WakuseiKojocho.Core
             s.PlanetExclusiveShare = FactorySim.ExclusivePartShare;
         }
 
-        /// <summary>
-        /// グリッド拡張で解禁される原料の順番。船体側 (ボーキサイト→チタン) を先にし、
-        /// エンジン側 (氷結水・原油) を後にする (ロケット部品だけが先行して余るのを防ぐ)。
-        /// </summary>
-        private static readonly ResourceId[] UnlockOrder =
-        {
-            ResourceId.Bauxite, ResourceId.TitaniumOre, ResourceId.IceWater,
-            ResourceId.CrudeOil, ResourceId.UraniumOre
-        };
-
-        /// <summary>その惑星・そのグリッドサイズで出現する原料プール。</summary>
-        public static ResourceId[] VeinPool(int planetIndex, int gridSize)
-        {
-            var pool = new List<ResourceId>
-            {
-                ResourceId.IronOre, ResourceId.CopperOre, ResourceId.Coal, ResourceId.Quartz
-            };
-            // 惑星が進むほど初期プールが広い
-            int preUnlocked = planetIndex switch { 0 => 0, 1 => 2, _ => UnlockOrder.Length };
-            // グリッド拡張でも広がる: 6x6で+2種 (ボーキサイト・チタン), 7x7で+2種 (氷結水・原油), 8x8で全種
-            int bySize = gridSize switch { 5 => 0, 6 => 2, 7 => 4, _ => UnlockOrder.Length };
-            int unlock = Math.Max(preUnlocked, bySize);
-            for (int i = 0; i < unlock && i < UnlockOrder.Length; i++) pool.Add(UnlockOrder[i]);
-            return pool.ToArray();
-        }
-
-        public static void SeedVeins(GameState s, int excludeCell = -1)
-        {
-            s.Veins.Clear();
-            var pool = VeinPool(s.PlanetIndex, s.GridSize);
-            var rng = new Random(1234 + s.PlanetIndex * 777);
-            // 脱出に必要な原料が揃わない惑星を作らない: プールの全種を最低1本ずつ保証する
-            int veinCount = Math.Max(5 + s.PlanetIndex, pool.Length);
-            int placed = 0;
-            int guard = 0;
-            while (placed < veinCount && guard++ < 1000)
-            {
-                int x = rng.Next(s.GridSize), y = rng.Next(s.GridSize);
-                int cell = s.CellIndex(x, y);
-                if (cell == excludeCell || s.Veins.ContainsKey(cell)) continue;
-                // 最初の pool.Length 本は各種類を最低1つ保証する
-                var res = placed < pool.Length ? pool[placed] : pool[rng.Next(pool.Length)];
-                s.Veins[cell] = res;
-                placed++;
-            }
-        }
-
-        /// <summary>
-        /// グリッドを拡張した直後に呼ぶ。新しく増えた外周マスに、
-        /// そのサイズで解禁された原料の鉱脈を最低1つずつ出現させる。
-        /// 呼び出し前に s.GridSize を新しいサイズにしておくこと。
-        /// </summary>
-        public static void OnGridExpanded(GameState s)
-        {
-            var before = VeinPool(s.PlanetIndex, s.GridSize - 1);
-            var after = VeinPool(s.PlanetIndex, s.GridSize);
-            var rng = new Random(999 + s.PlanetIndex * 131 + s.GridSize * 17);
-
-            var ring = new List<int>();
-            for (int x = 0; x < s.GridSize; x++)
-                for (int y = 0; y < s.GridSize; y++)
-                    if (x == s.GridSize - 1 || y == s.GridSize - 1)
-                    {
-                        int cell = s.CellIndex(x, y);
-                        if (!s.Facilities.ContainsKey(cell) && !s.Veins.ContainsKey(cell)) ring.Add(cell);
-                    }
-
-            foreach (var res in after)
-            {
-                if (Array.IndexOf(before, res) >= 0) continue; // 新規解禁分だけ保証する
-                if (ring.Count == 0) break;
-                int pick = rng.Next(ring.Count);
-                s.Veins[ring[pick]] = res;
-                ring.RemoveAt(pick);
-            }
-            // 余った外周マスにも少しだけ鉱脈を足す
-            while (ring.Count > 0 && rng.NextDouble() < 0.35)
-            {
-                int pick = rng.Next(ring.Count);
-                s.Veins[ring[pick]] = after[rng.Next(after.Length)];
-                ring.RemoveAt(pick);
-            }
-        }
     }
 }

@@ -55,12 +55,18 @@ R = {
     "ColdHullPanel": ("Product", 650, {"IceWater": 2, "Aluminum": 1, "IronPlate": 2, "Bolt": 2}, 1),
     "HeatRocketPart": ("Product", 600, {"Titanium": 1, "Steel": 1, "FuelTank": 1, "Chip": 1, "Fuel": 2}, 1),
 }
-RATE = {"Raw": 1.0, "Material": 0.2, "Part": 0.1, "Product": 0.05}  # Raw はフェーズ1で 0.5 → 1.0
+# Raw はフェーズ1で 0.5 → 1.0。フェーズ2で隣接ボーナスを廃止し、その平均 (+25%) を素材・部品・製品の基礎レートに織り込んだ
+RATE = {"Raw": 1.0, "Material": 0.25, "Part": 0.125, "Product": 0.0625}
 
 # ---- タップと自動採取のつまみ (既定値 = C# の現行値。--phase1 で変更前後を比べる) ----
 TAP_COMBO_AVG = 1.0   # 連打中のコンボ倍率の平均 (フェーズ1でコンボ廃止 = 1.0。廃止前は 1.5)
 TAP_POWER_STEP = 0.5  # タップ強化 1Lv あたりのタップ量 (TapSystem.TapPowerPerLevel。フェーズ1で 1.0 → 0.5)
-TAPS_PER_SEC = 2.0    # 標準プレイヤーの連打速度
+TAPS_PER_SEC = 2.0    # 標準プレイヤーの採掘の速さ (ピッケル Lv0。ピッケルの段階で pickaxe_speed まで上がる)
+PICKAXE_MAX = 6       # ピッケルの最終段階 (ドリル)
+PICKAXE_SPEED_STEP = 0.25  # ピッケル 1段ごとの振る速さ (回/秒)。TapSystem.PickaxeSwingsPerSecond
+
+def pickaxe_speed(lv):
+    return TAPS_PER_SEC + PICKAXE_SPEED_STEP * min(lv, PICKAXE_MAX)
 MADE_BY = {}
 for rid, (tier, *_rest) in R.items():
     MADE_BY[rid] = {"Raw": "Miner", "Material": "Smelter", "Part": "Processor", "Product": "Assembler"}[tier]
@@ -72,30 +78,42 @@ EXCLUSIVE_SHARE = 0.3  # 惑星専用部品が受け持つ割合 (C# の Factory
 # False にすると惑星専用部品なし (分割前の仕様) で回す。--compare の比較用
 EXCLUSIVE_PARTS = True
 
-BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000, "Port": 300, "Belt": 15}
+BASE_COST = {"Miner": 60, "Smelter": 180, "Processor": 550, "Assembler": 8000}
 MANUAL_SELL_FACTOR = 0.25  # 手動売却はスクラップ買取 (C# の Economy.ManualSellFactor)
 SHIP_NEED = 16000        # ロケット側・船体側 それぞれの総数 (惑星0の脱出 2〜3日。PR #7 の新ボットで探索)
 ASSEMBLER_UNLOCK_PARTS = 500
 
-UNLOCK_ORDER = ["Bauxite", "TitaniumOre", "IceWater", "CrudeOil", "UraniumOre"]
+# ---- 鉱石の解放 (C# の OreUnlock のミラー。フェーズ2) ----
+# 最初は鉄鉱石だけ。解放の順番は原料カタログの並び (ウラン鉱石は船に使わないので最後へ回す)
+ORE_ORDER = ["IronOre", "CopperOre", "Coal", "Quartz", "CrudeOil", "TitaniumOre", "IceWater", "Bauxite", "UraniumOre"]
+UNLOCK_COST = [100, 400, 1500, 6000, 20000, 50000, 100000, 200000]  # ORE_ORDER[i+1] を解放する価格
+FIRST_VEINS = 3        # 最初のフィールドの鉄鉱脈の数
+VEINS_PER_UNLOCK = 2   # 解放でフィールドに出る新しい鉱石の鉱脈の数
+STAGE_SLOTS = 64       # 精錬・加工・組立のステージのマス数 (8x8)
 
-def vein_pool(planet, size):
-    pool = ["IronOre", "CopperOre", "Coal", "Quartz"]
-    pre = {0: 0, 1: 2}.get(planet, len(UNLOCK_ORDER))
-    by_size = {5: 0, 6: 2, 7: 4}.get(size, len(UNLOCK_ORDER))
-    for i in range(max(pre, by_size)):
-        pool.append(UNLOCK_ORDER[i])
-    return pool
+def pre_unlocked(planet):
+    """惑星の開始時点で解放済みの鉱石の数 (惑星1は6種、惑星2以降はウラン以外の8種)。"""
+    return {0: 1, 1: 6}.get(planet, 8)
+
+def vein_pool(planet, unlocked):
+    return ORE_ORDER[:unlocked]
+
+def unlock_cost(unlocked):
+    """次の鉱石の解放価格 (unlocked = いま解放済みの種類数)。全部解放済みなら None。"""
+    return UNLOCK_COST[unlocked - 1] if unlocked < len(ORE_ORDER) else None
+
+def port_cost(lv):
+    return math.floor(300 * 1.9 ** lv)
 
 class State:
     def __init__(self):
         self.inv = {k: 0.0 for k in R}
         self.credits = 0.0
         self.facilities = []  # {kind, recipe, level}
-        self.grid = 5
-        self.veins = ["IronOre", "CopperOre", "Coal", "Quartz", "IronOre"]  # 惑星0の初期鉱脈
+        self.unlocked = 1  # 解放済みの鉱石の数 (ORE_ORDER の先頭から)
+        self.veins = ["IronOre"] * FIRST_VEINS  # 惑星0の初期鉱脈
         self.mined_veins = set()
-        self.ports = 1  # 初期ポート (無料配置)
+        self.port_lv = 0  # 出荷ポート強化 (ポートは中央に1つ固定)
         self.tap_lv = 0
         self.multi_lv = 0
         self.total_taps = 0
@@ -173,15 +191,10 @@ def start_level(s, kind):
     """開拓ツリー「熟練工」: 採掘機・精錬炉が Lv2 で建つ。"""
     return 2 if kind in ("Miner", "Smelter") and s.tree.get("skilled_workers") else 1
 
-GRID_LIMIT = 10  # C# の FactorySim.GridSizeLimit
-
-def grid_expand_cost(size):
-    return math.floor(20000 * 3 ** (size - 5))
-
 def tap_power_cost(lv):
     return math.floor(30 * 3 ** lv)
 
-ADJ_FACTOR = 1.25  # 隣接ボーナスの平均見積もり (プレイヤーが平均1辺ぶん確保する想定)
+ADJ_FACTOR = 1.0  # フェーズ2で隣接ボーナスは廃止 (平均の +25% は RATE に織り込み済み)
 
 def produce(s, dt):
     """FactorySim.Tick の生産部分 (需要比例配分)。dt は効率適用済みの秒数。"""
@@ -240,7 +253,7 @@ def ship_order(s):
     return sorted(PRODUCTS, key=lambda r: (0, pending[r], CATALOG_INDEX[r]) if r in pending else (1, 0, CATALOG_INDEX[r]))
 
 def ship(s, dt):
-    budget = s.ports * 0.5 * dt
+    budget = (1 + s.port_lv) * 0.5 * dt
     for rid in ship_order(s):
         have = s.inv[rid]
         if have <= 0 or budget <= 0:
@@ -271,7 +284,7 @@ CHASE_DEPTH = 12      # TraceBottleneck と同じ深さ上限
 
 def raw_available(s, rid):
     """その資源 (の原料) が現在の鉱脈プールで手に入るか"""
-    pool = vein_pool(s.planet, s.grid)
+    pool = vein_pool(s.planet, s.unlocked)
     seen, stack = set(), [rid]
     while stack:
         cur = stack.pop()
@@ -312,39 +325,26 @@ def can_build(s, rid):
         return False
     return not (kind == "Assembler" and s.parts_produced < ASSEMBLER_UNLOCK_PARTS)
 
-BELT_SHARE = 0.2  # ポートへ繋ぐためのベルト等で、設備1基あたり平均0.2マスを使う見積もり
-
-def free_cells(s):
-    """空きマス。鉱脈 (採掘機の有無を問わず)・採掘機以外の設備・ポート・ベルトがマスを使う。"""
-    used = len(s.veins) + sum(1 for f in s.facilities if f["kind"] != "Miner") + s.ports
-    belts = math.ceil(BELT_SHARE * (len(s.facilities) + s.ports))
-    return s.grid * s.grid - used - belts
-
 def add_cost(s, rid):
-    """1基置くのに要る額 (マスが足りなければグリッド拡張代込み)。置けないなら None。"""
-    cost = 0 if s.free_left > 0 else s.fac_cost(MADE_BY[rid], rid)
-    if free_cells(s) >= 2:  # 置く1マス + ベルトぶん
-        return cost
-    if s.grid >= GRID_LIMIT:
+    """1基置くのに要る額。そのステージのマスが埋まっていれば置けない (None)。"""
+    kind = MADE_BY[rid]
+    if s.count(kind) >= STAGE_SLOTS:
         return None
-    return cost + grid_expand_cost(s.grid)
+    return 0 if s.free_left > 0 else s.fac_cost(kind, rid)
 
-def expand_grid(s):
-    s.credits -= grid_expand_cost(s.grid)
-    s.grid += 1
-    pool = vein_pool(s.planet, s.grid)
-    for res in pool:
-        if res not in s.veins:
-            s.veins.append(res)  # 拡張で新規鉱脈が1つずつ出る想定
+def unlock_next(s):
+    """次の鉱石を解放する (フィールドが広がり、新しい鉱石の鉱脈が出る)。"""
+    cost = unlock_cost(s.unlocked)
+    s.credits -= cost
+    s.veins += [ORE_ORDER[s.unlocked]] * VEINS_PER_UNLOCK
+    s.unlocked += 1
 
 def add_facility(s, rid):
-    """設備を1基置く (マスが足りなければ先にグリッドを広げる)。買えたら True。"""
+    """設備を1基置く。買えたら True。"""
     kind = MADE_BY[rid]
     total = add_cost(s, rid)
     if total is None or s.credits < total:
         return False
-    if free_cells(s) < 2:
-        expand_grid(s)
     cost = 0 if s.free_left > 0 else s.fac_cost(kind, rid)
     s.credits -= cost
     if cost == 0:
@@ -401,6 +401,25 @@ def chase(s, target):
         node = max(binds, key=lambda k: (binds[k], -CATALOG_INDEX[k]))
     return None
 
+def ores_of(rid):
+    seen, stack, ores = set(), [rid], set()
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        if R[cur][0] == "Raw":
+            ores.add(cur)
+        stack.extend(R[cur][2].keys())
+    return ores
+
+def needed_ores(s):
+    """この惑星の船の部品と稼ぎ用の製品に要る原料。"""
+    out = ores_of(INCOME_PRODUCT)
+    for part, _n in ship_breakdown(s):
+        out |= ores_of(part)
+    return out
+
 def bot_buy(s):
     """1回の買い物判定。買えたら True。"""
     # 1) 鉱脈に採掘機
@@ -413,21 +432,20 @@ def bot_buy(s):
             s.facilities.append({"kind": "Miner", "recipe": vres, "level": start_level(s, "Miner")})
             s.mined_veins.add(vi)
             return True
-    # 2) タップ強化 (序盤のみ)
-    if s.tap_lv < 6 and s.credits >= tap_power_cost(s.tap_lv):
+    # 2) ピッケル強化 (最終段階のドリルまで)
+    if s.tap_lv < PICKAXE_MAX and s.credits >= tap_power_cost(s.tap_lv):
         s.credits -= tap_power_cost(s.tap_lv)
         s.tap_lv += 1
         return True
-    # 3) グリッド拡張 (船部品の原料がまだ出ていないとき)
-    if s.grid < 8:
-        need_expand = any(not raw_available(s, r) for r in ("Chip", "Fuel", "Titanium"))
-        if need_expand and s.credits >= grid_expand_cost(s.grid):
-            expand_grid(s)
+    # 3) 鉱石の解放 (次の鉱石が、この惑星の船の部品か稼ぎ用の製品に要るとき)
+    if s.unlocked < len(ORE_ORDER) and ORE_ORDER[s.unlocked] in needed_ores(s):
+        if s.credits >= unlock_cost(s.unlocked):
+            unlock_next(s)
             return True
-    # 4) ポート追加 (出荷が詰まっているとき)
-    if sum(s.inv[p] for p in SHIP_PARTS) > 20 and free_cells(s) >= 2 and s.credits >= s.fac_cost("Port"):
-        s.credits -= s.fac_cost("Port")
-        s.ports += 1
+    # 4) ポート強化 (出荷が詰まっているとき)
+    if sum(s.inv[p] for p in SHIP_PARTS) > 20 and s.credits >= port_cost(s.port_lv):
+        s.credits -= port_cost(s.port_lv)
+        s.port_lv += 1
         return True
     tg = targets(s)
     # 5) 立ち上げ: 追いかける製品のラインに欠けている工程を1基ずつ (Tier の低い順)
@@ -489,17 +507,17 @@ def reset_for_planet(s, planet):
     s.inv = {k: 0.0 for k in R}
     s.facilities = []
     s.mined_veins = set()
-    s.ports = 1
+    s.port_lv = 0
     s.shipped = {p: 0.0 for p in SHIP_PARTS}
     s.shipped_total = 0.0
     s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
-    s.grid = 5
+    s.unlocked = pre_unlocked(planet)
     s.free_left = 12 if s.tree.get("blueprint_carryover") else 0
     s.util_acc = {}
     s.bought = {}
-    pool = vein_pool(planet, s.grid)
-    count = max(5 + planet, len(pool))
-    s.veins = list(pool) + [pool[i % len(pool)] for i in range(count - len(pool))]
+    s.veins = ["IronOre"] * FIRST_VEINS
+    for ore in ORE_ORDER[1:s.unlocked]:
+        s.veins += [ore] * VEINS_PER_UNLOCK
 
 # 現実的なセッション時刻 (分: 0時起点)。標準は朝・昼・夜、ヘビーは6回
 SCHEDULES = {
@@ -545,7 +563,7 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
             produce(s, dt * eff)
             ship(s, dt * eff)
         if in_session:
-            taps = TAPS_PER_SEC * dt
+            taps = pickaxe_speed(s.tap_lv) * dt
             s.total_taps += taps
             power = (1 + TAP_POWER_STEP * s.tap_lv) * (1 + s.multi_lv)
             mined = taps * power * TAP_COMBO_AVG * 1.45  # 1.45 = クリティカルの期待値 (5% で x10)
@@ -581,7 +599,7 @@ def planet_record(s, planet, t, gain):
             asm[f["recipe"]] = (n + 1, lv + f["level"])
     util = {r: (a[0] / a[1] if a[1] > 0 else 0.0) for r, a in s.util_acc.items() if r in asm}
     return {"planet": planet, "hours": t / 3600, "reach": s.reach_t / 3600, "assemblers": asm, "util": util,
-            "grid": s.grid, "facilities": len(s.facilities), "gain": gain}
+            "grid": s.unlocked, "facilities": len(s.facilities), "gain": gain}
 
 def frontier_gain(s):
     return math.floor(math.sqrt(s.shipped_total) * 2 * (1 + FRONTIER_PLANET_BONUS * s.planet))
@@ -655,7 +673,7 @@ def report(planets=6):
         recs = []
         run_campaign(kind, planets, quiet=True, records=recs)
         print(f"\n#### {kind}\n")
-        print("| 惑星 | 条件達成 | 脱出 (次のセッション) | 累計 | 組立機 (基数/合計Lv) | 組立機の稼働率 | グリッド/設備数 | 惑星中のツリー | 脱出後に買ったツリー |")
+        print("| 惑星 | 条件達成 | 脱出 (次のセッション) | 累計 | 組立機 (基数/合計Lv) | 組立機の稼働率 | 解放した鉱石/設備数 | 惑星中のツリー | 脱出後に買ったツリー |")
         print("|---|---|---|---|---|---|---|---|---|")
         total = 0.0
         for r in recs:
@@ -665,7 +683,7 @@ def report(planets=6):
             bought = {k: v - r["tree_during"].get(k, 0) for k, v in r["tree_after"].items()
                       if v > r["tree_during"].get(k, 0)}
             print(f"| {r['planet']} | {r['reach']:.1f}h | {r['hours']:.1f}h | {total:.1f}h | {asm} | {util} | "
-                  f"{r['grid']}x{r['grid']} / {r['facilities']} | {tree_text(r['tree_during'])} | "
+                  f"{r['grid']}種 / {r['facilities']} | {tree_text(r['tree_during'])} | "
                   f"+{r['gain']} → {tree_text(bought)} |")
 
 OPTIONS = {

@@ -40,31 +40,30 @@ namespace WakuseiKojocho.Core.Tests
         [InlineData(1)]
         [InlineData(2)]
         [InlineData(3)]
-        public void EveryPlanet_GuaranteesItsVeinPool_AtStartAndAfterEachExpansion(int planet)
+        public void EveryPlanet_HasVeinsOfEachUnlockedOre_AtStartAndAfterEachUnlock(int planet)
         {
-            // レビュー第3弾: 3惑星目でチタン鉱石が保証されず脱出できない恐れがあった
+            // レビュー第3弾: 3惑星目でチタン鉱石が保証されず脱出できない恐れがあった (フェーズ2: 解放のたびに保証)
             var s = new GameState { PlanetIndex = planet };
             PlanetSetup.InitNewGame(s);
             AssertPoolPresent(s);
-            while (s.GridSize < FactorySim.GridSizeLimit)
-            {
-                s.GridSize++;
-                PlanetSetup.OnGridExpanded(s);
-                AssertPoolPresent(s);
-            }
+            s.Credits = 1e9;
+            while (OreUnlock.TryUnlockNext(s)) AssertPoolPresent(s);
+            Assert.Equal(OreUnlock.Order.Length, s.OresUnlocked);
+            Assert.Equal(Board.FieldMax, Board.FieldSize(s));
         }
 
         private static void AssertPoolPresent(GameState s)
         {
             var present = new HashSet<ResourceId>(s.Veins.Values);
-            foreach (var r in PlanetSetup.VeinPool(s.PlanetIndex, s.GridSize))
-                Assert.True(present.Contains(r), $"planet {s.PlanetIndex} {s.GridSize}x{s.GridSize}: no {r} vein");
+            for (int i = 0; i < s.OresUnlocked; i++)
+                Assert.True(present.Contains(OreUnlock.Order[i]), $"planet {s.PlanetIndex} ores {s.OresUnlocked}: no {OreUnlock.Order[i]} vein");
+            foreach (var ore in present)
+                Assert.True(OreUnlock.IsUnlocked(s, ore), $"{ore} vein before it is unlocked");
             foreach (var cell in s.Veins.Keys)
             {
-                var (x, y) = GameState.CellXY(cell);
-                Assert.True(s.InBounds(x, y));
-                Assert.False(s.Facilities.ContainsKey(cell) && s.Facilities[cell].Kind == FacilityKind.Port,
-                    "a vein was seeded under the port");
+                Assert.Equal(Stage.Mining, Board.StageOf(cell));
+                Assert.True(Board.InBounds(s, cell));
+                Assert.NotEqual(Board.PortCell, cell);
             }
         }
 
@@ -74,7 +73,7 @@ namespace WakuseiKojocho.Core.Tests
             // 惑星専用部品を含め、その惑星の必要数の内訳に出る部品はすべて作れること
             for (int planet = 0; planet < 6; planet++)
             {
-                var pool = new HashSet<ResourceId>(PlanetSetup.VeinPool(planet, FactorySim.GridSizeLimit));
+                var pool = new HashSet<ResourceId>(OreUnlock.Order);
                 var s = TestWorld.Empty(planet: planet);
                 foreach (var part in FactorySim.ShipRequirementBreakdown(s))
                 {
@@ -94,16 +93,19 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void GridExpansion_KeepsFacilityPositions()
+        public void OreUnlock_KeepsFacilityPositions_AndGrowsTheFieldByOneRing()
         {
-            // レビュー第1弾: セルキーが GridSize 依存で、拡張すると設備の位置がずれていた
-            var s = TestWorld.Empty(gridSize: 5);
+            // レビュー第1弾: セルキーが広さ依存で、拡張すると設備の位置がずれていた。フェーズ2でも中央固定の座標で保つ
+            var s = new GameState();
+            PlanetSetup.InitNewGame(s);
             int cell = TestWorld.Place(s, 2, 3, FacilityKind.Smelter, ResourceId.Iron);
-            s.GridSize = 6;
-            PlanetSetup.OnGridExpanded(s);
+            int before = Board.FieldSize(s);
+            s.Credits = OreUnlock.NextCost(s);
+            Assert.True(OreUnlock.TryUnlockNext(s));
+            Assert.Equal(before + 2, Board.FieldSize(s));
+            Assert.Equal(0, s.Credits);
             Assert.Equal((2, 3), GameState.CellXY(cell));
-            Assert.Equal(cell, s.CellIndex(2, 3));
-            Assert.True(s.Facilities.ContainsKey(s.CellIndex(2, 3)));
+            Assert.True(s.Facilities.ContainsKey(cell));
         }
 
         [Fact]
@@ -127,24 +129,19 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void CombLayout_HasNoAdjacencyBonus_AndIsFullyConnected()
+        public void EveryPlacedProducer_Runs_WithoutBeltsOrPort()
         {
-            // パリティテストの前提 (隣接ボーナス 0・全設備がポートに繋がる) を確かめる
+            // フェーズ2: ベルトと接続は廃止。置いた設備は共有の在庫で全部動く
             var s = TestWorld.Empty();
-            var list = new List<(FacilityKind, ResourceId, int)>();
-            var recipes = new[] { ResourceId.IronOre, ResourceId.Iron, ResourceId.IronPlate, ResourceId.FuelTank, ResourceId.Pipe };
-            for (int i = 0; i < 24; i++)
+            var cells = TestWorld.Comb(s, new[]
             {
-                var r = recipes[i % recipes.Length];
-                list.Add((ResourceCatalog.All[r].MadeBy, r, 1));
-            }
-            var cells = TestWorld.Comb(s, list);
-            var connected = FactorySim.ConnectedCells(s);
-            foreach (var c in cells)
-            {
-                Assert.Contains(c, connected);
-                Assert.Equal(0, FactorySim.AdjacencyBonus(s, c, connected));
-            }
+                (FacilityKind.Miner, ResourceId.IronOre, 1),
+                (FacilityKind.Smelter, ResourceId.Iron, 1),
+            });
+            FactorySim.Tick(s, 1.0);
+            foreach (var c in cells) Assert.True(s.Facilities[c].Utilization > 0);
+            Assert.Equal(Stage.Mining, Board.StageOf(cells[0]));
+            Assert.Equal(Stage.Smelting, Board.StageOf(cells[1]));
         }
     }
 }

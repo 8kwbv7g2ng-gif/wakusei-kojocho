@@ -21,7 +21,7 @@ namespace WakuseiKojocho.Core.Tests
         public void Planet0_HasSevenGoals_InReachOrder()
         {
             var ids = Milestones.For(0).Select(m => m.Id).ToArray();
-            Assert.Equal(new[] { Milestones.AssemblerUnlock, Milestones.Grid6, Milestones.FirstShipPart, Milestones.Products100,
+            Assert.Equal(new[] { Milestones.AssemblerUnlock, Milestones.OresUnlock, Milestones.FirstShipPart, Milestones.Products100,
                 Milestones.Products2600, Milestones.Ship10, Milestones.Ship25 }, ids);
             Assert.Equal(14, Milestones.TotalReward(0));
             Assert.All(Milestones.For(0), m => Assert.InRange(m.StarReward, 1, 3));
@@ -33,11 +33,11 @@ namespace WakuseiKojocho.Core.Tests
         {
             int R(int planet, string id) => Milestones.For(planet).Single(m => m.Id == id).StarReward;
             Assert.Equal(2, R(0, Milestones.AssemblerUnlock));
-            Assert.Equal(2, R(0, Milestones.Grid6));
+            Assert.Equal(2, R(0, Milestones.OresUnlock));
             Assert.Equal(1, R(0, Milestones.FirstShipPart));
             Assert.Equal(2, R(0, Milestones.Products100));
             Assert.Equal(3, R(0, Milestones.Ship25));
-            Assert.Equal(2, R(1, Milestones.Grid6));
+            Assert.Equal(2, R(1, Milestones.OresUnlock));
             Assert.Equal(1, R(1, Milestones.FirstShipPart));
             Assert.Equal(2, R(1, Milestones.FirstExclusivePart));
             Assert.Equal(1, R(1, Milestones.Products100));
@@ -52,7 +52,7 @@ namespace WakuseiKojocho.Core.Tests
                 var ids = Milestones.For(p).Select(m => m.Id).ToList();
                 Assert.DoesNotContain(Milestones.AssemblerUnlock, ids);
                 Assert.Contains(Milestones.FirstExclusivePart, ids);
-                Assert.Equal(new[] { Milestones.Grid6, Milestones.FirstShipPart, Milestones.FirstExclusivePart, Milestones.Products100,
+                Assert.Equal(new[] { Milestones.OresUnlock, Milestones.FirstShipPart, Milestones.FirstExclusivePart, Milestones.Products100,
                     Milestones.Ship5, Milestones.Ship10, Milestones.Ship25 }, ids);
                 Assert.Equal(12, Milestones.TotalReward(p));
                 // その惑星には実際に専用部品がある
@@ -63,7 +63,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void AssemblerGoal_UsesExistingUnlockValue()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             Assert.Equal((0.0, FactorySim.AssemblerUnlockParts), Get(s, Milestones.AssemblerUnlock).Progress(s));
         }
 
@@ -75,7 +75,7 @@ namespace WakuseiKojocho.Core.Tests
         [InlineData(731.5, true)]
         public void Assembler_Boundary(double parts, bool reached)
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TotalPartsProduced = parts;
             Milestones.CheckAndReward(s);
             Assert.Equal(reached, s.MilestonesDone.Contains(Milestones.AssemblerUnlock));
@@ -87,7 +87,7 @@ namespace WakuseiKojocho.Core.Tests
         [InlineData(250, true)]
         public void Products100_Boundary(double shipped, bool reached)
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TotalShippedProducts = shipped;
             Milestones.CheckAndReward(s);
             Assert.Equal(reached, s.MilestonesDone.Contains(Milestones.Products100));
@@ -97,17 +97,17 @@ namespace WakuseiKojocho.Core.Tests
         [InlineData(5, false)]
         [InlineData(6, true)]
         [InlineData(8, true)]
-        public void Grid_Boundary(int grid, bool reached)
+        public void Ores_Boundary(int ores, bool reached)
         {
-            var s = TestWorld.Empty(gridSize: grid);
+            var s = TestWorld.Empty(ores: ores);
             Milestones.CheckAndReward(s);
-            Assert.Equal(reached, s.MilestonesDone.Contains(Milestones.Grid6));
+            Assert.Equal(reached, s.MilestonesDone.Contains(Milestones.OresUnlock));
         }
 
         [Fact]
         public void FirstShipPart_And_Ship25_Boundary()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.ShippedRocketParts = 0.99;
             Milestones.CheckAndReward(s);
             Assert.DoesNotContain(Milestones.FirstShipPart, s.MilestonesDone);
@@ -129,7 +129,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void ExclusivePart_Boundary_OnPlanet1()
         {
-            var s = TestWorld.Empty(gridSize: 5, planet: 1);
+            var s = TestWorld.Empty(planet: 1);
             s.ShippedColdHullPanels = 0.5;
             Milestones.CheckAndReward(s);
             Assert.DoesNotContain(Milestones.FirstExclusivePart, s.MilestonesDone);
@@ -143,7 +143,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Reward_GivenOnce()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TotalPartsProduced = 600;
             var first = Milestones.CheckAndReward(s);
             Assert.Single(first);
@@ -161,7 +161,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void AllPlanet0Goals_GiveTotalReward()
         {
-            var s = TestWorld.Empty(gridSize: 6);
+            var s = TestWorld.Empty(ores: 6);
             var need = FactorySim.ShipRequirementBreakdown(s).Sum(p => p.Need);
             s.TotalPartsProduced = 500;
             s.ShippedRocketParts = need / 2 * 0.5;
@@ -178,17 +178,17 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void NextLine_ShowsRemaining()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TotalPartsProduced = 377;
             Assert.Equal("目標 1/7: 組立機の解放まで 部品あと 123 個  ★2", Milestones.NextLine(s));
             s.TotalPartsProduced = 500;
             Milestones.CheckAndReward(s);
-            // グリッド拡張は買い物: 足りない間は残りのクレジット、買えるようになったら買う場所
-            s.Credits = 8000;
-            Assert.Equal("目標 2/7: グリッドを6×6に拡張 (あと 1.20万 Cr)  ★2", Milestones.NextLine(s));
-            s.Credits = FactorySim.GridExpandCost(5);
-            Assert.Equal("目標 2/7: グリッドを6×6に拡張 (アップグレードから)  ★2", Milestones.NextLine(s));
-            s.GridSize = 6;
+            // 鉱石の解放は買い物: 足りない間は次の解放までのクレジット、買えるようになったら買う場所
+            s.Credits = 40;
+            Assert.Equal("目標 2/7: 鉱石を6種まで解放 (次の解放まで あと 60 Cr)  ★2", Milestones.NextLine(s));
+            s.Credits = OreUnlock.NextCost(s);
+            Assert.Equal("目標 2/7: 鉱石を6種まで解放 (アップグレードから)  ★2", Milestones.NextLine(s));
+            s.OresUnlocked = 6;
             Milestones.CheckAndReward(s);
             Assert.StartsWith("目標 3/7: 船の部品の初出荷まで あと 1 個", Milestones.NextLine(s));
         }
@@ -196,9 +196,9 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void NextLine_SkipsGoalsDoneOutOfOrder()
         {
-            var s = TestWorld.Empty(gridSize: 6); // 2番目の 6×6 を先に達成
+            var s = TestWorld.Empty(ores: 6); // 2番目の鉱石6種を先に達成
             Milestones.CheckAndReward(s);
-            Assert.Contains(Milestones.Grid6, s.MilestonesDone);
+            Assert.Contains(Milestones.OresUnlock, s.MilestonesDone);
             Assert.StartsWith("目標 1/7: 組立機の解放", Milestones.NextLine(s));
             Assert.Equal(1, Milestones.DoneCount(s));
         }
@@ -208,8 +208,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Escape_SwitchesToNextPlanetGoals()
         {
-            var s = TestWorld.Empty(gridSize: 6);
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
+            var s = TestWorld.Empty(ores: 6);
             foreach (var part in FactorySim.ShipRequirementBreakdown(s)) s.AddShipped(part.Part, part.Need);
             s.TotalShippedProducts = 3000;
             s.TotalPartsProduced = 500;
@@ -218,7 +217,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(FactorySim.Escape(s) > 0);
             Assert.Equal(1, s.PlanetIndex);
             Assert.Empty(s.MilestonesDone);
-            Assert.StartsWith("目標 1/7: グリッドを6×6に拡張", Milestones.NextLine(s));
+            Assert.StartsWith("目標 1/7: 鉱石を7種まで解放", Milestones.NextLine(s));
             // 組立機の解放は惑星1の目標に無いので、累計部品数が残っていても報酬は出ない
             Assert.Empty(Milestones.CheckAndReward(s));
         }
@@ -228,7 +227,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Hint_GaugeFull_OnlyOnce_AcrossSave()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.RewardGaugeSeconds = PlayBoost.GaugeFullSeconds - 1;
             Assert.Null(OneTimeHints.TakeDue(s));
             s.RewardGaugeSeconds = PlayBoost.GaugeFullSeconds;
@@ -242,7 +241,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Hint_StockPiling_ThresholdAndProductsExcluded()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.Add(ResourceId.RocketPart, 5000); // 製品は出荷されるので数えない
             s.Add(ResourceId.IronOre, OneTimeHints.StockPileThreshold - 1);
             Assert.Null(OneTimeHints.TakeDue(s));
@@ -254,7 +253,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Hint_StockPiling_SkippedIfAutoSellAlreadyUsed()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.AutoSellKeep[ResourceId.IronOre] = 100;
             s.Add(ResourceId.Coal, 5000);
             Assert.Null(OneTimeHints.TakeDue(s));
@@ -264,9 +263,8 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Hint_FirstEscape_AfterEscape_Once_AndSurvivesEscape()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             Assert.Null(OneTimeHints.TakeDue(s));
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             foreach (var part in FactorySim.ShipRequirementBreakdown(s)) s.AddShipped(part.Part, part.Need);
             FactorySim.Escape(s);
             Assert.Equal(OneTimeHints.FirstEscape, OneTimeHints.TakeDue(s));
@@ -290,7 +288,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Save_RoundTrip_KeepsMilestonesAndHints()
         {
-            var s = TestWorld.Empty(gridSize: 6);
+            var s = TestWorld.Empty(ores: 6);
             Milestones.CheckAndReward(s);
             s.SeenHints.Add(OneTimeHints.StockPiling);
             var back = RoundTrip(s);
@@ -306,7 +304,7 @@ namespace WakuseiKojocho.Core.Tests
         [InlineData(2601, true)]
         public void ProductsMany_Boundary(double shipped, bool reached)
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TotalShippedProducts = shipped;
             Milestones.CheckAndReward(s);
             Assert.Equal(reached, s.MilestonesDone.Contains(Milestones.Products2600));
@@ -316,7 +314,7 @@ namespace WakuseiKojocho.Core.Tests
         public void Ship10_Boundary_OnPlanet0()
         {
             // 惑星0は2項目の平均なので、ロケット部品だけで 20% 出すと完成度 10%
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             var need = FactorySim.ShipRequirementBreakdown(s).First(p => p.Part == ResourceId.RocketPart).Need;
             s.ShippedRocketParts = need * 0.2 - 1;
             Milestones.CheckAndReward(s);
@@ -330,7 +328,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Ship5_Boundary_OnPlanet1_CountsExclusivePart()
         {
-            var s = TestWorld.Empty(gridSize: 5, planet: 1);
+            var s = TestWorld.Empty(planet: 1);
             double total = FactorySim.ShipRequirementBreakdown(s).Sum(p => p.Need);
             s.ShippedRocketParts = total * 0.05 - 2;
             s.ShippedColdHullPanels = 1; // 専用部品も完成度に入る
@@ -346,7 +344,7 @@ namespace WakuseiKojocho.Core.Tests
         public void Planet0_HasNoShip5()
         {
             Assert.DoesNotContain(Milestones.For(0), m => m.Id == Milestones.Ship5);
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             var need = FactorySim.ShipRequirementBreakdown(s).First(p => p.Part == ResourceId.RocketPart).Need;
             s.ShippedRocketParts = need * 0.1; // 完成度 5%
             Milestones.CheckAndReward(s);
@@ -356,7 +354,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void NextLine_ShowsNewGoals()
         {
-            var s = TestWorld.Empty(gridSize: 6);
+            var s = TestWorld.Empty(ores: 6);
             s.TotalPartsProduced = 500;
             s.ShippedRocketParts = 1;
             s.TotalShippedProducts = 2000;
@@ -368,7 +366,7 @@ namespace WakuseiKojocho.Core.Tests
             s.ShippedRocketParts = need * 0.1; // 完成度 5% → 10% まで あと 5%
             Assert.Equal("目標 6/7: 船の完成度10%まで あと 5%  ★2", Milestones.NextLine(s));
 
-            var p1 = TestWorld.Empty(gridSize: 6, planet: 1);
+            var p1 = TestWorld.Empty(planet: 1, ores: 7);
             p1.ShippedRocketParts = 1;
             p1.ShippedColdHullPanels = 1;
             p1.TotalShippedProducts = 100;
@@ -384,7 +382,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void OldSave_WithOriginalGoalsDone_GetsNewGoalsOnce()
         {
-            var s = TestWorld.Empty(gridSize: 6);
+            var s = TestWorld.Empty(ores: 6);
             var need = FactorySim.ShipRequirementBreakdown(s).First(p => p.Part == ResourceId.RocketPart).Need;
             string json = "{\"version\":5,\"gridSize\":6,\"planetIndex\":0,\"facilities\":[],\"veins\":[],\"starFragments\":10," +
                 $"\"shippedRocketParts\":{need * 0.3},\"totalShippedProducts\":3000,\"totalPartsProduced\":5000," +

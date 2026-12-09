@@ -149,7 +149,6 @@ namespace WakuseiKojocho.Core.Tests
         public void Tick_WithDropRng_RollsOnShipments()
         {
             var s = TestWorld.Empty();
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             s.Add(ResourceId.RocketPart, 100);
             FactorySim.Tick(s, 1.0, dropRng: new SeqRandom(0.5));       // 外れ
             Assert.Empty(s.PendingShipDrops);
@@ -164,12 +163,10 @@ namespace WakuseiKojocho.Core.Tests
         public void Tick_WithoutDropRng_NeverRolls_AndNoShipmentNoRoll()
         {
             var s = TestWorld.Empty();
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             s.Add(ResourceId.RocketPart, 100);
             FactorySim.Tick(s, 1.0);
             Assert.Equal(0, Ornaments.TotalOwned(s));
             var empty = TestWorld.Empty();
-            TestWorld.Place(empty, 0, 0, FacilityKind.Port);
             FactorySim.Tick(empty, 1.0, dropRng: new SeqRandom(0)); // 出荷 0 個なら抽選しない
             Assert.Equal(0, Ornaments.TotalOwned(empty));
         }
@@ -178,7 +175,6 @@ namespace WakuseiKojocho.Core.Tests
         public void OfflineApply_ShipDrops_GoToReport()
         {
             var s = TestWorld.Empty();
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             s.Add(ResourceId.RocketPart, 1000);
             var rep = OfflineProgress.Apply(s, 600, new SeqRandom(0, 0, 0.9, 0)); // 最初の出荷で当たり、あとは外れ
             Assert.Single(rep.ShipOrnaments);
