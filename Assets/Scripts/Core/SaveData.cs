@@ -17,6 +17,8 @@ namespace WakuseiKojocho.Core
     [Serializable] public sealed class OrnamentStackEntry { public int code; public int count; }
     /// <summary>装飾品の装着 (セルと種類)。版3で追加。</summary>
     [Serializable] public sealed class OrnamentCellEntry { public int cell; public int code; }
+    /// <summary>プレイヤーが付けた惑星の名前 (惑星番号と名前)。版8で追加。</summary>
+    [Serializable] public sealed class PlanetNameEntry { public int planet; public string name; }
 
     [Serializable]
     public sealed class SaveData
@@ -71,6 +73,8 @@ namespace WakuseiKojocho.Core
         public int escapeCount;
         public double shippedProductsAllTime;
         public int boostActivations;
+        // 版8: プレイヤーが付けた惑星の名前 (付けた惑星だけ)。版7以前には無く、空 = 全部既定の名前で読む
+        public List<PlanetNameEntry> planetNames = new List<PlanetNameEntry>();
     }
 
     public static partial class SaveFormat
@@ -134,6 +138,9 @@ namespace WakuseiKojocho.Core
             d.milestonesDone.Sort(StringComparer.Ordinal);
             d.seenHints.AddRange(s.SeenHints);
             d.seenHints.Sort(StringComparer.Ordinal);
+            var planets = new List<int>(s.CustomPlanetNames.Keys);
+            planets.Sort();
+            foreach (var p in planets) d.planetNames.Add(new PlanetNameEntry { planet = p, name = s.CustomPlanetNames[p] });
             return d;
         }
 
@@ -197,6 +204,10 @@ namespace WakuseiKojocho.Core
                     if (Ornament.TryFromCode(e.code, out _)) s.CellOrnaments[e.cell] = e.code;
             if (d.milestonesDone != null) foreach (var id in d.milestonesDone) s.MilestonesDone.Add(id);
             if (d.seenHints != null) foreach (var id in d.seenHints) s.SeenHints.Add(id);
+            // 名前は読み込み時にも整える (手で書き換えたセーブの長すぎる名前・タグなど)。空になったものは既定の名前に戻す
+            if (d.planetNames != null)
+                foreach (var e in d.planetNames)
+                    if (e != null) PlanetSetup.SetCustomName(s, e.planet, e.name);
             Migrate(s, d.version);
             return s;
         }

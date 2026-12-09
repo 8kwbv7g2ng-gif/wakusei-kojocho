@@ -121,7 +121,7 @@ namespace WakuseiKojocho.Core
                 // 生産レートは Tier ごとの基準値 (Claudeレビュー数値案, 2026-12-07採用)
                 d.BaseRate = d.Tier switch
                 {
-                    ResourceTier.Raw => 0.5,
+                    ResourceTier.Raw => 1.0, // フェーズ1: 自動化を主力にするため 0.5 → 1.0 (balance_sim.py --phase1)
                     ResourceTier.Material => 0.2,
                     ResourceTier.Part => 0.1,
                     ResourceTier.Product => 0.05,

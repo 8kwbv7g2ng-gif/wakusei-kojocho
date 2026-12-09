@@ -136,7 +136,46 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(5, back.EscapeCount);
             Assert.Equal(99999.5, back.ShippedProductsAllTime);
             Assert.Equal(3, back.BoostActivations);
-            Assert.Equal(7, SaveFormat.ToData(back).version);
+            Assert.Equal(SaveFormat.CurrentVersion, SaveFormat.ToData(back).version);
+        }
+
+        [Fact]
+        public void Version7_HasNoPlanetNames_UsesDefaultNames()
+        {
+            // 版7以前には惑星の名前の欄が無い: 全部既定の名前で読み、保存し直すと版8になる
+            var s = Load("{" + V1Fields(7, 2) + "," + V3Fields(withOrnament: false) + "," + V4Fields +
+                ",\"escapeCount\":2,\"shippedProductsAllTime\":0,\"boostActivations\":0}");
+            Assert.Empty(s.CustomPlanetNames);
+            Assert.Equal("ヴォルカン", PlanetSetup.DisplayName(s));
+            var d = SaveFormat.ToData(s);
+            Assert.Equal(8, d.version);
+            Assert.Empty(d.planetNames);
+        }
+
+        [Fact]
+        public void Version8_KeepsPlanetNamesPerPlanet()
+        {
+            var s = Load("{" + V1Fields(8, 2) + "," + V3Fields(withOrnament: false) + "," + V4Fields +
+                ",\"escapeCount\":2,\"shippedProductsAllTime\":0,\"boostActivations\":0" +
+                ",\"planetNames\":[{\"planet\":0,\"name\":\"はじまりの星\"},{\"planet\":2,\"name\":\"あつい星\"}]}");
+            Assert.Equal("あつい星", PlanetSetup.DisplayName(s));
+            Assert.Equal("はじまりの星", PlanetSetup.DisplayName(s, 0));
+            Assert.Equal("グレイシア", PlanetSetup.DisplayName(s, 1)); // 付けていない惑星は既定の名前
+            var back = Load(JsonSerializer.Serialize(SaveFormat.ToData(s), Opt));
+            Assert.Equal("あつい星", PlanetSetup.DisplayName(back));
+            Assert.Equal("はじまりの星", PlanetSetup.DisplayName(back, 0));
+        }
+
+        [Fact]
+        public void Version8_BadPlanetNames_AreCleanedOnLoad()
+        {
+            // 手で書き換えたセーブ: 空の名前は既定に戻し、長すぎる名前とタグは整える
+            var s = Load("{" + V1Fields(8, 1) + "," + V3Fields(withOrnament: false) + "," + V4Fields +
+                ",\"escapeCount\":1,\"shippedProductsAllTime\":0,\"boostActivations\":0" +
+                ",\"planetNames\":[{\"planet\":0,\"name\":\"   \"},{\"planet\":1,\"name\":\"<b>とても長い長い長い名前の惑星です</b>\"}]}");
+            Assert.False(s.CustomPlanetNames.ContainsKey(0));
+            Assert.Equal(PlanetSetup.MaxCustomNameLength, PlanetSetup.DisplayName(s).Length);
+            Assert.DoesNotContain("<", PlanetSetup.DisplayName(s));
         }
 
         /// <summary>JsonUtility が欄の初期値を残さなかった場合 (リストは null、数は 0) でも読めて、ブーストも付かない。</summary>

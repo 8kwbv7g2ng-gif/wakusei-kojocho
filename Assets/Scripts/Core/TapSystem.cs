@@ -9,23 +9,20 @@ namespace WakuseiKojocho.Core
         public bool GotStarFragment;
         /// <summary>このタップで見つけた装飾品 (無ければ null)。</summary>
         public Ornament? FoundOrnament;
-        public double ComboMultiplier;
     }
 
     /// <summary>
     /// 手動タップの仕組み。インフレしにくい要素を優先する:
-    /// クリティカル (確率で跳ねる), コンボ (止めると冷める), マルチタップ (段階解放),
-    /// 星のかけら (手動限定のレア素材)。
+    /// クリティカル (確率で跳ねる), マルチタップ (段階解放), 星のかけら (手動限定のレア素材)。
+    /// フェーズ1: 自動化 (採掘機) を主力にし、タップは序盤の補助に位置づけ直したため、コンボは廃止した。
     /// </summary>
     public static class TapSystem
     {
         public const double CritChance = 0.05;
         public const double CritMultiplier = 10.0;
         public const double StarChance = 0.002; // 手動タップ限定の本当のレア (毎秒5タップで1時間に約36個)
-        public const double ComboGraceSeconds = 2.0; // この間はコンボが減らない
-        public const double ComboDecayPerSecond = 1.0; // 猶予を過ぎたら1秒に1段ずつ減る
-        public const int ComboPerStack = 10;   // 10タップごとに +10%
-        public const double ComboMaxBonus = 1.0; // 最大 +100% (x2)
+        /// <summary>タップ強化 1段あたりのタップ量 (フェーズ1で +1 → +0.5)。</summary>
+        public const double TapPowerPerLevel = 0.5;
 
         /// <summary>ゲーム内の抽選に使う共有の乱数 (テストは各関数に Random を渡して差し替える)。</summary>
         internal static readonly Random Rng = new Random();
@@ -56,15 +53,9 @@ namespace WakuseiKojocho.Core
 
         public static double TapPower(GameState s)
         {
-            double power = 1 + s.TapPowerLevel; // 直線的な伸び (インフレ防止)
+            double power = 1 + TapPowerPerLevel * s.TapPowerLevel; // 直線的な伸び (インフレ防止)
             if (s.FrontierUpgrades.TryGetValue("tap_drill", out var lv)) power *= 1 + 0.25 * lv;
             return power;
-        }
-
-        public static double ComboMultiplier(GameState s)
-        {
-            double bonus = Math.Min(ComboMaxBonus, (s.ComboCount / ComboPerStack) * 0.1);
-            return 1.0 + bonus;
         }
 
         /// <summary>原料をタップで採掘する。鉱脈マスのタップが基本形。rng を省くと共有の乱数を使う。</summary>
@@ -78,14 +69,10 @@ namespace WakuseiKojocho.Core
             if (!s.ManualCounts.ContainsKey(raw)) s.ManualCounts[raw] = 0;
             s.ManualCounts[raw]++;
 
-            s.ComboCount++;
-            s.ComboTimer = 0;
-            s.ComboDecayAcc = 0;
-
             bool crit = rng.NextDouble() < CritChance;
             bool star = rng.NextDouble() < StarChanceAt(StarLevel(s, StarRateKey));
 
-            double amount = TapPower(s) * MultiTapCount(s) * ComboMultiplier(s);
+            double amount = TapPower(s) * MultiTapCount(s);
             if (crit) amount *= CritMultiplierAt(StarLevel(s, StarCritKey));
             s.Add(raw, amount);
             if (star) s.StarFragments += 1;
@@ -96,8 +83,7 @@ namespace WakuseiKojocho.Core
                 Amount = amount,
                 IsCritical = crit,
                 GotStarFragment = star,
-                FoundOrnament = ornament,
-                ComboMultiplier = ComboMultiplier(s)
+                FoundOrnament = ornament
             };
         }
 
@@ -106,31 +92,6 @@ namespace WakuseiKojocho.Core
         /// (鉱脈タップは TapMine の中で引く)。見つけた品を返す (無ければ null)。
         /// </summary>
         public static Ornament? TapFacility(GameState s, Random rng = null) => OrnamentDrops.RollTap(s, rng ?? Rng);
-
-        /// <summary>設備タップ (手伝い) など、採掘以外のタップでもコンボを数える。</summary>
-        public static void RegisterTapCombo(GameState s)
-        {
-            s.ComboCount++;
-            s.ComboTimer = 0;
-            s.ComboDecayAcc = 0;
-        }
-
-        /// <summary>
-        /// 毎フレーム呼ぶ。コンボは一気に消えず、猶予を過ぎたら段が少しずつ落ちる
-        /// (設備を置く操作の合間に全部消えてストレスにならないように)。
-        /// </summary>
-        public static void UpdateCombo(GameState s, double dt)
-        {
-            if (s.ComboCount <= 0) return;
-            s.ComboTimer += dt;
-            if (s.ComboTimer <= ComboGraceSeconds) return;
-            s.ComboDecayAcc += dt * ComboDecayPerSecond;
-            while (s.ComboDecayAcc >= 1.0 && s.ComboCount > 0)
-            {
-                s.ComboDecayAcc -= 1.0;
-                s.ComboCount = Math.Max(0, s.ComboCount - ComboPerStack);
-            }
-        }
     }
 
     /// <summary>オフライン進行 (上限は基本11時間。開拓ツリー「留守番」で1段ごとに +2時間)。</summary>

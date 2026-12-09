@@ -18,7 +18,7 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること。
-    ///   割り当てが無ければ Resources/Fonts/MPLUSRounded1c-Regular.ttf から実行時に作る (GameUI.Font.cs)
+    ///   割り当てが無ければ Resources/Fonts/DotGothic16-Regular.ttf から実行時に作る (GameUI.Font.cs)
     /// - UI の記号は Glyph (！ ≫ ↑ ★) と ◆ ← → ＋ だけを使う。どれも JIS X 0208 の文字なので
     ///   日本語フォントのアセットに入る (⚠ ⚡ ✨ ⬆ のような絵文字系の記号は豆腐になるので使わない)。
     ///   例外はアップグレード行の「—」(U+2014)。JIS の文字一覧によっては U+2015 になっているので、
@@ -600,6 +600,7 @@ namespace WakuseiKojocho.UnitySide
 
             // 左カラム: 資源リスト
             var left = MakePanel(root, PanelColor);
+            _leftColumn = left;
             SetAnchors((RectTransform)left.transform, new Vector2(0, 0), new Vector2(0.24f, 1), new Vector2(EdgeGap, EdgeGap), new Vector2(-ColumnGap, -ColumnTop));
             UiSkin.StylePanel(left, PanelColor, SidePanelAlpha);
             MakeHeading(left.transform, IconLibrary.Resource(ResourceId.IronOre), "資源リスト");
@@ -621,6 +622,7 @@ namespace WakuseiKojocho.UnitySide
 
             // 中央カラム: 工場グリッド
             var center = MakePanel(root, PanelColor);
+            _centerColumn = center;
             SetAnchors((RectTransform)center.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 1), new Vector2(ColumnGap, EdgeGap), new Vector2(-ColumnGap, -ColumnTop));
             UiSkin.StylePanel(center, PanelColor, CenterPanelAlpha);
             // 見出し (右上の「演出 ON/OFF」のボタンと重ならないよう、線は手前で止める)
@@ -675,6 +677,7 @@ namespace WakuseiKojocho.UnitySide
             // 右カラム: ステータス。モックの流れ (出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出 → アップグレード) に並べ、
             // 一括整備・装飾品はその下、バージョンと設定・実績・タイトルに戻るは下端
             var right = MakePanel(root, PanelColor);
+            _rightColumn = right;
             SetAnchors((RectTransform)right.transform, new Vector2(0.75f, 0), new Vector2(1, 1), new Vector2(ColumnGap, EdgeGap), new Vector2(-EdgeGap, -ColumnTop));
             UiSkin.StylePanel(right, PanelColor, SidePanelAlpha);
             var rightLayout = right.AddComponent<VerticalLayoutGroup>();
@@ -763,9 +766,12 @@ namespace WakuseiKojocho.UnitySide
             _upgradeList = MakeScrollList(_upgradePanel.transform, 9, out _upgradeScroll); // 行の間 (変更前 6)
             _upgradePanel.SetActive(false);
 
-            // チュートリアルの吹き出し (下部)
+            // チュートリアルの吹き出し (ヘッダーの下の上部帯。中央カラムの上に重ねる)。
+            // グリッドやパレットを塞がないよう、吹き出しはタップを素通しにし、「わかった」だけを押せるようにする (末尾で設定)。
+            // 横位置は中央カラムに合わせて ApplyColumnLayout が決める (GameUI.Columns.cs)
             _tutorialBubble = MakePanel(root, new Color(0.98f, 0.85f, 0.55f));
-            SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 0.10f), new Vector2(ColumnGap, EdgeGap), new Vector2(-ColumnGap, -4));
+            SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0.25f, 1), new Vector2(0.74f, 1),
+                new Vector2(ColumnGap, -(ColumnTop + TutorialBubbleHeight)), new Vector2(-ColumnGap, -ColumnTop));
             UiSkin.StylePanel(_tutorialBubble, new Color(0.98f, 0.85f, 0.55f), 1f);
             _tutorialText = MakeText(_tutorialBubble.transform, "", 20);
             _tutorialText.color = new Color(0.15f, 0.12f, 0.08f);
@@ -783,6 +789,11 @@ namespace WakuseiKojocho.UnitySide
             }, 18);
             SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
             _tutorialAckLabel = _tutorialAckButton.GetComponentInChildren<TextMeshProUGUI>();
+            MakeTapThrough(_tutorialBubble, _tutorialAckButton.transform);
+            // 左右カラムの折りたたみ (▽/△)。開閉の状態は PlayerPrefs に持つ (GameUI.Columns.cs)
+            BuildColumnToggles(root);
+            // ヘッダーの惑星名をタップで命名 (GameUI.PlanetName.cs)
+            BuildPlanetNameUI(root);
 
             // 不在中レポート (オーバーレイ)
             _reportPanel = MakePanel(root, PanelColor);
@@ -1282,7 +1293,8 @@ namespace WakuseiKojocho.UnitySide
             if (s == null) return;
 
             // 振り分けは Core (CellTap.Resolve)。建設モードで採掘機を選んでいれば、鉱脈のタップは手掘りではなく設置
-            switch (CellTap.Resolve(s, cell, _attachPick.HasValue, _buildMode, _paletteKind))
+            var action = CellTap.Resolve(s, cell, _attachPick.HasValue, _buildMode, _paletteKind);
+            switch (action)
             {
                 case CellTapAction.Attach:
                     // 装飾品の装着モード: タップしたマスに付ける (採掘・手伝い・設置はしない)
@@ -1299,19 +1311,29 @@ namespace WakuseiKojocho.UnitySide
                     return;
                 }
                 case CellTapAction.TouchFacility:
+                case CellTapAction.TouchMinedVein:
                 {
-                    // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する (コンボにも数える)
+                    // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する
                     var fac = s.Facilities[cell];
                     _selectedCell = cell;
                     if (fac.Recipe.HasValue)
                     {
                         bool helped = FactorySim.HelpFacility(s, cell);
-                        if (helped) TapSystem.RegisterTapCombo(s);
                         bool maintained = FactorySim.MaintainFacility(s, cell);
                         PopFacilityTap(s, cell, helped, maintained); // 「≫ x2」「整備 満タン」(演出)
-                        if (helped) Sound(Sfx.Tap, ComboTier(TapSystem.ComboMultiplier(s))); // 手伝いもタップの音 (選んだだけならクリック音)
+                        if (helped) Sound(Sfx.Tap); // 手伝いもタップの音 (選んだだけならクリック音)
                     }
-                    NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
+                    if (action == CellTapAction.TouchMinedVein)
+                    {
+                        // 採掘機の載った鉱脈: 自動採取とは別に手掘りの分も入る (数字・粒・音は手掘りと同じ)。
+                        // 装飾品の抽選は TapMine の中で1回だけ引く (設備タップの抽選と二重にしない)
+                        var tap = TapSystem.TapMine(s, s.Veins[cell]);
+                        PopTap(cell, tap);
+                        PlayTapSound(tap);
+                        NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
+                        RefreshCellLabels();
+                    }
+                    else NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
                     RefreshInfo();
                     RefreshSelectionVisuals();
                     return;
@@ -1809,7 +1831,7 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
             // ヘッダー: 「惑星工場長」(固定) の右に惑星名、右端にクレジット・星のかけら・開拓データ (文言は従来の右カラムと同じ)
-            SetTextIfChanged(_planetText, PlanetSetup.DisplayName(s.PlanetIndex));
+            SetTextIfChanged(_planetText, PlanetSetup.DisplayName(s)); // 付けた名前があればそれ (タップで名前を付ける。GameUI.PlanetName.cs)
             RefreshBackdrop(s.PlanetIndex);
             SetTextIfChanged(_creditsText, $"{NumFormat.Jp(s.Credits)} Cr");
             SetTextIfChanged(_starsText, $"★{NumFormat.Jp(s.StarFragments)}");
@@ -1830,8 +1852,12 @@ namespace WakuseiKojocho.UnitySide
             if (_maintainAllButton != null)
                 _maintainAllButton.gameObject.SetActive(s.TotalPartsProduced >= FactorySim.AssemblerUnlockParts);
             _escapeButton.interactable = can;
+            // 「脱出する」は船の完成度 100% (脱出できる) になってから出す。確認中 (2段階目) は出したまま。
+            // 非表示の間は右カラムのレイアウトが詰める
+            bool showEscape = can || Time.time <= _escapeArmUntil;
+            if (_escapeButton.gameObject.activeSelf != showEscape) _escapeButton.gameObject.SetActive(showEscape);
             if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
-                _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
+                _escapeLabel.text = $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})";
         }
 
         /// <summary>
@@ -2201,7 +2227,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>脱出して着いた惑星の一言: 名前・生産の補正・専用部品・持ってきた開拓データ。</summary>
         internal static string ArrivalText(GameState s, double gained)
         {
-            var sb = new System.Text.StringBuilder($"{Glyph.Sparkle} 惑星「{PlanetSetup.DisplayName(s.PlanetIndex)}」に着いた！ 開拓データ +{NumFormat.Jp(gained)}");
+            var sb = new System.Text.StringBuilder($"{Glyph.Sparkle} 惑星「{PlanetSetup.DisplayName(s)}」に着いた！ 開拓データ +{NumFormat.Jp(gained)}");
             string trait = PlanetSetup.TraitText(s.PlanetIndex);
             if (trait.Length > 0) sb.Append($"  /  この惑星: {trait}");
             var parts = new List<string>();

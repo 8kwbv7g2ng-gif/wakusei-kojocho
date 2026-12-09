@@ -12,7 +12,12 @@ namespace WakuseiKojocho.Core
         /// <summary>設備の無い鉱脈の手掘り。</summary>
         MineVein,
         /// <summary>設備の選択 (生産設備なら手伝いと整備も)。</summary>
-        TouchFacility
+        TouchFacility,
+        /// <summary>
+        /// 採掘機の置かれた鉱脈: 設備の選択 (情報表示・手伝い・整備) に加えて、その鉱脈の手掘りも入る
+        /// (フェーズ1。自動採取とは別に、タップした分が上乗せされる)。
+        /// </summary>
+        TouchMinedVein
     }
 
     /// <summary>
@@ -26,7 +31,13 @@ namespace WakuseiKojocho.Core
         public static CellTapAction Resolve(GameState s, int cell, bool attachMode, bool buildMode, FacilityKind palette)
         {
             if (attachMode) return CellTapAction.Attach;
-            if (s.Facilities.ContainsKey(cell)) return CellTapAction.TouchFacility;
+            if (s.Facilities.TryGetValue(cell, out var fac))
+            {
+                // 採掘機の載った鉱脈は「選択 + 手掘り」。選択は従来どおりなので、情報表示・手伝い・整備とは競合しない
+                return fac.Kind == FacilityKind.Miner && s.Veins.ContainsKey(cell)
+                    ? CellTapAction.TouchMinedVein
+                    : CellTapAction.TouchFacility;
+            }
             if (s.Veins.ContainsKey(cell))
             {
                 // 採掘機を選んだ建設モードなら置く。ほかの設備を選んでいるとき (鉱脈には置けない) と

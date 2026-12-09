@@ -22,7 +22,7 @@
   - `ResourceCatalog.cs` — 資源40種とレシピの定義
   - `GameState.cs` — ゲーム状態
   - `FactorySim.cs` — グリッド工場の生産シミュレーション、出荷、開拓率、脱出（転生）
-  - `TapSystem.cs` — タップ強化・クリティカル・コンボ・星のかけら、オフライン進行、数値フォーマット
+  - `TapSystem.cs` — タップ強化・クリティカル・星のかけら、オフライン進行、数値フォーマット
   - `Achievements.cs` / `Profile.cs` — 実績16件の定義と判定、全スロット共通のプロフィール（生涯統計の差分集計）
 - `Assets/Scripts/Unity/` — Unity 側の入口（MonoBehaviour）。画面と演出はここから足す
   - 起動 → タイトル画面（`GameUI.Title.cs`）→ セーブスロット（3つ。`SaveSystem.cs`）→ 本編。実績のプロフィールは `ProfileStore.cs`（`profile.json`）

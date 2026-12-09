@@ -7,7 +7,7 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>効果音の種類 (鳴らす場面ごと)。</summary>
     public enum Sfx
     {
-        /// <summary>鉱脈のタップ (手掘り)。コンボの段 (0..3) で少しずつ高くなる。</summary>
+        /// <summary>鉱脈のタップ (手掘り)。1種類 (E5)。</summary>
         Tap,
         /// <summary>クリティカル (通常のタップより明るく強い)。</summary>
         Critical,
@@ -40,8 +40,8 @@ namespace WakuseiKojocho.UnitySide
         public const int SfxRate = 44100;
         /// <summary>BGM のサンプリング周波数 (柔らかい音だけなので低めにして、作る時間とメモリを抑える)。</summary>
         public const int BgmRate = 22050;
-        /// <summary>タップの段の数 (コンボの段 0..3。GameUI.ComboTier と同じ)。</summary>
-        public const int TapTiers = 4;
+        /// <summary>タップの音の高さ (MIDI。E5。フェーズ1でコンボの段による高さの変化はなくし、1種類にした)。</summary>
+        public const int TapMidi = 76;
 
         /// <summary>BGM のコード進行 (Am – F – C – G)。1つのコードの長さ (秒) とコードの数でループの長さが決まる。</summary>
         public const double BgmChordSeconds = 6.0;
@@ -63,13 +63,6 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>MIDI のノート番号 → 周波数 (A4 = 69 = 440Hz)。</summary>
         public static double MidiToHz(double midi) => 440.0 * Math.Pow(2.0, (midi - 69.0) / 12.0);
-
-        /// <summary>タップの音の高さ (MIDI)。段が上がるほど高い (E5 → G5 → A5 → C6 の五音音階)。</summary>
-        public static int TapMidi(int tier)
-        {
-            int[] notes = { 76, 79, 81, 84 };
-            return notes[Math.Max(0, Math.Min(notes.Length - 1, tier))];
-        }
 
         /// <summary>音の長さ (秒)。鳴らしすぎ防止の「いま鳴っている数」の見積もりにも使う。</summary>
         public static double SfxSeconds(Sfx id)
@@ -104,8 +97,8 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        /// <summary>効果音1つ分の波形 (モノラル、rate Hz)。tier はタップの段 (Tap のときだけ使う)。</summary>
-        public static float[] RenderSfx(Sfx id, int tier = 0, int rate = SfxRate)
+        /// <summary>効果音1つ分の波形 (モノラル、rate Hz)。</summary>
+        public static float[] RenderSfx(Sfx id, int rate = SfxRate)
         {
             var buf = new float[Math.Max(1, (int)Math.Round(SfxSeconds(id) * rate))];
             switch (id)
@@ -113,7 +106,7 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Tap:
                 {
                     // 短いポップ: 出だしだけ少し高い所から落ちる (ポッ)
-                    double hz = MidiToHz(TapMidi(tier));
+                    double hz = MidiToHz(TapMidi);
                     AddNote(buf, rate, 0, 0.02, hz * 1.5, 1.0, Wave.Sine, 0.002, 0.11, decayTau: 0.035, hzEnd: hz);
                     AddNote(buf, rate, 0, 0.02, hz * 0.5, 0.35, Wave.Triangle, 0.002, 0.08, decayTau: 0.03);
                     break;
@@ -491,8 +484,8 @@ namespace WakuseiKojocho.UnitySide
             EnsureListener();
             PrepareBgm();
             // よく鳴る短い音も先に作っておく (最初のタップで作る時間を待たせない)
-            for (int tier = 0; tier < SoundSynth.TapTiers; tier++) Clip(Sfx.Tap, tier);
-            Clip(Sfx.Click, 0);
+            Clip(Sfx.Tap);
+            Clip(Sfx.Click);
         }
 
         /// <summary>
@@ -509,26 +502,26 @@ namespace WakuseiKojocho.UnitySide
             if (listener == null) gameObject.AddComponent<AudioListener>();
         }
 
-        /// <summary>効果音を鳴らす。tier はタップの段 (0..3)。最初の音で BGM も鳴り始める。</summary>
-        public void Play(Sfx id, int tier = 0)
+        /// <summary>効果音を鳴らす。最初の音で BGM も鳴り始める。</summary>
+        public void Play(Sfx id)
         {
             Setup();
             StartBgm(); // 音を鳴らす = ユーザーの操作のあと
             if (_seSource == null || SeVolume <= 0f) return;
             if (!_gate.Allow(id, Time.unscaledTime, Time.frameCount)) return;
-            var clip = Clip(id, id == Sfx.Tap ? Math.Max(0, Math.Min(SoundSynth.TapTiers - 1, tier)) : 0);
+            var clip = Clip(id);
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
         }
 
         /// <summary>ユーザーが何か操作した (BGM を鳴らし始めてよい)。</summary>
         public void NotifyUserAction() => StartBgm();
 
-        private AudioClip Clip(Sfx id, int tier)
+        private AudioClip Clip(Sfx id)
         {
-            int key = (int)id * 8 + tier;
+            int key = (int)id;
             if (_clips.TryGetValue(key, out var clip)) return clip;
-            var data = SoundSynth.RenderSfx(id, tier, SoundSynth.SfxRate);
-            clip = AudioClip.Create($"sfx_{id}_{tier}", data.Length, 1, SoundSynth.SfxRate, false);
+            var data = SoundSynth.RenderSfx(id, SoundSynth.SfxRate);
+            clip = AudioClip.Create($"sfx_{id}", data.Length, 1, SoundSynth.SfxRate, false);
             if (clip != null) clip.SetData(data, 0);
             _clips[key] = clip;
             return clip;

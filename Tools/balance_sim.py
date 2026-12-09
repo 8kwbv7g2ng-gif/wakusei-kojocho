@@ -55,7 +55,12 @@ R = {
     "ColdHullPanel": ("Product", 650, {"IceWater": 2, "Aluminum": 1, "IronPlate": 2, "Bolt": 2}, 1),
     "HeatRocketPart": ("Product", 600, {"Titanium": 1, "Steel": 1, "FuelTank": 1, "Chip": 1, "Fuel": 2}, 1),
 }
-RATE = {"Raw": 0.5, "Material": 0.2, "Part": 0.1, "Product": 0.05}
+RATE = {"Raw": 1.0, "Material": 0.2, "Part": 0.1, "Product": 0.05}  # Raw はフェーズ1で 0.5 → 1.0
+
+# ---- タップと自動採取のつまみ (既定値 = C# の現行値。--phase1 で変更前後を比べる) ----
+TAP_COMBO_AVG = 1.0   # 連打中のコンボ倍率の平均 (フェーズ1でコンボ廃止 = 1.0。廃止前は 1.5)
+TAP_POWER_STEP = 0.5  # タップ強化 1Lv あたりのタップ量 (TapSystem.TapPowerPerLevel。フェーズ1で 1.0 → 0.5)
+TAPS_PER_SEC = 2.0    # 標準プレイヤーの連打速度
 MADE_BY = {}
 for rid, (tier, *_rest) in R.items():
     MADE_BY[rid] = {"Raw": "Miner", "Material": "Smelter", "Part": "Processor", "Product": "Assembler"}[tier]
@@ -102,6 +107,10 @@ class State:
         self.free_left = 0
         self.util_acc = {}  # recipe -> [実生産サイクル, 目標サイクル] (惑星ごとの稼働率集計)
         self.bought = {}    # kind -> その惑星で置いた基数
+        self.auto_raw = 0.0  # 採掘機が掘った原料の累計 (序盤の収入比較用)
+        self.tap_raw = 0.0   # 手掘りの累計
+        self.active_t = 0.0  # セッション中の累計秒
+        self.early = None    # 最初のアクティブ30分の (自動, 手掘り)
 
     def count(self, kind, recipe=None):
         return sum(1 for f in self.facilities if f["kind"] == kind and (recipe is None or f["recipe"] == recipe))
@@ -203,6 +212,8 @@ def produce(s, dt):
             s.inv[inp] -= n * cycles
         made = out * cycles
         s.inv[f["recipe"]] += made
+        if tier == "Raw":
+            s.auto_raw += made
         if tier == "Part":
             s.parts_produced += made
 
@@ -534,10 +545,15 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
             produce(s, dt * eff)
             ship(s, dt * eff)
         if in_session:
-            taps = 2.0 * dt
+            taps = TAPS_PER_SEC * dt
             s.total_taps += taps
-            power = (1 + s.tap_lv) * (1 + s.multi_lv)
-            s.inv["IronOre"] += taps * power * 1.5 * 1.45
+            power = (1 + TAP_POWER_STEP * s.tap_lv) * (1 + s.multi_lv)
+            mined = taps * power * TAP_COMBO_AVG * 1.45  # 1.45 = クリティカルの期待値 (5% で x10)
+            s.inv["IronOre"] += mined
+            s.tap_raw += mined
+            s.active_t += dt
+            if s.early is None and s.planet == 0 and s.active_t >= 30 * 60:
+                s.early = (s.auto_raw, s.tap_raw)
             for lv, req in [(1, 500), (2, 2500), (3, 10000), (4, 40000)]:
                 if s.total_taps >= req and s.multi_lv < lv:
                     cost = math.floor(250 * 6 ** (lv - 1))
@@ -686,9 +702,60 @@ def options(planets=6):
             cells.append(f"{tot:.1f}h" if hours is base else f"{tot:.1f}h ({(tot / btot - 1) * 100:+.0f}%)")
             print(f"| {name} | " + " | ".join(cells) + " |")
 
+def phase1_variant(**knobs):
+    """つまみを入れたときの (標準, ヘビー) の脱出時間リストと、惑星0の最初のアクティブ30分の (自動, 手掘り)。"""
+    g = globals()
+    raw = knobs.pop("RAW_RATE", None)
+    saved = {k: g[k] for k in knobs}
+    saved_rate = dict(RATE)
+    g.update(knobs)
+    if raw is not None:
+        RATE["Raw"] = raw
+    out = {}
+    for kind in SCHEDULES:
+        s = State()
+        hours = []
+        clock = SCHEDULES[kind][0] * 60.0
+        for p in range(4):
+            if p > 0:
+                reset_for_planet(s, p)
+            t = run_planet(s, SCHEDULES[kind], start_clock=clock)
+            if p == 0:
+                early = s.early
+            if t is None:
+                hours.append(None)
+                break
+            buy_tree(s, frontier_gain(s))
+            clock = (clock + t) % 86400.0
+            hours.append(t / 3600)
+        out[kind] = (hours, early)
+    g.update(saved)
+    RATE.clear(); RATE.update(saved_rate)
+    return out
+
+def phase1():
+    """フェーズ1 (自動化を主力に / タップを補助に) の変更前後の比較。"""
+    variants = {
+        "変更前 (コンボあり・採掘 0.5/s)": {"TAP_COMBO_AVG": 1.5, "RAW_RATE": 0.5, "TAP_POWER_STEP": 1.0},
+        "コンボ廃止のみ": {"TAP_COMBO_AVG": 1.0, "RAW_RATE": 0.5, "TAP_POWER_STEP": 1.0},
+    }
+    for raw in (1.0, 1.5, 2.0):
+        for step in (1.0, 0.5):
+            variants[f"採掘 {raw}/s・タップ強化 +{step}/Lv"] = {"TAP_COMBO_AVG": 1.0, "RAW_RATE": raw, "TAP_POWER_STEP": step}
+    print("| 案 | 序盤30分 自動:手掘り | 標準 惑星0 | 標準 0〜3 合計 | ヘビー 惑星0 | ヘビー 0〜3 合計 |")
+    print("|---|---|---|---|---|---|")
+    for name, knobs in variants.items():
+        r = phase1_variant(**dict(knobs))
+        (sh, early), (hh, _) = r["standard"], r["heavy"]
+        a, m = early
+        f = lambda hs: "未達" if None in hs else f"{sum(hs):.1f}h"
+        print(f"| {name} | {a:.0f} : {m:.0f} ({a / max(m, 1):.2f}) | {sh[0]:.1f}h | {f(sh)} | {hh[0]:.1f}h | {f(hh)} |")
+
 if __name__ == "__main__":
     import sys
-    if "--compare" in sys.argv:
+    if "--phase1" in sys.argv:
+        phase1()
+    elif "--compare" in sys.argv:
         compare()
     elif "--report" in sys.argv:
         report()

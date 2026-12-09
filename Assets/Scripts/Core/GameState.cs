@@ -86,11 +86,6 @@ namespace WakuseiKojocho.Core
         public bool TutorialAcknowledged;
         public bool EscapeExplained;
 
-        // コンボ (一時状態だがセーブ対象外でよい)
-        [NonSerialized] public double ComboTimer;     // 最後のタップからの経過秒
-        [NonSerialized] public double ComboDecayAcc;  // 減衰の端数蓄積
-        [NonSerialized] public int ComboCount;
-
         // 自動売却: 資源 -> 残す個数 (キーがあれば有効)。手動売却と同じ買取率で余剰を売る
         public Dictionary<ResourceId, double> AutoSellKeep = new Dictionary<ResourceId, double>();
         /// <summary>自動売却の残量 (全資源共通の既定値)。</summary>
@@ -126,6 +121,12 @@ namespace WakuseiKojocho.Core
         public double ShippedProductsAllTime;
         /// <summary>ごほうびゲージを発動した回数。版6以前は 0 (発動中のセーブだけ 1)。</summary>
         public int BoostActivations;
+
+        /// <summary>
+        /// プレイヤーが付けた惑星の名前 (惑星番号 → 名前)。無い惑星は既定の名前 (PlanetSetup.DisplayName(int))。
+        /// 脱出しても残る (惑星ごとに持つ)。書き換えは PlanetSetup.SetCustomName から。版8で追加。
+        /// </summary>
+        public Dictionary<int, string> CustomPlanetNames = new Dictionary<int, string>();
 
         // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
         [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
@@ -201,16 +202,14 @@ namespace WakuseiKojocho.Core
                 BoostSecondsLeft = BoostSecondsLeft,
                 EscapeCount = EscapeCount,
                 ShippedProductsAllTime = ShippedProductsAllTime,
-                BoostActivations = BoostActivations,
-                ComboTimer = ComboTimer,
-                ComboDecayAcc = ComboDecayAcc,
-                ComboCount = ComboCount
+                BoostActivations = BoostActivations
             };
             foreach (var kv in Inventory) c.Inventory[kv.Key] = kv.Value;
             foreach (var kv in Veins) c.Veins[kv.Key] = kv.Value;
             foreach (var kv in StarUpgrades) c.StarUpgrades[kv.Key] = kv.Value;
             foreach (var kv in FrontierUpgrades) c.FrontierUpgrades[kv.Key] = kv.Value;
             foreach (var kv in ManualCounts) c.ManualCounts[kv.Key] = kv.Value;
+            foreach (var kv in CustomPlanetNames) c.CustomPlanetNames[kv.Key] = kv.Value;
             foreach (var kv in AutoSellKeep) c.AutoSellKeep[kv.Key] = kv.Value;
             foreach (var kv in NetRates) c.NetRates[kv.Key] = kv.Value;
             foreach (var kv in OrnamentInventory) c.OrnamentInventory[kv.Key] = kv.Value;

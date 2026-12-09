@@ -28,27 +28,26 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>効果音を鳴らす (音の部品が無ければ何もしない)。</summary>
-        private void Sound(Sfx id, int tier = 0)
+        private void Sound(Sfx id)
         {
-            if (_audio != null) _audio.Play(id, tier);
+            if (_audio != null) _audio.Play(id);
         }
 
         /// <summary>MakeButton のボタン共通: ごく小さいクリック音 (同じ操作でほかの音が鳴ったら鳴らない。SfxGate)。</summary>
         private void OnAnyButtonClicked() => Sound(Sfx.Click);
 
         /// <summary>
-        /// 鉱脈のタップの音。クリティカルは明るい音、それ以外はコンボの段で高さが上がる。星のかけらはキラキラを重ねる。
+        /// 鉱脈のタップの音。クリティカルは明るい音、それ以外は1種類のタップ音 (コンボ廃止で段の高さ変化はなくした)。
+        /// 星のかけらはキラキラを重ねる。
         /// </summary>
         private void PlayTapSound(TapResult tap)
         {
-            var (id, tier) = TapSoundFor(tap.IsCritical, tap.ComboMultiplier);
-            Sound(id, tier);
+            Sound(TapSoundFor(tap.IsCritical));
             if (tap.GotStarFragment) Sound(Sfx.Star);
         }
 
-        /// <summary>タップの音の種類と段 (クリティカル → Critical、それ以外 → Tap とコンボの段 0..3)。</summary>
-        internal static (Sfx id, int tier) TapSoundFor(bool critical, double comboMultiplier)
-            => critical ? (Sfx.Critical, 0) : (Sfx.Tap, ComboTier(comboMultiplier));
+        /// <summary>タップの音の種類 (クリティカル → Critical、それ以外 → Tap)。</summary>
+        internal static Sfx TapSoundFor(bool critical) => critical ? Sfx.Critical : Sfx.Tap;
 
         /// <summary>
         /// 購入ボタンを押した前後の所持 (クレジット・星のかけら・開拓データ) から、買えたか (どれかが減った) を見る。
@@ -94,7 +93,7 @@ namespace WakuseiKojocho.UnitySide
             if (Time.unscaledTime - _sePreviewAt >= SePreviewInterval || _sePreviewAt < 0f)
             {
                 _sePreviewAt = Time.unscaledTime;
-                Sound(Sfx.Tap, 1);
+                Sound(Sfx.Tap);
             }
         }
 

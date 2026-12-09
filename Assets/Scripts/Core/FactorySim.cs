@@ -253,7 +253,7 @@ namespace WakuseiKojocho.Core
         public const double HelpDurationSeconds = 10.0;
 
         /// <summary>
-        /// 設備をタップして「手伝う」: その設備が10秒間 x2 で動く (コンボ最大時は x2.5)。
+        /// 設備をタップして「手伝う」: その設備が10秒間 x2 で動く。
         /// 重ねがけはしない (発動中は再発動できない)。戻り値は発動したかどうか。
         /// </summary>
         public static bool HelpFacility(GameState s, int cell)
@@ -268,7 +268,7 @@ namespace WakuseiKojocho.Core
         public static double HelpMultiplier(GameState s, PlacedFacility f)
         {
             if (f.HelpSecondsLeft <= 0) return 1.0;
-            return TapSystem.ComboMultiplier(s) >= 2.0 ? 2.5 : 2.0;
+            return 2.0;
         }
 
         /// <summary>
@@ -762,6 +762,52 @@ namespace WakuseiKojocho.Core
             int last = PlanetNames.Length - 1;
             if (planetIndex <= last) return PlanetNames[Math.Max(0, planetIndex)];
             return $"{PlanetNames[last]} {Roman(planetIndex - last + 1)}";
+        }
+
+        /// <summary>プレイヤーが付ける惑星の名前の最大の長さ (文字数)。ヘッダーとスロット一覧に収まる長さ。</summary>
+        public const int MaxCustomNameLength = 12;
+
+        /// <summary>
+        /// 画面に出す惑星名 (いる惑星)。プレイヤーが名前を付けていればそれ、無ければ既定の名前 (<see cref="DisplayName(int)"/>)。
+        /// </summary>
+        public static string DisplayName(GameState s) => DisplayName(s, s.PlanetIndex);
+
+        /// <summary>惑星 planetIndex の画面に出す名前 (付けた名前があればそれ)。</summary>
+        public static string DisplayName(GameState s, int planetIndex)
+            => s != null && s.CustomPlanetNames.TryGetValue(planetIndex, out var n) && !string.IsNullOrEmpty(n)
+                ? n
+                : DisplayName(planetIndex);
+
+        /// <summary>
+        /// 入力された名前を整える: 前後の空白・改行などの制御文字・リッチテキストの山かっこ (&lt; &gt;) を除き、
+        /// <see cref="MaxCustomNameLength"/> 文字までに切る (サロゲートペアの途中では切らない)。
+        /// </summary>
+        public static string SanitizeName(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            var sb = new System.Text.StringBuilder(raw.Length);
+            foreach (char c in raw)
+            {
+                if (char.IsControl(c) || c == '<' || c == '>') continue;
+                sb.Append(c);
+            }
+            string t = sb.ToString().Trim();
+            var info = new System.Globalization.StringInfo(t);
+            if (info.LengthInTextElements > MaxCustomNameLength) t = info.SubstringByTextElements(0, MaxCustomNameLength).TrimEnd();
+            return t;
+        }
+
+        /// <summary>
+        /// 惑星に名前を付ける。整えた結果が空か既定の名前と同じなら、付けた名前を消して既定の名前に戻す。
+        /// 戻り値は設定後に画面に出る名前。
+        /// </summary>
+        public static string SetCustomName(GameState s, int planetIndex, string raw)
+        {
+            if (planetIndex < 0) return DisplayName(0);
+            string name = SanitizeName(raw);
+            if (name.Length == 0 || name == DisplayName(planetIndex)) s.CustomPlanetNames.Remove(planetIndex);
+            else s.CustomPlanetNames[planetIndex] = name;
+            return DisplayName(s, planetIndex);
         }
 
         private static string Roman(int n)
