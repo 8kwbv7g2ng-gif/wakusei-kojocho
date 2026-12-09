@@ -52,7 +52,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(FactorySim.ExclusivePartShare, s.PlanetExclusiveShare, 6);
             Assert.Equal(900, s.ShippedRocketParts); // 出荷済みはそのまま
             var d = SaveFormat.ToData(s);
-            Assert.Equal(6, d.version);
+            Assert.True(d.version >= 6); // 確定値の欄を持つ版 (今の版) で書く
             Assert.Equal(SaveFormat.CurrentVersion, d.version);
             Assert.Equal(s.PlanetShipBase, d.planetShipBase, 6);
             Assert.Equal(s.PlanetExclusiveShare, d.planetExclusiveShare, 6);

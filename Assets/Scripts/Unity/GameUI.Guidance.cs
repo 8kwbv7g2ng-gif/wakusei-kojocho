@@ -134,21 +134,23 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>Esc / 戻るボタン1回でやること (上から1つだけ)。</summary>
         internal enum BackAction
         {
-            CloseQuitDialog, CloseReport, CloseUpgrade, CloseOrnaments, // ① 開いているパネルを閉じる
+            CloseQuitDialog, CloseSharedPanel, CloseReport, CloseUpgrade, CloseOrnaments, // ① 開いているパネルを閉じる
             CancelBuildMode, CancelAttach, CancelConfirm, HideCursor,    // ② モードを解除する
             AskQuit,                                             // ③ 終了の確認を出す
             None                                                 // 終了できない環境 (WebGL・iOS) で何も開いていない
         }
 
         /// <summary>
-        /// Esc / 戻るの階層: ① パネル (終了の確認・不在中レポート・アップグレード・装飾品) を閉じる
+        /// Esc / 戻るの階層: ① パネル (終了の確認・設定/実績・不在中レポート・アップグレード・装飾品) を閉じる
         /// → ② 配置モード・装飾品の装着モード・撤去や脱出の確認待ち・キーボードのカーソルを解除 → ③ 終了の確認を出す。
+        /// 設定と実績のパネルはほかのパネルより手前に出るので、終了の確認の次に閉じる。
         /// </summary>
         internal static BackAction ResolveBack(bool quitDialogOpen, bool reportOpen, bool upgradeOpen,
             bool buildMode, bool confirmArmed, bool cursorVisible, bool quitSupported,
-            bool ornamentPanelOpen = false, bool attachMode = false)
+            bool ornamentPanelOpen = false, bool attachMode = false, bool sharedPanelOpen = false)
         {
             if (quitDialogOpen) return BackAction.CloseQuitDialog;
+            if (sharedPanelOpen) return BackAction.CloseSharedPanel;
             if (reportOpen) return BackAction.CloseReport;
             if (upgradeOpen) return BackAction.CloseUpgrade;
             if (ornamentPanelOpen) return BackAction.CloseOrnaments;
@@ -170,12 +172,13 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>Esc (PC) / 戻るボタン (Android。旧 Input Manager では Esc として届く)。</summary>
         private void OnEscapeKey()
         {
-            bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil || IsResetArmed;
+            bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil;
             switch (ResolveBack(IsQuitDialogOpen(), _reportPanel != null && _reportPanel.activeSelf,
                         _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported(),
-                        IsOrnamentPanelOpen(), IsAttachMode))
+                        IsOrnamentPanelOpen(), IsAttachMode, IsSharedPanelOpen()))
             {
                 case BackAction.CloseQuitDialog: _quitPanel.SetActive(false); break;
+                case BackAction.CloseSharedPanel: CloseTopSharedPanel(); break;
                 case BackAction.CloseReport: _reportPanel.SetActive(false); break;
                 case BackAction.CloseUpgrade: _upgradePanel.SetActive(false); break;
                 case BackAction.CloseOrnaments: _ornamentPanel.SetActive(false); break;
@@ -183,7 +186,6 @@ namespace WakuseiKojocho.UnitySide
                 case BackAction.CancelAttach: CancelAttach(); break;
                 case BackAction.CancelConfirm:
                     CancelRemoveArm();
-                    CancelResetArm();
                     _escapeArmUntil = -1;
                     ShowBanner("確認を取り消した", 1.5f);
                     break;
@@ -224,7 +226,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void QuitGame()
         {
-            if (State != null) SaveSystem.Save(State);
+            if (bootstrap != null) bootstrap.SaveNow(); // 遊んでいるスロットとプロフィール (タイトル画面では何もしない)
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else

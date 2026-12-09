@@ -41,6 +41,48 @@ namespace WakuseiKojocho.Core
         public static int LevelOf(GameState s, string id)
             => s.FrontierUpgrades.TryGetValue(id, out var lv) ? lv : 0;
 
+        /// <summary>全項目を最大まで買ったときの段の合計 (実績「開拓ツリーを買い切る」)。</summary>
+        public static int TotalLevels
+        {
+            get
+            {
+                int n = 0;
+                foreach (var node in Nodes) n += node.MaxLevel;
+                return n;
+            }
+        }
+
+        /// <summary>買った段の合計 (各項目は最大で頭打ち)。s が null なら 0。</summary>
+        public static int LevelsBought(GameState s)
+        {
+            if (s == null) return 0;
+            int n = 0;
+            foreach (var node in Nodes) n += Math.Min(node.MaxLevel, Math.Max(0, LevelOf(s, node.Id)));
+            return n;
+        }
+
+        /// <summary>
+        /// ツリーに使った開拓データの合計 (買った段の価格をいまの価格表で足す)。s が null なら 0。
+        /// 価格を改める前に買った段も、いまの価格で数える (表示用の目安)。
+        /// </summary>
+        public static double DataSpent(GameState s)
+        {
+            if (s == null) return 0;
+            double sum = 0;
+            foreach (var node in Nodes)
+            {
+                int lv = Math.Min(node.MaxLevel, Math.Max(0, LevelOf(s, node.Id)));
+                for (int i = 0; i < lv && i < node.Costs.Length; i++) sum += node.Costs[i];
+            }
+            return sum;
+        }
+
+        /// <summary>
+        /// そのデータでこれまでに得た開拓データ (手持ち + ツリーに使った分)。開拓データは脱出でだけ増え、ツリーでだけ減るので、
+        /// 足せば累計になる (タイトル画面のスロット一覧)。s が null なら 0。
+        /// </summary>
+        public static double DataEarned(GameState s) => s == null ? 0 : Math.Max(0, s.FrontierData) + DataSpent(s);
+
         /// <summary>次のレベルの価格。最大レベルなら -1。</summary>
         public static double NextCost(GameState s, Node node)
         {

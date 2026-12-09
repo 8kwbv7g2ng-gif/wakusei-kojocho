@@ -493,6 +493,7 @@ namespace WakuseiKojocho.Core
                     shippedSink[def.Id] = (shippedSink.TryGetValue(def.Id, out var sh0) ? sh0 : 0) + ship;
                 earned += ship * def.SellPrice;
                 s.TotalShippedProducts += ship;
+                s.ShippedProductsAllTime += ship; // 脱出しても戻らない通算 (実績・生涯統計用)
                 s.AddShipped(def.Id, ship); // 船の部品なら開拓率の分子に足す (それ以外は何もしない)
                 budget -= ship;
                 if (budget <= 0) break;
@@ -676,6 +677,7 @@ namespace WakuseiKojocho.Core
             double gain = EscapeGainPreview(s);
             s.FrontierData += gain;
             s.PlanetIndex++;
+            s.EscapeCount++; // このデータの通算 (実績・生涯統計用。脱出しても減らない)
             s.Inventory.Clear();
             Ornaments.ReturnAll(s); // 装飾品は手持ちに戻して次の惑星へ持っていく
             PlayBoost.Clear(s);     // ブーストの対象マスは消える (ゲージは持ち越す)

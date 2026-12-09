@@ -24,15 +24,19 @@ namespace WakuseiKojocho.Core
     ///      途中の惑星の目標は、読み込んだ後の最初の判定で届いているものがまとめて達成になる (報酬も出る)
     ///   6: 船の必要数の確定値 (基準と専用部品の割合) を追加。版5以前は読み込み時に「現行の式で求めた値」を確定値にする
     ///      (今プレイ中の惑星の必要数は、読み込んだ日の値で固定される。出荷済みの数はそのまま)
+    ///   7: このデータの通算 (脱出した回数・製品の出荷の通算・ごほうびゲージの発動回数) を追加。実績と生涯統計 (Profile) が使う。
+    ///      版6以前は分かる範囲で埋める: 脱出した回数 = 惑星番号 (惑星を進めるのは脱出だけ)、出荷の通算 = この惑星の出荷数
+    ///      (前の惑星の分は残っていない)、発動回数 = 0 (発動中なら 1)
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
         /// 版4より前: 確定ドロップの状態を、持っている装飾品とタップ累計から作る。
         /// 版6より前 (と、確定値の欠けたセーブ): 船の必要数を現行の式で確定する。
+        /// 版7より前: このデータの通算 (脱出した回数・製品の出荷の通算・ゲージの発動回数) を分かる範囲で埋める。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
@@ -47,6 +51,12 @@ namespace WakuseiKojocho.Core
             }
             if (savedVersion < 5 && s.PlanetIndex >= 1) s.SeenHints.Add(OneTimeHints.FirstEscape);
             if (savedVersion < 6 || s.PlanetShipBase <= 0 || s.PlanetExclusiveShare <= 0) PlanetSetup.LockShipRequirement(s);
+            if (savedVersion < 7)
+            {
+                s.EscapeCount = Math.Max(s.EscapeCount, s.PlanetIndex);
+                s.ShippedProductsAllTime = Math.Max(s.ShippedProductsAllTime, s.TotalShippedProducts);
+                if (s.BoostCell >= 0) s.BoostActivations = Math.Max(s.BoostActivations, 1);
+            }
             return CurrentVersion;
         }
 

@@ -119,6 +119,14 @@ namespace WakuseiKojocho.Core
         public int BoostCell = -1;
         public double BoostSecondsLeft;
 
+        // 版7: このデータ (スロット) の通算。脱出しても減らない。実績と生涯統計 (Profile) の集計に使う
+        /// <summary>このデータで脱出した回数。版6以前は惑星番号から求める (惑星を進めるのは脱出だけ)。</summary>
+        public int EscapeCount;
+        /// <summary>製品の出荷の通算 (TotalShippedProducts は惑星ごとで、脱出で 0 に戻る)。版6以前はこの惑星の出荷数から始める。</summary>
+        public double ShippedProductsAllTime;
+        /// <summary>ごほうびゲージを発動した回数。版6以前は 0 (発動中のセーブだけ 1)。</summary>
+        public int BoostActivations;
+
         // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
         [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
 
@@ -191,6 +199,9 @@ namespace WakuseiKojocho.Core
                 SeenHints = new HashSet<string>(SeenHints),
                 BoostCell = BoostCell,
                 BoostSecondsLeft = BoostSecondsLeft,
+                EscapeCount = EscapeCount,
+                ShippedProductsAllTime = ShippedProductsAllTime,
+                BoostActivations = BoostActivations,
                 ComboTimer = ComboTimer,
                 ComboDecayAcc = ComboDecayAcc,
                 ComboCount = ComboCount

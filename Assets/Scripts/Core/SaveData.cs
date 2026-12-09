@@ -67,6 +67,10 @@ namespace WakuseiKojocho.Core
         // 版6: この惑星を始めた時点で確定した船の必要数 (基準) と専用部品の割合。版5以前は読み込み時に現行の式で確定する
         public double planetShipBase;
         public double planetExclusiveShare;
+        // 版7: このデータの通算 (脱出しても減らない。実績と生涯統計の集計用)。版6以前は SaveFormat.Migrate で埋める
+        public int escapeCount;
+        public double shippedProductsAllTime;
+        public int boostActivations;
     }
 
     public static partial class SaveFormat
@@ -103,7 +107,10 @@ namespace WakuseiKojocho.Core
                 boostSecondsLeft = s.BoostSecondsLeft,
                 ornamentTaps = s.OrnamentTaps,
                 hasFoundOrnament = s.HasFoundOrnament,
-                ornamentHintShown = s.OrnamentHintShown
+                ornamentHintShown = s.OrnamentHintShown,
+                escapeCount = s.EscapeCount,
+                shippedProductsAllTime = s.ShippedProductsAllTime,
+                boostActivations = s.BoostActivations
             };
             foreach (var kv in s.AutoSellKeep) d.autoSell.Add(new AutoSellEntry { id = (int)kv.Key, keep = kv.Value });
             foreach (var kv in s.Inventory) d.inventory.Add(new InvEntry { id = (int)kv.Key, amount = kv.Value });
@@ -161,7 +168,10 @@ namespace WakuseiKojocho.Core
                 BoostSecondsLeft = d.boostSecondsLeft,
                 OrnamentTaps = d.ornamentTaps,
                 HasFoundOrnament = d.hasFoundOrnament,
-                OrnamentHintShown = d.ornamentHintShown
+                OrnamentHintShown = d.ornamentHintShown,
+                EscapeCount = d.escapeCount,
+                ShippedProductsAllTime = d.shippedProductsAllTime,
+                BoostActivations = d.boostActivations
             };
             if (d.autoSell != null) foreach (var e in d.autoSell) s.AutoSellKeep[(ResourceId)e.id] = e.keep;
             if (d.inventory != null) foreach (var e in d.inventory) s.Inventory[(ResourceId)e.id] = e.amount;
