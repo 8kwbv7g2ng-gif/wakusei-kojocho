@@ -122,6 +122,12 @@ namespace WakuseiKojocho.Core
         /// <summary>ごほうびゲージを発動した回数。版6以前は 0 (発動中のセーブだけ 1)。</summary>
         public int BoostActivations;
 
+        /// <summary>
+        /// プレイヤーが付けた惑星の名前 (惑星番号 → 名前)。無い惑星は既定の名前 (PlanetSetup.DisplayName(int))。
+        /// 脱出しても残る (惑星ごとに持つ)。書き換えは PlanetSetup.SetCustomName から。版8で追加。
+        /// </summary>
+        public Dictionary<int, string> CustomPlanetNames = new Dictionary<int, string>();
+
         // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
         [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
 
@@ -203,6 +209,7 @@ namespace WakuseiKojocho.Core
             foreach (var kv in StarUpgrades) c.StarUpgrades[kv.Key] = kv.Value;
             foreach (var kv in FrontierUpgrades) c.FrontierUpgrades[kv.Key] = kv.Value;
             foreach (var kv in ManualCounts) c.ManualCounts[kv.Key] = kv.Value;
+            foreach (var kv in CustomPlanetNames) c.CustomPlanetNames[kv.Key] = kv.Value;
             foreach (var kv in AutoSellKeep) c.AutoSellKeep[kv.Key] = kv.Value;
             foreach (var kv in NetRates) c.NetRates[kv.Key] = kv.Value;
             foreach (var kv in OrnamentInventory) c.OrnamentInventory[kv.Key] = kv.Value;

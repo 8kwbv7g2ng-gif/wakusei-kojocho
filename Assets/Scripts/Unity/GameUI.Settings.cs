@@ -7,6 +7,7 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// 右カラムの下端 (設定のフッター): バージョン表示と「設定」「実績」「タイトルに戻る」。
+    /// フェーズ1から3つはアイコンだけのボタン (歯車・トロフィー・ドア。UiIcons)。右カラムをたたんでいるときは帯の下端に縦に並べる。
     /// バージョンは「どの版で起きた問題か」を報告で分かるようにするため、常に小さく出す。
     /// 「セーブを消して最初から」(PR #24) は、セーブがスロットごとになったので廃止した
     /// (最初からやり直すのはタイトル画面の「はじめから」、データを消すのはスロット一覧の「消す」)。
@@ -41,7 +42,7 @@ namespace WakuseiKojocho.UnitySide
             version.color = DimTextColor;
             version.raycastTarget = false;
 
-            // 3つ並べる (右カラムの幅で1つ約 137。長い文言は1行のまま縮める)
+            // 3つ横に並べる (右カラムの幅で1つ約 137 x 44。文字のボタンだった頃の 137 x 32 より大きい)
             var row = new GameObject("FooterButtons", typeof(RectTransform));
             row.transform.SetParent(right, false);
             var layout = row.AddComponent<HorizontalLayoutGroup>();
@@ -51,11 +52,32 @@ namespace WakuseiKojocho.UnitySide
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = true;
             var le = row.AddComponent<LayoutElement>();
-            le.minHeight = 32;
-            le.preferredHeight = 32;
-            FitOneLine(MakeButton(row.transform, "設定", CellColor, OpenSettingsPanel, 14, 32), 10, 14);
-            FitOneLine(MakeButton(row.transform, "実績", CellColor, OpenAchievementsPanel, 14, 32), 10, 14);
-            FitOneLine(MakeButton(row.transform, "タイトルに戻る", CellColor, OnReturnToTitlePressed, 14, 32), 10, 14);
+            le.minHeight = FooterIconHeight;
+            le.preferredHeight = FooterIconHeight;
+            AddFooterIcons(row.transform, FooterIconHeight);
+        }
+
+        private const float FooterIconHeight = 44f;
+
+        /// <summary>設定 (歯車)・実績 (トロフィー)・タイトルに戻る (ドア) のアイコンボタンを parent に足す。</summary>
+        private void AddFooterIcons(Transform parent, float height)
+        {
+            MakeIconButton(parent, UiIcons.Gear(), "Settings", OpenSettingsPanel, height);
+            MakeIconButton(parent, UiIcons.Trophy(), "Achievements", OpenAchievementsPanel, height);
+            MakeIconButton(parent, UiIcons.Door(), "ReturnToTitle", OnReturnToTitlePressed, height);
+        }
+
+        /// <summary>アイコンだけのボタン (ピル型の地に、ボタンの高さの 70% のアイコンを真ん中に)。</summary>
+        private Button MakeIconButton(Transform parent, Sprite icon, string name, UnityEngine.Events.UnityAction onClick, float height)
+        {
+            var btn = MakeButton(parent, "", CellColor, onClick, 14, height);
+            btn.gameObject.name = name + "Button";
+            float inset = height * 0.15f;
+            var img = MakeImage(btn.transform, "Icon", icon, UiSkin.TealLight, Vector2.zero, Vector2.one);
+            var rt = (RectTransform)img.transform;
+            rt.offsetMin = new Vector2(inset, inset);
+            rt.offsetMax = new Vector2(-inset, -inset);
+            return btn;
         }
 
         /// <summary>
@@ -101,6 +123,7 @@ namespace WakuseiKojocho.UnitySide
             foreach (var panel in new[] { _upgradePanel, _reportPanel, _ornamentPanel, _quitPanel })
                 if (panel != null) panel.SetActive(false);
             HideTooltip();
+            CloseNamePanel();
             ClearFx(); // 前のデータのタップの数字・光を残さない
             _gridDirty = true;
             _saveTimer = 15f;

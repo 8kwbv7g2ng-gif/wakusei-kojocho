@@ -18,7 +18,7 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること。
-    ///   割り当てが無ければ Resources/Fonts/MPLUSRounded1c-Regular.ttf から実行時に作る (GameUI.Font.cs)
+    ///   割り当てが無ければ Resources/Fonts/DotGothic16-Regular.ttf から実行時に作る (GameUI.Font.cs)
     /// - UI の記号は Glyph (！ ≫ ↑ ★) と ◆ ← → ＋ だけを使う。どれも JIS X 0208 の文字なので
     ///   日本語フォントのアセットに入る (⚠ ⚡ ✨ ⬆ のような絵文字系の記号は豆腐になるので使わない)。
     ///   例外はアップグレード行の「—」(U+2014)。JIS の文字一覧によっては U+2015 になっているので、
@@ -792,6 +792,8 @@ namespace WakuseiKojocho.UnitySide
             MakeTapThrough(_tutorialBubble, _tutorialAckButton.transform);
             // 左右カラムの折りたたみ (▽/△)。開閉の状態は PlayerPrefs に持つ (GameUI.Columns.cs)
             BuildColumnToggles(root);
+            // ヘッダーの惑星名をタップで命名 (GameUI.PlanetName.cs)
+            BuildPlanetNameUI(root);
 
             // 不在中レポート (オーバーレイ)
             _reportPanel = MakePanel(root, PanelColor);
@@ -1829,7 +1831,7 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null) return;
             // ヘッダー: 「惑星工場長」(固定) の右に惑星名、右端にクレジット・星のかけら・開拓データ (文言は従来の右カラムと同じ)
-            SetTextIfChanged(_planetText, PlanetSetup.DisplayName(s.PlanetIndex));
+            SetTextIfChanged(_planetText, PlanetSetup.DisplayName(s)); // 付けた名前があればそれ (タップで名前を付ける。GameUI.PlanetName.cs)
             RefreshBackdrop(s.PlanetIndex);
             SetTextIfChanged(_creditsText, $"{NumFormat.Jp(s.Credits)} Cr");
             SetTextIfChanged(_starsText, $"★{NumFormat.Jp(s.StarFragments)}");
@@ -2225,7 +2227,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>脱出して着いた惑星の一言: 名前・生産の補正・専用部品・持ってきた開拓データ。</summary>
         internal static string ArrivalText(GameState s, double gained)
         {
-            var sb = new System.Text.StringBuilder($"{Glyph.Sparkle} 惑星「{PlanetSetup.DisplayName(s.PlanetIndex)}」に着いた！ 開拓データ +{NumFormat.Jp(gained)}");
+            var sb = new System.Text.StringBuilder($"{Glyph.Sparkle} 惑星「{PlanetSetup.DisplayName(s)}」に着いた！ 開拓データ +{NumFormat.Jp(gained)}");
             string trait = PlanetSetup.TraitText(s.PlanetIndex);
             if (trait.Length > 0) sb.Append($"  /  この惑星: {trait}");
             var parts = new List<string>();

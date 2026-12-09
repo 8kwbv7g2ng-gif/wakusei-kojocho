@@ -27,10 +27,12 @@ namespace WakuseiKojocho.Core
     ///   7: このデータの通算 (脱出した回数・製品の出荷の通算・ごほうびゲージの発動回数) を追加。実績と生涯統計 (Profile) が使う。
     ///      版6以前は分かる範囲で埋める: 脱出した回数 = 惑星番号 (惑星を進めるのは脱出だけ)、出荷の通算 = この惑星の出荷数
     ///      (前の惑星の分は残っていない)、発動回数 = 0 (発動中なら 1)
+    ///   8: プレイヤーが付けた惑星の名前 (惑星ごと) を追加 (フェーズ1)。版7以前には欄が無く、全部既定の名前
+    ///      (プロメテウス／グレイシア／ヴォルカン／テンペスト…) で読むので変換は要らない
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。

@@ -9,12 +9,12 @@ namespace WakuseiKojocho.UnitySide
     /// 日本語フォントの実行時フォールバック。
     ///
     /// インスペクターで fontAsset が割り当てられていればそれを使い、ここでは何もしない (手作業のシーンはこれまでどおり)。
-    /// 割り当てが無いとき (CI が組み立てたシーンなど) は Resources/Fonts/MPLUSRounded1c-Regular.ttf を読み込み、
+    /// 割り当てが無いとき (CI が組み立てたシーンなど) は Resources/Fonts/DotGothic16-Regular.ttf を読み込み、
     /// TMP の動的フォントアセットをその場で作って fontAsset に入れる。
     ///
     /// 文字の範囲: 動的 (Dynamic) アセットなので、画面に出た文字をその都度フォントから取り出してアトラスに足す。
-    /// JIS X 0208 の文字はフォント (M PLUS Rounded 1c) が持っているので、7000 字を起動時に焼かずに全部出せる。
-    /// UI の記号 (Glyph の ！ ≫ ↑ ★ と ◆ ← → ＋、アップグレード行の — U+2014) だけは起動時に先に入れ、
+    /// JIS X 0208 の文字はフォント (DotGothic16。SIL OFL 1.1、ライセンス文は同じフォルダの DotGothic16-OFL.txt) が持っているので、7000 字を起動時に焼かずに全部出せる。
+    /// UI の記号 (Glyph の ！ ≫ ↑ ★ と ◆ ← → ＋、アップグレード行の — U+2014、カラムの開閉の ▽ △) だけは起動時に先に入れ、
     /// フォントに無い字があれば警告を出す (豆腐になる字を開発中に気づけるように)。
     ///
     /// フォントのファイルが無いときは警告だけ出して TMP の既定フォントのまま進む (落ちない・ビルドも止めない)。
@@ -22,8 +22,8 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class GameUI
     {
-        /// <summary>Resources からの読み込みパス (拡張子なし)。Assets/Resources/Fonts/MPLUSRounded1c-Regular.ttf を置く。</summary>
-        public const string FallbackFontPath = "Fonts/MPLUSRounded1c-Regular";
+        /// <summary>Resources からの読み込みパス (拡張子なし)。Assets/Resources/Fonts/DotGothic16-Regular.ttf を置く (フェーズ1で M PLUS Rounded 1c から変更)。</summary>
+        public const string FallbackFontPath = "Fonts/DotGothic16-Regular";
 
         /// <summary>UI が使う記号。起動時にアトラスへ先に入れておく。</summary>
         public const string UiSymbols = "！≫↑★◆←→＋—▽△";
@@ -66,7 +66,7 @@ namespace WakuseiKojocho.UnitySide
                     Debug.LogWarning("[GameUI] 日本語フォントからフォントアセットを作れなかった。TMP の既定フォントのまま続ける");
                     return null;
                 }
-                asset.name = "MPLUSRounded1c-Regular (runtime)";
+                asset.name = "DotGothic16-Regular (runtime)";
 
                 if (!asset.TryAddCharacters(UiSymbols, out string missing) && !string.IsNullOrEmpty(missing))
                     Debug.LogWarning("[GameUI] 日本語フォントに無い記号がある (豆腐になる): " + missing);

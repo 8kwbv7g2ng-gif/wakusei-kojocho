@@ -23,10 +23,13 @@ namespace WakuseiKojocho.Core
         public readonly double FrontierEarned;
         /// <summary>最後に保存した時刻 (Unix 秒。分からなければ 0)。</summary>
         public readonly long LastSavedUnix;
+        /// <summary>いる惑星の名前 (プレイヤーが付けた名前があればそれ。版8)。</summary>
+        public readonly string PlanetName;
 
         private SlotSummary(int slot, bool hasData, bool readable, int planet, double development,
-            double frontierEarned, long lastSavedUnix)
+            double frontierEarned, long lastSavedUnix, string planetName = null)
         {
+            PlanetName = string.IsNullOrEmpty(planetName) ? PlanetSetup.DisplayName(Math.Max(0, planet)) : planetName;
             Slot = slot;
             HasData = hasData;
             Readable = readable;
@@ -48,14 +51,14 @@ namespace WakuseiKojocho.Core
             => s == null
                 ? Unreadable(slot, lastSavedUnix)
                 : new SlotSummary(slot, true, true, s.PlanetIndex, FactorySim.DevelopmentRate(s),
-                    FrontierTree.DataEarned(s), lastSavedUnix);
+                    FrontierTree.DataEarned(s), lastSavedUnix, PlanetSetup.DisplayName(s, Math.Max(0, s.PlanetIndex)));
 
         /// <summary>確認の文面に入れる短い概要: 「惑星2 ヴォルカン・船の完成度 45%」(空き・読めないときはそう言う)。</summary>
         public string Brief()
         {
             if (!HasData) return "空きデータ";
             if (!Readable) return "読めないデータ";
-            return $"{PlanetLabel(Planet)}・船の完成度 {Percent(Development)}";
+            return $"{PlanetLabel(Planet, PlanetName)}・船の完成度 {Percent(Development)}";
         }
 
         /// <summary>
@@ -66,7 +69,7 @@ namespace WakuseiKojocho.Core
         {
             if (!HasData) return $"スロット{Slot}　― 空きデータ ―";
             if (!Readable) return $"スロット{Slot}　読めないデータ";
-            return $"スロット{Slot}　{PlanetLabel(Planet)}　船の完成度 {Percent(Development)}";
+            return $"スロット{Slot}　{PlanetLabel(Planet, PlanetName)}　船の完成度 {Percent(Development)}";
         }
 
         /// <summary>
@@ -84,7 +87,11 @@ namespace WakuseiKojocho.Core
         }
 
         /// <summary>「惑星2 ヴォルカン」(番号は 0 始まり。実績の条件文と同じ数え方)。</summary>
-        public static string PlanetLabel(int planet) => $"惑星{Math.Max(0, planet)} {PlanetSetup.DisplayName(Math.Max(0, planet))}";
+        public static string PlanetLabel(int planet) => PlanetLabel(planet, null);
+
+        /// <summary>「惑星2 わが家」(name が空なら既定の名前)。</summary>
+        public static string PlanetLabel(int planet, string name)
+            => $"惑星{Math.Max(0, planet)} {(string.IsNullOrEmpty(name) ? PlanetSetup.DisplayName(Math.Max(0, planet)) : name)}";
 
         /// <summary>完成度の表示 (右カラムと同じく整数の %。0〜100 に収める)。</summary>
         public static string Percent(double rate)

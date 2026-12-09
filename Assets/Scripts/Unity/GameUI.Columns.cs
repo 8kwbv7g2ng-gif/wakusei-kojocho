@@ -30,6 +30,19 @@ namespace WakuseiKojocho.UnitySide
             AddCollapseButton(_rightColumn.transform, () => SetColumnCollapsed(left: false, collapsed: true));
             _leftStrip = MakeStrip(root, "▽\n資\n源", () => SetColumnCollapsed(left: true, collapsed: false));
             _rightStrip = MakeStrip(root, "▽\nス\nテ\n｜\nタ\nス", () => SetColumnCollapsed(left: false, collapsed: false));
+            // 右カラムをたたんでも設定・実績・タイトルに戻るは押せるよう、帯の下端にアイコンを縦に並べる
+            var icons = new GameObject("StripFooterIcons", typeof(RectTransform));
+            icons.transform.SetParent(_rightStrip.transform, false);
+            var vl = icons.AddComponent<VerticalLayoutGroup>();
+            vl.spacing = 6;
+            vl.padding = new RectOffset(4, 4, 4, 6);
+            vl.childControlWidth = true;
+            vl.childControlHeight = true;
+            vl.childForceExpandWidth = true;
+            vl.childForceExpandHeight = false;
+            vl.childAlignment = TextAnchor.LowerCenter;
+            SetAnchors((RectTransform)icons.transform, new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, new Vector2(0, 3 * FooterIconHeight + 2 * 6 + 10));
+            AddFooterIcons(icons.transform, FooterIconHeight);
             // 吹き出しは帯やカラムより手前に出す
             _tutorialBubble.transform.SetAsLastSibling();
             ApplyColumnLayout();

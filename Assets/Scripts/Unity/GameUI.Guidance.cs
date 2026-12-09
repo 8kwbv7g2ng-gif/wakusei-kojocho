@@ -174,6 +174,8 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>Esc (PC) / 戻るボタン (Android。旧 Input Manager では Esc として届く)。</summary>
         private void OnEscapeKey()
         {
+            // 惑星の命名ダイアログ (いちばん手前) は Esc で閉じるだけ (名前は変えない)
+            if (IsNamePanelOpen()) { CloseNamePanel(); return; }
             bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil;
             switch (ResolveBack(IsQuitDialogOpen(), _reportPanel != null && _reportPanel.activeSelf,
                         _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported(),
