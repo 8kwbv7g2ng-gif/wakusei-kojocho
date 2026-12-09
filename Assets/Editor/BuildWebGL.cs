@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,9 +24,10 @@ namespace WakuseiKojocho.EditorTools
     ///
     /// やること:
     /// 1. TMP Essential Resources (TMP Settings と SDF シェーダー) が無ければ取り込む
-    /// 2. Player Settings (入力 = Both・会社名/製品名・WebGL の既定テンプレート・Gzip 圧縮)
-    /// 3. シーンを作る (Main Camera + "Game" に GameBootstrap / GameUI。インスペクターの割り当ては無し)
-    /// 4. build/WebGL へビルド。失敗したら終了コード 1 で Unity を閉じる
+    /// 2. Player Settings (入力 = Both・会社名/製品名・WebGL の既定テンプレート・Gzip 圧縮・サイズを削る設定)
+    /// 3. Resources のテクスチャの取り込み設定 (アイコンの最大サイズなど。.meta をコミットしていないのでここで決める)
+    /// 4. シーンを作る (Main Camera + "Game" に GameBootstrap / GameUI。インスペクターの割り当ては無し)
+    /// 5. build/WebGL へビルドし、出力のファイルの大きさをログに出す。失敗したら終了コード 1 で Unity を閉じる
     ///
     /// PC で手元実行もできる (メニュー: 惑星工場長 > Build WebGL (CI と同じ))。
     /// ただし Player Settings とグラフィックス設定を書き換えるので、手作業の設定と違う値になっていれば上書きされる。
@@ -84,6 +86,8 @@ namespace WakuseiKojocho.EditorTools
             if (!EnsureTmpEssentials()) return false;
             EnsureAlwaysIncludedShaders();
             ApplyPlayerSettings();
+            ApplySizeSettings();
+            ApplyTextureImportSettings();
             if (!CreateScene()) return false;
             return BuildPlayer();
         }
@@ -320,6 +324,111 @@ namespace WakuseiKojocho.EditorTools
             }
         }
 
+        // ---------------- ダウンロード量を減らす設定 (2026-12-10 起動の高速化) ----------------
+        //
+        // 変更前の CI ビルド (ProjectSettings をコミットしていないので Unity の既定値のまま) は
+        // WebGL.wasm 27.2 MB / WebGL.data 13.0 MB (展開後)。スマホは起動のたびにほぼ 40 MB を落として wasm をコンパイルしていた。
+        // ここで値を明示して、既定値が版で変わってもビルドの中身が変わらないようにする。
+
+        private static void ApplySizeSettings()
+        {
+            var target = NamedBuildTarget.WebGL;
+
+            // 例外: throw 文で投げた例外だけを捕まえる (スタックトレースを wasm に持たない)。
+            // ゲームの try/catch はファイル・JSON (JsonUtility は ArgumentException を throw する)・フォント作成の失敗を捕まえるだけで、
+            // null 参照や配列の範囲外 (暗黙の例外) を catch で受けて続ける箇所は無い (2026-12-10 に全 catch を確認)
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+
+            // 使っていないエンジンのモジュールと、マネージドコードの使っていない部分を削る (守る物は Assets/link.xml)
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.SetManagedStrippingLevel(target, ManagedStrippingLevel.High);
+
+            // IL2CPP: Master (最適化を最大に) + コード生成をサイズ優先 (ジェネリックの共有を増やす)
+            PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
+            PlayerSettings.SetIl2CppCompilerConfiguration(target, Il2CppCompilerConfiguration.Master);
+            PlayerSettings.SetIl2CppCodeGeneration(target, Il2CppCodeGeneration.OptimizeSize);
+            SetWasmCodeOptimizationForSize();
+
+            // デバッグシンボルを wasm に入れない・開発ビルドにしない (BuildPlayer の options も None)
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
+            EditorUserBuildSettings.development = false;
+
+            // 2回目以降の起動: .data をブラウザ (IndexedDB) に取っておき、変わっていなければ落とし直さない
+            PlayerSettings.WebGL.dataCaching = true;
+
+            Debug.Log("[BuildWebGL] サイズの設定: 例外=" + PlayerSettings.WebGL.exceptionSupport +
+                      " / StripEngineCode=" + PlayerSettings.stripEngineCode +
+                      " / ManagedStripping=" + PlayerSettings.GetManagedStrippingLevel(target) +
+                      " / IL2CPP=" + PlayerSettings.GetIl2CppCompilerConfiguration(target) +
+                      " / CodeGeneration=" + PlayerSettings.GetIl2CppCodeGeneration(target) +
+                      " / DebugSymbols=" + PlayerSettings.WebGL.debugSymbolMode +
+                      " / DataCaching=" + PlayerSettings.WebGL.dataCaching);
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        /// WebGL の「Code Optimization」をディスクサイズ優先 (LTO 付き) にする。Unity 6 は
+        /// UnityEditor.WebGL.UserBuildSettings.codeOptimization (WebGL モジュールのアセンブリにある) で、
+        /// それより前は EditorUserBuildSettings のプラットフォーム設定 "CodeOptimization" = "size"。
+        /// WebGL モジュールの無いエディターでもこのスクリプトがコンパイルできるよう、型はリフレクションで探す。
+        /// </summary>
+        private static void SetWasmCodeOptimizationForSize()
+        {
+            string applied = null;
+            var type = AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType("UnityEditor.WebGL.UserBuildSettings", false))
+                .FirstOrDefault(t => t != null);
+            var prop = type?.GetProperty("codeOptimization", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (prop != null && prop.PropertyType.IsEnum)
+            {
+                foreach (var name in new[] { "DiskSizeLTO", "DiskSize" })
+                {
+                    if (!Enum.IsDefined(prop.PropertyType, name)) continue;
+                    prop.SetValue(null, Enum.Parse(prop.PropertyType, name));
+                    applied = "UserBuildSettings.codeOptimization=" + prop.GetValue(null);
+                    break;
+                }
+            }
+            // 古い版の書き方も合わせて入れておく (Unity 6 では使われない)
+            EditorUserBuildSettings.SetPlatformSettings(BuildPipeline.GetBuildTargetName(BuildTarget.WebGL), "CodeOptimization", "size");
+            Debug.Log("[BuildWebGL] Code Optimization: " + (applied ?? "UserBuildSettings が無いので EditorUserBuildSettings の CodeOptimization=size だけ"));
+        }
+
+        // ---------------- テクスチャ ----------------
+
+        /// <summary>Resources の下のテクスチャの取り込み設定 (フォルダ → 最大サイズ・ミップマップ)。</summary>
+        private static readonly (string folder, int maxSize, bool mipmaps)[] TextureRules =
+        {
+            // アイコン (元は 512x512): 画面で一番大きく出るのは、いちばん寄せたマス (見える窓に4マス) の中のアイコンで
+            // スマホでも 150px 前後。256 あれば見た目は変わらない。小さく出す所 (パレット・資源の行) が粗くならないようミップマップは残す
+            ("Assets/Resources/Icons", 256, true),
+            // 背景 (元は 2048x1024): 画面いっぱいに出すので解像度は下げない。UI として等倍前後でしか出さないのでミップマップは不要
+            ("Assets/Resources/Backgrounds", 2048, false),
+        };
+
+        private static void ApplyTextureImportSettings()
+        {
+            int changed = 0, total = 0;
+            foreach (var (folder, maxSize, mipmaps) in TextureRules)
+            {
+                if (!AssetDatabase.IsValidFolder(folder)) continue;
+                foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { folder }))
+                {
+                    var path = AssetDatabase.GUIDToAssetPath(guid);
+                    if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) continue;
+                    total++;
+                    if (importer.maxTextureSize == maxSize && importer.mipmapEnabled == mipmaps
+                        && importer.textureCompression == TextureImporterCompression.Compressed) continue;
+                    importer.maxTextureSize = maxSize;
+                    importer.mipmapEnabled = mipmaps;
+                    importer.textureCompression = TextureImporterCompression.Compressed;
+                    importer.SaveAndReimport();
+                    changed++;
+                }
+            }
+            Debug.Log("[BuildWebGL] テクスチャの取り込み設定: " + total + " 枚中 " + changed + " 枚を設定し直した");
+        }
+
         // ---------------- シーン ----------------
 
         private static bool CreateScene()
@@ -378,7 +487,37 @@ namespace WakuseiKojocho.EditorTools
                 Debug.LogError("[BuildWebGL] ビルドは成功扱いだが " + OutputPath + "/index.html が無い");
                 return false;
             }
+            LogLargestAssets(report);
             return true;
+        }
+
+        /// <summary>
+        /// .data に入った物の大きい順 (どこを削れば効くかの内訳)。BuildReport の packedAssets から集計する。
+        /// </summary>
+        private static void LogLargestAssets(BuildReport report)
+        {
+            try
+            {
+                var sizes = new Dictionary<string, ulong>();
+                foreach (var packed in report.packedAssets)
+                    foreach (var info in packed.contents)
+                    {
+                        string key = string.IsNullOrEmpty(info.sourceAssetPath) ? "(" + info.type + ")" : info.sourceAssetPath;
+                        sizes.TryGetValue(key, out var cur);
+                        sizes[key] = cur + info.packedSize;
+                    }
+                var sb = new StringBuilder("[BuildWebGL] .data の内訳 (大きい順 20 件):\n");
+                foreach (var kv in sizes.OrderByDescending(kv => kv.Value).Take(20))
+                    sb.Append("  ").Append((kv.Value / 1024.0).ToString("0.0")).Append(" KB  ").Append(kv.Key).Append('\n');
+                ulong all = 0;
+                foreach (var v in sizes.Values) all += v;
+                sb.Append("  合計 ").Append((all / 1024.0 / 1024.0).ToString("0.00")).Append(" MB");
+                Debug.Log(sb.ToString());
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[BuildWebGL] .data の内訳を出せなかった: " + e.Message);
+            }
         }
     }
 }

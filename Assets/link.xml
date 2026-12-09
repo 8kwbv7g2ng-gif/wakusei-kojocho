@@ -1,0 +1,10 @@
+<!--
+  Managed Stripping Level = High (Assets/Editor/BuildWebGL.cs) で消してはいけない物。
+  - ゲーム本体 (Assets/Scripts の Core と Unity。asmdef が無いので Assembly-CSharp に入る):
+    セーブ・プロフィールは JsonUtility で読み書きし、項目 (SaveData / ProfileData のフィールド) は
+    コードから直接読まないものもあり得るので、型とメンバーを丸ごと残す。コード量は小さいのでサイズへの影響は僅か。
+  - 実行時に Shader.Find / Resources.Load で探す物はアセット側 (Always Included Shaders・Resources) で残るので、ここには書かない。
+-->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+</linker>
