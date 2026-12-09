@@ -70,10 +70,21 @@ namespace WakuseiKojocho.UnitySide
         private const int PanelPad = 16;       // 3カラムの内側
         private const int OverlayPad = 24;     // アップグレード・装飾品・レポートの内側
         // グリッドのマスの間と外周 (変更前 6 / 12)
-        // グリッドの上端を中央カラムの見出し (「工場グリッド」) の分だけ下げる
-        private const float GridTopInset = 44f;
-        private const int GridSpacing = 8;
-        private const int GridPad = 16;
+        // グリッドの上端を中央カラムの見出し (「工場グリッド」) の分だけ下げる (中央パネルの上端から。見出しの下端 52 + 4)
+        private const float GridTopInset = 56f;
+        // グリッドの外周の余白 (変更前 16。マスを大きくするため最小限に)
+        private const int GridPad = 4;
+        // マスの一辺の上限 (変更前 120。5x5・6x6 で中央カラムいっぱいまで大きくする)
+        private const float GridCellMax = 150f;
+        // 中央カラムの下の帯の高さ (パレット・選択中のマスの情報・操作チップ) と間
+        private const float PaletteBandHeight = 66f;
+        private const float InfoBandHeight = 52f;
+        private const float ChipsBandHeight = 68f; // チップ (アイコン + 名前) 52 + 上下 8
+        private const float CenterBandGap = 4f;
+        // 横並び (情報とチップをグリッドの右へ) にするときの右の列の幅と、グリッドとの間
+        private const float SideColumnMin = 300f;
+        private const float SideColumnMax = 420f;
+        private const float SideColumnGap = 12f;
         // 資源の行のボタンの高さ (変更前 26。行の間を空けたので、ボタンも少しだけ高くして押しやすく)
         private const float RowButtonHeight = 28f;
         // 優先度の低い文字 (内訳・残量・説明・±/秒) の色。消さずに一歩引かせる
@@ -165,6 +176,11 @@ namespace WakuseiKojocho.UnitySide
         }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _rateLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
+        // 中央カラムの配置 (LayoutCenter)
+        private RectTransform _centerRect, _gridRect, _paletteRect, _chipsRowRect, _chipsSideRect;
+        private Vector2 _centerLaidOutFor = new Vector2(-1f, -1f);
+        private bool _centerSideMode;
+        private Vector2 _gridArea; // グリッドの枠の大きさ (外周の余白込み)
 
         private void Awake()
         {
@@ -205,6 +221,12 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
 
+            // 画面の大きさ・向きが変わったら中央カラムを配置し直し、マスの大きさも決め直す
+            if (_centerRect != null && _centerRect.rect.size != _centerLaidOutFor)
+            {
+                LayoutCenter();
+                _gridDirty = true;
+            }
             HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
             UpdateTooltipPosition();
             AnimateCellFx(s);     // マスの稼働アニメ (見た目だけ。GameUI.CellFx.cs)
@@ -631,10 +653,10 @@ namespace WakuseiKojocho.UnitySide
             gridGo.transform.SetParent(center.transform, false);
             var gridLayout = gridGo.AddComponent<GridLayoutGroup>();
             gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            gridLayout.spacing = new Vector2(GridSpacing, GridSpacing);
+            gridLayout.spacing = new Vector2(GridSpacingFor(5), GridSpacingFor(5));
             gridLayout.padding = new RectOffset(GridPad, GridPad, GridPad, GridPad);
-            // 横に余る幅 (16:9 で約190、21:9 で約340) を左右に分ける。マスの判定はレイキャストなので位置が動いても変わらない
-            gridLayout.childAlignment = TextAnchor.UpperCenter;
+            // 枠 (LayoutCenter が決める) の中で上下左右とも中央に置く。マスの判定はレイキャストなので位置が動いても変わらない
+            gridLayout.childAlignment = TextAnchor.MiddleCenter;
             _gridRoot = gridGo.transform;
             // ベルトのドラッグ配置: マス (Button) で始まったドラッグは親のこのグリッドに届く。
             // ベルト選択中以外は無効にしておく (無効ならドラッグの受け手にならず、ボタンのタップは従来どおり)
@@ -644,8 +666,9 @@ namespace WakuseiKojocho.UnitySide
             _gridPainter.Moved = OnPaintMove;
             _gridPainter.Ended = OnPaintEnd;
             _gridPainter.Cancelled = () => FinishPaint(false);
-            // 上端は見出しの分だけ下げる (見出しの下からグリッドの外周の余白が始まる)
-            SetAnchors((RectTransform)gridGo.transform, new Vector2(0, 0.30f), new Vector2(1, 1), Vector2.zero, new Vector2(0, -GridTopInset));
+            // 位置と大きさは LayoutCenter が中央パネルの実寸から決める (見出しの下〜パレットの上)
+            _centerRect = (RectTransform)center.transform;
+            _gridRect = (RectTransform)gridGo.transform;
             BuildFxLayer(center.transform, (RectTransform)gridGo.transform); // タップの数字・マスの光と演出の設定 (GameUI.Juice.cs)
 
             // パレット (設備の選択)
@@ -653,7 +676,7 @@ namespace WakuseiKojocho.UnitySide
             palette.transform.SetParent(center.transform, false);
             var palLayout = palette.AddComponent<HorizontalLayoutGroup>();
             palLayout.spacing = 9; palLayout.padding = new RectOffset(PanelPad, PanelPad, 8, 8); // 変更前 6 / (12,12,6,6)
-            SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f), new Vector2(1, 0.30f), Vector2.zero, Vector2.zero);
+            _paletteRect = (RectTransform)palette.transform;
             _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, ToggleBuildMode, 18);
             AddPaletteButton(palette.transform, "採掘機", FacilityKind.Miner);
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
@@ -664,13 +687,24 @@ namespace WakuseiKojocho.UnitySide
 
             // 選択中セルの情報 + レシピ切替
             _infoText = MakeText(center.transform, "", 20);
-            SetAnchors((RectTransform)_infoText.transform, new Vector2(0, 0.14f), new Vector2(1, 0.22f), new Vector2(PanelPad, 0), new Vector2(-PanelPad, 0));
+            _infoText.enableAutoSizing = true; // 帯 (2行分) や右の列に収まるよう縮める
+            _infoText.fontSizeMin = 14;
+            _infoText.fontSizeMax = 20;
             var chips = new GameObject("RecipeChips");
             chips.transform.SetParent(center.transform, false);
             var chipLayout = chips.AddComponent<HorizontalLayoutGroup>();
             chipLayout.spacing = 9; chipLayout.padding = new RectOffset(PanelPad, PanelPad, 8, 8); // 変更前 6 / (12,12,6,6)
+            _chipsRowRect = (RectTransform)chips.transform;
+            // 横並びのときのチップ (グリッドの右の列に折り返して並べる)
+            var chipsSide = new GameObject("RecipeChipsSide", typeof(RectTransform));
+            chipsSide.transform.SetParent(center.transform, false);
+            var chipGrid = chipsSide.AddComponent<GridLayoutGroup>();
+            chipGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            chipGrid.spacing = new Vector2(8, 8);
+            chipGrid.childAlignment = TextAnchor.UpperLeft;
+            _chipsSideRect = (RectTransform)chipsSide.transform;
             _recipeChips = chips.transform;
-            SetAnchors((RectTransform)chips.transform, new Vector2(0, 0.05f), new Vector2(1, 0.14f), Vector2.zero, Vector2.zero);
+            LayoutCenter();
 
             // 右カラム: ステータス。モックの流れ (出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出 → アップグレード) に並べ、
             // 一括整備・装飾品はその下、バージョンと設定・実績・タイトルに戻るは下端
@@ -957,6 +991,7 @@ namespace WakuseiKojocho.UnitySide
 
             var layout = _gridRoot.GetComponent<GridLayoutGroup>();
             layout.constraintCount = s.GridSize;
+            layout.spacing = new Vector2(GridSpacingFor(s.GridSize), GridSpacingFor(s.GridSize));
             layout.cellSize = new Vector2(GridCellSize(s.GridSize), GridCellSize(s.GridSize));
 
             var connected = FactorySim.ConnectedCells(s);
@@ -989,20 +1024,117 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// マスの一辺: グリッドの枠 (中央パネルの上 70%) に縦横とも収まる大きさ。最大 120。
-        /// (以前は 880/マス数 で、6x6 以上だと下の設備パレットに食い込んでいた)
+        /// マスの一辺: グリッドの枠 (LayoutCenter が決めた、見出しの下〜パレットの上) に縦横とも収まる大きさ。最大 GridCellMax。
+        /// (変更前は中央パネルの上 70% から外周 16 を引いた枠・最大 120)
         /// </summary>
         private float GridCellSize(int gridSize)
         {
             var layout = _gridRoot.GetComponent<GridLayoutGroup>();
             var rect = ((RectTransform)_gridRoot).rect;
-            // 起動直後でまだ大きさが決まっていないときは基準解像度 (1920x1080) での大きさを使う
-            // (中央カラムの幅 0.49x1920 - 2xColumnGap、高さ (1080 - ColumnTop - EdgeGap) の上 70% から見出しの分を引く)
-            float w = rect.width > 1f ? rect.width : 0.49f * 1920f - 2f * ColumnGap;
-            float h = rect.height > 1f ? rect.height : 0.70f * (1080f - ColumnTop - EdgeGap) - GridTopInset;
+            float w = rect.width > 1f ? rect.width : _gridArea.x;
+            float h = rect.height > 1f ? rect.height : _gridArea.y;
             float availW = w - layout.padding.horizontal - layout.spacing.x * (gridSize - 1);
             float availH = h - layout.padding.vertical - layout.spacing.y * (gridSize - 1);
-            return Mathf.Max(24f, Mathf.Min(Mathf.Min(availW, availH) / gridSize, 120f));
+            return Mathf.Max(24f, Mathf.Min(Mathf.Min(availW, availH) / gridSize, GridCellMax));
+        }
+
+        /// <summary>マスの間 (変更前は常に 8)。広げてマスが小さくなったら少し詰めて、マス本体を優先する。</summary>
+        private static int GridSpacingFor(int gridSize) => gridSize <= 6 ? 8 : gridSize <= 8 ? 6 : 5;
+
+        /// <summary>中央カラムのグリッドの一辺 (外周の余白込み) の候補。</summary>
+        internal struct CenterLayout
+        {
+            public bool Side;           // 情報とチップをグリッドの右に置くか
+            public float GridX, GridY, GridW, GridH; // グリッドの枠 (中央パネルの左下から)
+            public float PaletteY;      // パレットの帯の下端
+            public float InfoX, InfoY, InfoW, InfoH;
+            public float ChipsX, ChipsY, ChipsW, ChipsH;
+        }
+
+        /// <summary>
+        /// 中央カラムの配置を決める (w, h = 中央パネルの大きさ、canvasH = 画面の高さ。どちらも基準解像度の単位)。
+        /// 縦積み: 下から 操作チップ → 情報 → パレット → グリッド。チップの帯は今までどおりチュートリアルの吹き出し
+        /// (画面の下 10%) と下側が重なり、上側は見える。
+        /// 横並び: パレットは吹き出しのすぐ上、情報とチップはグリッドの右の列。横に余裕がある画面 (21:9・スマホの横向き) で
+        /// グリッドの方が大きくなるときだけ使う。どちらもグリッドは見出しの下〜パレットの上で、幅と高さの小さい方に合わせる。
+        /// </summary>
+        internal static CenterLayout ComputeCenterLayout(float w, float h, float canvasH)
+        {
+            float bubbleTop = 0.10f * canvasH - 4f - EdgeGap; // 吹き出しの上端 (中央パネルの下端から)
+            float top = h - GridTopInset;
+            float innerW = w - 2f * PanelPad;
+            float chipsY = Mathf.Max(8f, bubbleTop - 20f);
+            float stackGridY = chipsY + ChipsBandHeight + InfoBandHeight + PaletteBandHeight + CenterBandGap;
+            float stackSide = Mathf.Min(innerW, top - stackGridY);
+            float sidePaletteY = bubbleTop + CenterBandGap;
+            float sideGridY = sidePaletteY + PaletteBandHeight + CenterBandGap;
+            float sideSide = Mathf.Min(top - sideGridY, innerW - SideColumnGap - SideColumnMin);
+            var c = new CenterLayout();
+            if (sideSide > stackSide + 8f)
+            {
+                float sideW = Mathf.Clamp(innerW - SideColumnGap - sideSide, SideColumnMin, SideColumnMax);
+                float left = PanelPad + (innerW - (sideSide + SideColumnGap + sideW)) / 2f; // グリッドと右の列をまとめて中央に
+                float colH = top - sideGridY;
+                float infoH = Mathf.Clamp(colH * 0.30f, 96f, 150f);
+                c.Side = true;
+                c.GridX = left; c.GridY = sideGridY; c.GridW = sideSide; c.GridH = colH;
+                c.PaletteY = sidePaletteY;
+                c.InfoX = left + sideSide + SideColumnGap; c.InfoY = top - infoH; c.InfoW = sideW; c.InfoH = infoH;
+                c.ChipsX = c.InfoX; c.ChipsY = sideGridY; c.ChipsW = sideW; c.ChipsH = colH - infoH - 8f;
+            }
+            else
+            {
+                c.GridX = PanelPad; c.GridY = stackGridY; c.GridW = innerW; c.GridH = top - stackGridY;
+                c.PaletteY = chipsY + ChipsBandHeight + InfoBandHeight;
+                c.InfoX = PanelPad; c.InfoY = chipsY + ChipsBandHeight; c.InfoW = innerW; c.InfoH = InfoBandHeight;
+                c.ChipsX = 0f; c.ChipsY = chipsY; c.ChipsW = w; c.ChipsH = ChipsBandHeight;
+            }
+            return c;
+        }
+
+        /// <summary>中央カラムのグリッド・パレット・情報・チップを置く (起動時と、画面の大きさが変わったとき)。</summary>
+        private void LayoutCenter()
+        {
+            if (_centerRect == null) return;
+            var size = _centerRect.rect.size;
+            _centerLaidOutFor = size;
+            // 起動直後でまだ大きさが決まっていないときは基準解像度 (1920x1080) での大きさを使う
+            float w = size.x > 1f ? size.x : 0.49f * 1920f - 2f * ColumnGap;
+            float h = size.y > 1f ? size.y : 1080f - ColumnTop - EdgeGap;
+            var c = ComputeCenterLayout(w, h, h + ColumnTop + EdgeGap);
+            Place(_gridRect, c.GridX, c.GridY, c.GridW, c.GridH);
+            _gridArea = new Vector2(c.GridW, c.GridH);
+            if (_fxLayer != null) Place(_fxLayer, c.GridX, c.GridY, c.GridW, c.GridH); // 演出の層もグリッドに重ねる
+            Place(_paletteRect, 0f, c.PaletteY, w, PaletteBandHeight);
+            var info = _infoText.rectTransform;
+            Place(info, c.InfoX, c.InfoY, c.InfoW, c.InfoH);
+            _infoText.alignment = c.Side ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.Left;
+            Place(_chipsRowRect, c.ChipsX, c.ChipsY, c.ChipsW, c.ChipsH);
+            Place(_chipsSideRect, c.ChipsX, c.ChipsY, c.ChipsW, c.ChipsH);
+            var chipGrid = _chipsSideRect.GetComponent<GridLayoutGroup>();
+            int cols = c.ChipsW >= 390f ? 3 : 2;
+            chipGrid.constraintCount = cols;
+            chipGrid.cellSize = new Vector2((c.ChipsW - 8f * (cols - 1)) / cols, 52f);
+            bool changed = c.Side != _centerSideMode || _recipeChips == null;
+            _centerSideMode = c.Side;
+            _chipsRowRect.gameObject.SetActive(!c.Side);
+            _chipsSideRect.gameObject.SetActive(c.Side);
+            var target = c.Side ? _chipsSideRect : _chipsRowRect;
+            if (_recipeChips != target)
+            {
+                // チップは使う方の入れ物だけに作る (もう一方は空にする)
+                if (_recipeChips != null) foreach (Transform child in _recipeChips) Destroy(child.gameObject);
+                _recipeChips = target;
+                changed = true;
+            }
+            if (changed && State != null) RefreshInfo();
+        }
+
+        /// <summary>親 (中央パネル) の左下を原点に、位置と大きさで置く。</summary>
+        private void Place(RectTransform rt, float x, float y, float w, float h)
+        {
+            if (rt == null) return;
+            SetAnchors(rt, Vector2.zero, Vector2.zero, new Vector2(x, y), new Vector2(x + w, y + h));
         }
 
         /// <summary>マスの中身の識別子。これが変わったマスは作り直す (アイコンの差し替えが要るため)。</summary>
@@ -1724,7 +1856,8 @@ namespace WakuseiKojocho.UnitySide
                     var captured = def.Id;
                     var chip = MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
                         () => SwitchRecipe(s, fac, captured), 16);
-                    var chipIcon = AttachIconTop(chip, IconLibrary.Resource(def.Id));
+                    // アイコンは 26 (変更前 34)。チップの高さが 52 になったので、名前の行 (最大 15) を残す
+                    var chipIcon = AttachIconTop(chip, IconLibrary.Resource(def.Id), 26);
                     UiSkin.SetSelected(chip, def.Id == fac.Recipe.Value);
                     // 必要数に届いた船部品の組立機: 切替先のおすすめを枠で示す
                     UiSkin.SetFrame(chip, SwitchFrameName, SwitchFrameColor, SwitchSuggestion(fac) == def.Id, 10, 3, inset: 4f);

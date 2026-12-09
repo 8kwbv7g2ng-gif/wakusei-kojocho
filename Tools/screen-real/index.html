@@ -485,6 +485,13 @@ function loadBoard(st, board) {
   st.cells = board.map(([x, y, vein, f]) => ({ x, y, vein: vein || null,
     f: f ? { kind: f[0], recipe: f[1] || null, lv: f[2], util: f[3], stall: f[4], missing: f[5] || null, maint: f[6], help: 0, paid: f[1] ? facilityCost(f[0], f[1], 0) : 0 } : null }));
 }
+/** 確認用 (?grid=6 など): 盤面を n x n に広げる。今のマスは同じ (x, y) に残し、増えた分は空きマス (実装の拡張と同じく右と下に増える)。 */
+function expandGrid(st, n) {
+  if (n <= st.grid) return;
+  const old = st.cells, cells = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) cells.push(old.find(c => c.x === x && c.y === y) || { x, y, vein: null, f: null });
+  st.cells = cells; st.grid = n; st.selected = -1; st.boostCell = -1;
+}
 /** 新規ゲーム (惑星0。PlanetSetup.InitNewGame の盤面、チュートリアルは最初から)。 */
 function makeFresh() { const st = blankState(0); loadBoard(st, FRESH); return st; }
 /** スロット2: 惑星0 の始めたばかり (チュートリアル「鉱脈をタップ」の途中)。 */
@@ -987,27 +994,31 @@ function buildGame() {
 
   // ---- 中央カラム: 見出し「工場グリッド」 / グリッド / パレット / 選択中のマス / 操作チップ / チュートリアルの吹き出し
   const Cn = panel(root, 480, 84, 925, 0, 18, { bottom: 12, accent: 42 });
-  ui.center = E(Cn, "col", { position: "absolute", inset: "0", padding: "18px 24px 22px", gap: "10px" });
-  E(ui.center, "phead", { marginRight: "100px" }, `<span style="width:30px;height:30px;display:flex">${facIcon("Belt")}</span><span>工場グリッド</span>`);
+  // 中の位置は layoutCenter (GameUI.ComputeCenterLayout と同じ計算) が決める
+  ui.centerPanel = Cn;
+  ui.center = E(Cn, "", { position: "absolute", inset: "0" });
+  E(ui.center, "phead", { position: "absolute", left: "18px", top: "18px", right: "124px" }, `<span style="width:30px;height:30px;display:flex">${facIcon("Belt")}</span><span>工場グリッド</span>`);
   ui.fxToggle = Btn(Cn, "演出 ON", () => setFx(!game.fx), { font: 14, style: { position: "absolute", right: "14px", top: "14px", width: "92px", height: "32px", zIndex: 6 } });
-  ui.gridWrap = E(ui.center, "", { position: "relative", flex: "1", minHeight: "0" });
+  ui.gridWrap = E(ui.center, "", { position: "absolute" });
   ui.gridEl = E(ui.gridWrap, "", { position: "absolute", inset: "0" });
   ui.fxLayer = E(ui.gridWrap, "fx");
   ui.banner = E(Cn, "hidden", { position: "absolute", left: "24px", right: "118px", top: "14px", padding: "10px 16px", borderRadius: "10px", background: "rgba(10,20,28,0.94)",
     border: "1px solid rgba(240,213,140,0.5)", color: "var(--note)", fontSize: "19px", zIndex: 7, textAlign: "center" });
-  const pal = E(ui.center, "row", { gap: "8px", height: "72px", flex: "none", alignItems: "stretch" });
+  const pal = ui.pal = E(ui.center, "row", { position: "absolute", left: "0", right: "0", gap: "9px", padding: "8px 16px", alignItems: "stretch" });
   ui.buildBtn = Btn(pal, "建設モード", toggleBuild, { font: 17, style: { flex: "1.2", height: "100%" } });
   ui.palBtns = {};
   PALETTE.forEach(([label, kind], i) => {
-    ui.palBtns[kind] = Btn(pal, label, () => selectPalette(kind), { font: 16, key: String(i + 1), icon: `<span style="width:32px;height:32px;display:flex">${facIcon(kind)}</span>`, style: { flex: "1", height: "100%" } });
-    ui.palBtns[kind]._lb.style.flexDirection = "column"; ui.palBtns[kind]._lb.style.gap = "0";
+    // 実装の AttachIcon と同じく、アイコンは左・名前は右 (パレットの帯の高さ 66 に収める)
+    ui.palBtns[kind] = Btn(pal, label, () => selectPalette(kind), { font: 16, key: String(i + 1), icon: `<span style="width:30px;height:30px;display:flex">${facIcon(kind)}</span>`, style: { flex: "1", height: "100%" } });
+    ui.palBtns[kind]._lb.style.gap = "4px";
   });
-  ui.info = E(ui.center, "row", { whiteSpace: "pre-wrap", height: "52px", overflow: "hidden", flex: "none", fontSize: "18px", lineHeight: "1.35", padding: "0 6px" });
-  ui.chips = E(ui.center, "row hscroll", { gap: "8px", height: "58px", flex: "none", paddingBottom: "4px" });
-  ui.bubble = E(ui.center, "row", { gap: "16px", flex: "none", height: "112px", overflow: "hidden", padding: "8px 14px 8px 22px", borderRadius: "12px",
+  ui.info = E(ui.center, "row", { position: "absolute", whiteSpace: "pre-wrap", overflow: "hidden", fontSize: "18px", lineHeight: "1.3" });
+  ui.chips = E(ui.center, "row hscroll", { position: "absolute", gap: "9px", padding: "8px 16px" });
+  // チュートリアルの吹き出し: 実装どおり画面の下 10% (中央パネルの下端から) に重ねる
+  ui.bubble = E(Cn, "row", { position: "absolute", left: "0", right: "0", bottom: "0", zIndex: 8, gap: "14px", overflow: "hidden", padding: "4px 12px 4px 20px", borderRadius: "12px",
     background: "linear-gradient(90deg, rgba(250,217,140,0.96), rgba(250,226,170,0.96))", color: "#261e14", border: "2px solid var(--orange)" });
-  ui.bubbleText = E(ui.bubble, "", { flex: "1", fontSize: "17px", lineHeight: "1.38", fontWeight: 600 });
-  ui.bubbleAck = Btn(ui.bubble, "わかった", onBubbleAck, { cls: "teal", font: 18, style: { width: "130px", height: "56px" } });
+  ui.bubbleText = E(ui.bubble, "", { flex: "1", fontSize: "16px", lineHeight: "1.3", fontWeight: 600 });
+  ui.bubbleAck = Btn(ui.bubble, "わかった", onBubbleAck, { cls: "teal", font: 17, style: { width: "120px", height: "44px" } });
 
   // ---- 右カラム「ステータス」 (実装の並び: 出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出する → アップグレード → 一括整備 → 装飾品 → バージョン・設定/実績/タイトル)
   const Rt = panel(root, 1428, 84, 480, 0, 18, { bottom: 12, accent: 42 });
@@ -1064,7 +1075,7 @@ function showBanner(text, secs) {
   clearTimeout(bannerTimer); bannerTimer = setTimeout(() => ui.banner.classList.add("hidden"), secs * 1000);
 }
 function setBubble(text, ack) {
-  ui.bubble.style.visibility = text ? "" : "hidden"; // 帯の高さは残す (グリッドの大きさを変えない)
+  ui.bubble.style.visibility = text ? "" : "hidden"; // 吹き出しはグリッドの下の帯に重ねるだけ (グリッドの大きさは変わらない)
   if (!text) return;
   ui.bubbleText.textContent = text;
   ui.bubbleAck.classList.toggle("hidden", !ack);
@@ -1179,11 +1190,54 @@ function sell(id, n, all) {
 }
 
 // ---- 中央: グリッド
+/**
+ * 中央カラムの配置 (GameUI.ComputeCenterLayout と同じ計算。w, h = 中央パネル、canvasH = 舞台の高さ)。
+ * 縦積み: 下から 操作チップ → 情報 → パレット → グリッド (チップの帯の下側は吹き出しと重なる)。
+ * 横並び: パレットは吹き出しのすぐ上、情報とチップはグリッドの右の列 (横に余裕があってグリッドが大きくなるときだけ)。
+ */
+const GRID_TOP_INSET = 56, GRID_PAD = 4, GRID_CELL_MAX = 150, PAL_H = 66, INFO_H = 52, CHIPS_H = 68, BAND_GAP = 4, SIDE_MIN = 300, SIDE_MAX = 420, SIDE_GAP = 12, PANEL_PAD = 16;
+const gridSpacingFor = n => n <= 6 ? 8 : n <= 8 ? 6 : 5; // GameUI.GridSpacingFor
+function computeCenterLayout(w, h, canvasH) {
+  const bubbleTop = 0.10 * canvasH - 4 - 12, top = h - GRID_TOP_INSET, innerW = w - 2 * PANEL_PAD;
+  const chipsY = Math.max(8, bubbleTop - 20), stackGridY = chipsY + CHIPS_H + INFO_H + PAL_H + BAND_GAP;
+  const stackSide = Math.min(innerW, top - stackGridY);
+  const sidePalY = bubbleTop + BAND_GAP, sideGridY = sidePalY + PAL_H + BAND_GAP;
+  const sideSide = Math.min(top - sideGridY, innerW - SIDE_GAP - SIDE_MIN);
+  if (sideSide > stackSide + 8) {
+    const sideW = Math.max(SIDE_MIN, Math.min(SIDE_MAX, innerW - SIDE_GAP - sideSide));
+    const left = PANEL_PAD + (innerW - (sideSide + SIDE_GAP + sideW)) / 2, colH = top - sideGridY;
+    const infoH = Math.max(96, Math.min(150, colH * 0.30));
+    return { side: true, bubbleTop, grid: [left, sideGridY, sideSide, colH], palY: sidePalY,
+      info: [left + sideSide + SIDE_GAP, top - infoH, sideW, infoH], chips: [left + sideSide + SIDE_GAP, sideGridY, sideW, colH - infoH - 8] };
+  }
+  return { side: false, bubbleTop, grid: [PANEL_PAD, stackGridY, innerW, top - stackGridY], palY: chipsY + CHIPS_H + INFO_H,
+    info: [PANEL_PAD, chipsY + CHIPS_H, innerW, INFO_H], chips: [0, chipsY, w, CHIPS_H] };
+}
+function layoutCenter() {
+  const w = ui.centerPanel.offsetWidth || 925, h = ui.centerPanel.offsetHeight || (stageH - 96);
+  const c = computeCenterLayout(w, h, stageH);
+  // 中央パネルの左下を原点にした位置 → CSS (上から)
+  const place = (el, [x, y, ww, hh]) => Object.assign(el.style, { left: x + "px", top: (h - y - hh) + "px", width: ww + "px", height: hh + "px" });
+  place(ui.gridWrap, c.grid); place(ui.info, c.info); place(ui.chips, c.chips);
+  Object.assign(ui.pal.style, { top: (h - c.palY - PAL_H) + "px", height: PAL_H + "px" });
+  ui.bubble.style.height = c.bubbleTop + "px";
+  ui.sideMode = c.side;
+  Object.assign(ui.info.style, { alignItems: c.side ? "flex-start" : "center", fontSize: c.side ? "17px" : "18px", padding: c.side ? "0" : "0 6px" });
+  const cols = c.chips[2] >= 390 ? 3 : 2;
+  ui.chips.className = c.side ? "scroll" : "row hscroll";
+  Object.assign(ui.chips.style, c.side
+    ? { display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gridAutoRows: "52px", gap: "8px", padding: "0", alignContent: "start" }
+    : { display: "", gridTemplateColumns: "", gridAutoRows: "", gap: "9px", padding: "8px 16px", alignContent: "" });
+  ui.centerLayout = c;
+}
 function buildGrid() {
   ui.gridEl.innerHTML = ""; ui.cellEls = [];
-  // GameUI.GridCellSize: 枠に縦横とも収まる大きさ・最大 120。枠の高さは吹き出しの有無で変えない (舞台の高さが変わったら作り直す)
-  const n = S.grid, gap = 10, avail = Math.max(120, Math.min(ui.gridWrap.clientWidth, ui.gridWrap.clientHeight) || 580);
-  const size = Math.max(24, Math.min(120, (avail - gap * (n - 1)) / n));
+  const wasSide = ui.sideMode;
+  layoutCenter();
+  if (wasSide !== ui.sideMode && S.selected >= 0) refreshInfo(); // チップの並べ方が変わった
+  // GameUI.GridCellSize: 枠 (見出しの下〜パレットの上) に縦横とも収まる大きさ・最大 150。外周の余白 4、マスの間はマス数で 8→5
+  const n = S.grid, gap = gridSpacingFor(n), [, , gwBox, ghBox] = ui.centerLayout.grid;
+  const size = Math.max(24, Math.min(GRID_CELL_MAX, (Math.min(gwBox, ghBox) - 2 * GRID_PAD - gap * (n - 1)) / n));
   const gw = n * size + gap * (n - 1), ox = 0, oy = 0;
   Object.assign(ui.gridEl.style, { inset: "auto", left: "50%", top: "50%", width: gw + "px", height: gw + "px", transform: "translate(-50%, -50%)" });
   ui.gridEl.appendChild(ui.fxLayer);
@@ -1345,7 +1399,7 @@ function refreshInfo() {
   const up = f.recipe ? `  /  強化: ${jp(levelUpCost(f))} Cr` : "";
   ui.info.textContent = `${name}${up}  ${status}`;
   // チップ: 強化・撤去・飾りを付ける・レシピ切替
-  const chip = (label, fn, o = {}) => Btn(ui.chips, label, fn, Object.assign({ font: 15, style: { height: "48px", padding: "0 6px", minWidth: "84px" } }, o));
+  const chip = (label, fn, o = {}) => Btn(ui.chips, label, fn, Object.assign({ font: 15, style: ui.sideMode ? { height: "52px", padding: "0 6px", minWidth: "0" } : { height: "100%", padding: "0 6px", minWidth: "84px" } }, o));
   if (f.recipe) chip("強化", () => levelUp(i), { cls: "teal" });
   const armedRm = removeArm === i && now() <= removeArmUntil;
   chip(armedRm ? "もう一度で撤去" : "撤去", () => requestRemove(i), { cls: armedRm ? "on" : "" });
@@ -1509,7 +1563,7 @@ const DIFFS = {
   ],
   "実装とまだ違う点 (近似)": [
     "パネル (切り込み・グリッド線と六角模様・ティールの縁とオレンジの角)・ピル型ボタン (役割ごとの塗りと枠)・カードは実装の UiSkin を CSS で近似したもの。背景は実装の背景画像 (Backgrounds/bg_planet*.png) ではなく SVG の描き直し。アイコンも SVG。フォントはブラウザの日本語フォント。",
-    "舞台は Unity の CanvasScaler (幅 1920 に合わせる) と同じく、高さを画面の縦横比に合わせる (21:9 で 約 823)。高さは 760〜1440 に収めている。中央のグリッドの大きさは、パレット・情報・チップ・吹き出しの帯を引いた残り (実装は中央パネルの上 70%) から決めるので、21:9 では実装より少し小さい。",
+    "舞台は Unity の CanvasScaler (幅 1920 に合わせる) と同じく、高さを画面の縦横比に合わせる (21:9 で 約 823)。高さは 760〜1440 に収めている。中央カラムの配置 (グリッド・パレット・情報・チップ・吹き出し) は実装の GameUI.ComputeCenterLayout と同じ計算。",
     "生産は FactorySim.Tick (オンライン) を JS に移したもので 0.25 秒ごとに進む。オフライン・装飾品・装飾品のドロップ・ボトルネックの光・レシピ切替の促しは入れていない。",
     "スロット1 の盤面と数値は Core で回した結果だが、5×5 のまま船の完成度 45% にするための作り物 (実際は拡張しているはずの段階)。スロット2 は惑星0 の始めたばかり (チュートリアル「鉱脈をタップ」の 7/30)。",
     "星のかけら (★+1) の確率は見本として 3% (実装は 0.2%。強化で上がる)。クリティカル 5%・x10、コンボは実装どおり。",
@@ -1531,7 +1585,7 @@ document.getElementById("diffClose").onclick = () => document.getElementById("di
 buildTitle(); buildGame(); buildShared(); refreshTitle(); refreshSettings();
 fit(); window.addEventListener("resize", fit);
 requestAnimationFrame(frameLoop);
-// URL で直接開く (確認用): ?screen=slots|resume|settings|achievements|game|early|fresh|upgrade|game-ach|game-settings
+// URL で直接開く (確認用): ?screen=slots|resume|settings|achievements|game|early|fresh|upgrade|game-ach|game-settings (+ ?grid=6|10・?aspect=21:9)
 {
   const q = new URLSearchParams(location.search).get("screen");
   if (q === "slots") openSlots(false); else if (q === "resume") openSlots(true);
@@ -1540,6 +1594,9 @@ requestAnimationFrame(frameLoop);
   else if (q === "upgrade") { startSlot(1, false); openUpgrade(); }
   else if (q === "game-ach") { startSlot(1, false); openAchievements(); }
   else if (q === "game-settings") { startSlot(1, false); openSettings(); }
+  // 確認用: ?grid=6 / ?grid=10 で今の盤面を広げて見る (?screen=game などと併用)
+  const gn = parseInt(new URLSearchParams(location.search).get("grid"), 10);
+  if (game.on && gn >= 5 && gn <= 10) { expandGrid(S, gn); buildGrid(); refreshAll(); }
 }
 </script>
 </body>
