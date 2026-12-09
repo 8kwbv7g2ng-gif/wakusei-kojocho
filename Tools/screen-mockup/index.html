@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060d16">
+<title>惑星工場長 — 画面モック (レイアウト指定版)</title>
+<!--
+  惑星工場長の画面モック (レイアウト指定版)。単一ファイル・外部アセットなし (CSS / SVG / JS を内包)。
+  見た目とレイアウトは「レイアウト指定版」の指示 (タイトル = 左パネル、本編 = ヘッダー + 3カラム) に、
+  項目と文言はなるべく実装 (Assets/Scripts) に合わせている。実装に無い項目はこのモック限りの表示で、
+  README.md と画面右上の「差分」に一覧がある。
+  舞台は 1920x1080 (16:9) で作り、画面に収まるよう拡大縮小する (余った側は黒帯)。
+-->
+<style>
+  :root {
+    --orange: #ff8a3d; --orange2: #ffb066; --orangeDim: rgba(255,138,61,0.35);
+    --teal: #3fd0c9; --teal2: #8fe8e2; --tealDim: rgba(63,208,201,0.30);
+    --green: #6be38a; --text: #e6eef2; --dim: #93a8b4; --panel: rgba(8,22,36,0.78); --card: rgba(4,14,24,0.62);
+    --cut: 18px;
+  }
+  html, body { margin: 0; height: 100%; background: #02050a; overflow: hidden; -webkit-tap-highlight-color: transparent;
+    font-family: "M PLUS Rounded 1c", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif; }
+  #view { position: fixed; inset: 0; overflow: hidden; }
+  #stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; color: var(--text);
+    user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  #stage * { box-sizing: border-box; }
+  .scr { position: absolute; inset: 0; }
+  .hidden { display: none !important; }
+  .abs { position: absolute; }
+  .row { display: flex; align-items: center; }
+  .col { display: flex; flex-direction: column; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 800; }
+
+  /* 近未来パネル: 角の切り込み + 細いグリッド線 + 六角形の模様 + 縁取り */
+  .panel { position: absolute; background: var(--panel);
+    clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
+  .panel::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L28 97 M0 48 L0 81 L28 97 L56 81 L56 48' fill='none' stroke='%233fd0c9' stroke-opacity='0.10' stroke-width='1'/%3E%3C/svg%3E"),
+      linear-gradient(rgba(63,208,201,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(63,208,201,0.06) 1px, transparent 1px);
+    background-size: 56px 97px, 32px 32px, 32px 32px; }
+  .frame { position: absolute; inset: 0; pointer-events: none; }
+  .frame svg { width: 100%; height: 100%; display: block; }
+  .phead { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 800; color: var(--teal2); letter-spacing: .06em; }
+  .phead svg { width: 32px; height: 32px; flex: none; }
+  .phead::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--tealDim), transparent); }
+
+  /* ボタン: オレンジの枠線 + 濃い半透明の塗り (角の切り込み) */
+  .btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; color: var(--text);
+    font-weight: 700; letter-spacing: .04em; transition: transform .06s, filter .1s; }
+  .btn:active { transform: translateY(2px) scale(.99); filter: brightness(1.25); }
+  .btn.cut { --c: 12px; background: var(--orange);
+    clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+  .btn.cut > .in { position: absolute; inset: 2px; background: rgba(10,22,34,0.88);
+    clip-path: polygon(calc(var(--c) - 1px) 0, 100% 0, 100% calc(100% - var(--c) + 1px), calc(100% - var(--c) + 1px) 100%, 0 100%, 0 calc(var(--c) - 1px)); }
+  .btn.cut > .lb { position: relative; display: flex; align-items: center; gap: 10px; }
+  .btn.cut:hover > .in { background: rgba(40,28,18,0.9); }
+  .btn.pill { border: 2px solid var(--orange); border-radius: 999px; background: rgba(10,22,34,0.80); box-shadow: 0 0 18px rgba(255,138,61,0.15), inset 0 0 14px rgba(255,138,61,0.10); }
+  .btn.pill:hover { background: rgba(48,30,16,0.85); box-shadow: 0 0 26px rgba(255,138,61,0.35), inset 0 0 18px rgba(255,138,61,0.2); }
+  .btn.solid { background: linear-gradient(180deg, #ff9a4d, #e8632a); color: #1a0d05; font-weight: 900;
+    clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); box-shadow: 0 0 30px rgba(255,138,61,0.4); }
+  .btn.dis { filter: grayscale(.7) brightness(.7); cursor: default; }
+  .btn.teal { background: var(--teal); }
+  .btn svg { width: 26px; height: 26px; flex: none; }
+
+  .bar { position: relative; height: 16px; background: rgba(0,0,0,0.45); border: 1px solid rgba(63,208,201,0.35); overflow: hidden;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; display: block; transition: width .4s; }
+  .bar > i::after { content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(115deg, rgba(255,255,255,0.18) 0 6px, transparent 6px 14px); }
+
+  .card { background: var(--card); border: 1px solid rgba(63,208,201,0.18); border-radius: 10px; }
+
+  /* スクロール */
+  .scroll { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+  .scroll::-webkit-scrollbar { width: 10px; } .scroll::-webkit-scrollbar-thumb { background: rgba(143,232,226,0.4); border-radius: 5px; }
+
+  /* 演出 */
+  .fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .pop { position: absolute; transform: translate(-50%, -50%); font-weight: 900; color: var(--orange); white-space: pre;
+    -webkit-text-stroke: 6px #2a1405; paint-order: stroke fill; text-shadow: 0 0 24px rgba(255,138,61,0.8); will-change: transform, opacity; }
+  .spk { position: absolute; will-change: transform, opacity; }
+  .flash { position: absolute; border-radius: 50%; transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(255,220,160,0.95), rgba(255,138,61,0.5) 35%, rgba(255,138,61,0) 70%); }
+  .ringfx { position: absolute; border-radius: 50%; border: 4px solid rgba(255,176,102,0.9); transform: translate(-50%, -50%); }
+
+  /* グリッド */
+  .cell { position: absolute; border-radius: 12px; cursor: pointer; }
+  .cell.empty { border: 1px dashed rgba(63,208,201,0.18); background: rgba(63,208,201,0.03); cursor: default; }
+  .cell.fac { background: linear-gradient(160deg, rgba(30,60,80,0.95), rgba(10,26,40,0.95)); border: 2px solid rgba(63,208,201,0.55);
+    box-shadow: 0 0 14px rgba(63,208,201,0.18), inset 0 0 18px rgba(63,208,201,0.10); }
+  .cell.vein { background: radial-gradient(circle at 50% 40%, rgba(120,90,70,0.95), rgba(40,28,22,0.95)); border: 2px solid rgba(255,138,61,0.7);
+    box-shadow: 0 0 18px rgba(255,138,61,0.25); animation: veinGlow 1.8s ease-in-out infinite; }
+  @keyframes veinGlow { 0%,100% { box-shadow: 0 0 12px rgba(255,138,61,0.20); } 50% { box-shadow: 0 0 26px rgba(255,138,61,0.55); } }
+  .cell:active { filter: brightness(1.3); }
+  .cell .ic { position: absolute; left: 16%; right: 16%; top: 8%; bottom: 30%; }
+  .cell .ic svg { width: 100%; height: 100%; }
+  .cell .lab { position: absolute; left: 4px; right: 4px; bottom: 6px; text-align: center; font-size: 17px; font-weight: 700; line-height: 1.1; }
+  .cell .sub { display: block; font-size: 13px; font-weight: 600; color: var(--green); }
+  .cell.sel { outline: 3px solid var(--orange2); outline-offset: 2px; }
+  @keyframes beltMove { from { background-position: 0 0; } to { background-position: 28px 0; } }
+  .belt { position: absolute; border-radius: 6px; background-color: #1d2a33; border: 1px solid rgba(143,232,226,0.25);
+    background-image: repeating-linear-gradient(90deg, rgba(255,176,102,0.85) 0 4px, transparent 4px 28px); animation: beltMove .9s linear infinite; }
+  .belt.v { background-image: repeating-linear-gradient(0deg, rgba(255,176,102,0.85) 0 4px, transparent 4px 28px); animation-name: beltMoveV; }
+  @keyframes beltMoveV { from { background-position: 0 0; } to { background-position: 0 28px; } }
+  .nofx .belt, .nofx .cell.vein { animation: none; }
+  .paused .belt { animation-play-state: paused; }
+
+  /* オーバーレイ */
+  .scrim { position: absolute; inset: 0; background: rgba(2,6,12,0.66); }
+  .ovl { position: absolute; padding: 34px 40px; display: flex; flex-direction: column; gap: 16px; }
+  .ovl h2 { margin: 0; font-size: 36px; color: var(--teal2); letter-spacing: .06em; display: flex; align-items: center; gap: 14px; }
+  .ovl h2 svg { width: 38px; height: 38px; }
+
+  /* スライダー */
+  .slider { position: relative; height: 44px; flex: 1; cursor: pointer; touch-action: none; }
+  .slider .tr { position: absolute; left: 0; right: 0; top: 18px; height: 8px; background: rgba(0,0,0,0.5); border: 1px solid rgba(63,208,201,0.35); border-radius: 4px; }
+  .slider .fi { position: absolute; left: 0; top: 18px; height: 8px; background: linear-gradient(90deg, var(--teal), var(--orange)); border-radius: 4px; }
+  .slider .kn { position: absolute; top: 6px; width: 32px; height: 32px; margin-left: -16px; background: #0a1622; border: 3px solid var(--orange); transform: rotate(45deg); box-shadow: 0 0 14px rgba(255,138,61,0.5); }
+  .toggle { width: 120px; height: 48px; border-radius: 24px; border: 2px solid var(--orange); position: relative; cursor: pointer; background: rgba(10,22,34,0.8); }
+  .toggle i { position: absolute; top: 5px; left: 6px; width: 34px; height: 34px; border-radius: 50%; background: var(--dim); transition: left .15s, background .15s; }
+  .toggle.on i { left: 76px; background: var(--orange); box-shadow: 0 0 14px rgba(255,138,61,0.7); }
+  .toggle b { position: absolute; top: 11px; font-size: 18px; }
+
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    background: #060d16; color: #e6eef2; font-size: 18px; line-height: 1.6; z-index: 100; }
+  @media (orientation: portrait) and (max-width: 700px) { #rotate { display: flex; } }
+  #diffBtn { position: fixed; right: 4px; top: 4px; z-index: 90; font: 11px/1 sans-serif; color: #9fb3c8; background: rgba(6,13,22,0.7);
+    border: 1px solid #2a3a4a; border-radius: 4px; padding: 5px 8px; cursor: pointer; opacity: .6; }
+  #diffBox { position: fixed; inset: 5% 8%; z-index: 95; background: #0c141c; color: #dfe6ec; border: 1px solid #2a3a4a; border-radius: 8px;
+    padding: 18px 22px; overflow: auto; font: 14px/1.6 sans-serif; display: none; }
+  #diffBox h2 { margin: 0 0 8px; font-size: 17px; } #diffBox h3 { font-size: 15px; margin: 14px 0 4px; color: #ffb066; }
+  #diffBox li { margin-bottom: 4px; } #diffBox .x { float: right; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="view"><div id="stage"></div></div>
+<div id="rotate"><div>この画面は横向き (16:9) です。<br>端末を横にしてください。</div></div>
+<div id="diffBtn">差分</div>
+<div id="diffBox"><span class="x" id="diffClose">✕ 閉じる</span><h2>想定図・仕様との差分</h2><div id="diffList"></div></div>
+<script>
+"use strict";
+const stage = document.getElementById("stage");
+function E(parent, cls, style, html) {
+  const e = document.createElement("div");
+  if (cls) e.className = cls;
+  if (style) Object.assign(e.style, style);
+  if (html !== undefined) e.innerHTML = html;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const cnt = v => Math.floor(Math.max(0, v)).toLocaleString("en-US");
+// NumFormat.Jp (1万以上は「1.20万」)
+function jp(v) { v = Math.max(0, v); if (v < 10000) return String(Math.floor(v)); const s = ["", "万", "億", "兆"]; const t = Math.min(Math.floor(Math.log10(v) / 4), 3); return (v / Math.pow(10000, t)).toFixed(2) + s[t]; }
+
+// =====================================================================
+// アイコン (SVG)
+// =====================================================================
+const I = {
+  planet: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="18" fill="#3fd0c9"/><path d="M14 30 Q32 22 50 28" stroke="#0a2a2a" stroke-width="3" fill="none" opacity=".5"/><ellipse cx="32" cy="34" rx="30" ry="9" fill="none" stroke="#ff8a3d" stroke-width="3" transform="rotate(-14 32 34)"/></svg>`,
+  box: `<svg viewBox="0 0 64 64"><path d="M32 6 L56 18 L56 46 L32 58 L8 46 L8 18 Z" fill="none" stroke="#8fe8e2" stroke-width="4"/><path d="M8 18 L32 30 L56 18 M32 30 L32 58" stroke="#8fe8e2" stroke-width="4" fill="none"/></svg>`,
+  grid: `<svg viewBox="0 0 64 64">${[0, 1, 2].map(y => [0, 1, 2].map(x => `<rect x="${8 + x * 17}" y="${8 + y * 17}" width="13" height="13" rx="2" fill="${(x + y) % 2 ? "#ff8a3d" : "#8fe8e2"}"/>`).join("")).join("")}</svg>`,
+  rocket: `<svg viewBox="0 0 64 64"><path d="M32 4 C46 16 46 40 41 50 L23 50 C18 40 18 16 32 4 Z" fill="#8fe8e2"/><circle cx="32" cy="24" r="6" fill="#0a2030"/><path d="M23 38 L12 52 L23 49 Z M41 38 L52 52 L41 49 Z" fill="#ff8a3d"/><path d="M26 50 L32 62 L38 50 Z" fill="#ffd28a"/></svg>`,
+  gear: `<svg viewBox="0 0 64 64"><g fill="currentColor">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="28" y="4" width="8" height="12" rx="2" transform="rotate(${i * 45} 32 32)"/>`).join("")}<circle cx="32" cy="32" r="17"/></g><circle cx="32" cy="32" r="7" fill="#0a1622"/></svg>`,
+  trophy: `<svg viewBox="0 0 64 64" fill="currentColor"><path d="M18 8 H46 V24 C46 34 40 40 32 40 C24 40 18 34 18 24 Z"/><path d="M18 14 H8 C8 26 14 30 20 30 M46 14 H56 C56 26 50 30 44 30" fill="none" stroke="currentColor" stroke-width="4"/><rect x="28" y="40" width="8" height="10"/><rect x="18" y="50" width="28" height="7" rx="2"/></svg>`,
+  door: `<svg viewBox="0 0 64 64"><rect x="14" y="6" width="30" height="52" rx="3" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="37" cy="33" r="3" fill="currentColor"/><path d="M44 32 H60 M52 24 L60 32 L52 40" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`,
+  arrow: `<svg viewBox="0 0 64 64"><path d="M10 32 H50 M36 16 L54 32 L36 48" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  star: `<svg viewBox="0 0 64 64"><path d="M32 4 L40 24 L62 25 L45 39 L51 60 L32 48 L13 60 L19 39 L2 25 L24 24 Z" fill="#ffc44d" stroke="#ff8a3d" stroke-width="2"/></svg>`,
+  ship: `<svg viewBox="0 0 64 64"><path d="M32 6 L42 30 L58 40 L42 42 L32 58 L22 42 L6 40 L22 30 Z" fill="#8fe8e2"/><circle cx="32" cy="30" r="5" fill="#0a2030"/></svg>`,
+  cog: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="14" fill="none" stroke="#8fe8e2" stroke-width="6" stroke-dasharray="7 4"/><circle cx="32" cy="32" r="5" fill="#ff8a3d"/></svg>`,
+  pause: `<svg viewBox="0 0 64 64"><rect x="18" y="14" width="9" height="36" rx="2" fill="currentColor"/><rect x="37" y="14" width="9" height="36" rx="2" fill="currentColor"/></svg>`,
+  play: `<svg viewBox="0 0 64 64"><path d="M20 12 L52 32 L20 52 Z" fill="currentColor"/></svg>`,
+  tree: `<svg viewBox="0 0 64 64"><circle cx="32" cy="10" r="6" fill="#ff8a3d"/><circle cx="14" cy="34" r="6" fill="#8fe8e2"/><circle cx="50" cy="34" r="6" fill="#8fe8e2"/><circle cx="32" cy="56" r="6" fill="#8fe8e2"/><path d="M32 16 L14 28 M32 16 L50 28 M14 40 L32 50 M50 40 L32 50" stroke="#8fe8e2" stroke-width="3"/></svg>`,
+  calendar: `<svg viewBox="0 0 64 64"><rect x="8" y="12" width="48" height="44" rx="5" fill="none" stroke="#8fe8e2" stroke-width="4"/><path d="M8 24 H56 M20 6 V16 M44 6 V16" stroke="#8fe8e2" stroke-width="4"/></svg>`,
+  coin: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#ffb066" stroke="#ff8a3d" stroke-width="4"/><text x="32" y="42" text-anchor="middle" font-size="28" font-weight="900" fill="#5a2a08">C</text></svg>`,
+  sound: `<svg viewBox="0 0 64 64"><path d="M8 24 H20 L34 12 V52 L20 40 H8 Z" fill="#8fe8e2"/><path d="M42 22 Q50 32 42 42 M48 16 Q60 32 48 48" stroke="#8fe8e2" stroke-width="4" fill="none"/></svg>`,
+};
+// 資源 (実在の名前)。shape: ore / ingot / plate / gear / wire / screw / crate
+const RES = {
+  iron_ore: { name: "鉄鉱石", c: "#c4623f", shape: "ore" }, copper_ore: { name: "銅鉱石", c: "#e0843f", shape: "ore" },
+  coal: { name: "石炭", c: "#5a5d6a", shape: "ore" }, quartz: { name: "石英", c: "#d6e2ee", shape: "ore" },
+  iron: { name: "鉄", c: "#a9b3bc", shape: "ingot" }, copper: { name: "銅", c: "#e09a62", shape: "ingot" },
+  iron_plate: { name: "鉄板", c: "#a9b3bc", shape: "plate" }, wire: { name: "導線", c: "#e09a62", shape: "wire" },
+  gear: { name: "歯車", c: "#b3bbc3", shape: "gear" }, screw: { name: "ネジ", c: "#c0c8d0", shape: "screw" },
+  industrial_machine: { name: "産業機械", c: "#d9b25f", shape: "crate" },
+};
+function sh(h, k) { const n = [1, 3, 5].map(i => Math.min(255, Math.round(parseInt(h.substr(i, 2), 16) * k))); return `rgb(${n.join(",")})`; }
+function resIcon(id) {
+  const r = RES[id], c = r.c, d = sh(c, .6), l = sh(c, 1.25);
+  const w = s => `<svg viewBox="0 0 64 64">${s}</svg>`;
+  switch (r.shape) {
+    case "ore": return w(`<path d="M10 42 L16 24 L30 14 L46 18 L56 34 L50 50 L28 54 Z" fill="#5d544c" stroke="#2a2420" stroke-width="2.5"/><path d="M16 24 L30 14 L46 18 L38 28 L22 30 Z" fill="#7a6f65"/><circle cx="26" cy="36" r="5.5" fill="${c}"/><circle cx="40" cy="30" r="4" fill="${l}"/><circle cx="38" cy="44" r="4.5" fill="${c}"/>`);
+    case "ingot": return w(`<path d="M8 44 L18 28 L56 28 L46 44 Z" fill="${d}"/><path d="M8 44 L46 44 L46 50 L8 50 Z" fill="${sh(c, .45)}"/><path d="M14 40 L21 31 L50 31 L43 40 Z" fill="${c}"/>`);
+    case "plate": return w(`<rect x="10" y="16" width="44" height="32" rx="4" fill="${d}"/><rect x="12" y="14" width="44" height="32" rx="4" fill="${c}"/><circle cx="18" cy="20" r="2.5" fill="${d}"/><circle cx="50" cy="40" r="2.5" fill="${d}"/>`);
+    case "gear": return w(`${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="28" y="6" width="8" height="12" rx="2" fill="${c}" transform="rotate(${i * 45} 32 32)"/>`).join("")}<circle cx="32" cy="32" r="17" fill="${c}"/><circle cx="32" cy="32" r="7" fill="${d}"/>`);
+    case "wire": return w(`<ellipse cx="32" cy="34" rx="22" ry="16" fill="none" stroke="${c}" stroke-width="6"/><ellipse cx="32" cy="34" rx="13" ry="9" fill="none" stroke="${d}" stroke-width="5"/>`);
+    case "screw": return w(`<rect x="22" y="10" width="20" height="10" rx="3" fill="${l}"/><rect x="28" y="20" width="8" height="34" fill="${c}"/>${[26, 33, 40, 47].map(y => `<path d="M26 ${y} L38 ${y - 3}" stroke="${d}" stroke-width="2.5"/>`).join("")}`);
+    default: return w(`<rect x="10" y="18" width="44" height="36" rx="4" fill="${sh(c, .7)}"/><rect x="10" y="12" width="44" height="12" rx="3" fill="${c}"/><path d="M14 24 L50 50 M50 24 L14 50" stroke="${sh(c, .5)}" stroke-width="3"/>`);
+  }
+}
+function facIcon(kind) {
+  const w = s => `<svg viewBox="0 0 64 64">${s}</svg>`;
+  if (kind === "miner") return w(`<path d="M14 56 L24 14 L40 14 L50 56" fill="none" stroke="#8fe8e2" stroke-width="4"/><path d="M19 34 L45 34 M17 44 L47 44" stroke="#8fe8e2" stroke-width="3"/><rect x="22" y="8" width="20" height="10" rx="2" fill="#ff8a3d"/><rect x="29" y="18" width="6" height="26" fill="#d6dde2"/><path d="M26 44 L38 44 L32 56 Z" fill="#ffd28a"/>`);
+  if (kind === "smelter") return w(`<path d="M12 56 L14 20 Q32 8 50 20 L52 56 Z" fill="#6a4a3a"/><rect x="40" y="4" width="8" height="16" fill="#4d4540"/><path d="M22 56 L22 40 Q32 30 42 40 L42 56 Z" fill="#2a1a14"/><path d="M24 56 L24 44 Q32 36 40 44 L40 56 Z" fill="#ff8a3d"><animate attributeName="opacity" values=".5;1;.5" dur="1.6s" repeatCount="indefinite"/></path>`);
+  if (kind === "processor") return w(`<rect x="8" y="40" width="48" height="16" rx="3" fill="#4f6476"/><rect x="14" y="8" width="36" height="10" rx="2" fill="#3fd0c9"/><rect x="28" y="18" width="8" height="12" fill="#d6dde2"><animate attributeName="height" values="12;18;12" dur="1s" repeatCount="indefinite"/></rect><rect x="18" y="36" width="28" height="4" fill="#a9b3bc"/>`);
+  if (kind === "assembler") return w(`<rect x="10" y="48" width="44" height="8" rx="2" fill="#4f6476"/><circle cx="20" cy="46" r="6" fill="#3fd0c9"/><path d="M20 46 L28 24 L46 18" fill="none" stroke="#ff8a3d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28" cy="24" r="4" fill="#d6dde2"/><path d="M46 12 L54 16 M46 24 L54 20" stroke="#d6dde2" stroke-width="3.5" stroke-linecap="round"/>`);
+  if (kind === "port") return w(`<rect x="8" y="30" width="48" height="26" rx="3" fill="#4f6476"/><rect x="8" y="30" width="48" height="6" fill="#3fd0c9"/><path d="M32 6 L44 20 L36 20 L36 32 L28 32 L28 20 L20 20 Z" fill="#ff8a3d"/><rect x="16" y="40" width="12" height="10" rx="1" fill="#d9b25f"/><rect x="36" y="40" width="12" height="10" rx="1" fill="#d9b25f"/>`);
+  return "";
+}
+const KIND = { miner: "採掘機", smelter: "精錬炉", processor: "加工機", assembler: "組立機", port: "出荷ポート" };
+
+// 切り込みの縁取り (パネルの外枠を SVG で描く)
+function frame(el, w, h, color = "rgba(63,208,201,0.55)", cut = 18) {
+  const f = E(el, "frame");
+  f.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="M${cut} 1 H${w - cut} L${w - 1} ${cut} V${h - cut} L${w - cut} ${h - 1} H${cut} L1 ${h - cut} V${cut} Z" fill="none" stroke="${color}" stroke-width="2"/>
+    <path d="M1 ${cut + 30} V${cut} L${cut} 1 H${cut + 60}" fill="none" stroke="#ff8a3d" stroke-width="4"/><path d="M${w - 1} ${h - cut - 30} V${h - cut} L${w - cut} ${h - 1} H${w - cut - 60}" fill="none" stroke="#ff8a3d" stroke-width="4"/></svg>`;
+  return f;
+}
+function panel(parent, x, y, w, h, cut = 18) {
+  const p = E(parent, "panel", { left: x + "px", top: y + "px", width: w + "px", height: h + "px", "--cut": cut + "px" });
+  frame(p, w, h, undefined, cut);
+  return p;
+}
+function head(parent, icon, text, style) { return E(parent, "phead", style, `${I[icon]}<span>${esc(text)}</span>`); }
+/** ボタン。kind: cut (枠) / pill / solid。 */
+function Btn(parent, label, onClick, o = {}) {
+  const kind = o.kind || "cut";
+  const b = E(parent, "btn " + kind + (o.cls ? " " + o.cls : ""), Object.assign({ fontSize: (o.font || 22) + "px" }, o.style || {}));
+  const icon = o.icon ? `<span style="display:flex;color:${o.iconColor || "var(--orange2)"}">${I[o.icon]}</span>` : "";
+  if (kind === "cut") { E(b, "in"); b._lb = E(b, "lb", null, icon + `<span>${esc(label)}</span>`); }
+  else b._lb = E(b, "lb row", { gap: "12px" }, icon + `<span>${esc(label)}</span>`);
+  b.addEventListener("click", ev => { if (b.classList.contains("dis") && !o.allowDisabledClick) return; sfx("click"); onClick && onClick(ev); });
+  return b;
+}
+const setLabel = (b, t) => { b._lb.lastChild.textContent = t; };
+
+// =====================================================================
+// 背景 (深宇宙・星雲・大きな惑星・岩肌の地表・工場のシルエット・小さな宇宙船)
+// =====================================================================
+function rnd(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const TONES = [
+  { neb: "#1f8f7f", neb2: "#5a2f6a", pl: ["#ffb066", "#c8502a", "#5a1a10"], band: "#ffd9a8", ground: ["#2a2430", "#1a161f", "#0b0a10"] },
+  { neb: "#2f6fa8", neb2: "#5a3f9a", pl: ["#d8ecf4", "#6f98b4", "#1a2a44"], band: "#ffffff", ground: ["#1c2a4a", "#121c36", "#080d1c"] },
+  { neb: "#c8601f", neb2: "#6a1f3a", pl: ["#ffb066", "#c8502a", "#4a140a"], band: "#ffe2b8", ground: ["#3a1a12", "#26100a", "#120705"] },
+  { neb: "#a83fb0", neb2: "#3f4fb0", pl: ["#c8b0f0", "#6f5fb8", "#1c1440"], band: "#efe6ff", ground: ["#2a1f4a", "#1a1436", "#0c0a1c"] },
+];
+function backdrop(planet, opt = {}) {
+  const t = TONES[Math.max(0, Math.min(3, planet))], r = rnd(11 + planet * 97);
+  const cx = opt.cx ?? 1380, cy = opt.cy ?? 470, pr = opt.r ?? 430;
+  let stars = "";
+  for (let i = 0; i < 220; i++) stars += `<circle cx="${(r() * 1920).toFixed(0)}" cy="${(r() * 760).toFixed(0)}" r="${(r() < .07 ? 2 : .5 + r() * .9).toFixed(1)}" fill="#fff" opacity="${(.3 + r() * .65).toFixed(2)}"/>`;
+  for (let i = 0; i < 7; i++) { const x = 120 + r() * 1700, y = 60 + r() * 520, s = 8 + r() * 7; stars += `<path d="M${x} ${y - s}L${x + 1.3} ${y - 1.3}L${x + s} ${y}L${x + 1.3} ${y + 1.3}L${x} ${y + s}L${x - 1.3} ${y + 1.3}L${x - s} ${y}L${x - 1.3} ${y - 1.3}Z" fill="#fff" opacity=".9"/>`; }
+  let bands = "";
+  for (let i = 0; i < 14; i++) { const y = cy - pr + 40 + i * (pr * 2 / 14) + r() * 20; bands += `<path d="M${cx - pr - 50} ${y} Q${cx} ${y - 50 - r() * 40} ${cx + pr + 50} ${y + 20}" stroke="${r() < .5 ? t.band : t.pl[1]}" stroke-width="${(8 + r() * 30).toFixed(0)}" opacity="${(.10 + r() * .25).toFixed(2)}" fill="none"/>`; }
+  const ridge = (base, amp, step, fill, seed) => { const q = rnd(seed); let d = `M0 1080 L0 ${base}`; for (let x = 0; x <= 1920; x += step) d += ` L${x} ${(base - q() * amp).toFixed(0)}`; return `<path d="${d} L1920 1080Z" fill="${fill}" stroke="#ff8a3d" stroke-opacity=".12" stroke-width="2"/>`; };
+  // 工場のシルエット (画面下端)
+  let fac = "", fx = 0; const q = rnd(5);
+  while (fx < 1920) {
+    const w = 40 + q() * 110, h = 50 + q() * 120; fac += `<rect x="${fx.toFixed(0)}" y="${(1080 - h).toFixed(0)}" width="${w.toFixed(0)}" height="${h.toFixed(0)}" fill="#05080d"/>`;
+    if (q() < .45) { const sx = fx + w * .3; fac += `<rect x="${sx.toFixed(0)}" y="${(1080 - h - 60).toFixed(0)}" width="14" height="60" fill="#05080d"/><circle cx="${(sx + 7).toFixed(0)}" cy="${(1080 - h - 70).toFixed(0)}" r="10" fill="#9fb3c8" opacity=".08"/>`; }
+    if (q() < .5) for (let k = 0; k < 3; k++) fac += `<rect x="${(fx + 8 + k * 14).toFixed(0)}" y="${(1080 - h + 14).toFixed(0)}" width="6" height="5" fill="#ff8a3d" opacity="${(.4 + q() * .5).toFixed(2)}"/>`;
+    fx += w + 6 + q() * 30;
+  }
+  const ship = opt.ship ? `<g transform="translate(790 880) rotate(-22) scale(1.1)"><path d="M0 0 L60 -10 L80 0 L60 10 Z" fill="#c8d6e0"/><path d="M20 -6 L10 -22 L34 -8 Z M20 6 L10 22 L34 8 Z" fill="#8fa3b4"/><circle cx="58" cy="0" r="4" fill="#3fd0c9"/><path d="M0 -4 L-40 0 L0 4 Z" fill="#ff8a3d" opacity=".85"><animate attributeName="opacity" values=".5;1;.5" dur=".4s" repeatCount="indefinite"/></path></g>` : "";
+  return `<svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">
+  <defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03060d"/><stop offset="1" stop-color="#0b1626"/></linearGradient>
+  <radialGradient id="nb" cx=".3" cy=".45" r=".5"><stop offset="0" stop-color="${t.neb}" stop-opacity=".45"/><stop offset="1" stop-color="${t.neb}" stop-opacity="0"/></radialGradient>
+  <radialGradient id="nb2" cx=".75" cy=".2" r=".45"><stop offset="0" stop-color="${t.neb2}" stop-opacity=".45"/><stop offset="1" stop-color="${t.neb2}" stop-opacity="0"/></radialGradient>
+  <radialGradient id="pg" cx=".35" cy=".35" r=".75"><stop offset="0" stop-color="${t.pl[0]}"/><stop offset=".6" stop-color="${t.pl[1]}"/><stop offset="1" stop-color="${t.pl[2]}"/></radialGradient>
+  <radialGradient id="atm" cx=".5" cy=".5" r=".5"><stop offset=".86" stop-color="${t.pl[0]}" stop-opacity="0"/><stop offset=".93" stop-color="${t.pl[0]}" stop-opacity=".35"/><stop offset="1" stop-color="${t.pl[0]}" stop-opacity="0"/></radialGradient>
+  <clipPath id="pc"><circle cx="${cx}" cy="${cy}" r="${pr}"/></clipPath>
+  <radialGradient id="sh" cx=".75" cy=".8" r=".7"><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></radialGradient></defs>
+  <rect width="1920" height="1080" fill="url(#sk)"/><rect width="1920" height="1080" fill="url(#nb2)"/><rect width="1920" height="1080" fill="url(#nb)"/>${stars}
+  <circle cx="${cx}" cy="${cy}" r="${pr * 1.08}" fill="url(#atm)"/>
+  <circle cx="${cx}" cy="${cy}" r="${pr}" fill="url(#pg)"/><g clip-path="url(#pc)">${bands}<circle cx="${cx}" cy="${cy}" r="${pr}" fill="url(#sh)"/></g>
+  <ellipse cx="${cx}" cy="${cy}" rx="${pr * 1.55}" ry="${pr * .32}" fill="none" stroke="${t.band}" stroke-opacity=".35" stroke-width="10" transform="rotate(-12 ${cx} ${cy})" clip-path="none"/>
+  ${opt.moon ? `<circle cx="${cx - pr - 150}" cy="${Math.max(90, cy - pr + 150)}" r="34" fill="${t.pl[1]}"/><circle cx="${cx - pr - 160}" cy="${Math.max(80, cy - pr + 140)}" r="34" fill="#fff" opacity=".12"/>` : ""}
+  ${ridge(780, 80, 50, t.ground[0], 3)}${ridge(860, 60, 40, t.ground[1], 9)}${ridge(950, 40, 30, t.ground[2], 21)}
+  ${opt.factory ? fac : ""}${ship}
+</svg>`;
+}
+
+// =====================================================================
+// 舞台の大きさ: 1920x1080 を画面に収める (16:9 のまま。余りは黒帯)
+// =====================================================================
+function fit() {
+  const v = document.getElementById("view"), w = v.clientWidth, h = v.clientHeight, s = Math.min(w / 1920, h / 1080);
+  stage.style.transform = `scale(${s})`;
+  stage.style.left = ((w - 1920 * s) / 2) + "px";
+  stage.style.top = ((h - 1080 * s) / 2) + "px";
+}
+
+// =====================================================================
+// 音 (効果音だけの簡単な近似。音量 = スライダーの2乗)
+// =====================================================================
+const vol = { bgm: 0.5, se: 0.8 };
+let actx = null;
+function sfx(kind, tier = 0) {
+  if (vol.se <= 0) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime, g = actx.createGain(), o = actx.createOscillator();
+    let f = 880, len = .05, type = "triangle", pk = .16;
+    if (kind === "tap") { f = 520 * Math.pow(2, tier * 2 / 12); len = .09; type = "sine"; pk = .28; }
+    if (kind === "crit") { f = 990; len = .22; type = "square"; pk = .12; }
+    if (kind === "star") { f = 1320; len = .35; type = "sine"; pk = .25; }
+    o.type = type; o.frequency.setValueAtTime(f, t0); if (kind !== "click" && kind !== "crit") o.frequency.exponentialRampToValueAtTime(f * 1.5, t0 + len);
+    g.gain.setValueAtTime(pk * vol.se * vol.se, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + len);
+    o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0 + len + .02);
+  } catch (e) { }
+}
+
+// =====================================================================
+// データ
+// =====================================================================
+const PLANETS = ["プロメテウス", "グレイシア", "ヴォルカン", "テンペスト"];
+const planetName = i => i < 4 ? PLANETS[i] : `テンペスト ${["", "", "II", "III", "IV", "V"][i - 2] || i}`;
+const planetLabel = i => `惑星${i} ${planetName(i)}`;
+const profile = {
+  stats: { escapes: 2, taps: 12340, parts: 8450, products: 3120, ornaments: 7, boosts: 4, maxPlanet: 2 },
+  unlocked: { first_escape: "2026/11/20 22:14", taps_1k: "2026/11/12 19:40", taps_10k: "2026/12/03 08:12", first_ornament: "2026/11/14 12:03", assembler_unlocked: "2026/11/13 21:30", first_boost: "2026/11/15 07:55" },
+  lastSlot: 1,
+};
+const slots = [
+  { slot: 1, has: true, planet: 2, dev: .45, frontier: 300, last: "2026/12/09 10:32" },
+  { slot: 2, has: true, planet: 1, dev: .12, frontier: 120, last: "2026/12/07 21:05" },
+  { slot: 3, has: false },
+];
+const game = { on: false, slot: 1, planet: 2, paused: false, fx: true, combo: 0, comboTimer: 0, comboDecay: 0, credits: 12345, frontier: 300, day: 7,
+  shipped: 3, shipGoal: 10, shipT: 0, dev: .62, reward: 450, rewardGoal: 600, selected: -1, treeLv: { start_credits: 1, offline_efficiency: 1, offline_cap: 1 } };
+const ACH = [
+  { id: "first_escape", name: "はじめての脱出", cond: "惑星0 (プロメテウス) で船を完成させて脱出する", target: 1, val: () => profile.stats.escapes },
+  { id: "reach_planet_3", name: "惑星3に到達", cond: "惑星3 (テンペスト) にたどり着く", target: 3, measure: "到達した惑星", fmt: v => `惑星${Math.floor(v)}`, val: () => Math.max(profile.stats.maxPlanet, game.on ? game.planet : 0) },
+  { id: "reach_planet_5", name: "惑星5に到達", cond: "惑星5 (テンペスト III) にたどり着く", target: 5, measure: "到達した惑星", fmt: v => `惑星${Math.floor(v)}`, val: () => Math.max(profile.stats.maxPlanet, game.on ? game.planet : 0) },
+  { id: "taps_1k", name: "累計タップ 1,000回", cond: "鉱脈のタップ (手掘り) を全データの通算で 1,000 回", target: 1000, measure: "累計タップ", unit: "回", val: () => profile.stats.taps },
+  { id: "taps_10k", name: "累計タップ 10,000回", cond: "鉱脈のタップ (手掘り) を全データの通算で 10,000 回", target: 10000, measure: "累計タップ", unit: "回", val: () => profile.stats.taps },
+  { id: "taps_100k", name: "累計タップ 100,000回", cond: "鉱脈のタップ (手掘り) を全データの通算で 100,000 回", target: 100000, measure: "累計タップ", unit: "回", val: () => profile.stats.taps },
+  { id: "first_ornament", name: "装飾品を初めて見つける", cond: "装飾品を1個見つける (タップ・出荷・長い留守のあとにまれに見つかる)", target: 1, val: () => profile.stats.ornaments },
+  { id: "epic_ornament", name: "エピックの装飾品を見つける", cond: "いちばん珍しい「エピック」の装飾品を1個見つける (遊んでいるデータで判定)", target: 1, perSlot: true, val: () => 0 },
+  { id: "ornaments_10", name: "装飾品を10個集める", cond: "装飾品を全データの通算で 10 個見つける", target: 10, measure: "見つけた装飾品", unit: "個", val: () => profile.stats.ornaments },
+  { id: "frontier_complete", name: "開拓ツリーを買い切る", cond: "開拓ツリーの項目をすべて最大まで買う (1つのデータで)", target: 20, perSlot: true, measure: "開拓ツリー", unit: "段", val: () => Object.values(game.treeLv).reduce((a, b) => a + b, 0) },
+  { id: "escapes_5", name: "脱出を合計5回", cond: "脱出を全データの通算で 5 回", target: 5, measure: "脱出", unit: "回", val: () => profile.stats.escapes },
+  { id: "parts_10k", name: "部品を累計10,000個生産", cond: "部品 (鉄板など) を全データの通算で 10,000 個作る", target: 10000, measure: "作った部品", unit: "個", val: () => profile.stats.parts },
+  { id: "products_10k", name: "製品を累計10,000個出荷", cond: "製品 (船の部品を含む) を全データの通算で 10,000 個出荷する", target: 10000, measure: "出荷した製品", unit: "個", val: () => profile.stats.products },
+  { id: "grid_max", name: "工場を最大まで広げる", cond: "工場を 10×10 まで広げる (遊んでいるデータで判定)", target: 10, perSlot: true, measure: "工場の広さ", fmt: v => `${Math.floor(v)}×${Math.floor(v)}`, val: () => 6 },
+  { id: "assembler_unlocked", name: "組立機を解放する", cond: "部品を 500 個作って組立機を解放する (遊んでいるデータで判定)", target: 500, perSlot: true, measure: "このデータの部品", unit: "個", val: () => 612 },
+  { id: "first_boost", name: "ごほうびゲージを初めて発動する", cond: "ごほうびゲージを満タンにして発動する", target: 1, val: () => profile.stats.boosts },
+];
+// 開拓ツリー (Core/FrontierTree.cs の 7 項目。並べ方 = ツリーの段はこのモックの見せ方)
+const TREE = [
+  { id: "start_credits", name: "着陸資金", desc: "脱出後の開始クレジット 20,000 Cr", max: 1, costs: [60], x: 520, y: 150 },
+  { id: "offline_efficiency", name: "自律制御", desc: "オフライン効率 +10% (最大+30%)", max: 3, costs: [60, 120, 240], x: 1040, y: 150 },
+  { id: "blueprint_carryover", name: "設計図の持ち越し", desc: "次の惑星で設備12基まで無料で置き直せる", max: 1, costs: [120], x: 340, y: 360, from: "start_credits" },
+  { id: "skilled_workers", name: "熟練工", desc: "採掘機・精錬炉が Lv2 で建つ", max: 1, costs: [120], x: 700, y: 360, from: "start_credits" },
+  { id: "offline_cap", name: "留守番", desc: "オフラインと整備の上限 +2時間 (最大+4時間)", max: 2, costs: [120, 240], x: 1100, y: 360, from: "offline_efficiency" },
+  { id: "product_rate", name: "製品ライン高速化", desc: "製品の生産レート +25% (最大+50%)", max: 2, costs: [120, 240], x: 560, y: 570, from: "skilled_workers" },
+  { id: "ship_optimization", name: "船体設計の最適化", desc: "船の必要数 -4% (何度でも購入可・最大10回)", max: 10, costs: [300, 480, 768, 1230, 1965, 3147, 5034, 8052, 12885, 20616], x: 1000, y: 570, from: "offline_cap" },
+];
+// 資源リスト (在庫・毎秒)。生産は 1 秒ごとに進む (一時停止で止まる)
+const STOCK = [
+  ["iron_ore", 1820, 12], ["copper_ore", 960, 8], ["coal", 640, 4], ["quartz", 210, 2], ["iron", 515, 6], ["copper", 330, 4],
+  ["iron_plate", 248, 3], ["wire", 402, 5], ["gear", 96, 1], ["industrial_machine", 12, 0.2],
+].map(([id, amt, rate]) => ({ id, amt, rate }));
+const STORAGE_MAX = 5000;
+
+// =====================================================================
+// 画面1: タイトル (左パネル)
+// =====================================================================
+const ui = {};
+function buildTitle() {
+  const root = E(stage, "scr"); ui.title = root;
+  ui.titleBg = E(root, "scr");
+  const p = panel(root, 90, 80, 620, 920, 26);
+  const inner = E(p, "col", { position: "absolute", inset: "0", padding: "70px 56px 44px", gap: "22px" });
+  E(inner, "", { fontSize: "92px", fontWeight: 900, color: "var(--orange)", letterSpacing: ".04em", textAlign: "center", lineHeight: "1.05",
+    textShadow: "0 0 32px rgba(255,138,61,0.55), 0 4px 0 #6a2a08" }, "惑星工場長");
+  E(inner, "", { fontSize: "18px", color: "var(--teal2)", textAlign: "center", letterSpacing: ".5em", marginTop: "-6px" }, "PLANET FACTORY CHIEF");
+  // 区切り線 (オレンジとティールのセグメント)
+  E(inner, "row", { gap: "6px", margin: "10px 0 26px" }, [["var(--orange)", 3], ["var(--teal)", 1], ["var(--orange)", .4], ["var(--teal)", 2], ["var(--orange)", .4], ["var(--teal)", 1]]
+    .map(([c, f]) => `<i style="display:block;height:4px;flex:${f};background:${c};clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)"></i>`).join(""));
+  const pill = (t, fn) => Btn(inner, t, fn, { kind: "pill", font: 30, style: { height: "84px", letterSpacing: ".2em" } });
+  pill("はじめから", () => openSlots(false));
+  ui.continueBtn = pill("続きから", () => openSlots(true));
+  pill("設定", openSettings);
+  pill("実績", openAchievements);
+  E(inner, "", { flex: "1" });
+  E(inner, "row", { gap: "14px", justifyContent: "center", color: "var(--dim)", fontSize: "19px", borderTop: "1px solid rgba(63,208,201,0.25)", paddingTop: "18px" },
+    `<span style="width:34px;height:34px;display:flex">${I.planet}</span><span style="width:30px;height:30px;display:flex">${I.cog}</span><span>惑星管理・工場建設シミュレーション</span>`);
+  E(root, "abs", { right: "26px", bottom: "18px", fontSize: "18px", color: "var(--dim)", textShadow: "0 1px 3px #000" }, "v0.1.0 / save 7");
+
+  // スロット選択
+  const { scrim, box } = overlay(root, 360, 110, 1200, 860, "box", "スロットを選ぶ");
+  ui.slotScrim = scrim; ui.slotTitle = box.querySelector("h2 span");
+  ui.slotGuide = E(box, "", { fontSize: "20px", color: "var(--dim)" });
+  ui.slotRows = slots.map((s, i) => {
+    const row = E(box, "row", { gap: "14px", height: "132px" });
+    const main = E(row, "card row", { flex: "1", height: "100%", padding: "0 26px", gap: "22px", cursor: "pointer", position: "relative" });
+    main.addEventListener("click", () => { sfx("click"); onSlotPressed(i + 1); });
+    const del = Btn(row, "消す", () => onSlotDelete(i + 1), { font: 22, style: { width: "170px", height: "100%" } });
+    return { main, del };
+  });
+  ui.slotStatus = E(box, "", { minHeight: "56px", fontSize: "19px", color: "#ffd28a" });
+  E(box, "", { flex: "1" });
+  Btn(box, "戻る", closeSlots, { font: 24, style: { height: "64px" } });
+}
+/** オーバーレイ: 暗幕 + 切り込みパネル + 見出し。 */
+function overlay(parent, x, y, w, h, icon, title) {
+  const scrim = E(parent, "scrim hidden");
+  const p = panel(scrim, x, y, w, h, 24);
+  p.style.background = "rgba(6,18,30,0.92)";
+  const box = E(p, "ovl", { inset: "0" });
+  E(box, null, null, `<h2>${I[icon]}<span>${esc(title)}</span></h2>`);
+  return { scrim, box: box, panel: p };
+}
+function refreshTitle() {
+  const any = slots.some(s => s.has);
+  ui.continueBtn.classList.toggle("dis", !any);
+  const last = slots[profile.lastSlot - 1];
+  const planet = last && last.has ? last.planet : 0;
+  if (ui.titlePlanet !== planet) { ui.titleBg.innerHTML = backdrop(planet, { cx: 1400, cy: 430, r: 460, factory: true, ship: true, moon: true }); ui.titlePlanet = planet; }
+}
+const slotState = { resume: false, arm: null, armSlot: 0, until: 0, msg: "" };
+const now = () => performance.now() / 1000;
+const armed = (k, s) => slotState.arm === k && slotState.armSlot === s && now() <= slotState.until;
+function openSlots(resume) {
+  if (resume && !slots.some(s => s.has)) return;
+  slotState.resume = resume; slotState.arm = null; slotState.msg = "";
+  ui.slotScrim.classList.remove("hidden"); refreshSlots();
+}
+function closeSlots() { slotState.arm = null; ui.slotScrim.classList.add("hidden"); }
+function refreshSlots() {
+  ui.slotTitle.textContent = slotState.resume ? "続きから — スロットを選ぶ" : "はじめから — スロットを選ぶ";
+  ui.slotGuide.textContent = slotState.resume ? "続きを遊ぶデータを選ぶ。留守の間に工場が動いた分も進む" : "空きスロットを選ぶと、すぐ新しく始める。データのあるスロットは上書きの確認が出る";
+  slots.forEach((s, i) => {
+    const r = ui.slotRows[i], n = i + 1, ow = armed("over", n), dl = armed("del", n);
+    const press = !slotState.resume || s.has;
+    r.main.style.opacity = press ? 1 : .45;
+    r.main.style.borderColor = ow ? "var(--orange)" : n === profile.lastSlot && s.has ? "rgba(63,208,201,0.7)" : "rgba(63,208,201,0.18)";
+    r.main.style.background = ow ? "rgba(80,40,14,0.75)" : "";
+    const badge = `<div style="width:90px;height:90px;flex:none;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:900;color:${s.has ? "var(--orange)" : "var(--dim)"};border:2px solid ${s.has ? "var(--orangeDim)" : "rgba(147,168,180,0.3)"};clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)">${n}</div>`;
+    let body;
+    if (!s.has) body = `<div style="font-size:28px;color:var(--dim)">スロット${n}　― 空き ―</div>`;
+    else if (ow) body = `<div style="font-size:26px">スロット${n}　${planetLabel(s.planet)}</div><div style="font-size:22px;color:#ffd28a;font-weight:800">もう一度押すと、このデータに上書きして はじめから</div>`;
+    else body = `<div style="font-size:28px;font-weight:700">スロット${n}　<span style="color:var(--teal2)">${planetLabel(s.planet)}</span>${n === profile.lastSlot ? `<span style="font-size:17px;margin-left:14px;padding:2px 10px;border:1px solid var(--teal);color:var(--teal2);border-radius:4px">前回のデータ</span>` : ""}</div>
+      <div class="row" style="gap:14px;margin-top:10px"><span style="font-size:19px;color:var(--dim)">船の完成度</span><div class="bar" style="width:260px;height:12px"><i style="width:${s.dev * 100}%;background:linear-gradient(90deg,var(--teal),var(--orange))"></i></div><span class="num" style="font-size:24px;color:var(--orange2)">${Math.round(s.dev * 100)}%</span></div>
+      <div style="font-size:18px;color:var(--dim);margin-top:6px">最終プレイ ${s.last}${s.frontier >= 1 ? `　開拓データ 累計 ${jp(s.frontier)}` : ""}</div>`;
+    r.main.innerHTML = badge + `<div class="col" style="min-width:0">${body}</div>`;
+    r.del.classList.toggle("hidden", !s.has);
+    setLabel(r.del, dl ? "もう一度で消す" : "消す");
+    r.del.style.fontSize = dl ? "18px" : "22px";
+    r.del.classList.toggle("teal", false);
+    r.del.style.background = dl ? "#ff5a3d" : "";
+  });
+  const s = slots[slotState.armSlot - 1];
+  ui.slotStatus.textContent = slotState.arm && now() <= slotState.until
+    ? (slotState.arm === "over" ? `スロット${s.slot} (${planetLabel(s.planet)}・船の完成度 ${Math.round(s.dev * 100)}%) に上書きして はじめから？ 4秒以内にもう一度押すと、このデータは消えて元に戻せない (実績は残る)`
+      : `スロット${s.slot} (${planetLabel(s.planet)}・船の完成度 ${Math.round(s.dev * 100)}%) を消す？ 4秒以内に「もう一度で消す」を押すと消える。元に戻せない (実績は残る)`)
+    : slotState.msg;
+}
+function onSlotPressed(n) {
+  const s = slots[n - 1];
+  if (slotState.resume) { if (s.has) startSlot(n, false); return; }
+  if (!s.has || armed("over", n)) { startSlot(n, true); return; }
+  Object.assign(slotState, { arm: "over", armSlot: n, until: now() + 4, msg: "" }); refreshSlots();
+}
+function onSlotDelete(n) {
+  const s = slots[n - 1]; if (!s.has) return;
+  if (!armed("del", n)) { Object.assign(slotState, { arm: "del", armSlot: n, until: now() + 4, msg: "" }); refreshSlots(); return; }
+  slotState.arm = null; s.has = false;
+  slotState.msg = `スロット${n}のデータを消した (実績はそのまま)` + (slotState.resume && !slots.some(x => x.has) ? "。続きから遊べるデータが無くなったので、「戻る」から「はじめから」で始めてほしい" : "");
+  refreshSlots(); refreshTitle();
+}
+function startSlot(n, fresh) {
+  const s = slots[n - 1];
+  if (fresh) Object.assign(s, { has: true, planet: 0, dev: 0, frontier: 0 });
+  const d = new Date(), p = x => String(x).padStart(2, "0");
+  s.last = `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  profile.lastSlot = n;
+  enterGame(n);
+}
+
+// =====================================================================
+// 設定・実績 (タイトルと本編で共用)
+// =====================================================================
+function buildShared() {
+  {
+    const { scrim, box } = overlay(stage, 560, 170, 800, 740, "gear", "設定");
+    ui.settings = scrim;
+    const fxRow = E(box, "row card", { gap: "18px", padding: "16px 22px" });
+    E(fxRow, "", { flex: "1", fontSize: "23px" }, "演出 <span style='color:var(--dim);font-size:18px'>(タップの数字・マスの動き・光)</span>");
+    ui.fxToggle = E(fxRow, "toggle on", null, "<i></i>");
+    ui.fxToggle.addEventListener("click", () => { sfx("click"); setFx(!game.fx); });
+    E(box, "row", { gap: "12px", fontSize: "26px", fontWeight: 800, color: "var(--teal2)", marginTop: "8px" }, `<span style="width:32px;height:32px;display:flex">${I.sound}</span>音`);
+    volumeRow(box, "BGM", "bgm"); volumeRow(box, "効果音", "se");
+    E(box, "", { fontSize: "17px", color: "var(--dim)", lineHeight: "1.5" }, "設定はすべてのスロットで共通。演出を OFF にしても、バナーや枠などの知らせと音はそのまま。音量は 0% で無音になる");
+    E(box, "", { flex: "1" });
+    Btn(box, "閉じる", closeShared, { font: 24, style: { height: "64px" } });
+  }
+  {
+    const { scrim, box } = overlay(stage, 260, 50, 1400, 980, "trophy", "実績");
+    ui.ach = scrim; ui.achTitle = box.querySelector("h2 span");
+    box.querySelector("h2").style.color = "var(--orange2)";
+    ui.achStats = E(box, "card", { padding: "12px 18px", fontSize: "17px", color: "var(--dim)", lineHeight: "1.55" });
+    ui.achList = E(box, "scroll", { flex: "1", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", alignContent: "start", paddingRight: "6px" });
+    ui.achRows = ACH.map(a => ({ a, el: E(ui.achList, "card", { padding: "14px 18px", minHeight: "112px", display: "flex", gap: "16px", alignItems: "center" }) }));
+    Btn(box, "閉じる", closeShared, { font: 24, style: { height: "64px", flex: "none" } });
+  }
+}
+function volumeRow(box, name, key) {
+  const row = E(box, "row card", { gap: "20px", padding: "10px 22px" });
+  E(row, "", { width: "100px", fontSize: "23px" }, name);
+  const s = E(row, "slider"); E(s, "tr"); const fi = E(s, "fi"); const kn = E(s, "kn");
+  const pct = E(row, "num", { width: "90px", textAlign: "right", fontSize: "28px", color: "var(--orange2)" });
+  const set = v => { v = Math.max(0, Math.min(1, v)); vol[key] = v; fi.style.width = v * 100 + "%"; kn.style.left = v * 100 + "%"; pct.textContent = Math.round(v * 100) + "%"; };
+  let drag = false, lastSe = 0;
+  const mv = ev => { const r = s.getBoundingClientRect(); set((ev.clientX - r.left) / r.width); if (key === "se" && performance.now() - lastSe > 120) { lastSe = performance.now(); sfx("tap", 1); } };
+  s.addEventListener("pointerdown", ev => { drag = true; s.setPointerCapture(ev.pointerId); mv(ev); });
+  s.addEventListener("pointermove", ev => { if (drag) mv(ev); });
+  s.addEventListener("pointerup", () => drag = false); s.addEventListener("pointercancel", () => drag = false);
+  set(vol[key]);
+}
+function openShared(el) { closeShared(); if (ui.tree) ui.tree.classList.add("hidden"); el.classList.remove("hidden"); stage.appendChild(el); }
+function closeShared() { ui.settings.classList.add("hidden"); ui.ach.classList.add("hidden"); }
+function openSettings() { openShared(ui.settings); }
+function openAchievements() { openShared(ui.ach); refreshAch(); ui.achList.scrollTop = 0; }
+function setFx(on) { game.fx = on; ui.fxToggle.classList.toggle("on", on); stage.classList.toggle("nofx", !on); if (!on && ui.fxLayer) ui.fxLayer.innerHTML = ""; }
+function achProgress(a) {
+  if (!a.measure || (a.perSlot && !game.on)) return null;
+  const cur = Math.max(0, Math.min(a.target, a.val()));
+  const text = a.fmt ? `${a.measure} ${a.fmt(cur)} / ${a.fmt(a.target)}` : `${a.measure} ${cnt(cur)} / ${cnt(a.target)}${a.unit ? " " + a.unit : ""} (あと ${cnt(a.target - Math.floor(cur))}${a.unit ? " " + a.unit : ""})`;
+  return { text, p: cur / a.target };
+}
+function refreshAch() {
+  if (ui.ach.classList.contains("hidden")) return;
+  const n = ACH.filter(a => profile.unlocked[a.id]).length, st = profile.stats;
+  ui.achTitle.innerHTML = `実績　<span class="num" style="color:var(--orange)">${n}</span> / ${ACH.length}`;
+  ui.achStats.innerHTML = `<b style="color:var(--teal2)">これまでの記録</b> (全データの通算。データを消しても減らない)<br>脱出 ${cnt(st.escapes)} 回 ・ 累計タップ ${cnt(st.taps)} 回 ・ 作った部品 ${cnt(st.parts)} 個 ・ 出荷した製品 ${cnt(st.products)} 個 ・ 見つけた装飾品 ${cnt(st.ornaments)} 個 ・ ごほうびゲージ ${cnt(st.boosts)} 回 ・ 最高到達 ${planetLabel(st.maxPlanet)}`;
+  for (const r of ui.achRows) {
+    const a = r.a, when = profile.unlocked[a.id];
+    r.el.style.borderColor = when ? "rgba(255,176,102,0.7)" : "rgba(63,208,201,0.15)";
+    r.el.style.background = when ? "linear-gradient(90deg, rgba(90,48,16,0.65), rgba(10,24,36,0.7))" : "";
+    const medal = `<div style="width:56px;height:56px;flex:none;color:${when ? "#ffc44d" : "rgba(147,168,180,0.35)"};display:flex">${I.trophy}</div>`;
+    let body = `<div style="font-size:21px;font-weight:800;color:${when ? "#ffe2b8" : "var(--dim)"}">${esc(a.name)}${when ? `<span style="font-size:15px;font-weight:600;color:var(--teal2);margin-left:10px">解放 ${when}</span>` : ""}</div><div style="font-size:16px;color:${when ? "var(--text)" : "var(--dim)"};margin-top:4px">${esc(a.cond)}</div>`;
+    const p = !when && achProgress(a);
+    if (p) body += `<div class="row" style="gap:10px;margin-top:8px"><div class="bar" style="flex:1;height:10px"><i style="width:${p.p * 100}%;background:var(--orange)"></i></div></div><div style="font-size:15px;color:#ffd28a;margin-top:4px">${esc(p.text)}</div>`;
+    r.el.innerHTML = medal + `<div style="min-width:0;flex:1">${body}</div>`;
+  }
+}
+function checkAch() {
+  const newly = ACH.filter(a => !profile.unlocked[a.id] && a.val() >= a.target);
+  if (!newly.length) return;
+  const d = new Date(), p = x => String(x).padStart(2, "0");
+  for (const a of newly) profile.unlocked[a.id] = `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  message(`★ 実績を解放：${newly.slice(0, 2).map(a => `「${a.name}」`).join("")}${newly.length > 2 ? ` ほか${newly.length - 2}件` : ""}`, true);
+  sfx("star"); refreshAch();
+}
+
+// =====================================================================
+// 画面2: 本編 (ヘッダー + 3カラム)
+// =====================================================================
+const GX = 6, GY = 5; // グリッドの大きさ
+// 盤面: f = 設備 / v = 鉱脈。ベルトはマスの間をつなぐ線として描く (links)
+const BOARD = [
+  { x: 0, y: 0, v: "iron_ore" }, { x: 2, y: 1, v: "iron_ore", main: true }, { x: 1, y: 0, f: "miner", r: "iron_ore", lv: 3, rate: "+12/秒" }, { x: 3, y: 0, f: "smelter", r: "iron", lv: 2, rate: "+6/秒" },
+  { x: 5, y: 0, v: "copper_ore" }, { x: 0, y: 2, v: "coal" }, { x: 1, y: 2, f: "miner", r: "copper_ore", lv: 2, rate: "+8/秒" },
+  { x: 3, y: 2, f: "processor", r: "iron_plate", lv: 2, rate: "+3/秒" }, { x: 5, y: 2, f: "assembler", r: "industrial_machine", lv: 1, rate: "+0.2/秒" },
+  { x: 0, y: 4, v: "iron_ore" }, { x: 2, y: 4, v: "quartz" }, { x: 3, y: 4, f: "smelter", r: "copper", lv: 1, rate: "+4/秒" },
+  { x: 5, y: 4, f: "port", rate: "出荷中" },
+];
+const LINKS = [[[1, 0], [3, 0]], [[3, 0], [3, 2]], [[1, 2], [3, 2]], [[3, 2], [5, 2]], [[5, 2], [5, 4]], [[3, 4], [5, 4]], [[1, 2], [1, 4]], [[1, 4], [3, 4]], [[1, 0], [1, 2]]];
+function buildGame() {
+  const root = E(stage, "scr hidden"); ui.game = root;
+  ui.gameBg = E(root, "scr");
+  // ---- ヘッダー
+  const hd = panel(root, 16, 14, 1888, 80, 14);
+  const hl = E(hd, "row", { position: "absolute", inset: "0", padding: "0 28px", gap: "18px" });
+  E(hl, "", { width: "48px", height: "48px", display: "flex" }, I.planet);
+  E(hl, "", { fontSize: "38px", fontWeight: 900, color: "var(--orange)", letterSpacing: ".05em", textShadow: "0 0 18px rgba(255,138,61,0.5)" }, "惑星工場長");
+  E(hl, "", { width: "2px", height: "44px", background: "linear-gradient(var(--teal), var(--orange))", margin: "0 10px" });
+  ui.loc = E(hl, "", { fontSize: "26px", color: "var(--teal2)", fontWeight: 700 });
+  E(hl, "", { flex: "1" });
+  const chip = (icon, label) => { const c = E(hl, "row card", { gap: "10px", padding: "6px 18px", height: "54px" }, `<span style="width:30px;height:30px;display:flex">${I[icon]}</span><span style="color:var(--dim);font-size:20px">${label}</span>`); return E(c, "num", { fontSize: "28px" }); };
+  ui.day = chip("calendar", "日目：");
+  ui.cr = chip("coin", "クレジット："); ui.cr.style.color = "var(--orange2)";
+  ui.pauseBtn = Btn(hl, "", togglePause, { kind: "cut", font: 20, icon: "pause", style: { width: "64px", height: "54px" } });
+
+  // ---- 左カラム: 資源リスト
+  const L = panel(root, 16, 108, 460, 958);
+  const lc = E(L, "col", { position: "absolute", inset: "0", padding: "26px 24px 24px", gap: "12px" });
+  head(lc, "box", "資源リスト");
+  ui.resList = E(lc, "scroll col", { flex: "1", gap: "8px", paddingRight: "4px" });
+  ui.resRows = STOCK.map(s => {
+    const r = E(ui.resList, "card row", { gap: "14px", padding: "6px 16px", minHeight: "64px", flex: "none" });
+    E(r, "", { width: "48px", height: "48px", flex: "none", display: "flex" }, resIcon(s.id));
+    E(r, "", { fontSize: "20px", color: "var(--dim)", width: "96px", flex: "none" }, RES[s.id].name);
+    const amt = E(r, "num", { fontSize: "34px", flex: "1", textAlign: "right" });
+    const rate = E(r, "row", { gap: "4px", color: "var(--green)", fontSize: "17px", fontWeight: 700, width: "92px", justifyContent: "flex-end", flex: "none" });
+    return { s, amt, rate };
+  });
+  const cap = E(lc, "card col", { padding: "14px 16px", gap: "10px", flex: "none" });
+  ui.capText = E(cap, "row", { fontSize: "19px", color: "var(--dim)", justifyContent: "space-between" });
+  ui.capBar = E(cap, "bar", { height: "14px" }, `<i style="background:linear-gradient(90deg,var(--teal),var(--teal2))"></i>`).firstChild;
+
+  // ---- 中央カラム: 工場グリッド
+  const Cn = panel(root, 492, 108, 936, 958);
+  const cc = E(Cn, "col", { position: "absolute", inset: "0", padding: "26px 26px 22px", gap: "12px" });
+  const ch = E(cc, "row", { gap: "16px" });
+  head(ch, "grid", "工場グリッド", { flex: "1" });
+  const comboRow = E(cc, "row", { gap: "18px", height: "58px" });
+  ui.comboBadge = E(comboRow, "row", { gap: "8px", padding: "4px 20px", height: "54px", background: "linear-gradient(90deg, #ff8a3d, #ffb066)", color: "#1a0d05", fontWeight: 900,
+    clipPath: "polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)", fontSize: "26px", letterSpacing: ".06em", transition: "transform .08s" });
+  ui.comboText = E(comboRow, "", { fontSize: "22px", color: "var(--teal2)", fontWeight: 700 });
+  ui.gridWrap = E(cc, "", { position: "relative", flex: "1" });
+  ui.gridEl = E(ui.gridWrap, "", { position: "absolute", inset: "0" });
+  ui.fxLayer = E(ui.gridWrap, "fx");
+  ui.msg = E(cc, "row card", { gap: "14px", padding: "0 20px", height: "70px", flex: "none", fontSize: "22px", borderColor: "rgba(255,138,61,0.55)", background: "rgba(40,22,10,0.55)" });
+
+  // ---- 右カラム: ステータス
+  const Rt = panel(root, 1444, 108, 460, 958);
+  const rc = E(Rt, "col", { position: "absolute", inset: "0", padding: "26px 24px 24px", gap: "16px" });
+  head(rc, "rocket", "ステータス");
+  // 出荷状況
+  const sp = E(rc, "card col", { padding: "16px 18px", gap: "10px" });
+  E(sp, "", { fontSize: "21px", color: "var(--teal2)", fontWeight: 800 }, "出荷状況");
+  ui.shipText = E(sp, "row", { fontSize: "20px", gap: "8px" });
+  const sr = E(sp, "row", { gap: "12px" });
+  ui.shipBar = E(sr, "bar", { flex: "1", height: "18px" }, `<i style="background:linear-gradient(90deg,#e8632a,#ffb066)"></i>`).firstChild;
+  ui.shipPct = E(sr, "num", { fontSize: "24px", color: "var(--orange2)", width: "66px", textAlign: "right" });
+  // 船の完成度
+  const dp = E(rc, "card col", { padding: "16px 18px", gap: "10px" });
+  const dr = E(dp, "row", { justifyContent: "space-between", alignItems: "flex-end" });
+  E(dr, "", { fontSize: "21px", color: "var(--teal2)", fontWeight: 800 }, "船の完成度");
+  ui.devPct = E(dr, "num", { fontSize: "64px", lineHeight: "1", color: "#fff", textShadow: "0 0 20px rgba(63,208,201,0.5)" });
+  ui.devBar = E(dp, "bar", { height: "22px" }, `<i style="background:linear-gradient(90deg,var(--teal),#9fd08a,var(--orange))"></i>`).firstChild;
+  ui.devEta = E(dp, "", { fontSize: "19px", color: "var(--dim)" });
+  // 脱出する
+  ui.escape = Btn(rc, "脱出する", onEscape, { kind: "solid", font: 36, icon: "arrow", iconColor: "#1a0d05", style: { height: "96px", letterSpacing: ".18em" } });
+  ui.escapeSub = E(ui.escape._lb, "", { fontSize: "15px", fontWeight: 700, letterSpacing: "0", opacity: .75, marginLeft: "6px" });
+  // ごほうびゲージ
+  const rp = E(rc, "card col", { padding: "16px 18px", gap: "10px" });
+  const rr = E(rp, "row", { justifyContent: "space-between" });
+  E(rr, "", { fontSize: "21px", color: "var(--teal2)", fontWeight: 800 }, "ごほうびゲージ");
+  ui.rewardText = E(rr, "", { fontSize: "19px", color: "var(--dim)" });
+  const rg = E(rp, "row", { gap: "10px" });
+  E(rg, "", { width: "36px", height: "36px", display: "flex", flex: "none" }, I.star);
+  ui.rewardBar = E(rg, "bar", { flex: "1", height: "20px" }, `<i style="background:linear-gradient(90deg,#ffb066,#ffc44d)"></i>`).firstChild;
+  E(rp, "", { fontSize: "17px", color: "#ffd28a" }, "達成でレアパーツ獲得");
+  Btn(rc, "開拓ツリー", openTree, { font: 22, icon: "tree", style: { height: "58px" } });
+  E(rc, "", { flex: "1" });
+  E(rc, "", { textAlign: "right", fontSize: "15px", color: "var(--dim)" }, "v0.1.0 / save 7");
+  const ft = E(rc, "row", { gap: "10px" });
+  const fb = (t, icon, fn, f) => Btn(ft, t, fn, { font: 17, icon, style: { flex: f, height: "56px", gap: "6px" } });
+  fb("設定", "gear", openSettings, "1"); fb("実績", "trophy", openAchievements, "1"); fb("タイトルに戻る", "door", returnToTitle, "1.75");
+
+  buildTree(root);
+}
+function enterGame(n) {
+  const s = slots[n - 1];
+  Object.assign(game, { on: true, slot: n, planet: s.planet, dev: Math.max(s.dev, 0.02), selected: -1, paused: false });
+  closeSlots(); closeShared();
+  ui.title.classList.add("hidden"); ui.game.classList.remove("hidden"); ui.tree.classList.add("hidden");
+  ui.gameBg.innerHTML = backdrop(game.planet, { cx: 960, cy: -120, r: 700 });
+  ui.loc.textContent = `${planetLabel(game.planet)}　スロット${n}`;
+  stage.classList.remove("paused"); refreshPause();
+  buildGrid(); refreshHud(); refreshRes();
+  message(game.planet === 0 && s.dev === 0 ? "光っている鉄鉱石の鉱脈をタップすると資源が採れる。まずは30回タップしてみよう" : "鉱脈をタップして採掘しよう (連打でコンボ)");
+}
+function returnToTitle() {
+  game.on = false;
+  ui.game.classList.add("hidden"); ui.title.classList.remove("hidden");
+  closeShared(); closeSlots(); refreshTitle();
+}
+function togglePause() { game.paused = !game.paused; stage.classList.toggle("paused", game.paused); refreshPause(); message(game.paused ? "一時停止中 (生産と出荷が止まっている)" : "再開した"); }
+function refreshPause() { ui.pauseBtn._lb.firstChild.innerHTML = game.paused ? I.play : I.pause; }
+function onEscape() {
+  if (game.dev < 1) { message("脱出する (船の完成で解放)：船の完成度を 100% にすると脱出できる"); ui.escape.animate([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], { duration: 220 }); sfx("crit"); return; }
+}
+function message(text, important) {
+  ui.msg.innerHTML = `<span style="width:30px;height:30px;display:flex;flex:none">${important ? I.star : I.cog}</span><span style="flex:1">${esc(text)}</span>`;
+  ui.msg.animate([{ filter: "brightness(1.8)" }, { filter: "none" }], { duration: 400 });
+}
+
+// ---- 資源リスト
+function refreshRes() {
+  let total = 0;
+  for (const r of ui.resRows) {
+    total += r.s.amt;
+    r.amt.textContent = cnt(r.s.amt);
+    r.rate.innerHTML = r.s.rate > 0 ? `+${r.s.rate < 1 ? r.s.rate.toFixed(1) : r.s.rate}/秒<svg viewBox="0 0 16 16" style="width:16px;height:16px"><path d="M8 2 L14 10 H10 V14 H6 V10 H2 Z" fill="var(--green)"/></svg>` : `<span style="color:var(--dim)">±0</span>`;
+  }
+  const used = Math.min(STORAGE_MAX, Math.round(total / 1.65));
+  ui.capText.innerHTML = `<span>貯蔵容量</span><span class="num" style="color:var(--text);font-size:22px">${cnt(used)} / ${cnt(STORAGE_MAX)}</span>`;
+  ui.capBar.style.width = (used / STORAGE_MAX * 100) + "%";
+}
+// ---- ステータス
+function refreshHud() {
+  ui.day.textContent = `${game.day}/15`;
+  ui.cr.textContent = cnt(game.credits);
+  ui.shipText.innerHTML = `出荷：<span class="num" style="font-size:26px;color:var(--orange2)">${game.shipped}</span> / ${game.shipGoal} コンテナ`;
+  ui.shipBar.style.width = (game.shipped / game.shipGoal * 100) + "%";
+  ui.shipPct.textContent = Math.round(game.shipped / game.shipGoal * 100) + "%";
+  ui.devPct.innerHTML = `${Math.floor(game.dev * 100)}<span style="font-size:30px">%</span>`;
+  ui.devBar.style.width = (game.dev * 100) + "%";
+  ui.devEta.textContent = game.dev >= 1 ? "完成！「脱出する」で次の惑星へ" : `完成まで：${Math.max(1, Math.round((1 - game.dev) * 47))}分`;
+  ui.escapeSub.textContent = game.dev >= 1 ? "次の惑星へ" : "船の完成で解放";
+  ui.rewardText.innerHTML = `報酬：<span class="num" style="color:#ffc44d;font-size:22px">${game.reward}</span> / ${game.rewardGoal}`;
+  ui.rewardBar.style.width = (game.reward / game.rewardGoal * 100) + "%";
+  const bonus = comboBonus();
+  ui.comboBadge.innerHTML = `COMBO <span class="num" style="font-size:32px">×${game.combo}</span>`;
+  ui.comboBadge.style.opacity = game.combo > 0 ? 1 : .45;
+  ui.comboText.innerHTML = game.combo > 0 ? `コンボ継続中！ <span class="num" style="color:var(--green);font-size:26px">+${bonus}%</span> 採掘量` : `<span style="color:var(--dim)">鉱脈を連打でコンボ (10回ごとに +10%・最大 +100%)</span>`;
+}
+const comboBonus = () => Math.min(100, Math.floor(game.combo / 10) * 10);
+
+// ---- グリッド
+function buildGrid() {
+  const W = 884, H = ui.gridWrap.clientHeight || 640;
+  const cs = Math.min((W - 20) / GX, (H - 10) / GY) - 14, gapX = (W - cs * GX) / (GX - 1 + 0.0001), gapY = (H - cs * GY) / (GY - 1);
+  const gx = Math.min(gapX, gapY + 40), gy = gapY;
+  const ox = (W - (cs * GX + gx * (GX - 1))) / 2;
+  const pos = (x, y) => [ox + x * (cs + gx), y * (cs + gy)];
+  ui.gridEl.innerHTML = ""; ui.cellPos = {}; ui.cs = cs;
+  // ベルト (マスの間の線)
+  for (const [[ax, ay], [bx, by]] of LINKS) {
+    const [x1, y1] = pos(ax, ay), [x2, y2] = pos(bx, by), t = 16;
+    if (ay === by) E(ui.gridEl, "belt", { left: (x1 + cs - 4) + "px", top: (y1 + cs / 2 - t / 2) + "px", width: (x2 - x1 - cs + 8) + "px", height: t + "px" });
+    else E(ui.gridEl, "belt v", { left: (x1 + cs / 2 - t / 2) + "px", top: (y1 + cs - 4) + "px", width: t + "px", height: (y2 - y1 - cs + 8) + "px" });
+  }
+  // 空きマス
+  const taken = new Set(BOARD.map(b => b.x + "," + b.y));
+  for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
+    if (taken.has(x + "," + y)) continue;
+    if (LINKS.some(([[ax, ay], [bx, by]]) => (ay === by && y === ay && x > Math.min(ax, bx) && x < Math.max(ax, bx)) || (ax === bx && x === ax && y > Math.min(ay, by) && y < Math.max(ay, by)))) continue;
+    const [px, py] = pos(x, y);
+    E(ui.gridEl, "cell empty", { left: px + "px", top: py + "px", width: cs + "px", height: cs + "px" });
+  }
+  BOARD.forEach((b, i) => {
+    const [px, py] = pos(b.x, b.y);
+    const c = E(ui.gridEl, "cell " + (b.v ? "vein" : "fac"), { left: px + "px", top: py + "px", width: cs + "px", height: cs + "px" });
+    E(c, "ic", null, b.v ? resIcon(b.v) : facIcon(b.f));
+    const name = b.v ? `${RES[b.v].name}の鉱脈` : (b.f === "port" ? KIND.port : `${KIND[b.f]} Lv${b.lv}`);
+    E(c, "lab", null, `${esc(name)}${b.v ? `<span class="sub" style="color:var(--orange2)">タップで採掘</span>` : `<span class="sub">${esc(b.r ? RES[b.r].name + " " : "")}${esc(b.rate)}</span>`}`);
+    ui.cellPos[i] = [px + cs / 2, py + cs / 2];
+    c.addEventListener("pointerdown", ev => { ev.preventDefault(); onTap(b, i, c); });
+  });
+}
+const CRIT = 0.05, STAR = 0.03, TAP_BASE = 12;
+function onTap(b, i, c) {
+  if (b.v) {
+    game.combo++; game.comboTimer = 0; game.comboDecay = 0;
+    const crit = Math.random() < CRIT, star = Math.random() < STAR;
+    let amt = Math.round(TAP_BASE * (1 + comboBonus() / 100)); if (crit) amt *= 10;
+    const row = ui.resRows.find(r => r.s.id === b.v); if (row) row.s.amt += amt;
+    profile.stats.taps++;
+    const [x, y] = ui.cellPos[i];
+    if (game.fx) {
+      burst(x, y, crit, star);
+      pop(x, y - 10, `+${amt}${crit ? "!" : ""}`, crit ? 96 : 76 + Math.min(4, Math.floor(game.combo / 10)) * 4, crit ? "#ff5a3d" : "#ff8a3d");
+      if (star) pop(x, y - 70, "★+1", 54, "#ffc44d");
+      ui.comboBadge.animate([{ transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 180 });
+    }
+    message(`鉱脈を採掘 → ${RES[b.v].name} +${amt} 獲得！${crit ? " クリティカル！" : ""}${star ? " 星のかけら ★+1" : ""}`);
+    sfx(star ? "star" : crit ? "crit" : "tap", Math.min(3, Math.floor(game.combo / 10)));
+    game.reward = Math.min(game.rewardGoal, game.reward + 1);
+    refreshRes(); refreshHud(); refreshAch(); checkAch();
+    return;
+  }
+  ui.gridEl.querySelectorAll(".cell.sel").forEach(e => e.classList.remove("sel"));
+  c.classList.add("sel");
+  sfx("click");
+  message(b.f === "port" ? "出荷ポート：つながった製品と船の部品を出荷する" : `${KIND[b.f]} Lv${b.lv}：${RES[b.r].name} ${b.rate}　稼働率 100%　(タップで整備 満タン)`);
+  if (game.fx) { const [x, y] = ui.cellPos[i]; pop(x, y - 20, "整備 満タン", 32, "#8fe89f"); }
+}
+// 浮かぶ数字 (0.85 秒で浮いて後半で消える。出た瞬間だけ少し大きい)
+function pop(x, y, text, size, color) {
+  const p = E(ui.fxLayer, "pop", { left: x + "px", top: y + "px", fontSize: size + "px", color }, esc(text));
+  const kf = [];
+  for (let i = 0; i <= 12; i++) { const k = i / 12, rise = 90 * (1 - (1 - k) * (1 - k)), a = k < .5 ? 1 : 1 - (k - .5) / .5, s = k < .12 ? 1.3 - .3 * (k / .12) : 1; kf.push({ offset: k, opacity: a, transform: `translate(-50%, calc(-50% - ${rise}px)) scale(${s})` }); }
+  p.animate(kf, { duration: 900, fill: "forwards" }).onfinish = () => p.remove();
+}
+// 光のバースト + 星のキラキラ
+function burst(x, y, crit, star) {
+  const fl = E(ui.fxLayer, "flash", { left: x + "px", top: y + "px", width: "40px", height: "40px" });
+  fl.animate([{ opacity: 1, width: "40px", height: "40px" }, { opacity: 0, width: (crit ? 300 : 200) + "px", height: (crit ? 300 : 200) + "px" }], { duration: 420, easing: "ease-out", fill: "forwards" }).onfinish = () => fl.remove();
+  const rg = E(ui.fxLayer, "ringfx", { left: x + "px", top: y + "px", width: "30px", height: "30px" });
+  rg.animate([{ opacity: 1, width: "30px", height: "30px", borderWidth: "6px" }, { opacity: 0, width: "180px", height: "180px", borderWidth: "1px" }], { duration: 500, easing: "ease-out", fill: "forwards" }).onfinish = () => rg.remove();
+  const n = crit ? 12 : star ? 14 : 8, off = Math.random() * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    const a = off + 2 * Math.PI * i / n, d = (crit ? 140 : 95) * (0.7 + Math.random() * .5), sz = 14 + Math.random() * 14;
+    const color = star ? "#ffc44d" : ["#fff3d6", "#ffb066", "#ff8a3d", "#8fe8e2"][i % 4];
+    const s = E(ui.fxLayer, "spk", { left: (x - sz / 2) + "px", top: (y - sz / 2) + "px", width: sz + "px", height: sz + "px" },
+      `<svg viewBox="-1 -1 2 2" style="width:100%;height:100%;display:block"><path d="M0 -1 Q.1 -.1 1 0 Q.1 .1 0 1 Q-.1 .1 -1 0 Q-.1 -.1 0 -1Z" fill="${color}"/><circle r=".3" fill="#fff"/></svg>`);
+    const kf = [];
+    for (let j = 0; j <= 10; j++) { const k = j / 10, t = 1 - Math.pow(1 - k, 3); kf.push({ offset: k, opacity: k < .55 ? 1 : 1 - (k - .55) / .45, transform: `translate(${Math.cos(a) * d * t}px, ${Math.sin(a) * d * t}px) rotate(${k * 180}deg) scale(${1 - .5 * k})` }); }
+    s.animate(kf, { duration: 650, fill: "forwards" }).onfinish = () => s.remove();
+  }
+  while (ui.fxLayer.childElementCount > 120) ui.fxLayer.firstChild.remove();
+}
+
+// ---- 開拓ツリー
+function buildTree(root) {
+  const { scrim, box, panel: p } = overlay(root, 150, 70, 1620, 940, "tree", "開拓ツリー");
+  ui.tree = scrim; ui.treeHead = E(box, "", { fontSize: "20px", color: "var(--dim)", marginTop: "-6px" });
+  const area = E(box, "", { position: "relative", flex: "1" });
+  ui.treeSvg = E(area, "", { position: "absolute", inset: "0" });
+  ui.treeNodes = E(area, "", { position: "absolute", inset: "0" });
+  ui.treeInfo = E(box, "row card", { gap: "20px", padding: "14px 22px", minHeight: "86px" });
+  Btn(box, "閉じる", () => { scrim.classList.add("hidden"); }, { font: 24, style: { height: "60px" } });
+}
+function openTree() { closeShared(); ui.tree.classList.remove("hidden"); ui.game.appendChild(ui.tree); refreshTree(); }
+function refreshTree(sel) {
+  ui.treeHead.innerHTML = `脱出で持ち帰る<b style="color:var(--teal2)">開拓データ</b>で、次の惑星以降もずっと効く強化を買う。所持：<span class="num" style="color:var(--orange2);font-size:24px">${game.frontier}</span>`;
+  const byId = Object.fromEntries(TREE.map(t => [t.id, t]));
+  let lines = "";
+  for (const t of TREE) if (t.from) { const f = byId[t.from]; lines += `<path d="M${f.x} ${f.y + 70} C${f.x} ${(f.y + t.y) / 2 + 35}, ${t.x} ${(f.y + t.y) / 2 + 35}, ${t.x} ${t.y - 70}" stroke="${(game.treeLv[f.id] || 0) > 0 ? "#ff8a3d" : "rgba(143,232,226,0.35)"}" stroke-width="4" fill="none" stroke-dasharray="${(game.treeLv[f.id] || 0) > 0 ? "0" : "10 8"}"/>`; }
+  ui.treeSvg.innerHTML = `<svg viewBox="0 0 1540 640" style="width:100%;height:100%">${lines}</svg>`;
+  ui.treeNodes.innerHTML = "";
+  for (const t of TREE) {
+    const lv = game.treeLv[t.id] || 0, maxed = lv >= t.max;
+    const n = E(ui.treeNodes, "", { position: "absolute", left: `calc(${t.x / 1540 * 100}% - 130px)`, top: `calc(${t.y / 640 * 100}% - 70px)`, width: "260px", height: "140px", cursor: "pointer",
+      background: maxed ? "rgba(90,48,16,0.85)" : lv > 0 ? "rgba(20,60,64,0.85)" : "rgba(8,20,32,0.85)",
+      border: `2px solid ${maxed ? "#ffb066" : lv > 0 ? "var(--teal)" : "rgba(143,232,226,0.3)"}`, borderRadius: "14px", padding: "14px 16px",
+      boxShadow: sel === t.id ? "0 0 0 3px #ff8a3d, 0 0 26px rgba(255,138,61,0.5)" : "none" });
+    n.innerHTML = `<div style="font-size:22px;font-weight:800;color:${maxed ? "#ffe2b8" : "var(--text)"}">${esc(t.name)}</div>
+      <div style="font-size:15px;color:var(--dim);margin:6px 0 10px;line-height:1.35">${esc(t.desc)}</div>
+      <div class="row" style="gap:4px">${Array.from({ length: Math.min(t.max, 10) }, (_, k) => `<i style="display:block;width:${t.max > 3 ? 14 : 30}px;height:8px;background:${k < lv ? "#ff8a3d" : "rgba(143,232,226,0.25)"};border-radius:2px"></i>`).join("")}<span style="margin-left:auto;font-size:15px;color:var(--teal2)">Lv${lv}/${t.max}</span></div>`;
+    n.addEventListener("click", () => { sfx("click"); refreshTree(t.id); });
+  }
+  const t = byId[sel];
+  ui.treeInfo.innerHTML = "";
+  if (!t) { ui.treeInfo.innerHTML = `<span style="color:var(--dim);font-size:20px">項目を選ぶと、効果と必要な開拓データが出る</span>`; return; }
+  const lv = game.treeLv[t.id] || 0, cost = lv >= t.max ? -1 : t.costs[Math.min(lv, t.costs.length - 1)];
+  E(ui.treeInfo, "", { flex: "1", fontSize: "21px" }, `<b style="color:var(--orange2)">【開拓】${esc(t.name)} Lv${lv}/${t.max}</b> — ${esc(t.desc)}`);
+  const b = Btn(ui.treeInfo, cost < 0 ? "MAX" : `開拓データ ${cost}`, () => {
+    if (cost < 0 || game.frontier < cost) { message(cost < 0 ? "もう最大まで買ってある" : "開拓データが足りない"); return; }
+    game.frontier -= cost; game.treeLv[t.id] = lv + 1; sfx("star"); refreshTree(t.id); refreshAch(); checkAch();
+  }, { font: 21, style: { width: "260px", height: "58px" } });
+  if (cost < 0 || game.frontier < cost) b.classList.add("dis");
+}
+
+// =====================================================================
+// 毎フレーム・毎秒
+// =====================================================================
+let last = performance.now(), acc = 0;
+function tick(t) {
+  const dt = Math.min(.1, (t - last) / 1000); last = t;
+  if (game.combo > 0) {
+    game.comboTimer += dt;
+    if (game.comboTimer > 2) { game.comboDecay += dt; while (game.comboDecay >= 1 && game.combo > 0) { game.comboDecay -= 1; game.combo = Math.max(0, game.combo - 10); if (game.on) refreshHud(); } }
+  }
+  if (game.on && !game.paused) {
+    acc += dt;
+    if (acc >= 1) {
+      acc -= 1;
+      for (const r of ui.resRows) r.s.amt += r.s.rate;
+      game.credits += 37; game.shipT++;
+      if (game.shipT % 6 === 0) { game.shipped = game.shipped >= game.shipGoal ? 0 : game.shipped + 1; game.dev = Math.min(.99, game.dev + .002); }
+      if (game.shipT % 4 === 0) game.reward = Math.min(game.rewardGoal, game.reward + 1);
+      refreshRes(); refreshHud();
+    }
+  }
+  if (slotState.arm && now() > slotState.until) { slotState.arm = null; if (!ui.slotScrim.classList.contains("hidden")) refreshSlots(); }
+  requestAnimationFrame(tick);
+}
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "Escape") return;
+  if (!ui.settings.classList.contains("hidden") || !ui.ach.classList.contains("hidden")) return closeShared();
+  if (!ui.tree.classList.contains("hidden")) return ui.tree.classList.add("hidden");
+  if (!ui.slotScrim.classList.contains("hidden")) { if (slotState.arm) { slotState.arm = null; slotState.msg = "確認を取り消した"; refreshSlots(); } else closeSlots(); }
+});
+
+// =====================================================================
+// 差分 (README.md と同じ内容)
+// =====================================================================
+const DIFFS = {
+  "想定図について": [
+    "想定図 (添付画像 2 枚) は受け取れていないので、レイアウト指定の文章だけを元に作った。画像が届いたら位置や比率を合わせ直す。",
+  ],
+  "名前を実装に合わせたもの": [
+    "惑星1 は実装どおり「グレイシア」(指示文の「グラシア」ではない)。惑星0 は「プロメテウス」。ヘッダーの現在地は「セクターA-07」の代わりに惑星名とスロットを出す。",
+    "COMBO の効果は実装どおり「採掘量 (タップ1回の量)」に +10%/10回・最大 +100%。指示文の例「+24%生産効率」の生産効率とは違う (実装でコンボが上げるのはタップの量だけ)。",
+  ],
+  "実装に無い項目 (このモック限りの表示)": [
+    "ヘッダーの「日目：7/15」と一時停止ボタン: 実装には日数の区切りも一時停止も無い (時間は常に進み、留守中も工場が動く)。モックでは一時停止で生産・出荷の進みとベルトのアニメが止まる。",
+    "左カラム下の「貯蔵容量：3,200 / 5,000」: 実装の在庫に上限は無い。値はダミー。",
+    "「出荷：3 / 10 コンテナ」: 実装の出荷は製品の個数と、船の部品の出荷数/必要数 (例 ロケット部品 408/1.60万)。コンテナ単位の目標は無い。",
+    "「完成まで：18分」: 実装は完成までの目安時間を出さない (右カラムは完成度・内訳・次の目標)。モックの値は完成度からのダミー。",
+    "ごほうびゲージの「報酬：450 / 600」「達成でレアパーツ獲得」: 実装のごほうびゲージは遊んでいる時間で貯まり (「62% (あと 23分)」)、満タンで「ランダムな1マスを5分間 2倍」のブーストになる。レアパーツの報酬は無い。",
+    "開拓ツリーのつながり (線) は見せ方のためのもの: 実装の開拓ツリーは 7 項目の並び (前提条件の無いリスト) で、「↑ アップグレード」の中に入っている。項目名・効果・最大レベル・費用は実装どおり。",
+    "タイトルの「PLANET FACTORY CHIEF」の英字とタグライン「惑星管理・工場建設シミュレーション」は実装のタイトル画面には無い (実装のサブタイトルは「不時着した惑星で工場を築き、帰る船を完成させよう」)。",
+  ],
+  "実装にあるがモックで省いたもの": [
+    "本編の建設パレット (建設モード・設備の選択)、選択中のマスの情報とレシピの切り替え、強化・撤去、アップグレード、装飾品、一括整備、ブーストの発動、脱出の確認、不在中レポート、チュートリアルの「わかった」ボタン。",
+    "資源の売却 (x10 / 全部 / 自動) と自動売却の残量。指示のレイアウトの資源リストに無いので省いた。",
+    "実装のグリッドは 5×5 から始まる正方形で、ベルトはマスに置く設備。モックは 6×5 で、ベルトをマスの間の線として描いた (指示の「マス同士がベルトでつながる」に合わせた)。",
+  ],
+  "再現の近似": [
+    "背景・アイコンは SVG と CSS で描いた近似 (写真素材なし)。フォントはブラウザの日本語フォント。",
+    "BGM は鳴らさない。効果音は WebAudio の簡単な音 (音量 = スライダーの2乗)。音量・演出の設定は保存しない。",
+    "星のかけら (★+1) の確率は見本として 3% (実装は 0.2%)。クリティカル 5%・x10 は実装どおり。",
+    "スロットの「消す」「上書き」は 2 度押しで実際に変わる (再読み込みで戻る)。実績の解放日時・生涯統計・スロットの中身はダミー。タップで累計タップは増え、実績の進み具合と解放の知らせは動く。",
+  ],
+};
+document.getElementById("diffList").innerHTML = Object.entries(DIFFS).map(([h, l]) => `<h3>${esc(h)}</h3><ul>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("");
+document.getElementById("diffBtn").onclick = () => document.getElementById("diffBox").style.display = "block";
+document.getElementById("diffClose").onclick = () => document.getElementById("diffBox").style.display = "none";
+
+// =====================================================================
+// 起動
+// =====================================================================
+buildTitle(); buildGame(); buildShared(); refreshTitle();
+fit(); window.addEventListener("resize", fit);
+requestAnimationFrame(tick);
+{
+  const q = new URLSearchParams(location.search).get("screen");
+  if (q === "slots") openSlots(false); else if (q === "resume") openSlots(true);
+  else if (q === "settings") openSettings(); else if (q === "achievements") openAchievements();
+  else if (q === "game") enterGame(1); else if (q === "tree") { enterGame(1); openTree(); }
+  else if (q === "game-ach") { enterGame(1); openAchievements(); }
+}
+</script>
+</body>
+</html>
