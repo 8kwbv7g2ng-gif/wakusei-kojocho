@@ -42,22 +42,31 @@ namespace WakuseiKojocho.UnitySide
             version.color = DimTextColor;
             version.raycastTarget = false;
 
-            // 3つ横に並べる (右カラムの幅で1つ約 137 x 44。文字のボタンだった頃の 137 x 32 より大きい)
+            // 3つを右寄せで横に並べる。UI 修正 第2弾で見た目を 0.7 倍に (変更前: 高さ 44 で右カラムの幅いっぱい、1つ約 137 x 44)。
+            // 押せる範囲は見た目の外側に透明な面を足して、変更前の高さ (44) を保つ (MakeIconButton)
             var row = new GameObject("FooterButtons", typeof(RectTransform));
             row.transform.SetParent(right, false);
             var layout = row.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 8;
+            layout.spacing = FooterIconSpacing;
+            layout.childAlignment = TextAnchor.MiddleRight;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
             var le = row.AddComponent<LayoutElement>();
-            le.minHeight = FooterIconHeight;
-            le.preferredHeight = FooterIconHeight;
+            le.minHeight = FooterIconHitHeight;
+            le.preferredHeight = FooterIconHitHeight;
             AddFooterIcons(row.transform, FooterIconHeight);
         }
 
-        private const float FooterIconHeight = 44f;
+        /// <summary>右下のアイコンボタンの見た目の高さ (変更前 44 の 0.7 倍)。</summary>
+        private const float FooterIconHeight = 31f;
+        /// <summary>見た目の幅 (ピル型。アイコンは高さの 70%)。</summary>
+        private const float FooterIconWidth = 58f;
+        /// <summary>押せる範囲の高さ (変更前のボタンの高さ。小さくしても押し間違えないように)。</summary>
+        private const float FooterIconHitHeight = 44f;
+        /// <summary>ボタンの間。押せる範囲 (見た目の外側に左右 7 ずつ) が隣と重ならない幅。</summary>
+        private const float FooterIconSpacing = 16f;
 
         /// <summary>設定 (歯車)・実績 (トロフィー)・タイトルに戻る (ドア) のアイコンボタンを parent に足す。</summary>
         private void AddFooterIcons(Transform parent, float height)
@@ -67,16 +76,28 @@ namespace WakuseiKojocho.UnitySide
             MakeIconButton(parent, UiIcons.Door(), "ReturnToTitle", OnReturnToTitlePressed, height);
         }
 
-        /// <summary>アイコンだけのボタン (ピル型の地に、ボタンの高さの 70% のアイコンを真ん中に)。</summary>
+        /// <summary>
+        /// アイコンだけのボタン (ピル型の地に、ボタンの高さの 70% のアイコンを真ん中に)。
+        /// 見た目の外側に透明な面 (HitArea) を足し、押せる範囲を高さ FooterIconHitHeight まで広げる
+        /// (子の面を押してもイベントは親のボタンに届く)。
+        /// </summary>
         private Button MakeIconButton(Transform parent, Sprite icon, string name, UnityEngine.Events.UnityAction onClick, float height)
         {
             var btn = MakeButton(parent, "", CellColor, onClick, 14, height);
             btn.gameObject.name = name + "Button";
+            var ble = btn.GetComponent<LayoutElement>();
+            ble.minWidth = ble.preferredWidth = FooterIconWidth;
             float inset = height * 0.15f;
             var img = MakeImage(btn.transform, "Icon", icon, UiSkin.TealLight, Vector2.zero, Vector2.one);
             var rt = (RectTransform)img.transform;
             rt.offsetMin = new Vector2(inset, inset);
             rt.offsetMax = new Vector2(-inset, -inset);
+            float padY = Mathf.Max(0f, (FooterIconHitHeight - height) * 0.5f);
+            var hit = new GameObject("HitArea", typeof(RectTransform));
+            hit.transform.SetParent(btn.transform, false);
+            var hitImg = hit.AddComponent<Image>();
+            hitImg.color = new Color(0f, 0f, 0f, 0f); // 透明 (押せる範囲だけ広げる)
+            SetAnchors((RectTransform)hit.transform, Vector2.zero, Vector2.one, new Vector2(-7f, -padY), new Vector2(7f, padY));
             return btn;
         }
 

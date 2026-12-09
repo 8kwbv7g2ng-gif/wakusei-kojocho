@@ -72,10 +72,15 @@ namespace WakuseiKojocho.UnitySide
         // グリッドのマスの間と外周 (変更前 6 / 12)
         // グリッドの上端を中央カラムの見出し (「工場グリッド」) の分だけ下げる
         private const float GridTopInset = 44f;
+        // 中央の下の操作パネル (パレット・情報・レシピ) の上端 (中央カラムの高さに対する比)。その上がフィールドの見える窓
+        private const float CenterDockTop = 0.30f;
         private const int GridSpacing = 8;
         private const int GridPad = 16;
-        // 資源の行のボタンの高さ (変更前 26。行の間を空けたので、ボタンも少しだけ高くして押しやすく)
-        private const float RowButtonHeight = 28f;
+        // 資源の行のボタンの高さ (変更前 26 → 28。UI 修正 第2弾でスマホの指で押しやすい 40 に)
+        private const float RowButtonHeight = 40f;
+        private const float RowButtonFont = 18f;   // 行のボタンの文字 (変更前 15)
+        private const float ResourceRowHeight = 72f; // 資源の行の高さ (変更前 56)
+        private const float UpgradeBuyHeight = 60f;  // アップグレード画面の購入ボタンの高さ (変更前 44)
         // 優先度の低い文字 (内訳・残量・説明・±/秒) の色。消さずに一歩引かせる
         private static readonly Color DimTextColor = UiSkin.SubText; // #93a8b4 (変更前 0.72,0.75,0.76)
 
@@ -149,7 +154,6 @@ namespace WakuseiKojocho.UnitySide
             public TextMeshProUGUI BoostText;
         }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
-        private readonly Dictionary<ResourceId, TextMeshProUGUI> _rateLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
 
         private void Awake()
         {
@@ -193,6 +197,7 @@ namespace WakuseiKojocho.UnitySide
             HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
             HandlePinch();        // 2本指のピンチでズーム (GameUI.Field.cs)
             UpdatePickaxe(s);     // ピッケルの長押し・Space (GameUI.Field.cs)
+            UpdateTutorialFocus(s); // チュートリアルの次の操作対象を光らせる (GameUI.TutorialFocus.cs)
             UpdateTooltipPosition();
             AnimateCellFx(s);     // マスの稼働アニメ (見た目だけ。GameUI.CellFx.cs)
             AnimateJuice();       // タップの数字・マスの光 (見た目だけ。GameUI.Juice.cs)
@@ -549,6 +554,21 @@ namespace WakuseiKojocho.UnitySide
                 fit.aspectRatio = (float)bgTex.width / bgTex.height;
             }
 
+            // 本体: ヘッダー・フィールド・3カラム。チュートリアルの吹き出しを出している間は、吹き出しの高さだけ下にずらす
+            // (吹き出しは画面の最上段。UI 修正 第2弾。ApplyBodyInset)。吹き出しと惑星名の入力 (全面の暗幕) は _gameRoot の直下に置く
+            var body = new GameObject("Body", typeof(RectTransform));
+            body.transform.SetParent(root, false);
+            _body = (RectTransform)body.transform;
+            SetAnchors(_body, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var overlayRoot = root;
+            root = body.transform;
+
+            // フィールド (採掘場のマス) は画面全体に敷き、左右カラム・ヘッダー・下のパレットはその上に重ねる (UI 修正 第2弾)。
+            // パネルの部分はパネルの Image がタップを受けるので、隠れたマスは押せない。ドラッグでパン、ピンチ・ホイールでズーム (GameUI.Field.cs)
+            var viewport = BuildFieldViewport(root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // タップの数字・マスの光の層 (フィールドと同じ範囲。パネルより奥なので、隠れたマスの演出はパネルの下に出る)
+            BuildFxLayer(root, viewport);
+
             // ヘッダーバー (全幅1本): 左に惑星アイコン + 「惑星工場長」 + 区切り + 惑星名、右にクレジット・星のかけら・開拓データ。
             // 実装にある情報だけ (日目・一時停止は置かない)。以前は右カラムの上端の2行だった
             var header = MakePanel(root, PanelColor);
@@ -604,31 +624,37 @@ namespace WakuseiKojocho.UnitySide
             var keepLayout = keepRow.AddComponent<HorizontalLayoutGroup>();
             keepLayout.spacing = 9; keepLayout.childForceExpandHeight = false;
             keepLayout.childAlignment = TextAnchor.MiddleLeft;
-            _keepLabel = MakeText(keepRow.transform, "", 16);
+            _keepLabel = MakeText(keepRow.transform, "", 18);
             _keepLabel.color = DimTextColor; // 設定値の表示は一歩引かせる (ボタンはそのまま)
-            MakeButton(keepRow.transform, "残量変更", CellColor, CycleAutoSellKeep, 16, 30);
+            SetMinWidth(MakeButton(keepRow.transform, "残量変更", CellColor, CycleAutoSellKeep, RowButtonFont, RowButtonHeight), 108, false);
             // 資源の行はスクロールする一覧に入れる (中盤は28行ほどになり、縦に収まらない)。見出しと残量の行は固定
             _resourceList = MakeScrollList(left.transform, 6, out _); // 行の間 (変更前 4)
 
-            // 中央カラム: 工場グリッド
-            var center = MakePanel(root, PanelColor);
+            // 中央カラム: 地のパネルは無く (下のフィールドが見える)、上端のステージのタブ・ピッケルのボタン・下の操作パネルだけを置く。
+            // 自身は Graphic を持たないので、タブとパネルの間 (フィールドが見える窓) のタップはフィールドに届く
+            var center = new GameObject("CenterColumn", typeof(RectTransform));
+            center.transform.SetParent(root, false);
             _centerColumn = center;
             SetAnchors((RectTransform)center.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 1), new Vector2(ColumnGap, EdgeGap), new Vector2(-ColumnGap, -ColumnTop));
-            UiSkin.StylePanel(center, PanelColor, CenterPanelAlpha);
             // 上端はステージのタブ (採掘 / 精錬 / 加工 / 組立。右上の「演出 ON/OFF」のボタンの手前まで)。フェーズ2
             BuildStageTabs(center.transform);
-            // フィールドの窓: 中のマスをドラッグでパン、ピンチ・ホイールでズーム (GameUI.Field.cs)
-            var viewport = BuildFieldViewport(center.transform, new Vector2(0, 0.30f), new Vector2(1, 1),
+            AddFxToggle(center.transform); // 右上の「演出 ON/OFF」(GameUI.Juice.cs)
+            // フィールドの「見える窓」: タブと下の操作パネルの間。ズームの範囲・初期の大きさ・パンの範囲はこの枠で決める (GameUI.Field.cs)
+            BuildFieldFocus(center.transform, new Vector2(0, CenterDockTop), new Vector2(1, 1),
                 new Vector2(PanelPad, 4f), new Vector2(-PanelPad, -GridTopInset - 8f));
-            BuildFxLayer(center.transform, viewport); // タップの数字・マスの光と演出の設定 (GameUI.Juice.cs)
-            BuildPickaxeButton(center.transform);     // 右下に重ねるピッケルのボタン
+            // 下の操作パネル (パレット・選んだマスの情報・レシピ)。ここは地のパネルを敷く (文字を読みやすく、下のマスを押させない)
+            var dock = MakePanel(center.transform, PanelColor);
+            dock.name = "CenterDock";
+            SetAnchors((RectTransform)dock.transform, Vector2.zero, new Vector2(1, CenterDockTop), Vector2.zero, Vector2.zero);
+            UiSkin.StylePanel(dock, PanelColor, CenterPanelAlpha);
+            BuildPickaxeButton(center.transform);     // 見える窓の右下に重ねるピッケルのボタン
 
             // パレット (設備の選択)
             var palette = new GameObject("Palette");
-            palette.transform.SetParent(center.transform, false);
+            palette.transform.SetParent(dock.transform, false);
             var palLayout = palette.AddComponent<HorizontalLayoutGroup>();
             palLayout.spacing = 9; palLayout.padding = new RectOffset(PanelPad, PanelPad, 8, 8); // 変更前 6 / (12,12,6,6)
-            SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f), new Vector2(1, 0.30f), Vector2.zero, Vector2.zero);
+            SetAnchors((RectTransform)palette.transform, new Vector2(0, 0.22f / CenterDockTop), new Vector2(1, 1), Vector2.zero, new Vector2(0, -4f));
             _buildModeButton = MakeButton(palette.transform, "建設モード", CellColor, ToggleBuildMode, 18);
             AddPaletteButton(palette.transform, "採掘機", FacilityKind.Miner);
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
@@ -637,14 +663,14 @@ namespace WakuseiKojocho.UnitySide
             // フェーズ2: ポートは中央に固定、ベルトは廃止 (パレットから外した)
 
             // 選択中セルの情報 + レシピ切替
-            _infoText = MakeText(center.transform, "", 20);
-            SetAnchors((RectTransform)_infoText.transform, new Vector2(0, 0.14f), new Vector2(1, 0.22f), new Vector2(PanelPad, 0), new Vector2(-PanelPad, 0));
+            _infoText = MakeText(dock.transform, "", 20);
+            SetAnchors((RectTransform)_infoText.transform, new Vector2(0, 0.14f / CenterDockTop), new Vector2(1, 0.22f / CenterDockTop), new Vector2(PanelPad, 0), new Vector2(-PanelPad, 0));
             var chips = new GameObject("RecipeChips");
-            chips.transform.SetParent(center.transform, false);
+            chips.transform.SetParent(dock.transform, false);
             var chipLayout = chips.AddComponent<HorizontalLayoutGroup>();
             chipLayout.spacing = 9; chipLayout.padding = new RectOffset(PanelPad, PanelPad, 8, 8); // 変更前 6 / (12,12,6,6)
             _recipeChips = chips.transform;
-            SetAnchors((RectTransform)chips.transform, new Vector2(0, 0.05f), new Vector2(1, 0.14f), Vector2.zero, Vector2.zero);
+            SetAnchors((RectTransform)chips.transform, new Vector2(0, 0.05f / CenterDockTop), new Vector2(1, 0.14f / CenterDockTop), Vector2.zero, Vector2.zero);
 
             // 右カラム: ステータス。モックの流れ (出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出 → アップグレード) に並べ、
             // 一括整備・装飾品はその下、バージョンと設定・実績・タイトルに戻るは下端
@@ -655,7 +681,8 @@ namespace WakuseiKojocho.UnitySide
             var rightLayout = right.AddComponent<VerticalLayoutGroup>();
             rightLayout.padding = new RectOffset(PanelPad, PanelPad, PanelPad + 2, PanelPad);
             // 21:9 (基準の高さ 810) でも全部が収まるよう、ヘッダーに移した2行の分だけ行の間を詰めた (変更前 12)
-            rightLayout.spacing = 8;
+            // UI 修正 第2弾: アップグレードのボタンを 16 高くした分、行の間を 8 → 6 に詰めて吸収する
+            rightLayout.spacing = 6;
             rightLayout.childForceExpandHeight = false;
             MakeHeading(right.transform, IconLibrary.Resource(ResourceId.RocketPart), "ステータス");
             // 出荷状況: 見出し + 製品の出荷数 (1行) と、船の部品の 出荷数/必要数 (惑星専用部品は「＋」で下に)
@@ -710,7 +737,8 @@ namespace WakuseiKojocho.UnitySide
             _escapeLabel.enableAutoSizing = true;
             _escapeLabel.fontSizeMin = 12;
             _escapeLabel.fontSizeMax = 22;
-            MakeButton(right.transform, $"{Glyph.Up} アップグレード", AccentTeal, OpenUpgradePanel, 20, 48);
+            // アップグレード (UI 修正 第2弾でスマホの指で押しやすく。変更前 文字 20 / 高さ 48)
+            _upgradeButton = MakeButton(right.transform, $"{Glyph.Up} アップグレード", AccentTeal, OpenUpgradePanel, 26, 64);
             // 一括整備 (組立機の解放後に表示される後半の手間対策)
             _maintainAllButton = MakeButton(right.transform, "一括整備", CellColor, () =>
             {
@@ -724,7 +752,7 @@ namespace WakuseiKojocho.UnitySide
             BuildSettingsFooter(right.transform);
 
             // アップグレードパネル (オーバーレイ)
-            _upgradePanel = MakePanel(root, PanelColor);
+            _upgradePanel = MakePanel(root, PanelColor); // 本体の中 (吹き出しの下に出し、吹き出しと重ならない)
             // 行数が多い (基本6行 + 開拓ツリー7行) ので縦はほぼ全面を使う
             SetAnchors((RectTransform)_upgradePanel.transform, new Vector2(0.2f, 0.04f), new Vector2(0.8f, 0.96f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(_upgradePanel, PanelColor, OverlayPanelAlpha);
@@ -733,17 +761,17 @@ namespace WakuseiKojocho.UnitySide
             upLayout.spacing = 9; // 変更前 6
             upLayout.childForceExpandHeight = false;
             MakeText(_upgradePanel.transform, "アップグレード", 30);
-            MakeButton(_upgradePanel.transform, "閉じる", CellColor, () => _upgradePanel.SetActive(false), 20, 48);
+            MakeButton(_upgradePanel.transform, "閉じる", CellColor, () => _upgradePanel.SetActive(false), 24, 60);
             // 行 (基本6行 + 開拓ツリー7行) はスクロールする一覧に入れる (21:9 では最後の行が画面外に出ていた)
             _upgradeList = MakeScrollList(_upgradePanel.transform, 9, out _upgradeScroll); // 行の間 (変更前 6)
             _upgradePanel.SetActive(false);
 
-            // チュートリアルの吹き出し (ヘッダーの下の上部帯。中央カラムの上に重ねる)。
-            // グリッドやパレットを塞がないよう、吹き出しはタップを素通しにし、「わかった」だけを押せるようにする (末尾で設定)。
-            // 横位置は中央カラムに合わせて ApplyColumnLayout が決める (GameUI.Columns.cs)
-            _tutorialBubble = MakePanel(root, new Color(0.98f, 0.85f, 0.55f));
-            SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0.25f, 1), new Vector2(0.74f, 1),
-                new Vector2(ColumnGap, -(ColumnTop + TutorialBubbleHeight)), new Vector2(-ColumnGap, -ColumnTop));
+            // チュートリアルの吹き出し: 画面の最上段 (ヘッダーより上) に全幅で固定する (UI 修正 第2弾。変更前はヘッダーの下で中央カラムの上)。
+            // 出している間は本体 (ヘッダー・フィールド・3カラム) を吹き出しの高さだけ下げる (ApplyBodyInset)。
+            // 下を塞がないよう、吹き出しはタップを素通しにし、「わかった」だけを押せるようにする (末尾で設定)
+            _tutorialBubble = MakePanel(overlayRoot, new Color(0.98f, 0.85f, 0.55f));
+            SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0, 1), new Vector2(1, 1),
+                new Vector2(EdgeGap, -(EdgeGap + TutorialBubbleHeight)), new Vector2(-EdgeGap, -EdgeGap));
             UiSkin.StylePanel(_tutorialBubble, new Color(0.98f, 0.85f, 0.55f), 1f);
             _tutorialText = MakeText(_tutorialBubble.transform, "", 20);
             _tutorialText.color = new Color(0.15f, 0.12f, 0.08f);
@@ -751,7 +779,7 @@ namespace WakuseiKojocho.UnitySide
             _tutorialText.enableAutoSizing = true;
             _tutorialText.fontSizeMin = 14;
             _tutorialText.fontSizeMax = 20;
-            SetAnchors((RectTransform)_tutorialText.transform, Vector2.zero, Vector2.one, new Vector2(16, 8), new Vector2(-140, -8));
+            SetAnchors((RectTransform)_tutorialText.transform, Vector2.zero, Vector2.one, new Vector2(20, 8), new Vector2(-(TutorialAckWidth + 32), -8));
             _tutorialAckButton = MakeButton(_tutorialBubble.transform, "わかった", AccentTeal, () =>
             {
                 // 脱出の説明 (割り込み) を出しているときは、それを閉じるだけ
@@ -759,13 +787,13 @@ namespace WakuseiKojocho.UnitySide
                 if (CloseHint()) return; // 一度だけの案内を閉じる
                 if (State != null) State.TutorialAcknowledged = true;
             }, 18);
-            SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
+            SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(1f, 0.15f), new Vector2(1f, 0.85f), new Vector2(-(TutorialAckWidth + 16), 0), new Vector2(-16, 0));
             _tutorialAckLabel = _tutorialAckButton.GetComponentInChildren<TextMeshProUGUI>();
             MakeTapThrough(_tutorialBubble, _tutorialAckButton.transform);
             // 左右カラムの折りたたみ (▽/△)。開閉の状態は PlayerPrefs に持つ (GameUI.Columns.cs)
             BuildColumnToggles(root);
             // ヘッダーの惑星名をタップで命名 (GameUI.PlanetName.cs)
-            BuildPlanetNameUI(root);
+            BuildPlanetNameUI(overlayRoot);
 
             // 不在中レポート (オーバーレイ)
             _reportPanel = MakePanel(root, PanelColor);
@@ -1056,17 +1084,7 @@ namespace WakuseiKojocho.UnitySide
                 v.Bg.color = bottleneck != null && bottleneck.Contains(veinRes) ? Color.Lerp(baseColor, AccentOrange, pulse) : baseColor;
             }
             else v.Bg.color = CellColor;
-            // チュートリアル「光っている鉱脈をタップ」: 設備の無い鉄鉱石の鉱脈を光る枠で示す (文面どおりにする)。
-            // 次の「採掘機を置く」でも同じ鉱脈を示し続ける (以前は枠が消え、文面の「この鉱脈」がどれか分からなかった)
-            bool tutorialVein = hasVein && !hasFacility && veinRes == ResourceId.IronOre && cell == TutorialVeinCell(s)
-                && (s.TutorialStep == TutorialStep.TapVein || s.TutorialStep == TutorialStep.PlaceMiner);
-            UiSkin.SetFrame(v.Button, TutorialVeinFrameName, TutorialVeinColor, tutorialVein, 10, 4, inset: 1f);
-            if (tutorialVein)
-            {
-                var frame = v.Button.transform.Find(TutorialVeinFrameName);
-                var img = frame != null ? frame.GetComponent<Image>() : null;
-                if (img != null) img.color = new Color(TutorialVeinColor.r, TutorialVeinColor.g, TutorialVeinColor.b, 0.35f + 0.65f * pulse);
-            }
+            // チュートリアルの「光っている鉱脈」などの強調は GameUI.TutorialFocus.cs (毎フレーム。ステップの定義で対象を決める)
             // 必要数に届いた船部品を作り続けている組立機: レシピ切替を促す枠
             UiSkin.SetFrame(v.Button, SwitchFrameName, SwitchFrameColor, hasFacility && SwitchSuggestion(fac).HasValue, 10, 3, inset: 7f);
 
@@ -1589,7 +1607,7 @@ namespace WakuseiKojocho.UnitySide
                 foreach (var go in toRemove) Destroy(go);
                 _resourceLabels.Clear();
                 _autoSellButtons.Clear();
-                _rateLabels.Clear();
+                _sellAllButtons.Clear();
                 _catalogOrder.Clear();
 
                 int orderIdx = 0;
@@ -1602,36 +1620,27 @@ namespace WakuseiKojocho.UnitySide
                     var rowBg = row.AddComponent<Image>();
                     UiSkin.StyleCard(rowBg);
                     rowBg.raycastTarget = false;
-                    row.AddComponent<LayoutElement>().minHeight = 56; // 変更前 36 (名前と所持数の2行)
+                    row.AddComponent<LayoutElement>().minHeight = ResourceRowHeight; // 名前と所持数の2行 (変更前 36 → 56 → 72)
                     var hl = row.AddComponent<HorizontalLayoutGroup>();
                     hl.spacing = 6; hl.childForceExpandHeight = false; hl.childForceExpandWidth = false;
                     hl.childAlignment = TextAnchor.MiddleLeft;
                     var resIcon = IconLibrary.Resource(def.Id);
-                    hl.padding = resIcon != null ? new RectOffset(50, 8, 4, 4) : new RectOffset(12, 8, 4, 4);
-                    var label = MakeText(row.transform, "", 24);
+                    hl.padding = resIcon != null ? new RectOffset(60, 8, 6, 6) : new RectOffset(12, 8, 6, 6);
+                    var label = MakeText(row.transform, "", 30);
                     label.enableAutoSizing = true; // 長い数値でも折り返さず縮める
-                    label.fontSizeMin = 12;
-                    label.fontSizeMax = 24;
+                    label.fontSizeMin = 14;
+                    label.fontSizeMax = 30; // 変更前 24
                     label.lineSpacing = -8;
                     label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
                     _resourceLabels[def.Id] = label;
-                    // ±/秒 (増えていれば緑の↑、減っていれば赤の↓)
-                    var rateLabel = MakeText(row.transform, "", 15, TextAlignmentOptions.MidlineRight);
-                    rateLabel.textWrappingMode = TextWrappingModes.NoWrap;
-                    rateLabel.fontStyle = FontStyles.Bold;
-                    rateLabel.enableAutoSizing = true;
-                    rateLabel.fontSizeMin = 11;
-                    rateLabel.fontSizeMax = 15;
-                    var rle = rateLabel.gameObject.AddComponent<LayoutElement>();
-                    rle.minWidth = rle.preferredWidth = 70;
-                    _rateLabels[def.Id] = rateLabel;
+                    // ±/秒は名前の行の右に入れる (UI 修正 第2弾。以前は右端の別の欄 (幅 70)。ボタンを大きくした分の幅を空けた)
                     if (resIcon != null)
                     {
-                        // 資源アイコン (カードの左端・36px)。レイアウトの計算からは外して左の余白に置く
+                        // 資源アイコン (カードの左端・44px。変更前 36)。レイアウトの計算からは外して左の余白に置く
                         var ic = MakeImage(row.transform, "Icon", resIcon, Color.white, new Vector2(0, 0.5f), new Vector2(0, 0.5f));
                         var icrt = (RectTransform)ic.transform;
                         icrt.pivot = new Vector2(0, 0.5f);
-                        icrt.sizeDelta = new Vector2(36, 36);
+                        icrt.sizeDelta = new Vector2(44, 44);
                         icrt.anchoredPosition = new Vector2(8, 0);
                         ic.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                     }
@@ -1639,7 +1648,7 @@ namespace WakuseiKojocho.UnitySide
                     if (def.Tier != ResourceTier.Product)
                     {
                         var captured = def.Id;
-                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { SellWithSound(s, captured, 10); }, 15, RowButtonHeight), 40, false);
+                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { SellWithSound(s, captured, 10); }, RowButtonFont, RowButtonHeight), 54, false);
                         var sellAll = MakeButton(row.transform, "全部", CellColor, () =>
                         {
                             // 工場で使っている資源の全売却は確認を挟む (行の並べ替えで誤タップしやすいため)
@@ -1657,14 +1666,19 @@ namespace WakuseiKojocho.UnitySide
                             }
                             _sellAllArmed = null;
                             SellWithSound(s, captured, s.Get(captured));
-                        }, 15, RowButtonHeight);
-                        SetMinWidth(sellAll, 46, false);
+                        }, RowButtonFont, RowButtonHeight);
+                        SetMinWidth(sellAll, 60, false);
+                        _sellAllButtons[def.Id] = sellAll; // チュートリアルの強調 (売る場所) に使う
                         var autoBtn = MakeButton(row.transform, "自動", CellColor, () =>
                         {
                             if (s.AutoSellKeep.ContainsKey(captured)) s.AutoSellKeep.Remove(captured);
                             else s.AutoSellKeep[captured] = s.AutoSellKeepDefault;
-                        }, 15, RowButtonHeight);
-                        SetMinWidth(autoBtn, 60, false);
+                        }, RowButtonFont, RowButtonHeight);
+                        SetMinWidth(autoBtn, 74, false);
+                        var autoLabel = autoBtn.GetComponentInChildren<TextMeshProUGUI>();
+                        autoLabel.enableAutoSizing = true; // 「自動ON」も幅に収める
+                        autoLabel.fontSizeMin = 13;
+                        autoLabel.fontSizeMax = RowButtonFont;
                         _autoSellButtons[def.Id] = autoBtn;
                     }
                 }
@@ -1689,15 +1703,9 @@ namespace WakuseiKojocho.UnitySide
                 double amount = s.Get(def.Id);
                 double rate = s.NetRates.TryGetValue(def.Id, out var rv) ? rv : 0;
                 var label = _resourceLabels[def.Id];
-                // 名前は小さく淡く、所持数を大きく太く。±/秒は右に小さく (増えていれば緑の↑、減っていれば赤の↓)
-                SetTextIfChanged(label, $"<size=62%><color={DimTextHex}>{def.Name}</color></size>\n<b>{NumFormat.Jp(amount)}</b>");
+                // 名前は小さく淡く、所持数を大きく太く。±/秒は名前の後ろに小さく (増えていれば緑の↑、減っていれば赤の↓)
+                SetTextIfChanged(label, $"<size=62%><color={DimTextHex}>{def.Name}</color>{RateSuffix(rate)}</size>\n<b>{NumFormat.Jp(amount)}</b>");
                 label.color = rate < -0.01 ? UtilBad : TextColor;
-                if (_rateLabels.TryGetValue(def.Id, out var rl))
-                {
-                    SetTextIfChanged(rl, Math.Abs(rate) < 0.05 ? ""
-                        : rate < 0 ? $"{Glyph.Down}{rate:+0.0;-0.0}/s" : $"{Glyph.Up}{rate:+0.0;-0.0}/s");
-                    rl.color = rate < 0 ? UtilBad : UiSkin.Green;
-                }
                 var rowGo = label.transform.parent.gameObject;
                 if (doSort) rowGo.transform.SetSiblingIndex(sibling++);
                 rowGo.SetActive(amount > 0 || def.Tier == ResourceTier.Raw);
@@ -1709,6 +1717,15 @@ namespace WakuseiKojocho.UnitySide
                     UiSkin.SetSelected(ab, on); // 自動売却ONは色に加えて枠でも示す
                 }
             }
+        }
+
+        /// <summary>資源の行の名前の後ろに付ける ±/秒 (例: 「 <color=緑>↑+1.2/s</color>」)。ほぼ 0 なら空。</summary>
+        internal static string RateSuffix(double rate)
+        {
+            if (Math.Abs(rate) < 0.05) return "";
+            string hex = rate < 0 ? "B8574C" : "6BE38A"; // UtilBad / UiSkin.Green
+            string text = rate < 0 ? $"{Glyph.Down}{rate:+0.0;-0.0}/s" : $"{Glyph.Up}{rate:+0.0;-0.0}/s";
+            return $"  <color=#{hex}><b>{text}</b></color>";
         }
 
         // ---------------- アップグレード ----------------
@@ -1732,6 +1749,7 @@ namespace WakuseiKojocho.UnitySide
             public string Label, CostLabel;
             public bool Affordable, Header;
             public UnityEngine.Events.UnityAction OnBuy;
+            public TutorialTarget? Target; // チュートリアルで光らせる行 (ピッケル・鉱石の解放)
         }
 
         private readonly List<UpgradeRowSpec> _upgradeSpecs = new List<UpgradeRowSpec>();
@@ -1784,6 +1802,7 @@ namespace WakuseiKojocho.UnitySide
             var toRemove = new List<GameObject>();
             for (int i = 0; i < _upgradeList.childCount; i++) toRemove.Add(_upgradeList.GetChild(i).gameObject);
             foreach (var go in toRemove) Destroy(go);
+            _upgradeTargetButtons.Clear();
             foreach (var r in _upgradeSpecs)
             {
                 if (r.Header) MakeText(_upgradeList, r.Label, 24);
@@ -1813,8 +1832,9 @@ namespace WakuseiKojocho.UnitySide
                 () => { if (s.StarFragments >= cost) { s.StarFragments -= cost; s.StarUpgrades[key] = lv + 1; } });
         }
 
-        private void AddUpgradeRow(string label, string costLabel, bool affordable, UnityEngine.Events.UnityAction onBuy)
-            => _upgradeSpecs.Add(new UpgradeRowSpec { Label = label, CostLabel = costLabel, Affordable = affordable, OnBuy = onBuy });
+        private void AddUpgradeRow(string label, string costLabel, bool affordable, UnityEngine.Events.UnityAction onBuy,
+            TutorialTarget? target = null)
+            => _upgradeSpecs.Add(new UpgradeRowSpec { Label = label, CostLabel = costLabel, Affordable = affordable, OnBuy = onBuy, Target = target });
 
         private void BuildUpgradeRow(UpgradeRowSpec spec)
         {
@@ -1824,7 +1844,7 @@ namespace WakuseiKojocho.UnitySide
             hl.spacing = 12; hl.childForceExpandHeight = false; // 変更前 8
             hl.childAlignment = TextAnchor.MiddleLeft;
             hl.childForceExpandWidth = false; // 余った幅は説明文だけが使う (ボタンは固定幅)
-            var text = MakeText(row.transform, spec.Label, 20);
+            var text = MakeText(row.transform, spec.Label, 24); // 変更前 20 (UI 修正 第2弾でスマホ向けに大きく)
             text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             var onBuy = spec.OnBuy;
             var btn = MakeButton(row.transform, spec.CostLabel, spec.Affordable ? AccentTeal : CellColor,
@@ -1835,16 +1855,25 @@ namespace WakuseiKojocho.UnitySide
                     onBuy();
                     Sound(Spent(cr, stars, data, st) ? Sfx.Purchase : Sfx.Fail);
                     RefreshUpgradePanel(force: true);
-                }, 18, 44);
-            SetMinWidth(btn, 220, flexible: false);
+                }, 22, UpgradeBuyHeight);
+            SetMinWidth(btn, 260, flexible: false); // 変更前 220 x 44 / 文字 18
             btn.interactable = spec.Affordable;
+            if (spec.Target.HasValue) _upgradeTargetButtons[spec.Target.Value] = btn;
         }
 
         // ---------------- その他 ----------------
 
         private void RefreshTutorial()
         {
+            RefreshTutorialBubble();
+            ApplyBodyInset(); // 吹き出しを出し入れしたら本体を上下にずらす (GameUI.Columns.cs)
+        }
+
+        /// <summary>吹き出しの中身と、強調するステップ (_tutorialShownStep。GameUI.TutorialFocus.cs) を決める。</summary>
+        private void RefreshTutorialBubble()
+        {
             var s = State;
+            _tutorialShownStep = null;
             if (s == null) return;
             // 脱出の説明は船が完成した瞬間に一度だけ割り込む (通常のステップより優先)。
             // TryTriggerEscapeTutorial はセーブ上の EscapeExplained を立てるので、
@@ -1855,6 +1884,7 @@ namespace WakuseiKojocho.UnitySide
                 _tutorialBubble.SetActive(true);
                 _tutorialText.text = TutorialDirector.Lines[TutorialStep.EscapeReady];
                 _tutorialAckButton.gameObject.SetActive(true);
+                _tutorialShownStep = TutorialStep.EscapeReady;
                 return;
             }
             // 最後のステップを終えた瞬間に「基礎は以上」を一度だけ出す (以前は Done の文面が一度も表示されなかった)
@@ -1870,6 +1900,7 @@ namespace WakuseiKojocho.UnitySide
             _tutorialBubble.SetActive(true);
             _tutorialText.text = TutorialDirector.BubbleText(s); // 文面 + 進み具合 (例: 「(12/30回)」「(いま 12/30 Cr)」)
             _tutorialAckButton.gameObject.SetActive(step == TutorialStep.Welcome);
+            _tutorialShownStep = step;
         }
 
         private void OnEscape()

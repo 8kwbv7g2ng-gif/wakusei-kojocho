@@ -90,16 +90,20 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>演出の設定 (既定は ON)。</summary>
         private static bool FxOn => CellFxEnabled;
 
-        /// <summary>BuildUI から: 演出の層 (グリッドと同じ範囲で、グリッドより手前) と設定のボタン。</summary>
-        private void BuildFxLayer(Transform center, RectTransform gridArea)
+        /// <summary>BuildUI から: 演出の層 (フィールドと同じ範囲で、マスより手前・左右カラムより奥)。</summary>
+        private void BuildFxLayer(Transform parent, RectTransform gridArea)
         {
             CellFxEnabled = PlayerPrefs.GetInt(FxPrefKey, 1) != 0;
             var go = new GameObject("FxLayer", typeof(RectTransform));
-            go.transform.SetParent(center, false);
+            go.transform.SetParent(parent, false);
             _fxLayer = (RectTransform)go.transform;
             SetAnchors(_fxLayer, gridArea.anchorMin, gridArea.anchorMax, gridArea.offsetMin, gridArea.offsetMax);
             // Graphic を持たないのでタップを横取りしない (中の部品も raycastTarget = false)
+        }
 
+        /// <summary>中央カラムの右上の「演出 ON/OFF」のボタン。</summary>
+        private void AddFxToggle(Transform center)
+        {
             _fxToggle = MakeButton(center, "", CellColor, ToggleFx, 14, 30);
             var rt = (RectTransform)_fxToggle.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);

@@ -143,7 +143,8 @@ namespace WakuseiKojocho.UnitySide
             skyImg.raycastTarget = false;
             SetAnchors((RectTransform)skyline.transform, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 150f));
 
-            // 左のパネル: ロゴ・区切り線・縦並びのピルボタン・下にタグライン (惑星は右に大きく見せる)
+            // 左のパネル: ロゴ・キャッチコピー・縦並びのピルボタン・下にタグライン (惑星は右に大きく見せる)。
+            // ロゴの下のオレンジとティールの帯 (区切りのセグメント) は UI 修正 第2弾で外した (浮いて見えた)
             var panel = MakePanel(_titleRoot.transform, PanelColor);
             SetAnchors((RectTransform)panel.transform, new Vector2(0.047f, 0.074f), new Vector2(0.37f, 0.926f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(panel, PanelColor, OverlayPanelAlpha);
@@ -171,7 +172,7 @@ namespace WakuseiKojocho.UnitySide
             var sub = MakeText(panel.transform, "不時着した惑星で工場を築き、帰る船を完成させよう", 19, TextAlignmentOptions.Center);
             sub.color = DimTextColor;
             sub.raycastTarget = false;
-            BuildTitleDivider(panel.transform);
+            AddGap(panel.transform, 6); // 帯を外した分の間 (ロゴとボタンが詰まりすぎないように)
             MakeButton(panel.transform, "はじめから", CellColor, () => OpenSlotPanel(resume: false), 28, 68);
             _continueButton = MakeButton(panel.transform, "続きから", CellColor, () => OpenSlotPanel(resume: true), 28, 68);
             MakeButton(panel.transform, "設定", CellColor, OpenSettingsPanel, 24, 58);
@@ -182,11 +183,7 @@ namespace WakuseiKojocho.UnitySide
             var spacer = new GameObject("Spacer", typeof(RectTransform));
             spacer.transform.SetParent(panel.transform, false);
             spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
-            // タグライン (パネルの下端。上に細いティールの線)
-            var line = MakeImage(panel.transform, "TaglineRule", null, new Color(UiSkin.Teal.r, UiSkin.Teal.g, UiSkin.Teal.b, 0.25f),
-                Vector2.zero, Vector2.one);
-            var lle = line.gameObject.AddComponent<LayoutElement>();
-            lle.minHeight = lle.preferredHeight = 1;
+            // タグライン (パネルの下端)。上にあった細いティールの線は、ロゴの下の帯と一緒に外した (宙に浮いた線に見えた)
             var tagline = MakeText(panel.transform, "惑星管理・工場建設シミュレーション", 19, TextAlignmentOptions.Center);
             tagline.color = DimTextColor;
             tagline.raycastTarget = false;
@@ -203,27 +200,6 @@ namespace WakuseiKojocho.UnitySide
             BuildSettingsPanel(canvas);
             BuildAchievementsPanel(canvas);
             _titleRoot.SetActive(false); // どちらの画面を出すかは SyncScreen が決める
-        }
-
-        /// <summary>タイトルのロゴの下の区切り線: オレンジとティールの短い線を並べる (モックの区切り)。</summary>
-        private void BuildTitleDivider(Transform parent)
-        {
-            var row = new GameObject("Divider", typeof(RectTransform));
-            row.transform.SetParent(parent, false);
-            var le = row.AddComponent<LayoutElement>();
-            le.minHeight = le.preferredHeight = 4;
-            var hl = row.AddComponent<HorizontalLayoutGroup>();
-            hl.spacing = 6;
-            hl.childControlWidth = true;
-            hl.childControlHeight = true;
-            hl.childForceExpandWidth = false;
-            hl.childForceExpandHeight = true;
-            float[] flex = { 3f, 1f, 0.4f, 2f, 0.4f, 1f };
-            for (int i = 0; i < flex.Length; i++)
-            {
-                var seg = MakeImage(row.transform, "Seg", null, i % 2 == 0 ? UiSkin.Orange : UiSkin.Teal, Vector2.zero, Vector2.one);
-                seg.gameObject.AddComponent<LayoutElement>().flexibleWidth = flex[i];
-            }
         }
 
         /// <summary>オーバーレイの見出し (太字のティール。本編のカラムの見出しと同じ色)。</summary>

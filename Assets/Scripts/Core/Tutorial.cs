@@ -18,6 +18,27 @@ namespace WakuseiKojocho.Core
     }
 
     /// <summary>
+    /// チュートリアルで強調する「次に操作すべき対象」。UI がボタン・マスに読み替えて、光る枠で示す (UI 修正 第2弾)。
+    /// 値は表示にだけ使う (セーブには残さない) ので、並びを変えてもよい。
+    /// </summary>
+    public enum TutorialTarget
+    {
+        AckButton,          // 吹き出しの「わかった」
+        SellButton,         // 資源リストの鉄鉱石の「全部」(代金が足りないうちは、先に売る場所を示す)
+        UpgradeButton,      // 右カラムの「アップグレード」(アップグレード画面を開いていれば済み)
+        PickaxeUpgradeRow,  // アップグレード画面の「ピッケル」の購入ボタン
+        UnlockOreRow,       // アップグレード画面の「鉱石の解放」の購入ボタン
+        PaletteMiner,       // 下のパレットの「採掘機」(選んで建設モードなら済み)
+        PaletteSmelter,     // 下のパレットの「精錬炉」(同上)
+        StageTabSmelting,   // 上のステージのタブ「精錬」(精錬のステージを見ていれば済み)
+        TutorialVein,       // 光らせる鉄鉱石の鉱脈のマス (鉱脈を選んでいれば済み: TapVein の間だけ)
+        EmptyCell,          // いまのステージの空きマス (左上から最初の1つ)
+        PickaxeButton,      // 見える窓の右下のピッケルのボタン
+        AnyFacility,        // いまのステージで整備していない設備のマス (最初の1つ)
+        EscapeButton,       // 右カラムの「脱出する」
+    }
+
+    /// <summary>
     /// チュートリアルの進行管理 (純粋ロジック)。
     /// 各ステップは GameState の実績で完了判定するので、UI 側は
     /// 「現在のステップの文面を表示し、Advance を呼ぶ」だけでよい。
@@ -59,6 +80,47 @@ namespace WakuseiKojocho.Core
                 { TutorialStep.EscapeReady,
                   "船が完成した！「脱出」すると開拓データを持って次の惑星へ行ける。工場とクレジットはリセットされるけど、開拓データの恒久アップグレードは残るから、次は最初から強く始められる。得られる開拓データは脱出ボタンに表示されているよ。" },
             };
+
+        /// <summary>
+        /// ステップごとの「次に操作すべき対象」を、操作する順に並べたもの (UI はまだ済んでいない最初の1つを光らせる。
+        /// 済んだかどうかは画面の状態で UI が決める: 例えばアップグレード画面を開いていれば UpgradeButton は済み)。
+        /// ステップの文面 (Lines) と同じ流れにすること。強調する物を変えるときはここだけを直す。
+        /// </summary>
+        public static readonly IReadOnlyDictionary<TutorialStep, TutorialTarget[]> Focus =
+            new Dictionary<TutorialStep, TutorialTarget[]>
+            {
+                { TutorialStep.Welcome, new[] { TutorialTarget.AckButton } },
+                { TutorialStep.TapVein, new[] { TutorialTarget.TutorialVein, TutorialTarget.PickaxeButton } },
+                { TutorialStep.UpgradeIntro, new[] { TutorialTarget.UpgradeButton, TutorialTarget.PickaxeUpgradeRow } },
+                { TutorialStep.PlaceMiner, new[] { TutorialTarget.PaletteMiner, TutorialTarget.TutorialVein } },
+                { TutorialStep.UnlockOre, new[] { TutorialTarget.UpgradeButton, TutorialTarget.UnlockOreRow } },
+                { TutorialStep.FirstSmelt, new[] { TutorialTarget.StageTabSmelting, TutorialTarget.PaletteSmelter, TutorialTarget.EmptyCell } },
+                { TutorialStep.MaintainIntro, new[] { TutorialTarget.AnyFacility } },
+                { TutorialStep.EscapeReady, new[] { TutorialTarget.EscapeButton, TutorialTarget.AckButton } },
+            };
+
+        private static readonly TutorialTarget[] SellFirst = { TutorialTarget.SellButton };
+        private static readonly TutorialTarget[] Nothing = new TutorialTarget[0];
+
+        /// <summary>
+        /// いま強調する対象 (操作する順)。買い物のステップで代金が足りないうちは、先に売る場所 (資源の「全部」) を示す。
+        /// 精錬炉を置いた後 (鉄ができるのを待つだけ) は何も示さない。<paramref name="step"/> は表示中のステップ
+        /// (脱出の説明の割り込み中は EscapeReady。セーブ上のステップとは別)。
+        /// </summary>
+        public static IReadOnlyList<TutorialTarget> Targets(GameState s, TutorialStep step)
+        {
+            if (step == TutorialStep.FirstSmelt && HasFacility(s, FacilityKind.Smelter)) return Nothing;
+            double cost = step switch
+            {
+                TutorialStep.UpgradeIntro => UpgradeIntroCost,
+                TutorialStep.PlaceMiner => PlaceMinerCost,
+                TutorialStep.UnlockOre => s.OresUnlocked >= 2 ? 0 : FirstUnlockCost,
+                TutorialStep.FirstSmelt => FirstSmeltCost,
+                _ => 0
+            };
+            if (cost > 0 && s.Credits < cost) return SellFirst;
+            return Focus.TryGetValue(step, out var list) ? list : Nothing;
+        }
 
         /// <summary>現在のステップが完了しているか。</summary>
         public static bool IsStepComplete(GameState s)
