@@ -19,7 +19,6 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color AttachFrameColor = new Color(0.55f, 0.90f, 1f, 1f);
         private const string BoostFrameName = "BoostFrame";
         private static readonly Color BoostColor = new Color(1f, 0.80f, 0.30f, 1f);
-        private static readonly Color GaugeBackColor = new Color(0.09f, 0.13f, 0.17f);
         /// <summary>手持ち・装着中の一覧に出す装着中の行の上限 (多いときは「ほか N 個」にまとめる)。</summary>
         private const int AttachedRowsShown = 8;
         private const int MaxOrnamentRows = 16; // 手持ち + 装着中の行の合計の目安 (1080p でパネルに収まる数)
@@ -44,27 +43,39 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildRewardUI(Transform right)
         {
-            // ごほうびゲージ (細いバーに文字を重ねる。常に出す)
-            var gauge = MakePanel(right, GaugeBackColor);
-            UiSkin.Round(gauge.GetComponent<Image>(), 8);
+            // ごほうびゲージ (バーに文字を重ねる。常に出す)。暗い溝 + 金の細い縁 + オレンジ → 金のグラデーション (モックの見た目)
+            var gauge = MakePanel(right, new Color(0f, 0f, 0f, 0.45f));
+            UiSkin.Round(gauge.GetComponent<Image>(), 6);
+            var gaugeEdge = UiSkin.AddFrame(gauge, "Edge", new Color(1f, 0.80f, 0.30f, 0.5f), 6, 1);
+            gaugeEdge.gameObject.SetActive(true);
             var le = gauge.AddComponent<LayoutElement>();
-            le.minHeight = 22;
-            le.preferredHeight = 22;
-            var fill = MakePanel(gauge.transform, new Color(BoostColor.r, BoostColor.g, BoostColor.b, 0.75f));
-            UiSkin.Round(fill.GetComponent<Image>(), 8);
-            fill.GetComponent<Image>().raycastTarget = false;
+            le.minHeight = 26;
+            le.preferredHeight = 26;
+            var fill = MakePanel(gauge.transform, Color.white);
+            var fillImg = fill.GetComponent<Image>();
+            fillImg.sprite = UiSkin.GradientSprite("reward", UiSkin.OrangeLight, new Color(1f, 0.77f, 0.30f));
+            fillImg.color = new Color(1f, 1f, 1f, 0.85f);
+            fillImg.raycastTarget = false;
             _rewardFill = (RectTransform)fill.transform;
-            SetAnchors(_rewardFill, Vector2.zero, new Vector2(0, 1), Vector2.zero, Vector2.zero);
-            _rewardText = MakeText(gauge.transform, "", 14, TextAlignmentOptions.Center);
+            SetAnchors(_rewardFill, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -1));
+            _rewardText = MakeText(gauge.transform, "", 15, TextAlignmentOptions.Center);
+            _rewardText.fontStyle = FontStyles.Bold;
             _rewardText.raycastTarget = false;
+            // 塗りの明るい所でも読めるように、文字に濃い縁を付ける
+            _rewardText.outlineWidth = 0.18f;
+            _rewardText.outlineColor = new Color32(20, 16, 8, 255);
             SetAnchors((RectTransform)_rewardText.transform, Vector2.zero, Vector2.one, new Vector2(6, 0), new Vector2(-6, 0));
 
             // 満タンのときだけ出すボタン
-            _boostButton = MakeButton(right, "", new Color(0.78f, 0.58f, 0.20f), OnBoostPressed, 18, 48);
+            _boostButton = MakeButton(right, "", BoostButtonColor, OnBoostPressed, 17, 44);
             _boostLabel = _boostButton.GetComponentInChildren<TextMeshProUGUI>();
             _boostButton.gameObject.SetActive(false);
+        }
 
-            MakeButton(right, "◆ 装飾品", CellColor, OpenOrnamentPanel, 18, 48);
+        /// <summary>右カラムの「◆ 装飾品」(一括整備の下)。</summary>
+        private void BuildOrnamentButton(Transform right)
+        {
+            MakeButton(right, "◆ 装飾品", CellColor, OpenOrnamentPanel, 18, 44);
         }
 
         private void RefreshReward(GameState s)

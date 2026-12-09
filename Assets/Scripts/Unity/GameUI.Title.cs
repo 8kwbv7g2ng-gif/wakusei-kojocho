@@ -28,8 +28,8 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color EmptySlotColor = new Color(0.15f, 0.21f, 0.27f);
         private static readonly Color TitleTextColor = new Color(0.98f, 0.93f, 0.80f);
         private static readonly Color NoteTextColor = new Color(1f, 0.92f, 0.55f); // 中間目標の行と同じ黄色
-        private static readonly Color UnlockedRowColor = new Color(0.25f, 0.65f, 0.63f, 0.30f); // ティールを薄く
-        private static readonly Color LockedRowColor = new Color(1f, 1f, 1f, 0.05f);
+        private static readonly Color UnlockedRowColor = new Color(0.063f, 0.243f, 0.259f, 0.80f); // ティールの濃い下地
+        private static readonly Color LockedRowColor = UiSkin.CardFill;
         private const string TealHex = "#8FD6CF";
         private const string ProgressHex = "#F0D58C";
         private const float SlotRowHeight = 100f;
@@ -135,34 +135,61 @@ namespace WakuseiKojocho.UnitySide
                 _titleBackdropPlanet = 0;
             }
 
-            // 中央のパネル: タイトルと縦並びのボタン (21:9 の高さ 約 820 でも収まる大きさ)
+            // 画面下の工場のシルエット (全幅。パネルより奥)
+            var skyline = new GameObject("FactorySilhouette", typeof(RectTransform));
+            skyline.transform.SetParent(_titleRoot.transform, false);
+            var skyImg = skyline.AddComponent<RawImage>();
+            skyImg.texture = UiSkin.FactorySilhouette();
+            skyImg.raycastTarget = false;
+            SetAnchors((RectTransform)skyline.transform, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 150f));
+
+            // 左のパネル: ロゴ・区切り線・縦並びのピルボタン・下にタグライン (惑星は右に大きく見せる)
             var panel = MakePanel(_titleRoot.transform, PanelColor);
-            SetAnchors((RectTransform)panel.transform, new Vector2(0.34f, 0.07f), new Vector2(0.66f, 0.93f), Vector2.zero, Vector2.zero);
+            SetAnchors((RectTransform)panel.transform, new Vector2(0.047f, 0.074f), new Vector2(0.37f, 0.926f), Vector2.zero, Vector2.zero);
             UiSkin.StylePanel(panel, PanelColor, OverlayPanelAlpha);
             var layout = panel.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(36, 36, 28, 28);
-            layout.spacing = 14;
-            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.padding = new RectOffset(44, 44, 40, 28);
+            layout.spacing = 12;
+            layout.childAlignment = TextAnchor.UpperCenter;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
-            var title = MakeText(panel.transform, "惑星工場長", 64, TextAlignmentOptions.Center);
+            var title = MakeText(panel.transform, "惑星工場長", 80, TextAlignmentOptions.Center);
             title.fontStyle = FontStyles.Bold;
-            title.color = TitleTextColor;
+            title.color = UiSkin.Orange;
+            title.characterSpacing = 4;
             title.raycastTarget = false;
-            var sub = MakeText(panel.transform, "不時着した惑星で工場を築き、帰る船を完成させよう", 20, TextAlignmentOptions.Center);
+            title.enableAutoSizing = true; // 狭い画面でも1行に収める
+            title.fontSizeMin = 48;
+            title.fontSizeMax = 80;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            var glow = title.gameObject.AddComponent<Shadow>(); // ロゴの下の濃い影 (モックの文字の厚み)
+            glow.effectColor = new Color(0.42f, 0.16f, 0.03f, 1f);
+            glow.effectDistance = new Vector2(0f, -4f);
+            var sub = MakeText(panel.transform, "不時着した惑星で工場を築き、帰る船を完成させよう", 19, TextAlignmentOptions.Center);
             sub.color = DimTextColor;
             sub.raycastTarget = false;
-            AddGap(panel.transform, 8);
-            MakeButton(panel.transform, "はじめから", AccentTeal, () => OpenSlotPanel(resume: false), 26, 68);
-            _continueButton = MakeButton(panel.transform, "続きから", AccentTeal, () => OpenSlotPanel(resume: true), 26, 68);
-            MakeButton(panel.transform, "設定", CellColor, OpenSettingsPanel, 22, 56);
-            MakeButton(panel.transform, "実績", CellColor, OpenAchievementsPanel, 22, 56);
+            BuildTitleDivider(panel.transform);
+            MakeButton(panel.transform, "はじめから", CellColor, () => OpenSlotPanel(resume: false), 28, 68);
+            _continueButton = MakeButton(panel.transform, "続きから", CellColor, () => OpenSlotPanel(resume: true), 28, 68);
+            MakeButton(panel.transform, "設定", CellColor, OpenSettingsPanel, 24, 58);
+            MakeButton(panel.transform, "実績", CellColor, OpenAchievementsPanel, 24, 58);
             _titleNote = MakeText(panel.transform, "", 16, TextAlignmentOptions.Center);
             _titleNote.color = NoteTextColor;
             _titleNote.raycastTarget = false;
+            var spacer = new GameObject("Spacer", typeof(RectTransform));
+            spacer.transform.SetParent(panel.transform, false);
+            spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
+            // タグライン (パネルの下端。上に細いティールの線)
+            var line = MakeImage(panel.transform, "TaglineRule", null, new Color(UiSkin.Teal.r, UiSkin.Teal.g, UiSkin.Teal.b, 0.25f),
+                Vector2.zero, Vector2.one);
+            var lle = line.gameObject.AddComponent<LayoutElement>();
+            lle.minHeight = lle.preferredHeight = 1;
+            var tagline = MakeText(panel.transform, "惑星管理・工場建設シミュレーション", 19, TextAlignmentOptions.Center);
+            tagline.color = DimTextColor;
+            tagline.raycastTarget = false;
 
             // バージョン (右下。本編の右カラムの表示と同じ文面)
             var version = MakeText(_titleRoot.transform, VersionLabel(Application.version, SaveFormat.CurrentVersion), 16,
@@ -176,6 +203,37 @@ namespace WakuseiKojocho.UnitySide
             BuildSettingsPanel(canvas);
             BuildAchievementsPanel(canvas);
             _titleRoot.SetActive(false); // どちらの画面を出すかは SyncScreen が決める
+        }
+
+        /// <summary>タイトルのロゴの下の区切り線: オレンジとティールの短い線を並べる (モックの区切り)。</summary>
+        private void BuildTitleDivider(Transform parent)
+        {
+            var row = new GameObject("Divider", typeof(RectTransform));
+            row.transform.SetParent(parent, false);
+            var le = row.AddComponent<LayoutElement>();
+            le.minHeight = le.preferredHeight = 4;
+            var hl = row.AddComponent<HorizontalLayoutGroup>();
+            hl.spacing = 6;
+            hl.childControlWidth = true;
+            hl.childControlHeight = true;
+            hl.childForceExpandWidth = false;
+            hl.childForceExpandHeight = true;
+            float[] flex = { 3f, 1f, 0.4f, 2f, 0.4f, 1f };
+            for (int i = 0; i < flex.Length; i++)
+            {
+                var seg = MakeImage(row.transform, "Seg", null, i % 2 == 0 ? UiSkin.Orange : UiSkin.Teal, Vector2.zero, Vector2.one);
+                seg.gameObject.AddComponent<LayoutElement>().flexibleWidth = flex[i];
+            }
+        }
+
+        /// <summary>オーバーレイの見出し (太字のティール。本編のカラムの見出しと同じ色)。</summary>
+        private TextMeshProUGUI MakeOverlayTitle(Transform parent, string text)
+        {
+            var tmp = MakeText(parent, text, 30);
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = UiSkin.TealLight;
+            tmp.characterSpacing = 4;
+            return tmp;
         }
 
         /// <summary>縦並びの中の空き (高さ固定)。</summary>
@@ -219,7 +277,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _slotPanel = MakeScrim(titleRoot, "SlotPanel");
             var box = MakeOverlayBox(_slotPanel.transform, new Vector2(0.2f, 0.06f), new Vector2(0.8f, 0.94f), 12);
-            _slotHeader = MakeText(box.transform, "", 30);
+            _slotHeader = MakeOverlayTitle(box.transform, "");
             _slotGuide = MakeText(box.transform, "", 18);
             _slotGuide.color = DimTextColor;
             for (int i = 0; i < _slotRows.Length; i++)
@@ -278,7 +336,7 @@ namespace WakuseiKojocho.UnitySide
             _settingsPanel = MakeScrim(canvas, "SettingsPanel");
             // 音の段を足したので縦に広げた (21:9 で基準の高さが 810 前後でも収まる大きさ)
             var box = MakeOverlayBox(_settingsPanel.transform, new Vector2(0.30f, 0.15f), new Vector2(0.70f, 0.85f), 14);
-            MakeText(box.transform, "設定", 30);
+            MakeOverlayTitle(box.transform, "設定");
 
             var row = new GameObject("FxRow", typeof(RectTransform));
             row.transform.SetParent(box.transform, false);
@@ -315,7 +373,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _achievementsPanel = MakeScrim(canvas, "AchievementsPanel");
             var box = MakeOverlayBox(_achievementsPanel.transform, new Vector2(0.17f, 0.04f), new Vector2(0.83f, 0.96f), 10);
-            _achievementsHeader = MakeText(box.transform, "", 30);
+            _achievementsHeader = MakeOverlayTitle(box.transform, "");
             _achievementsStats = MakeText(box.transform, "", 15);
             _achievementsStats.color = DimTextColor;
             // 16件はスクロールする一覧に入れる (21:9 では全部は入らない)
@@ -325,8 +383,7 @@ namespace WakuseiKojocho.UnitySide
                 var row = new GameObject("AchievementRow", typeof(RectTransform));
                 row.transform.SetParent(list, false);
                 var rowBg = row.AddComponent<Image>();
-                UiSkin.Round(rowBg, 8);
-                rowBg.color = LockedRowColor;
+                UiSkin.StyleCard(rowBg, LockedRowColor); // 行は角丸のカード (本編の資源の行と同じ)
                 rowBg.raycastTarget = false; // 行の上でもドラッグでスクロールできるように (下の透明な当たり判定に通す)
                 var le = row.AddComponent<LayoutElement>();
                 le.minHeight = 84;
@@ -402,7 +459,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 // データのあるスロットが1つも無ければ押せない (グレー)
                 _continueButton.interactable = any;
-                ((Image)_continueButton.targetGraphic).color = any ? AccentTeal : DisabledButtonColor;
+                Tint(_continueButton, any ? CellColor : DisabledButtonColor);
                 var label = _continueButton.GetComponentInChildren<TextMeshProUGUI>();
                 if (label != null) label.color = any ? TextColor : DimTextColor;
             }
@@ -650,9 +707,9 @@ namespace WakuseiKojocho.UnitySide
                 bool armedDelete = IsSlotArmed(SlotArm.Delete, slot);
                 bool pressable = !_slotResumeMode || sum.HasData; // 続きからでは空きスロットを押せない
                 row.Main.interactable = pressable;
-                ((Image)row.Main.targetGraphic).color = armedMain ? AccentOrange
+                Tint(row.Main, armedMain ? AccentOrange
                     : !pressable ? DisabledButtonColor
-                    : sum.HasData ? CellColor : EmptySlotColor;
+                    : sum.HasData ? CellColor : EmptySlotColor);
                 row.Label.text = armedMain
                     ? SlotArmedRowText(sum, IsSlotArmed(SlotArm.Unreadable, slot))
                     : SlotRowText(sum, slot == lastSlot, offset);
@@ -660,7 +717,7 @@ namespace WakuseiKojocho.UnitySide
                 // 「消す」はデータのあるスロットだけ
                 if (row.Delete.gameObject.activeSelf != sum.HasData) row.Delete.gameObject.SetActive(sum.HasData);
                 row.DeleteLabel.text = armedDelete ? "もう一度で消す" : "消す";
-                ((Image)row.Delete.targetGraphic).color = armedDelete ? AccentOrange : CellColor;
+                Tint(row.Delete, armedDelete ? AccentOrange : CellColor);
                 UiSkin.SetSelected(row.Delete, armedDelete);
             }
             _slotStatus.text = _slotArm != SlotArm.None && Time.time <= _slotArmUntil
@@ -770,7 +827,7 @@ namespace WakuseiKojocho.UnitySide
             if (_settingsFxButton == null) return;
             var label = _settingsFxButton.GetComponentInChildren<TextMeshProUGUI>();
             if (label != null) label.text = CellFxEnabled ? "ON" : "OFF";
-            ((Image)_settingsFxButton.targetGraphic).color = CellFxEnabled ? AccentTeal : DisabledButtonColor;
+            Tint(_settingsFxButton, CellFxEnabled ? AccentTeal : DisabledButtonColor);
             UiSkin.SetSelected(_settingsFxButton, CellFxEnabled);
             RefreshSoundSettings();
         }
