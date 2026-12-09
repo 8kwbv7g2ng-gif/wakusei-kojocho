@@ -62,7 +62,7 @@ namespace WakuseiKojocho.Core
                 case TutorialStep.Welcome:
                     return s.TutorialAcknowledged;
                 case TutorialStep.TapVein:
-                    // 鉄鉱石の鉱脈を30回手掘りしたか (個数ではなく回数。コンボ・クリティカルで個数は先に30を超える)
+                    // 鉄鉱石の鉱脈を30回手掘りしたか (個数ではなく回数。クリティカルやマルチタップで個数は先に30を超える)
                     return TapVeinCount(s) >= TapVeinTaps;
                 case TutorialStep.UpgradeIntro:
                     return s.TapPowerLevel > 0;

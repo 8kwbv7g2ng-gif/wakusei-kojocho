@@ -86,11 +86,6 @@ namespace WakuseiKojocho.Core
         public bool TutorialAcknowledged;
         public bool EscapeExplained;
 
-        // コンボ (一時状態だがセーブ対象外でよい)
-        [NonSerialized] public double ComboTimer;     // 最後のタップからの経過秒
-        [NonSerialized] public double ComboDecayAcc;  // 減衰の端数蓄積
-        [NonSerialized] public int ComboCount;
-
         // 自動売却: 資源 -> 残す個数 (キーがあれば有効)。手動売却と同じ買取率で余剰を売る
         public Dictionary<ResourceId, double> AutoSellKeep = new Dictionary<ResourceId, double>();
         /// <summary>自動売却の残量 (全資源共通の既定値)。</summary>
@@ -201,10 +196,7 @@ namespace WakuseiKojocho.Core
                 BoostSecondsLeft = BoostSecondsLeft,
                 EscapeCount = EscapeCount,
                 ShippedProductsAllTime = ShippedProductsAllTime,
-                BoostActivations = BoostActivations,
-                ComboTimer = ComboTimer,
-                ComboDecayAcc = ComboDecayAcc,
-                ComboCount = ComboCount
+                BoostActivations = BoostActivations
             };
             foreach (var kv in Inventory) c.Inventory[kv.Key] = kv.Value;
             foreach (var kv in Veins) c.Veins[kv.Key] = kv.Value;

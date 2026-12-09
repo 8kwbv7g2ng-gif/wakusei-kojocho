@@ -51,7 +51,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var (s, vein, empty, port) = Board();
             int miner = TestWorld.Place(s, 2, 4, FacilityKind.Miner, ResourceId.Quartz);
-            Assert.Equal(CellTapAction.TouchFacility, CellTap.Resolve(s, miner, false, buildMode: true, FacilityKind.Miner));
+            Assert.Equal(CellTapAction.TouchMinedVein, CellTap.Resolve(s, miner, false, buildMode: true, FacilityKind.Miner)); // 採掘機の載った鉱脈は選択 + 手掘り (フェーズ1)
             Assert.Equal(CellTapAction.TouchFacility, CellTap.Resolve(s, port, false, buildMode: false, FacilityKind.Belt));
             foreach (int cell in new[] { vein, empty, port, miner })
                 Assert.Equal(CellTapAction.Attach, CellTap.Resolve(s, cell, attachMode: true, buildMode: true, FacilityKind.Miner));

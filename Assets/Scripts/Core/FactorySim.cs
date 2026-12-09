@@ -253,7 +253,7 @@ namespace WakuseiKojocho.Core
         public const double HelpDurationSeconds = 10.0;
 
         /// <summary>
-        /// 設備をタップして「手伝う」: その設備が10秒間 x2 で動く (コンボ最大時は x2.5)。
+        /// 設備をタップして「手伝う」: その設備が10秒間 x2 で動く。
         /// 重ねがけはしない (発動中は再発動できない)。戻り値は発動したかどうか。
         /// </summary>
         public static bool HelpFacility(GameState s, int cell)
@@ -268,7 +268,7 @@ namespace WakuseiKojocho.Core
         public static double HelpMultiplier(GameState s, PlacedFacility f)
         {
             if (f.HelpSecondsLeft <= 0) return 1.0;
-            return TapSystem.ComboMultiplier(s) >= 2.0 ? 2.5 : 2.0;
+            return 2.0;
         }
 
         /// <summary>

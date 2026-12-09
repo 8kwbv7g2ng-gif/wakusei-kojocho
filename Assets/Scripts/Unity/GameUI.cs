@@ -1282,7 +1282,8 @@ namespace WakuseiKojocho.UnitySide
             if (s == null) return;
 
             // 振り分けは Core (CellTap.Resolve)。建設モードで採掘機を選んでいれば、鉱脈のタップは手掘りではなく設置
-            switch (CellTap.Resolve(s, cell, _attachPick.HasValue, _buildMode, _paletteKind))
+            var action = CellTap.Resolve(s, cell, _attachPick.HasValue, _buildMode, _paletteKind);
+            switch (action)
             {
                 case CellTapAction.Attach:
                     // 装飾品の装着モード: タップしたマスに付ける (採掘・手伝い・設置はしない)
@@ -1299,19 +1300,29 @@ namespace WakuseiKojocho.UnitySide
                     return;
                 }
                 case CellTapAction.TouchFacility:
+                case CellTapAction.TouchMinedVein:
                 {
-                    // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する (コンボにも数える)
+                    // 設備があるセルは選択 + 生産設備なら「手伝い」と「整備」も発動する
                     var fac = s.Facilities[cell];
                     _selectedCell = cell;
                     if (fac.Recipe.HasValue)
                     {
                         bool helped = FactorySim.HelpFacility(s, cell);
-                        if (helped) TapSystem.RegisterTapCombo(s);
                         bool maintained = FactorySim.MaintainFacility(s, cell);
                         PopFacilityTap(s, cell, helped, maintained); // 「≫ x2」「整備 満タン」(演出)
-                        if (helped) Sound(Sfx.Tap, ComboTier(TapSystem.ComboMultiplier(s))); // 手伝いもタップの音 (選んだだけならクリック音)
+                        if (helped) Sound(Sfx.Tap); // 手伝いもタップの音 (選んだだけならクリック音)
                     }
-                    NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
+                    if (action == CellTapAction.TouchMinedVein)
+                    {
+                        // 採掘機の載った鉱脈: 自動採取とは別に手掘りの分も入る (数字・粒・音は手掘りと同じ)。
+                        // 装飾品の抽選は TapMine の中で1回だけ引く (設備タップの抽選と二重にしない)
+                        var tap = TapSystem.TapMine(s, s.Veins[cell]);
+                        PopTap(cell, tap);
+                        PlayTapSound(tap);
+                        NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
+                        RefreshCellLabels();
+                    }
+                    else NotifyOrnamentFound(TapSystem.TapFacility(s), cell: cell); // 設備タップ (手伝いを含む) 1回ぶんの抽選
                     RefreshInfo();
                     RefreshSelectionVisuals();
                     return;

@@ -32,7 +32,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = TestWorld.Empty(planet: 1);
             Assert.Equal(0.16, FactorySim.OutputRate(s, ResourceId.Iron, 1), 12);  // グレイシア: 精錬 x0.8
-            Assert.Equal(0.75, FactorySim.OutputRate(s, ResourceId.IronOre, 1), 12); // 採掘 x1.5
+            Assert.Equal(1.5, FactorySim.OutputRate(s, ResourceId.IronOre, 1), 12); // 採掘 x1.5 (原料の基礎 1.0/s)
             s.FrontierUpgrades["product_rate"] = 2;
             Assert.Equal(0.05 * 1.5, FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 1), 12);
             Assert.Equal(0.05 * 1.5 * 1.25, FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 1, 0.25), 12);

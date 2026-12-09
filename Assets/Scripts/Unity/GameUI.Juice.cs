@@ -9,7 +9,7 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// タップと生産の演出 (グラフィック第2弾の2本目)。GameUI の続き (partial)。
-    /// - タップ: 獲得量の数字がふわっと浮いて消える (鉱脈・設備の手伝い/整備。コンボの段で色と大きさが変わる)
+    /// - タップ: 獲得量の数字がふわっと浮いて消える (鉱脈・設備の手伝い/整備。クリティカルは赤みのオレンジで大きく)
     /// - 鉱脈のタップ: マスから小さな星の粒が放射状に飛んで消える (バースト。段が上がるほど暖色で多め。
     ///   クリティカルは一回り大きく、星のかけらは金色のバーストを強めに重ねる)
     /// - ライン復旧 (材料不足が解けた瞬間): そのマスに小さな光
@@ -132,21 +132,8 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- 浮かぶ数字 ----------------
 
-        /// <summary>
-        /// コンボの段 (0..3) と色・大きさ。倍率 x1.0〜x1.3 未満 / x1.3〜1.7 未満 / x1.7〜2.0 未満 / x2.0 (最大)。
-        /// 段が上がるほど暖かい色で大きくなる。
-        /// </summary>
-        internal static int ComboTier(double comboMultiplier)
-            => comboMultiplier >= 2.0 - 1e-9 ? 3 : comboMultiplier >= 1.7 ? 2 : comboMultiplier >= 1.3 ? 1 : 0;
-
-        private static readonly Color[] TierColors =
-        {
-            new Color(0.95f, 0.93f, 0.86f), // クリーム
-            new Color(0.56f, 0.84f, 0.81f), // ティール
-            new Color(0.95f, 0.66f, 0.36f), // オレンジ
-            new Color(1f, 0.86f, 0.35f),    // 金
-        };
-        private static readonly float[] TierScale = { 1f, 1.08f, 1.18f, 1.3f };
+        /// <summary>タップの数字の色 (フェーズ1でコンボを廃止し、段ごとの色・大きさの変化はなくした)。</summary>
+        private static readonly Color TapPopupColor = new Color(0.95f, 0.93f, 0.86f); // クリーム
 
         /// <summary>鉱脈のタップの数字 (例: 「+12」、クリティカルは「+120!」)。星のかけらは別に「★+1」。</summary>
         internal static string TapPopupText(TapResult tap)
@@ -155,12 +142,11 @@ namespace WakuseiKojocho.UnitySide
         private void PopTap(int cell, TapResult tap)
         {
             if (!FxOn) return;
-            int tier = ComboTier(tap.ComboMultiplier);
             // 粒を先に出す (数字は後から出して手前に重ねる)
-            SpawnBurst(cell, TapBurst(tier, tap.IsCritical));
+            SpawnBurst(cell, TapBurst(tap.IsCritical));
             if (tap.GotStarFragment) SpawnBurst(cell, StarBurst());
-            var color = tap.IsCritical ? new Color(1f, 0.48f, 0.30f) : TierColors[tier];
-            float scale = TierScale[tier] * (tap.IsCritical ? 1.25f : 1f);
+            var color = tap.IsCritical ? new Color(1f, 0.48f, 0.30f) : TapPopupColor;
+            float scale = tap.IsCritical ? 1.25f : 1f;
             SpawnPopup(cell, TapPopupText(tap), color, scale, 0f);
             if (tap.GotStarFragment) SpawnPopup(cell, "★+1", new Color(1f, 0.92f, 0.55f), 1.1f, 22f);
         }
@@ -173,8 +159,7 @@ namespace WakuseiKojocho.UnitySide
             if (helped && s.Facilities.TryGetValue(cell, out var f))
             {
                 double mult = FactorySim.HelpMultiplier(s, f);
-                int tier = ComboTier(TapSystem.ComboMultiplier(s));
-                SpawnPopup(cell, $"{Glyph.Help} x{mult:0.#}", TierColors[tier], TierScale[tier], y);
+                SpawnPopup(cell, $"{Glyph.Help} x{mult:0.#}", TapPopupColor, 1f, y);
                 y += 22f;
             }
             if (maintained) SpawnPopup(cell, "整備 満タン", new Color(0.72f, 0.95f, 0.72f), 0.85f, y);
@@ -240,28 +225,17 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- バースト (星の粒) ----------------
 
-        /// <summary>段ごとの粒の色 (段が上がるほど暖色: 白っぽい水色 → 薄い黄 → オレンジ → 濃いオレンジ)。</summary>
-        private static readonly Color[] BurstColors =
-        {
-            new Color(0.80f, 0.94f, 0.98f),
-            new Color(1f, 0.92f, 0.62f),
-            new Color(1f, 0.74f, 0.38f),
-            new Color(1f, 0.58f, 0.28f),
-        };
+        /// <summary>通常のタップの粒の色 (白っぽい水色)。</summary>
+        private static readonly Color TapBurstColor = new Color(0.80f, 0.94f, 0.98f);
         private static readonly Color CriticalBurstColor = new Color(1f, 0.48f, 0.30f);
         private static readonly Color StarBurstColor = new Color(1f, 0.86f, 0.35f);
 
         /// <summary>
-        /// 鉱脈のタップのバースト。粒は段 0..3 で 4 / 5 / 5 / 6 個、段が上がるほど遠く・大きく・暖色に。
+        /// 鉱脈のタップのバースト。通常は4個。
         /// クリティカルは6個で一回り大きく遠くまで (色は数字の「+120!」と同じ赤みのオレンジ)。
         /// </summary>
-        internal static BurstSpec TapBurst(int tier, bool critical)
-        {
-            tier = Math.Max(0, Math.Min(BurstColors.Length - 1, tier));
-            if (critical) return new BurstSpec(6, CriticalBurstColor, 58f, 19f, 0.58f);
-            int[] counts = { 4, 5, 5, 6 };
-            return new BurstSpec(counts[tier], BurstColors[tier], 30f + 6f * tier, 12f + 2f * tier, 0.45f + 0.03f * tier);
-        }
+        internal static BurstSpec TapBurst(bool critical)
+            => critical ? new BurstSpec(6, CriticalBurstColor, 58f, 19f, 0.58f) : new BurstSpec(4, TapBurstColor, 30f, 12f, 0.45f);
 
         /// <summary>星のかけらを見つけたときの金色のバースト (粒が多く、大きく、長く)。</summary>
         internal static BurstSpec StarBurst() => new BurstSpec(8, StarBurstColor, 64f, 21f, 0.75f);

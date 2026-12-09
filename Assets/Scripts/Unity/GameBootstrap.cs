@@ -200,7 +200,6 @@ namespace WakuseiKojocho.UnitySide
             // 通知が先に来ていれば、そちらが _lastSeenUtc を今にしているので、ここでは何もしない (二重には進めない)
             if (IsResumeGap((DateTimeOffset.UtcNow - _lastSeenUtc).TotalSeconds)) ApplyOfflineSinceLastSeen();
             double dt = Time.deltaTime;
-            TapSystem.UpdateCombo(State, dt);
             // ごほうびゲージはアプリが前面にある間だけ溜まる (PC で裏に回して動かし続けている間は溜めない)
             if (Application.isFocused) PlayBoost.AddPlayTime(State, dt);
             FactorySim.Tick(State, dt, dropRng: DropRng); // 自動出荷の装飾品の抽選込み
