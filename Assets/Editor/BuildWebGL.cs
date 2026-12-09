@@ -84,6 +84,7 @@ namespace WakuseiKojocho.EditorTools
         private static bool Run()
         {
             if (!EnsureTmpEssentials()) return false;
+            RemoveUnusedTmpResources();
             EnsureAlwaysIncludedShaders();
             ApplyPlayerSettings();
             ApplySizeSettings();
@@ -133,6 +134,21 @@ namespace WakuseiKojocho.EditorTools
                 return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// TMP Essential Resources のうち、ゲームで使わないのに Resources に入っていてビルドに入る物を消す
+        /// (絵文字のスプライト: 絵 0.34 MB。&lt;sprite&gt; タグは使っていない)。既定フォント (LiberationSans SDF) は
+        /// 日本語フォントの準備に失敗したときの受け皿なので残す。CI では毎回取り込み直すので、毎回消す。
+        /// </summary>
+        private static void RemoveUnusedTmpResources()
+        {
+            foreach (var path in new[] { "Assets/TextMesh Pro/Resources/Sprite Assets/EmojiOne.asset" })
+            {
+                if (AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(path) == null) continue;
+                bool ok = AssetDatabase.DeleteAsset(path);
+                Debug.Log("[BuildWebGL] 使わない TMP の資源を外した: " + path + (ok ? "" : " (消せなかった)"));
+            }
         }
 
         private static string FindTmpEssentialsPackage()
@@ -356,13 +372,19 @@ namespace WakuseiKojocho.EditorTools
             // 2回目以降の起動: .data をブラウザ (IndexedDB) に取っておき、変わっていなければ落とし直さない
             PlayerSettings.WebGL.dataCaching = true;
 
+            // 起動時の Unity のスプラッシュ (ロゴの絵 2.7 MB が .data に入り、表示の数秒も待たされる) を出さない。
+            // Unity 6 は Personal でも外せる。ライセンスで外せない場合は Unity がこの値を無視してロゴを出す (ビルドは通る)
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
+
             Debug.Log("[BuildWebGL] サイズの設定: 例外=" + PlayerSettings.WebGL.exceptionSupport +
                       " / StripEngineCode=" + PlayerSettings.stripEngineCode +
                       " / ManagedStripping=" + PlayerSettings.GetManagedStrippingLevel(target) +
                       " / IL2CPP=" + PlayerSettings.GetIl2CppCompilerConfiguration(target) +
                       " / CodeGeneration=" + PlayerSettings.GetIl2CppCodeGeneration(target) +
                       " / DebugSymbols=" + PlayerSettings.WebGL.debugSymbolMode +
-                      " / DataCaching=" + PlayerSettings.WebGL.dataCaching);
+                      " / DataCaching=" + PlayerSettings.WebGL.dataCaching +
+                      " / Splash=" + PlayerSettings.SplashScreen.show);
             AssetDatabase.SaveAssets();
         }
 
