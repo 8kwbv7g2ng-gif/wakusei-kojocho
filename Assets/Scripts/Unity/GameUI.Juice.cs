@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -9,13 +10,15 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// タップと生産の演出 (グラフィック第2弾の2本目)。GameUI の続き (partial)。
     /// - タップ: 獲得量の数字がふわっと浮いて消える (鉱脈・設備の手伝い/整備。コンボの段で色と大きさが変わる)
+    /// - 鉱脈のタップ: マスから小さな星の粒が放射状に飛んで消える (バースト。段が上がるほど暖色で多め。
+    ///   クリティカルは一回り大きく、星のかけらは金色のバーストを強めに重ねる)
     /// - ライン復旧 (材料不足が解けた瞬間): そのマスに小さな光
     /// - 装飾品のドロップ・ブーストの発動: 既存のバナーに加えて、対象マスを少し強く光らせる
     /// - 演出の設定 (ON/OFF): 中央パネルの右上と、設定パネル (タイトル画面・本編の「設定」。GameUI.Title.cs) の2か所。
     ///   PlayerPrefs に持つ (セーブ形式は変えない。全スロット共通)。
     ///   OFF にすると、この演出とマスの稼働アニメ (GameUI.CellFx.cs) が止まる。バナーや枠など情報の表示はそのまま
     ///
-    /// 決まり: 見た目だけ。GameState は読むだけ。部品は使い回し (数字 12 個・光 8 個) で、毎フレームは
+    /// 決まり: 見た目だけ。GameState は読むだけ。部品は使い回し (数字 12 個・光 8 個・粒 40 個) で、毎フレームは
     /// 位置・拡大・色だけを動かす。
     /// </summary>
     public sealed partial class GameUI
@@ -23,6 +26,7 @@ namespace WakuseiKojocho.UnitySide
         public const string FxPrefKey = "wk_fx_enabled";
         private const int PopupPool = 12;
         private const int GlowPool = 8;
+        private const int SparkPool = 40;
         internal const float PopupSeconds = 0.85f;
         internal const float PopupRise = 46f;
         private static readonly Color RecoveryGlowColor = new Color(0.56f, 0.84f, 0.81f, 1f); // ティールの明るい色 (#8FD6CF)
@@ -46,9 +50,41 @@ namespace WakuseiKojocho.UnitySide
             public Color Color;
         }
 
+        /// <summary>バーストの粒1つ (星形の Image)。</summary>
+        private sealed class Spark
+        {
+            public Image Image;
+            public float Age = -1f;
+            public float Duration;
+            public Vector2 From;
+            public Vector2 Dir;          // 飛ぶ向き (長さ1)
+            public float Distance;       // 飛ぶ距離
+            public float Size;
+            public float Spin;           // 回る角度 (度。寿命の間に)
+            public float Angle0;
+            public Color Color;
+        }
+
+        /// <summary>バースト1回の中身 (粒の数・色・飛ぶ距離・大きさ・長さ)。</summary>
+        internal readonly struct BurstSpec
+        {
+            public readonly int Count;
+            public readonly Color Color;
+            public readonly float Distance;
+            public readonly float Size;
+            public readonly float Seconds;
+            public BurstSpec(int count, Color color, float distance, float size, float seconds)
+            {
+                Count = count; Color = color; Distance = distance; Size = size; Seconds = seconds;
+            }
+        }
+
         private RectTransform _fxLayer;
         private readonly List<Popup> _popups = new List<Popup>();
         private readonly List<Glow> _glows = new List<Glow>();
+        private readonly List<Spark> _sparks = new List<Spark>();
+        private static readonly System.Random BurstRng = new System.Random();
+        private static Sprite _sparkSprite;
         private Button _fxToggle;
 
         /// <summary>演出の設定 (既定は ON)。</summary>
@@ -120,6 +156,9 @@ namespace WakuseiKojocho.UnitySide
         {
             if (!FxOn) return;
             int tier = ComboTier(tap.ComboMultiplier);
+            // 粒を先に出す (数字は後から出して手前に重ねる)
+            SpawnBurst(cell, TapBurst(tier, tap.IsCritical));
+            if (tap.GotStarFragment) SpawnBurst(cell, StarBurst());
             var color = tap.IsCritical ? new Color(1f, 0.48f, 0.30f) : TierColors[tier];
             float scale = TierScale[tier] * (tap.IsCritical ? 1.25f : 1f);
             SpawnPopup(cell, TapPopupText(tap), color, scale, 0f);
@@ -199,6 +238,122 @@ namespace WakuseiKojocho.UnitySide
             p.Text.color = new Color(p.Color.r, p.Color.g, p.Color.b, alpha);
         }
 
+        // ---------------- バースト (星の粒) ----------------
+
+        /// <summary>段ごとの粒の色 (段が上がるほど暖色: 白っぽい水色 → 薄い黄 → オレンジ → 濃いオレンジ)。</summary>
+        private static readonly Color[] BurstColors =
+        {
+            new Color(0.80f, 0.94f, 0.98f),
+            new Color(1f, 0.92f, 0.62f),
+            new Color(1f, 0.74f, 0.38f),
+            new Color(1f, 0.58f, 0.28f),
+        };
+        private static readonly Color CriticalBurstColor = new Color(1f, 0.48f, 0.30f);
+        private static readonly Color StarBurstColor = new Color(1f, 0.86f, 0.35f);
+
+        /// <summary>
+        /// 鉱脈のタップのバースト。粒は段 0..3 で 4 / 5 / 5 / 6 個、段が上がるほど遠く・大きく・暖色に。
+        /// クリティカルは6個で一回り大きく遠くまで (色は数字の「+120!」と同じ赤みのオレンジ)。
+        /// </summary>
+        internal static BurstSpec TapBurst(int tier, bool critical)
+        {
+            tier = Math.Max(0, Math.Min(BurstColors.Length - 1, tier));
+            if (critical) return new BurstSpec(6, CriticalBurstColor, 58f, 19f, 0.58f);
+            int[] counts = { 4, 5, 5, 6 };
+            return new BurstSpec(counts[tier], BurstColors[tier], 30f + 6f * tier, 12f + 2f * tier, 0.45f + 0.03f * tier);
+        }
+
+        /// <summary>星のかけらを見つけたときの金色のバースト (粒が多く、大きく、長く)。</summary>
+        internal static BurstSpec StarBurst() => new BurstSpec(8, StarBurstColor, 64f, 21f, 0.75f);
+
+        /// <summary>i 番目の粒の向き (ラジアン)。全体を offset だけ回し、ほぼ等間隔に散らす。</summary>
+        internal static float BurstAngle(int i, int count, float offset)
+            => offset + (float)(2 * Math.PI) * i / Math.Max(1, count);
+
+        /// <summary>経過の割合 k (0..1) から、飛んだ割合 (勢いよく出て止まる)・不透明度 (後半で消える)・大きさの倍率 (縮む)。</summary>
+        internal static (float travel, float alpha, float scale) SparkCurve(float k)
+        {
+            k = Math.Max(0f, Math.Min(1f, k));
+            float travel = 1f - (1f - k) * (1f - k) * (1f - k);
+            float alpha = k < 0.55f ? 1f : 1f - (k - 0.55f) / 0.45f;
+            float scale = 1f - 0.55f * k;
+            return (travel, alpha, scale);
+        }
+
+        private void SpawnBurst(int cell, BurstSpec spec)
+        {
+            if (_fxLayer == null || !_cells.TryGetValue(cell, out var view)) return;
+            Vector2 from = CellCenterInLayer(view);
+            float offset = (float)(BurstRng.NextDouble() * 2 * Math.PI);
+            for (int i = 0; i < spec.Count; i++)
+            {
+                if (_sparks.Count < SparkPool && !_sparks.Exists(x => x.Age < 0f))
+                {
+                    var img = MakeImage(_fxLayer, "Spark", SparkSprite(), new Color(1f, 1f, 1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), preserveAspect: false);
+                    _sparks.Add(new Spark { Image = img });
+                }
+                var p = _sparks[PickSlot(_sparks.ConvertAll(x => x.Age))];
+                float jitter = (float)(BurstRng.NextDouble() - 0.5) * 0.5f;      // 向きを少しばらす (±0.25 rad)
+                float angle = BurstAngle(i, spec.Count, offset) + jitter;
+                p.Dir = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+                p.Distance = spec.Distance * (0.8f + 0.4f * (float)BurstRng.NextDouble());
+                p.Size = spec.Size * (0.85f + 0.3f * (float)BurstRng.NextDouble());
+                p.Duration = spec.Seconds;
+                p.Spin = (BurstRng.NextDouble() < 0.5 ? -1f : 1f) * (90f + 90f * (float)BurstRng.NextDouble());
+                p.Angle0 = (float)(BurstRng.NextDouble() * 90.0);
+                p.Color = spec.Color;
+                p.From = from;
+                p.Age = 0f;
+                p.Image.gameObject.SetActive(true);
+                p.Image.transform.SetAsLastSibling();
+                ApplySpark(p);
+            }
+        }
+
+        private static void ApplySpark(Spark p)
+        {
+            var (travel, alpha, scale) = SparkCurve(p.Age / p.Duration);
+            var rt = p.Image.rectTransform;
+            rt.anchoredPosition = p.From + p.Dir * (p.Distance * travel);
+            float size = p.Size * scale;
+            rt.sizeDelta = new Vector2(size, size);
+            rt.localRotation = Quaternion.Euler(0f, 0f, p.Angle0 + p.Spin * (p.Age / p.Duration));
+            p.Image.color = new Color(p.Color.r, p.Color.g, p.Color.b, alpha);
+        }
+
+        /// <summary>星の粒の形の濃さ (x, y は -1..1)。4本のとがった光と、真ん中の丸い芯。</summary>
+        internal static float SparkAlpha(float x, float y)
+        {
+            float ax = Math.Abs(x), ay = Math.Abs(y);
+            // (√|x| + √|y|)² ≤ 1 が4方向にとがった星 (アステロイド)
+            float s = (float)(Math.Sqrt(ax) + Math.Sqrt(ay));
+            float star = Math.Max(0f, Math.Min(1f, (1f - s * s) * 2.2f));
+            float core = Math.Max(0f, Math.Min(1f, 1f - (float)Math.Sqrt(ax * ax + ay * ay) * 2.6f));
+            return Math.Max(star, core);
+        }
+
+        /// <summary>星の粒 (白。Image.color で色を付ける)。コードで1回だけ作る。</summary>
+        private static Sprite SparkSprite()
+        {
+            if (_sparkSprite != null) return _sparkSprite;
+            const int size = 32;
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float a = SparkAlpha((x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f);
+                px[y * size + x] = new Color32(255, 255, 255, (byte)Math.Round(a * 255f));
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Spark"
+            };
+            tex.SetPixels32(px);
+            tex.Apply();
+            _sparkSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return _sparkSprite;
+        }
+
         // ---------------- マスの光 ----------------
 
         /// <summary>ライン復旧の光 (弱め・短め)。</summary>
@@ -256,7 +411,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void AnimateJuice()
         {
-            if (_popups.Count == 0 && _glows.Count == 0) return;
+            if (_popups.Count == 0 && _glows.Count == 0 && _sparks.Count == 0) return;
             float dt = Time.deltaTime;
             foreach (var p in _popups)
             {
@@ -272,12 +427,20 @@ namespace WakuseiKojocho.UnitySide
                 if (g.Age >= g.Duration) { g.Age = -1f; g.Image.gameObject.SetActive(false); continue; }
                 ApplyGlow(g);
             }
+            foreach (var p in _sparks)
+            {
+                if (p.Age < 0f) continue;
+                p.Age += dt;
+                if (p.Age >= p.Duration) { p.Age = -1f; p.Image.gameObject.SetActive(false); continue; }
+                ApplySpark(p);
+            }
         }
 
         private void ClearFx()
         {
             foreach (var p in _popups) { p.Age = -1f; p.Text.gameObject.SetActive(false); }
             foreach (var g in _glows) { g.Age = -1f; g.Image.gameObject.SetActive(false); }
+            foreach (var p in _sparks) { p.Age = -1f; p.Image.gameObject.SetActive(false); }
         }
     }
 }

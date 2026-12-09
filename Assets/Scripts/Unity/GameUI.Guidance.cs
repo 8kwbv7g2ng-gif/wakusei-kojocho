@@ -65,6 +65,7 @@ namespace WakuseiKojocho.UnitySide
             if (FactorySim.CanEscape(s))
             {
                 ShowBanner("船の部品がすべて揃った！「脱出する」で次の惑星へ", CompletionBannerSeconds, important: true);
+                Sound(Sfx.Fanfare);
                 return;
             }
             var names = new List<string>();
@@ -126,6 +127,7 @@ namespace WakuseiKojocho.UnitySide
             if (refund < 0) return false;
             HideTooltip();
             ShowBanner($"撤去: {name}  +{NumFormat.Jp(refund)} Cr (払った額の50%)", 2f);
+            Sound(Sfx.Remove);
             return true;
         }
 
@@ -312,6 +314,7 @@ namespace WakuseiKojocho.UnitySide
             var reached = Milestones.CheckAndReward(s);
             if (reached.Count == 0) return;
             ShowBanner(MilestoneBannerText(reached), 4f + 1.5f * (reached.Count - 1), important: true);
+            Sound(Sfx.Fanfare);
         }
 
         internal static string MilestoneBannerText(IReadOnlyList<Milestone> reached)

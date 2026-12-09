@@ -102,9 +102,11 @@ namespace WakuseiKojocho.UnitySide
             if (cell < 0 || !s.Facilities.TryGetValue(cell, out var f))
             {
                 ShowBanner("稼働中の設備がないので使えない", 2f);
+                Sound(Sfx.Fail);
                 return;
             }
             ShowBanner($"{FacilityDisplayName(f)}のマスが5分間 2倍！", 4f, important: true);
+            Sound(Sfx.Boost);
             GlowStrong(cell, BoostColor); // 対象マスを強めに光らせる (演出)
             RefreshReward(s);
             RefreshCellLabels();
@@ -135,6 +137,7 @@ namespace WakuseiKojocho.UnitySide
                 foreach (var kv in State.Facilities)
                     if (kv.Value.Kind == FacilityKind.Port) GlowStrong(kv.Key, DropGlowColor);
             string where = fromShipment ? "出荷の中から" : "";
+            Sound(Sfx.Star);
             ShowBanner($"{Glyph.Sparkle} {where}装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
             if (IsOrnamentPanelOpen()) RefreshOrnamentPanel();
             MaybeQueueOrnamentHint(State);
@@ -301,6 +304,7 @@ namespace WakuseiKojocho.UnitySide
             if (!HasAttachTarget(s, o))
             {
                 ShowBanner(o.IsSpecialist ? $"{KindName(o.Target.Value)}がまだないので付けられない" : "生産設備がまだないので付けられない", 2f);
+                Sound(Sfx.Fail);
                 return;
             }
             _attachPick = o;
@@ -330,6 +334,7 @@ namespace WakuseiKojocho.UnitySide
                 _attachPick = null;
                 var f = s.Facilities[cell];
                 ShowBanner($"{FacilityDisplayName(f)}に「{o.Name}」を付けた", 2.5f);
+                Sound(Sfx.Place);
                 _selectedCell = cell;
                 RefreshInfo();
                 RefreshSelectionVisuals();
@@ -342,6 +347,7 @@ namespace WakuseiKojocho.UnitySide
             else if (o.IsSpecialist)
                 ShowBanner($"{o.TargetName}の飾りは{KindName(o.Target.Value)}にしか付けられない", 2f);
             else ShowBanner("このマスには付けられない", 2f);
+            Sound(Sfx.Fail);
         }
 
         private string AttachHint()
