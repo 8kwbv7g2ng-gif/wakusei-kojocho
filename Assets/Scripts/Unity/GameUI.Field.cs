@@ -22,8 +22,13 @@ namespace WakuseiKojocho.UnitySide
     {
         /// <summary>マスの基準の一辺 (ズーム 1 のとき)。</summary>
         private const float FieldCellSize = 80f;
-        /// <summary>採掘場を開いたときに横 (または縦) に見えるマスの数。</summary>
+        /// <summary>採掘場を開いたときに横 (または縦) に見えるマスの数 (この数が見える倍率に FieldDefaultZoomBoost を掛ける)。</summary>
         private const int FieldDefaultCells = 11;
+        /// <summary>
+        /// 採掘場を開いたときの倍率の上乗せ (UI 修正 第2弾: スマホでマスが小さいとの声で、初期のマスを 1.25 倍に。
+        /// 見える窓に 11 マス → 約 8.8 マス)。ズームの範囲 (全体が入る倍率 〜 4 マスの倍率) は変えない。
+        /// </summary>
+        private const float FieldDefaultZoomBoost = 1.25f;
         /// <summary>一番寄ったときに見えるマスの数。</summary>
         private const int FieldMinCells = 4;
         private const float WheelZoomStep = 1.12f;
@@ -32,6 +37,9 @@ namespace WakuseiKojocho.UnitySide
 
         private Stage _stage = Stage.Mining;
         private RectTransform _viewport;
+        // フィールドの「見える窓」(中央カラムのタブと下の操作パネルの間)。フィールド自体は画面全体に敷き、左右カラムの下にも続く。
+        // ズームの範囲・初期の倍率・パンの範囲・初期位置 (ポートを窓の真ん中に) はこの枠で決める
+        private RectTransform _fieldFocus;
         private float _zoom = 1f;
         private Vector2 _pan;
         private bool _viewInitialized;
@@ -120,16 +128,25 @@ namespace WakuseiKojocho.UnitySide
             return _viewport;
         }
 
-        /// <summary>ピッケルのボタン (フィールドの右下に重ねる)。押した瞬間と押しっぱなしで振る。</summary>
+        /// <summary>フィールドの見える窓 (Graphic を持たない枠。タップは下のマスに届く)。</summary>
+        private void BuildFieldFocus(Transform center, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            var go = new GameObject("FieldFocus", typeof(RectTransform));
+            go.transform.SetParent(center, false);
+            _fieldFocus = (RectTransform)go.transform;
+            SetAnchors(_fieldFocus, anchorMin, anchorMax, offsetMin, offsetMax);
+        }
+
+        /// <summary>ピッケルのボタン (見える窓の右下に重ねる)。押した瞬間と押しっぱなしで振る。</summary>
         private void BuildPickaxeButton(Transform center)
         {
             _pickaxeButton = MakeButton(center, "", AccentTeal, () => { }, 15, 112);
             _pickaxeButton.onClick.RemoveAllListeners(); // 振るのは押した瞬間 (離したときのクリック音も鳴らさない)
             var rt = (RectTransform)_pickaxeButton.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(_viewport.anchorMax.x, _viewport.anchorMin.y);
+            rt.anchorMin = rt.anchorMax = new Vector2(_fieldFocus.anchorMax.x, _fieldFocus.anchorMin.y);
             rt.pivot = new Vector2(1f, 0f);
             rt.sizeDelta = new Vector2(124f, 112f);
-            rt.anchoredPosition = new Vector2(_viewport.offsetMax.x - 10f, _viewport.offsetMin.y + 10f);
+            rt.anchoredPosition = new Vector2(_fieldFocus.offsetMax.x - 10f, _fieldFocus.offsetMin.y + 10f);
             _pickaxeButton.GetComponent<LayoutElement>().ignoreLayout = true;
             _pickaxeIcon = MakeImage(_pickaxeButton.transform, "PickaxeIcon", UiIcons.Pickaxe(), Color.white,
                 new Vector2(0.18f, 0.34f), new Vector2(0.82f, 0.95f));
@@ -182,11 +199,10 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        /// <summary>タブの見た目: 選んでいるステージ、止まっている設備のあるステージに印。チュートリアルの「精錬」は光らせる。</summary>
+        /// <summary>タブの見た目: 選んでいるステージ、止まっている設備のあるステージに印 (チュートリアルの強調は GameUI.TutorialFocus.cs)。</summary>
         private void RefreshStageTabs(GameState s)
         {
             KeepViewportFitted();
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
             foreach (var st in StageOrder)
             {
                 if (!_stageTabs.TryGetValue(st, out var btn)) continue;
@@ -202,9 +218,6 @@ namespace WakuseiKojocho.UnitySide
                 }
                 string label = Board.StageName(st) + (total > 0 ? $" {total}" : "") + (stalled > 0 ? $" {Glyph.Warn}" : "");
                 SetTextIfChanged(_stageTabLabels[st], label);
-                bool guide = st == Stage.Smelting && s.TutorialStep == TutorialStep.FirstSmelt && _stage != Stage.Smelting;
-                UiSkin.SetFrame(btn, TutorialVeinFrameName, TutorialVeinColor, guide, 10, 4, inset: 1f);
-                if (guide) PulseFrame(btn, pulse);
             }
         }
 
@@ -217,13 +230,28 @@ namespace WakuseiKojocho.UnitySide
             return new Vector2(side, side);
         }
 
-        private Vector2 ViewportSize()
+        private readonly Vector3[] _focusCorners = new Vector3[4];
+
+        /// <summary>
+        /// 見える窓の範囲を、フィールドの窓 (画面全体) の中心を原点とする座標で。
+        /// 起動直後でまだ大きさが決まっていないときは、基準解像度 (1920x1080) での変更前の窓の大きさ・中心はずれなし。
+        /// </summary>
+        private Rect FocusRect()
         {
-            var r = _viewport != null ? _viewport.rect.size : Vector2.zero;
-            // 起動直後でまだ大きさが決まっていないときは基準解像度 (1920x1080) での大きさ
-            if (r.x < 1f || r.y < 1f) r = new Vector2(0.49f * 1920f - 2f * ColumnGap, 0.66f * (1080f - ColumnTop - EdgeGap));
-            return r;
+            if (_viewport != null && _fieldFocus != null && _viewport.rect.size.x >= 1f && _fieldFocus.rect.size.x >= 1f)
+            {
+                _fieldFocus.GetWorldCorners(_focusCorners);
+                Vector2 a = _viewport.InverseTransformPoint(_focusCorners[0]);
+                Vector2 b = _viewport.InverseTransformPoint(_focusCorners[2]);
+                var c = _viewport.rect.center;
+                return Rect.MinMaxRect(a.x - c.x, a.y - c.y, b.x - c.x, b.y - c.y);
+            }
+            var fallback = new Vector2(0.49f * 1920f - 2f * ColumnGap, 0.66f * (1080f - ColumnTop - EdgeGap));
+            return new Rect(-fallback.x * 0.5f, -fallback.y * 0.5f, fallback.x, fallback.y);
         }
+
+        /// <summary>見える窓の大きさ (ズームの範囲・初期の倍率に使う)。</summary>
+        private Vector2 ViewportSize() => FocusRect().size;
 
         /// <summary>ズームの範囲: 全体が入る倍率 〜 FieldMinCells マスが見える倍率。</summary>
         private (float min, float max) ZoomRange(int size)
@@ -241,14 +269,17 @@ namespace WakuseiKojocho.UnitySide
             var (min, max) = ZoomRange(size);
             if (stage != Stage.Mining) return min; // 8×8 のステージは全体が見える大きさで開く
             var vp = ViewportSize();
+            // 吹き出しで本体を下げている間も、マスの大きさは吹き出しが無いときと同じにする (窓が低くなった分は上下が見切れるだけ)
+            if (_bodyInsetApplied) vp.y += TutorialBubbleHeight + EdgeGap;
             int cells = Mathf.Min(size, FieldDefaultCells);
-            float z = Mathf.Min(vp.x, vp.y) / (cells * (FieldCellSize + GridSpacing) + GridPad * 2);
+            float z = Mathf.Min(vp.x, vp.y) / (cells * (FieldCellSize + GridSpacing) + GridPad * 2) * FieldDefaultZoomBoost;
             return Mathf.Clamp(z, min, max);
         }
 
         private void SaveStageView() => _stageViews[_stage] = (_zoom, _pan);
 
         private Vector2 _laidOutViewport;
+        private Vector2 _laidOutFocusCenter;
         private readonly HashSet<Stage> _touchedStages = new HashSet<Stage>();
 
         /// <summary>
@@ -258,9 +289,13 @@ namespace WakuseiKojocho.UnitySide
         private void KeepViewportFitted()
         {
             if (_viewport == null || !_viewInitialized) return;
-            var size = _viewport.rect.size;
-            if (size.x < 1f || (Mathf.Approximately(size.x, _laidOutViewport.x) && Mathf.Approximately(size.y, _laidOutViewport.y))) return;
-            _laidOutViewport = size;
+            if (_viewport.rect.size.x < 1f) return;
+            // 見える窓の大きさ・位置 (カラムの折りたたみ・吹き出しの出し入れで動く) が変わったときだけ
+            var focus = FocusRect();
+            if (Mathf.Approximately(focus.width, _laidOutViewport.x) && Mathf.Approximately(focus.height, _laidOutViewport.y)
+                && Vector2.Distance(focus.center, _laidOutFocusCenter) < 0.5f) return;
+            _laidOutViewport = focus.size;
+            _laidOutFocusCenter = focus.center;
             int side = CurrentFieldSize();
             if (!_touchedStages.Contains(_stage))
             {
@@ -269,13 +304,6 @@ namespace WakuseiKojocho.UnitySide
             }
             ApplyFieldTransform(side);
             SaveStageView();
-        }
-
-        private static void PulseFrame(Button btn, float pulse)
-        {
-            var frame = btn.transform.Find(TutorialVeinFrameName);
-            var img = frame != null ? frame.GetComponent<Image>() : null;
-            if (img != null) img.color = new Color(TutorialVeinColor.r, TutorialVeinColor.g, TutorialVeinColor.b, 0.35f + 0.65f * pulse);
         }
 
         /// <summary>遊ぶデータが変わったとき: 採掘場から、既定のズームで開き直す。</summary>
@@ -320,14 +348,16 @@ namespace WakuseiKojocho.UnitySide
             if (_gridRoot == null) return;
             var (min, max) = ZoomRange(size);
             _zoom = Mathf.Clamp(_zoom, min, max);
-            var vp = ViewportSize();
+            // パンの範囲: フィールドの端が見える窓の端まで来るところまで (窓より小さいときは窓の真ん中)。
+            // _pan は見える窓の中心からのずれ。0 のときポート (フィールドの中心) が窓の真ん中に来る
+            var focus = FocusRect();
             var content = FieldContentSize(size) * _zoom;
-            float lx = Mathf.Max(0f, (content.x - vp.x) * 0.5f);
-            float ly = Mathf.Max(0f, (content.y - vp.y) * 0.5f);
+            float lx = Mathf.Max(0f, (content.x - focus.width) * 0.5f);
+            float ly = Mathf.Max(0f, (content.y - focus.height) * 0.5f);
             _pan = new Vector2(Mathf.Clamp(_pan.x, -lx, lx), Mathf.Clamp(_pan.y, -ly, ly));
             var rt = (RectTransform)_gridRoot;
             rt.localScale = new Vector3(_zoom, _zoom, 1f);
-            rt.anchoredPosition = _pan;
+            rt.anchoredPosition = focus.center + _pan;
         }
 
         /// <summary>窓の中の点 (窓の中心が原点) を中心に、倍率を factor 倍する。</summary>
@@ -337,7 +367,8 @@ namespace WakuseiKojocho.UnitySide
             var (min, max) = ZoomRange(size);
             float next = Mathf.Clamp(_zoom * factor, min, max);
             if (Mathf.Approximately(next, _zoom)) return;
-            _pan = localPoint - (localPoint - _pan) * (next / _zoom);
+            var q = localPoint - FocusRect().center; // _pan は見える窓の中心からのずれ
+            _pan = q - (q - _pan) * (next / _zoom);
             _zoom = next;
             ApplyFieldTransform(size);
         }
@@ -515,10 +546,7 @@ namespace WakuseiKojocho.UnitySide
             if (_pickaxeIcon.sprite != sprite) _pickaxeIcon.sprite = sprite;
             _pickaxeIcon.color = PickaxeColor(level);
             SetTextIfChanged(_pickaxeLabel, $"{TapSystem.PickaxeName(level)}\n{NumFormat.Jp(TapSystem.TapPower(s))}個 / {TapSystem.PickaxeSwingsPerSecond(level):0.##}回/秒");
-            // チュートリアル「ピッケルで掘ろう」: ボタンを光る枠で示す
-            bool guide = s.TutorialStep == TutorialStep.TapVein;
-            UiSkin.SetFrame(_pickaxeButton, TutorialVeinFrameName, TutorialVeinColor, guide, 12, 4, inset: 1f);
-            if (guide) PulseFrame(_pickaxeButton, 0.5f + 0.5f * Mathf.Sin(Time.time * 6f));
+            // チュートリアルの「ピッケルで掘ろう」の強調は GameUI.TutorialFocus.cs
         }
 
         /// <summary>段ごとの色 (石 → 銅 → 鉄 → 鋼 → チタン → 合金 → ドリル)。</summary>
@@ -590,7 +618,7 @@ namespace WakuseiKojocho.UnitySide
                 double cost = TapSystem.TapPowerCost(s.TapPowerLevel);
                 AddUpgradeRow($"ピッケル: {TapSystem.PickaxeName(lv)} → {TapSystem.PickaxeName(lv + 1)} — 1振り {NumFormat.Jp(1 + TapSystem.TapPowerPerLevel * lv)} → {NumFormat.Jp(1 + TapSystem.TapPowerPerLevel * (lv + 1))} 個、" +
                               $"毎秒 {TapSystem.PickaxeSwingsPerSecond(lv):0.##} → {TapSystem.PickaxeSwingsPerSecond(lv + 1):0.##} 回",
-                    $"{NumFormat.Jp(cost)} Cr", s.Credits >= cost, () => TapSystem.TryUpgradePickaxe(s));
+                    $"{NumFormat.Jp(cost)} Cr", s.Credits >= cost, () => TapSystem.TryUpgradePickaxe(s), TutorialTarget.PickaxeUpgradeRow);
             }
             else AddUpgradeRow($"ピッケル: {TapSystem.PickaxeName(lv)} (最高の段)", "MAX", false, () => { });
 
@@ -606,7 +634,7 @@ namespace WakuseiKojocho.UnitySide
                         if (!OreUnlock.TryUnlockNext(s)) return;
                         ShowBanner($"{Glyph.Sparkle} {ResourceCatalog.All[next.Value].Name}を解放した！ 採掘場の外周に新しい鉱脈が出た", 3f, important: true);
                         CheckFieldGrowth(s);
-                    });
+                    }, TutorialTarget.UnlockOreRow);
             }
             else AddUpgradeRow($"鉱石の解放: 全 {OreUnlock.Order.Length} 種を解放済み", "MAX", false, () => { });
 

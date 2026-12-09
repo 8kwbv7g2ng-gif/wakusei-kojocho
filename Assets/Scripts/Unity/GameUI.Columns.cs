@@ -9,7 +9,7 @@ namespace WakuseiKojocho.UnitySide
     /// - 開いているカラムは見出しの右端に「△」(たたむ)。たたむと画面の端に細い帯が残り、帯の「▽」で開く
     /// - たたんだ分だけ中央カラム (工場グリッド) が横に広がり、マスの大きさを測り直す
     /// - 開閉の状態は PlayerPrefs に持つ (演出 ON/OFF と同じ流儀。セーブ形式は変えない。全スロット共通)
-    /// - チュートリアルの吹き出しは中央カラムの上端に合わせて動かす
+    /// - チュートリアルの吹き出しは画面の最上段 (全幅) にあり、カラムの開閉では動かない (UI 修正 第2弾)
     /// </summary>
     public sealed partial class GameUI
     {
@@ -17,6 +17,7 @@ namespace WakuseiKojocho.UnitySide
         public const string RightCollapsedPrefKey = "wk_right_collapsed";
         private const float CollapsedStripWidth = 52f; // たたんだカラムの帯の幅 (タップしやすい幅)
         private const float TutorialBubbleHeight = 84f;
+        private const float TutorialAckWidth = 180f; // 吹き出しの「わかった」の幅 (吹き出しは全幅になったので固定の幅に)
 
         private GameObject _leftColumn, _centerColumn, _rightColumn;
         private Button _leftStrip, _rightStrip;
@@ -34,15 +35,18 @@ namespace WakuseiKojocho.UnitySide
             var icons = new GameObject("StripFooterIcons", typeof(RectTransform));
             icons.transform.SetParent(_rightStrip.transform, false);
             var vl = icons.AddComponent<VerticalLayoutGroup>();
-            vl.spacing = 6;
+            vl.spacing = FooterIconHitHeight - FooterIconHeight; // 押せる範囲 (上下に広げた分) が隣と重ならない間
             vl.padding = new RectOffset(4, 4, 4, 6);
             vl.childControlWidth = true;
             vl.childControlHeight = true;
-            vl.childForceExpandWidth = true;
+            vl.childForceExpandWidth = false;
             vl.childForceExpandHeight = false;
             vl.childAlignment = TextAnchor.LowerCenter;
-            SetAnchors((RectTransform)icons.transform, new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, new Vector2(0, 3 * FooterIconHeight + 2 * 6 + 10));
+            SetAnchors((RectTransform)icons.transform, new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, new Vector2(0, 3 * FooterIconHitHeight + 10));
             AddFooterIcons(icons.transform, FooterIconHeight);
+            // 帯は細い (内側 44) ので、ピルの幅を帯に合わせる
+            foreach (var le in icons.GetComponentsInChildren<LayoutElement>())
+                if (le.transform.parent == icons.transform) le.minWidth = le.preferredWidth = CollapsedStripWidth - 12f;
             // 吹き出しは帯やカラムより手前に出す
             _tutorialBubble.transform.SetAsLastSibling();
             ApplyColumnLayout();
@@ -101,13 +105,26 @@ namespace WakuseiKojocho.UnitySide
             float offR = _rightCollapsed ? -(EdgeGap + CollapsedStripWidth + 2f * ColumnGap) : -ColumnGap;
             SetAnchors((RectTransform)_centerColumn.transform, new Vector2(minX, 0), new Vector2(maxX, 1),
                 new Vector2(offL, EdgeGap), new Vector2(offR, -ColumnTop));
-            if (_tutorialBubble != null)
-                SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(minX, 1), new Vector2(maxX, 1),
-                    new Vector2(offL, -(ColumnTop + TutorialBubbleHeight)), new Vector2(offR, -ColumnTop));
 
             // フィールドの窓の大きさが変わったので、ズームの範囲を測り直す (KeepViewportFitted。作り直しは次の更新で)
             Canvas.ForceUpdateCanvases();
             _gridDirty = true;
+        }
+
+        private RectTransform _body;
+        private bool _bodyInsetApplied;
+
+        /// <summary>吹き出しを出している間は、本体 (ヘッダー・フィールド・3カラム) を吹き出しの高さだけ下げる。</summary>
+        private void ApplyBodyInset()
+        {
+            if (_body == null || _tutorialBubble == null) return;
+            bool show = _tutorialBubble.activeSelf;
+            if (show == _bodyInsetApplied) return;
+            _bodyInsetApplied = show;
+            _body.offsetMax = new Vector2(0f, show ? -(TutorialBubbleHeight + EdgeGap) : 0f);
+            // 見える窓が動いたので、ズームの範囲と位置を測り直す (KeepViewportFitted)
+            Canvas.ForceUpdateCanvases();
+            KeepViewportFitted();
         }
 
         /// <summary>
