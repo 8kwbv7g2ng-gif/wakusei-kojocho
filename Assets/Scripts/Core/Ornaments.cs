@@ -121,6 +121,17 @@ namespace WakuseiKojocho.Core
             return n;
         }
 
+        /// <summary>そのレア度の品を持っているか (手持ち・装着のどちらでも)。s が null なら false。</summary>
+        public static bool HasRarity(GameState s, OrnamentRarity rarity)
+        {
+            if (s == null) return false;
+            foreach (var kv in s.OrnamentInventory)
+                if (kv.Value > 0 && Ornament.TryFromCode(kv.Key, out var o) && o.Rarity == rarity) return true;
+            foreach (var code in s.CellOrnaments.Values)
+                if (Ornament.TryFromCode(code, out var o) && o.Rarity == rarity) return true;
+            return false;
+        }
+
         public static void AddToInventory(GameState s, Ornament o, int count = 1)
         {
             if (count <= 0) return;
@@ -343,6 +354,7 @@ namespace WakuseiKojocho.Core
             s.BoostCell = candidates[i];
             s.BoostSecondsLeft = DurationSeconds;
             s.RewardGaugeSeconds = 0;
+            s.BoostActivations++; // 発動回数 (実績・生涯統計用)
             return s.BoostCell;
         }
 

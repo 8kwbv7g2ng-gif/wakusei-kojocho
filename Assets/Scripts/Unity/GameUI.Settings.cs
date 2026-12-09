@@ -6,21 +6,21 @@ using WakuseiKojocho.Core;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 右カラムの下端: バージョン表示と「セーブを消して最初から」(テスター配布の準備)。
+    /// 右カラムの下端 (設定のフッター): バージョン表示と「設定」「実績」「タイトルに戻る」。
     /// バージョンは「どの版で起きた問題か」を報告で分かるようにするため、常に小さく出す。
+    /// 「セーブを消して最初から」(PR #24) は、セーブがスロットごとになったので廃止した
+    /// (最初からやり直すのはタイトル画面の「はじめから」、データを消すのはスロット一覧の「消す」)。
+    /// 設定と実績のパネルはタイトル画面と共用 (GameUI.Title.cs)。
     /// </summary>
     public partial class GameUI
     {
-        // 撤去・脱出と同じ流儀の2段階確認 (1回目で文言が変わり、この秒数以内にもう一度で実行)
-        private const float ResetConfirmSeconds = 4f;
-        private const string ResetLabel = "セーブを消して最初から";
-        private const string ResetArmedLabel = "もう一度押すと消えます (元に戻せません)";
-        private float _resetArmUntil = -1f;
-        private TextMeshProUGUI _resetLabel;
         private bool _saveFailing; // 自動保存が失敗し続けているか (バナーは失敗し始めたときと直ったときだけ出す)
 
+        /// <summary>タイトルに戻る前の保存に失敗したときのバナー (戻らない)。</summary>
+        internal const string ReturnToTitleFailedText = "保存できなかったので、タイトルに戻るのをやめた (進行が消えないように)。空き容量などを確かめて、もう一度押してほしい";
+
         /// <summary>
-        /// 表示するバージョン (例: 「v0.1.0 / save 6」)。Application.version が空・未設定でも壊れない (「v? / save 6」)。
+        /// 表示するバージョン (例: 「v0.1.0 / save 7」)。Application.version が空・未設定でも壊れない (「v? / save 7」)。
         /// </summary>
         internal static string VersionLabel(string appVersion, int saveVersion)
         {
@@ -41,41 +41,43 @@ namespace WakuseiKojocho.UnitySide
             version.color = DimTextColor;
             version.raycastTarget = false;
 
-            var reset = MakeButton(right, ResetLabel, CellColor, OnResetPressed, 14, 32);
-            _resetLabel = reset.GetComponentInChildren<TextMeshProUGUI>();
-            FitOneLine(_resetLabel, 10, 14); // 確認中の長い文言も1行に縮める
+            // 3つ並べる (右カラムの幅で1つ約 137。長い文言は1行のまま縮める)
+            var row = new GameObject("FooterButtons", typeof(RectTransform));
+            row.transform.SetParent(right, false);
+            var layout = row.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = true;
+            var le = row.AddComponent<LayoutElement>();
+            le.minHeight = 32;
+            le.preferredHeight = 32;
+            FitOneLine(MakeButton(row.transform, "設定", CellColor, OpenSettingsPanel, 14, 32), 10, 14);
+            FitOneLine(MakeButton(row.transform, "実績", CellColor, OpenAchievementsPanel, 14, 32), 10, 14);
+            FitOneLine(MakeButton(row.transform, "タイトルに戻る", CellColor, OnReturnToTitlePressed, 14, 32), 10, 14);
         }
 
-        private bool IsResetArmed => Time.time <= _resetArmUntil;
-
-        private void RefreshResetButton()
+        /// <summary>
+        /// 「タイトルに戻る」: 遊んでいるスロットとプロフィールを保存してからタイトル画面へ。
+        /// 保存に失敗したら戻らずに知らせる (戻ると最後の保存より後の進行が消えるため)。
+        /// </summary>
+        private void OnReturnToTitlePressed()
         {
-            if (_resetLabel != null && !IsResetArmed && _resetLabel.text != ResetLabel) _resetLabel.text = ResetLabel;
-        }
-
-        private void CancelResetArm()
-        {
-            _resetArmUntil = -1f;
-            RefreshResetButton();
-        }
-
-        private void OnResetPressed()
-        {
-            if (bootstrap == null || State == null) return;
-            if (!IsResetArmed)
+            if (bootstrap == null || bootstrap.InTitle) return;
+            if (!bootstrap.ReturnToTitle())
             {
-                _resetArmUntil = Time.time + ResetConfirmSeconds;
-                _resetLabel.text = ResetArmedLabel;
-                ShowBanner($"セーブを消して最初から始めます。元に戻せません。{ResetConfirmSeconds:0}秒以内にもう一度押すと消えます", ResetConfirmSeconds, important: true);
+                _saveFailing = true; // 自動保存の「保存できなかった」を重ねて出さない (直ったら「保存できるようになった」)
+                ShowBanner(ReturnToTitleFailedText, 6f, important: true);
                 return;
             }
-            _resetArmUntil = -1f;
-            bootstrap.ResetToNewGame();
-            ResetUiForNewGame();
-            ShowBanner("セーブを消して、最初から始めた", 2.5f, important: true);
+            EnterTitleScreen();
         }
 
-        /// <summary>新規ゲームに差し替えたあと、前のゲームの選択・確認待ち・開いているパネルなどを片付ける。</summary>
+        /// <summary>
+        /// 遊ぶデータが切り替わったとき (スロットを始めた・タイトルに戻った) に、前のデータの選択・確認待ち・
+        /// 開いているパネル・バナーなどを片付ける。State が null (タイトル画面) でも呼べる。
+        /// </summary>
         private void ResetUiForNewGame()
         {
             if (_painting) FinishPaint(false);
@@ -85,15 +87,21 @@ namespace WakuseiKojocho.UnitySide
             _escapeArmUntil = -1;
             _sellAllArmed = null;
             _selectedCell = -1;
+            _cursorVisible = false; // キーボードのカーソルの位置は前のデータの盤面のもの
             _hintQueue.Clear();
             _hintOpen = null;
             _escapeTutorialOpen = false;
             _fxShippedSeen = -1;
             _upgradeSignature = null;
             _lastSortAt = -10f;
+            _shortageSeen.Clear();
+            _bannerText = "";
+            _bannerUntil = 0f;
+            _importantBannerUntil = 0f;
             foreach (var panel in new[] { _upgradePanel, _reportPanel, _ornamentPanel, _quitPanel })
                 if (panel != null) panel.SetActive(false);
             HideTooltip();
+            ClearFx(); // 前のデータのタップの数字・光を残さない
             _gridDirty = true;
             _saveTimer = 15f;
             RefreshResources(force: true);
@@ -103,13 +111,15 @@ namespace WakuseiKojocho.UnitySide
         // ---------------- セーブの知らせ (第10弾レビュー) ----------------
 
         /// <summary>
-        /// 起動時に一度だけ: セーブが読めずに最初から始めた・1世代前から再開したことを吹き出しで知らせる。
+        /// スロットを始めたときに一度だけ: そのスロットのセーブが読めずに最初から始めた・1世代前から再開したことを
+        /// 吹き出しで知らせる (「スロット2のセーブが…」とどのデータか分かる文面)。
         /// チュートリアルの途中 (読めずに新規で始めた直後の導入) でも待たずに出す。
         /// 以前はどちらも Debug.LogWarning だけで、テスターには黙って最初から始まったように見えていた。
         /// </summary>
         private void ShowLoadNotice()
         {
-            string text = SaveNotice.LoadText(SaveSystem.LastLoadOutcome);
+            if (bootstrap == null) return;
+            string text = SaveNotice.LoadText(bootstrap.SlotLoadOutcome, bootstrap.CurrentSlot);
             if (text.Length > 0) QueueHint(text, urgent: true);
         }
 

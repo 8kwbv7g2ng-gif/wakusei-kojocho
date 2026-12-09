@@ -11,7 +11,8 @@ namespace WakuseiKojocho.UnitySide
     /// - タップ: 獲得量の数字がふわっと浮いて消える (鉱脈・設備の手伝い/整備。コンボの段で色と大きさが変わる)
     /// - ライン復旧 (材料不足が解けた瞬間): そのマスに小さな光
     /// - 装飾品のドロップ・ブーストの発動: 既存のバナーに加えて、対象マスを少し強く光らせる
-    /// - 演出の設定 (ON/OFF): 中央パネルの右上。PlayerPrefs に持つ (セーブ形式は変えない)。
+    /// - 演出の設定 (ON/OFF): 中央パネルの右上と、設定パネル (タイトル画面・本編の「設定」。GameUI.Title.cs) の2か所。
+    ///   PlayerPrefs に持つ (セーブ形式は変えない。全スロット共通)。
     ///   OFF にすると、この演出とマスの稼働アニメ (GameUI.CellFx.cs) が止まる。バナーや枠など情報の表示はそのまま
     ///
     /// 決まり: 見た目だけ。GameState は読むだけ。部品は使い回し (数字 12 個・光 8 個) で、毎フレームは
@@ -72,13 +73,17 @@ namespace WakuseiKojocho.UnitySide
             RefreshFxToggle();
         }
 
-        private void ToggleFx()
+        private void ToggleFx() => SetFxEnabled(!CellFxEnabled);
+
+        /// <summary>演出の ON/OFF を変えて保存する (中央パネルのボタン・設定パネル共通。どちらの表示も合わせる)。</summary>
+        private void SetFxEnabled(bool on)
         {
-            CellFxEnabled = !CellFxEnabled;
-            PlayerPrefs.SetInt(FxPrefKey, CellFxEnabled ? 1 : 0);
+            CellFxEnabled = on;
+            PlayerPrefs.SetInt(FxPrefKey, on ? 1 : 0);
             PlayerPrefs.Save();
-            if (!CellFxEnabled) ClearFx();
+            if (!on) ClearFx();
             RefreshFxToggle();
+            RefreshSettingsPanel();
         }
 
         private void RefreshFxToggle()

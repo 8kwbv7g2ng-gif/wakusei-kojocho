@@ -25,6 +25,8 @@ namespace WakuseiKojocho.UnitySide
     /// - 演出 (タップのポップアップ、ラインの流れ) は別コンポーネントで足す
     ///
     /// PC (Steam) 向けのキー・マウス操作は GameUI.PcInput.cs にある (同じクラスの続き)。
+    /// 起動直後はタイトル画面 (GameUI.Title.cs)。本編の画面一式は _gameRoot の下にあり、スロットを始めたときに出す。
+    /// GameBootstrap はインスペクターで繋がなくても Awake で自分で探す (見つからなければ画面にエラーを出す)。
     /// </summary>
     public sealed partial class GameUI : MonoBehaviour
     {
@@ -152,16 +154,42 @@ namespace WakuseiKojocho.UnitySide
         }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
 
+        private void Awake()
+        {
+            // インスペクターで繋ぎ忘れても動くよう、シーンの GameBootstrap を自分で探す (見つからなければ Start で画面に出す)
+            if (bootstrap == null) bootstrap = FindBootstrap();
+        }
+
+        private static GameBootstrap FindBootstrap()
+        {
+#if UNITY_2023_1_OR_NEWER
+            return FindFirstObjectByType<GameBootstrap>();
+#else
+            return FindObjectOfType<GameBootstrap>();
+#endif
+        }
+
         private void Start()
         {
+            if (bootstrap == null)
+            {
+                ShowMissingBootstrapError(); // 何も押せない画面のまま黙って止まらないように (GameUI.Title.cs)
+                return;
+            }
             BuildUI();
-            ShowLoadNotice(); // セーブが読めなかった・1世代前から再開したときの知らせ (GameUI.Settings.cs)
+            SyncScreen(); // 起動直後はタイトル画面 (GameUI.Title.cs)
         }
 
         private void Update()
         {
+            if (bootstrap == null) return;
+            SyncScreen();         // タイトル ↔ 本編の切り替え (GameUI.Title.cs)
             var s = State;
-            if (s == null) return;
+            if (s == null)
+            {
+                UpdateTitle();    // タイトル画面: 確認待ちの時間切れと Esc / 戻る
+                return;
+            }
 
             HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
             UpdateTooltipPosition();
@@ -190,6 +218,8 @@ namespace WakuseiKojocho.UnitySide
                 DrainShipDrops(s);
                 CheckMilestones(s);
                 CheckOneTimeHints(s);
+                CheckAchievements(); // 実績の解放はバナーで (吹き出しは使わない。GameUI.Title.cs)
+                RefreshSharedPanels();
                 RefreshSelectionVisuals();
                 RefreshTooltip();
             }
@@ -198,13 +228,10 @@ namespace WakuseiKojocho.UnitySide
             if (_saveTimer <= 0)
             {
                 _saveTimer = 15f;
-                ReportSaveResult(SaveSystem.Save(s)); // 失敗し始めたら知らせる (GameUI.Settings.cs)
+                // 遊んでいるスロットとプロフィール (実績) を保存する。失敗し始めたら知らせる (GameUI.Settings.cs)。
+                // アプリの中断・前面から外れたときの保存は GameBootstrap がする
+                ReportSaveResult(bootstrap.SaveNow());
             }
-        }
-
-        private void OnApplicationPause(bool paused)
-        {
-            if (paused && State != null) SaveSystem.Save(State);
         }
 
         // ---------------- UI 構築 ----------------
@@ -358,7 +385,8 @@ namespace WakuseiKojocho.UnitySide
 #endif
         }
 
-        private void BuildUI()
+        /// <summary>UI を載せる Canvas (シーンに無ければ作る)。</summary>
+        private Canvas FindOrCreateCanvas()
         {
             var canvas = GetComponentInParent<Canvas>();
             if (canvas == null)
@@ -370,8 +398,18 @@ namespace WakuseiKojocho.UnitySide
                 ((CanvasScaler)cgo.GetComponent<CanvasScaler>()).referenceResolution = new Vector2(1920, 1080);
                 cgo.AddComponent<GraphicRaycaster>();
             }
+            return canvas;
+        }
+
+        private void BuildUI()
+        {
+            var canvas = FindOrCreateCanvas();
             EnsureEventSystem();
-            var root = canvas.transform;
+            // 本編の画面一式はこの下に置く (タイトル画面では丸ごと隠す)
+            _gameRoot = new GameObject("GameRoot", typeof(RectTransform));
+            _gameRoot.transform.SetParent(canvas.transform, false);
+            SetAnchors((RectTransform)_gameRoot.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var root = _gameRoot.transform;
             IconLibrary.ForceFallback = !useIcons;
             UiSkin.Textured = useIcons; // 面取り・マスの素材感もアイコンと一緒に切り替える
 
@@ -510,7 +548,7 @@ namespace WakuseiKojocho.UnitySide
             });
             // ごほうびゲージ・ブースト・装飾品 (GameUI.Ornaments.cs)
             BuildRewardUI(right.transform);
-            // 右カラムの下端: バージョン表示と「セーブを消して最初から」(GameUI.Settings.cs)
+            // 右カラムの下端: バージョン表示と「設定」「実績」「タイトルに戻る」(GameUI.Settings.cs)
             BuildSettingsFooter(right.transform);
 
             // アップグレードパネル (オーバーレイ)
@@ -564,8 +602,11 @@ namespace WakuseiKojocho.UnitySide
             // 装飾品の一覧 (オーバーレイ)
             BuildOrnamentPanel(root);
 
-            // 終了の確認 (Esc / Android の戻るボタンで、閉じる物が何も無いときに出す)
-            BuildQuitPanel(root);
+            // 終了の確認 (Esc / Android の戻るボタンで、閉じる物が何も無いときに出す)。タイトル画面でも出すので本編の外に置く
+            BuildQuitPanel(canvas.transform);
+
+            // タイトル画面・スロット選択と、タイトル・本編の両方から開く設定・実績 (GameUI.Title.cs)
+            BuildTitleUI(canvas.transform);
 
             // 設備のホバー情報 (PC 向け)。どのパネルよりも手前に出すので最後に作る
             BuildTooltip(canvas);
@@ -1577,7 +1618,6 @@ namespace WakuseiKojocho.UnitySide
             if (_maintainAllButton != null)
                 _maintainAllButton.gameObject.SetActive(s.TotalPartsProduced >= FactorySim.AssemblerUnlockParts);
             _escapeButton.interactable = can;
-            RefreshResetButton();
             if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
                 _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
         }
@@ -1915,7 +1955,7 @@ namespace WakuseiKojocho.UnitySide
                 _selectedCell = -1;
                 CancelAttach(silent: true); // 装飾品は Core が手持ちに戻している
                 _gridDirty = true;
-                SaveSystem.Save(s);
+                bootstrap.SaveNow();
                 // 着いた惑星の特徴を知らせる (以前は何も出ず、名前が変わるだけで新しい惑星の違いが分からなかった)
                 ShowBanner(ArrivalText(s, gained), 8f, important: true);
             }

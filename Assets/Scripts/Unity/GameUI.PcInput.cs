@@ -56,7 +56,7 @@ namespace WakuseiKojocho.UnitySide
 
         private bool IsModalOpen() =>
             (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf)
-            || IsQuitDialogOpen() || IsOrnamentPanelOpen();
+            || IsQuitDialogOpen() || IsOrnamentPanelOpen() || IsSharedPanelOpen();
 
         // ---------------- キー・マウス ----------------
 

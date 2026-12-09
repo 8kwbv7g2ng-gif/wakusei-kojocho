@@ -107,6 +107,38 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(json, JsonSerializer.Serialize(SaveFormat.ToData(back), Opt));
         }
 
+        [Fact]
+        public void Version6_FillsTheAllTimeCounters()
+        {
+            // 版6以前には通算の欄が無い: 脱出した回数は惑星番号から、出荷の通算はこの惑星の出荷数から始める
+            var s = Load("{" + V1Fields(6, 2) + "," + V3Fields(withOrnament: false) + "," + V4Fields + "}");
+            Assert.Equal(2, s.EscapeCount);
+            Assert.Equal(2600, s.ShippedProductsAllTime);
+            Assert.Equal(0, s.BoostActivations);
+
+            // ブースト発動中のセーブは、少なくとも1回は発動している
+            var boosting = Load("{" + V1Fields(6, 0) + "," +
+                V3Fields(withOrnament: false).Replace("\"boostCell\":-1,\"boostSecondsLeft\":0", "\"boostCell\":7,\"boostSecondsLeft\":120") +
+                "," + V4Fields + "}");
+            Assert.Equal(1, boosting.BoostActivations);
+            Assert.Equal(0, boosting.EscapeCount);
+        }
+
+        [Fact]
+        public void Version7_KeepsTheAllTimeCounters()
+        {
+            var s = Load("{" + V1Fields(7, 2) + "," + V3Fields(withOrnament: false) + "," + V4Fields +
+                ",\"escapeCount\":5,\"shippedProductsAllTime\":99999.5,\"boostActivations\":3}");
+            Assert.Equal(5, s.EscapeCount);          // 版7は保存した値をそのまま使う (惑星番号からは作り直さない)
+            Assert.Equal(99999.5, s.ShippedProductsAllTime);
+            Assert.Equal(3, s.BoostActivations);
+            var back = Load(JsonSerializer.Serialize(SaveFormat.ToData(s), Opt));
+            Assert.Equal(5, back.EscapeCount);
+            Assert.Equal(99999.5, back.ShippedProductsAllTime);
+            Assert.Equal(3, back.BoostActivations);
+            Assert.Equal(7, SaveFormat.ToData(back).version);
+        }
+
         /// <summary>JsonUtility が欄の初期値を残さなかった場合 (リストは null、数は 0) でも読めて、ブーストも付かない。</summary>
         [Fact]
         public void MissingFields_AsZeroOrNull_StillLoad()

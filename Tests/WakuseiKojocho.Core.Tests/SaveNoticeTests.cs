@@ -30,6 +30,19 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void LoadText_NamesTheSlot()
+        {
+            // スロットごとのセーブ: どのデータが読めなかったのか分かる文面にする
+            string unreadable = SaveNotice.LoadText(SaveLoadOutcome.Unreadable, 2);
+            Assert.StartsWith("スロット2のセーブが読めなかった", unreadable);
+            Assert.Contains("最初から始めた", unreadable);
+            Assert.Contains("開発者に知らせて", unreadable);
+            Assert.StartsWith("スロット3のセーブが壊れていた", SaveNotice.LoadText(SaveLoadOutcome.RestoredFromBackup, 3));
+            Assert.Equal("", SaveNotice.LoadText(SaveLoadOutcome.Loaded, 1));
+            Assert.Equal("", SaveNotice.LoadText(SaveLoadOutcome.NoSave, 1));
+        }
+
+        [Fact]
         public void SaveFailureTexts_AreNotEmpty()
         {
             Assert.False(string.IsNullOrWhiteSpace(SaveNotice.SaveFailedText));
