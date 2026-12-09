@@ -6,6 +6,9 @@
 # - 必要な Secret: UNITY_LICENSE (.ulf の中身) / UNITY_EMAIL / UNITY_PASSWORD。
 #   登録のしかたは phone-only-autobuild-guide.md の段階2を参照。
 # - 公開 URL: https://8kwbv7g2ng-gif.github.io/wakusei-kojocho/ (Pages の公開元を gh-pages ブランチにしたとき)
+# - 手動実行で deploy を外すと、ビルドとサイズの記録だけをして gh-pages には出さない
+#   (ブランチの変更のビルド結果の大きさを、公開中の版を差し替えずに測るため。ビルドは成果物として 3 日だけ残す)
+# - ビルドの大きさ (.gz と展開後) は毎回ジョブの Summary に出す
 name: Build WebGL
 
 on:
@@ -17,6 +20,11 @@ on:
       - 'ProjectSettings/**'
       - '.github/workflows/build-webgl.yml'
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'gh-pages に出す (外すとビルドとサイズの記録だけ)'
+        type: boolean
+        default: true
 
 # デプロイが重ならないよう 1 本ずつ。走っている途中のものは止めない
 concurrency:
@@ -113,7 +121,37 @@ jobs:
           fi
           ls -la public public/Build
 
+      # ダウンロード量の記録 (起動の速さの目安)。.gz はビルドの出力、展開後は配信するファイル
+      - name: Report build sizes
+        run: |
+          set -euo pipefail
+          {
+            echo "### WebGL のビルドの大きさ"
+            echo
+            echo "| ファイル | .gz (ビルド出力) | 展開後 (配信) |"
+            echo "|---|---:|---:|"
+            for f in public/Build/*; do
+              name=$(basename "$f")
+              raw=$(stat -c %s "$f")
+              gz=$(stat -c %s "build/WebGL/Build/$name.gz" 2>/dev/null || echo 0)
+              awk -v n="$name" -v g="$gz" -v r="$raw" 'BEGIN { gs = g > 0 ? sprintf("%.2f MB", g/1048576) : "(圧縮なし)"; printf "| %s | %s | %.2f MB |\n", n, gs, r/1048576 }'
+            done
+            total_raw=$(du -cb public/Build/* | tail -1 | cut -f1)
+            total_gz=$(du -cb build/WebGL/Build/*.gz | tail -1 | cut -f1)
+            awk -v g="$total_gz" -v r="$total_raw" 'BEGIN { printf "| 合計 (.gz は圧縮した3つ) | %.2f MB | %.2f MB |\n", g/1048576, r/1048576 }'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # ビルドだけの手動実行: 中身を確かめられるように成果物として残す (gh-pages には出さない)
+      - name: Upload build (build only)
+        if: github.event_name == 'workflow_dispatch' && !inputs.deploy
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgl-build
+          path: public
+          retention-days: 3
+
       - name: Deploy to gh-pages
+        if: github.event_name != 'workflow_dispatch' || inputs.deploy
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
