@@ -1,0 +1,123 @@
+# WebGL を自動ビルドして GitHub Pages (gh-pages ブランチ) に出す。
+#
+# - main への push (ゲームに関わるパスが変わったとき) と手動実行だけで動く。PR では動かさない
+#   (ライセンスの Secret を PR から読めない・読ませないため)。PR の確認は core-tests.yml が受け持つ。
+# - ビルドは Assets/Editor/BuildWebGL.cs (シーンをその場で作り、build/WebGL に出す)。
+# - 必要な Secret: UNITY_LICENSE (.ulf の中身) / UNITY_EMAIL / UNITY_PASSWORD。
+#   登録のしかたは phone-only-autobuild-guide.md の段階2を参照。
+# - 公開 URL: https://8kwbv7g2ng-gif.github.io/wakusei-kojocho/ (Pages の公開元を gh-pages ブランチにしたとき)
+name: Build WebGL
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - '.github/workflows/build-webgl.yml'
+  workflow_dispatch:
+
+# デプロイが重ならないよう 1 本ずつ。走っている途中のものは止めない
+concurrency:
+  group: webgl-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build WebGL and deploy to gh-pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # Secret の中身は表示しない (空かどうかだけを見る)
+      - name: Check Unity license secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$UNITY_LICENSE" ] || missing="$missing UNITY_LICENSE"
+          [ -n "$UNITY_EMAIL" ] || missing="$missing UNITY_EMAIL"
+          [ -n "$UNITY_PASSWORD" ] || missing="$missing UNITY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error title=Unity のライセンスが未設定::Secret が空です:${missing}。phone-only-autobuild-guide.md の段階2 (Unity ライセンスの登録) を済ませてから、Actions タブでこの workflow を再実行してください。"
+            exit 1
+          fi
+          echo "Unity のライセンス Secret は設定済み"
+
+      # Unity の Docker イメージが大きいので、ランナーの使わないツールを消して空きを作る
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-WebGL-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-WebGL-
+
+      - name: Build (Unity WebGL)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.0.23f1
+          targetPlatform: WebGL
+          buildMethod: WakuseiKojocho.EditorTools.BuildWebGL.Build
+          buildsPath: build
+          versioning: None
+
+      # Gzip のまま置くと GitHub Pages は Content-Encoding を付けないので読み込めない。
+      # 展開して、index.html の参照 (.data.gz / .js.gz / .wasm.gz) を展開後の名前に直す
+      - name: Unpack gzip for GitHub Pages
+        run: |
+          set -euo pipefail
+          src=build/WebGL
+          if [ ! -f "$src/index.html" ]; then
+            echo "::error::$src/index.html がありません (ビルドの出力先が想定と違う)"
+            find build -maxdepth 3 -print || true
+            exit 1
+          fi
+          # ビルド出力はコンテナ (root) が作ったファイルなので、写しを作ってから手を入れる
+          rm -rf public
+          cp -R "$src" public
+          shopt -s nullglob
+          files=(public/Build/*.data.gz public/Build/*.js.gz public/Build/*.wasm.gz)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::public/Build に .gz がありません (圧縮設定が Gzip になっていない?)"
+            ls -la public/Build || true
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            gunzip -f "$f"
+          done
+          sed -i -E 's/\.(data|js|wasm)\.gz"/.\1"/g' public/index.html
+          if grep -nE '\.(data|js|wasm)\.gz' public/index.html; then
+            echo "::error::index.html に .gz の参照が残っています"
+            exit 1
+          fi
+          ls -la public public/Build
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public
+          publish_branch: gh-pages
+          # ビルドは毎回数十 MB になるので、gh-pages は最新の 1 コミットだけにして履歴を膨らませない
+          force_orphan: true

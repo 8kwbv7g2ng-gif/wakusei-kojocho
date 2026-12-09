@@ -1,0 +1,35 @@
+# Unity の手動アクティベーション用ファイル (.alf) を作る。
+#
+# ⚠ 注意: Unity は Personal ライセンスの手動アクティベーション (.alf を license.unity3d.com で .ulf に変える手順) を
+#   受け付けなくなっている。Personal で使う場合、この workflow で作った .alf からは .ulf を得られない見込み。
+#   その場合は PC の Unity Hub で一度サインイン・アクティベートし、できた Unity_lic.ulf の中身を UNITY_LICENSE に、
+#   Unity ID のメールアドレスとパスワードを UNITY_EMAIL / UNITY_PASSWORD に入れる (build-webgl.yml が使う)。
+#   Pro / Plus のシリアルがある場合や、手動アクティベーションが通る場合のためにこの workflow は残しておく。
+#
+# 手動実行のみ (Actions タブ > Unity activation file > Run workflow)。成果物 (Artifacts) から .alf をダウンロードする。
+name: Unity activation file
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  activation:
+    name: Request manual activation file
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request manual activation file
+        id: getManualLicenseFile
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: 6000.0.23f1
+
+      - name: Upload activation file (.alf)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-activation-file
+          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          if-no-files-found: error
+          retention-days: 7

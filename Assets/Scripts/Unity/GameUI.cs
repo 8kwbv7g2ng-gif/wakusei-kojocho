@@ -17,7 +17,8 @@ namespace WakuseiKojocho.UnitySide
     /// アイコンや背景が読み込めないときは、そのマスだけ従来の色ボックス + 文字表示に戻る (IconLibrary 参照)。
     ///
     /// TODO (Editor 側作業):
-    /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること
+    /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること。
+    ///   割り当てが無ければ Resources/Fonts/MPLUSRounded1c-Regular.ttf から実行時に作る (GameUI.Font.cs)
     /// - UI の記号は Glyph (！ ≫ ↑ ★) と ◆ ← → ＋ だけを使う。どれも JIS X 0208 の文字なので
     ///   日本語フォントのアセットに入る (⚠ ⚡ ✨ ⬆ のような絵文字系の記号は豆腐になるので使わない)。
     ///   例外はアップグレード行の「—」(U+2014)。JIS の文字一覧によっては U+2015 になっているので、
@@ -158,6 +159,8 @@ namespace WakuseiKojocho.UnitySide
         {
             // インスペクターで繋ぎ忘れても動くよう、シーンの GameBootstrap を自分で探す (見つからなければ Start で画面に出す)
             if (bootstrap == null) bootstrap = FindBootstrap();
+            // fontAsset が未割り当てなら Resources の日本語フォントから実行時に作る (GameUI.Font.cs)
+            EnsureFontAsset();
         }
 
         private static GameBootstrap FindBootstrap()
