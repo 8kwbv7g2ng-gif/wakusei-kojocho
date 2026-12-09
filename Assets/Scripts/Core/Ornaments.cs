@@ -324,7 +324,7 @@ namespace WakuseiKojocho.Core
         public static bool IsActive(GameState s) => s.BoostCell >= 0 && s.BoostSecondsLeft > 0;
 
         /// <summary>
-        /// 対象になれるマス (セル番号の昇順): 生産設備があり、ポートに繋がっていて鉱脈も合い、稼働率が 0 より大きい。
+        /// 対象になれるマス (セル番号の昇順): 生産設備があり、鉱脈も合い、稼働率が 0 より大きい。
         /// </summary>
         public static List<int> Candidates(GameState s)
         {
@@ -333,7 +333,7 @@ namespace WakuseiKojocho.Core
             {
                 var f = kv.Value;
                 if (!f.Recipe.HasValue) continue;
-                if (f.Stall == StallReason.NotConnected || f.Stall == StallReason.WrongVein) continue;
+                if (f.Stall == StallReason.WrongVein) continue;
                 if (f.Utilization <= 0) continue;
                 list.Add(kv.Key);
             }

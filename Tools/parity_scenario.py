@@ -4,11 +4,11 @@ C# Core と Tools/balance_sim.py のパリティ (一致) 確認用シナリオ�
 
 balance_sim.py の produce / ship を、決まった設備構成・決まった tick 数で回し、
 結果を JSON で標準出力に書く。C# 側のテスト (Tests/.../ParityTests.cs) は
-同じ設備構成を「隣接ボーナスが付かない櫛形レイアウト」でグリッドに並べて
+同じ設備構成を各工程のステージに並べて
 FactorySim.Tick を同じ回数回し、在庫・出荷数・クレジットを比べる。
 
-- シミュレーションの隣接ボーナスは平均値 (ADJ_FACTOR) の近似なので、ここでは 1.0 に固定する
-  (C# 側もボーナスが 0 になる配置にする)。
+- フェーズ2で隣接ボーナス・ベルト・ポートの配置は廃止された (並べ方は結果に影響しない)。
+  ポートは中央に固定で、港の強化 0 (0.5個/秒) で比べる。
 - 使い方: python3 Tools/parity_scenario.py > Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json
   CI はテストの前にこのスクリプトで fixture を作り直すので、balance_sim.py と C# がずれると落ちる。
 """
@@ -23,7 +23,7 @@ spec = importlib.util.spec_from_file_location("balance_sim", os.path.join(HERE, 
 bs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bs)
 
-# 隣接ボーナスなしで比べる (C# 側はボーナスが付かない配置で並べる)
+# 隣接ボーナスは廃止済み (balance_sim も 1.0)。念のため固定する
 bs.ADJ_FACTOR = 1.0
 
 # 船体パネルのライン + 鉄を取り合う鋼鉄ライン (需要比例配分を通す) + ロケット側の一部
@@ -67,7 +67,7 @@ ROCKET_LINE = [
     ("Assembler", "RocketPart", 1),
 ]
 
-# 惑星専用部品のライン (テンペスト: 耐寒船体パネルと耐熱ロケット部品の両方が必要)。櫛形の枠 24 をちょうど使う。
+# 惑星専用部品のライン (テンペスト: 耐寒船体パネルと耐熱ロケット部品の両方が必要)。24 基。
 # 生産がポートの出荷能力 (0.5個/秒) を上回るようにして、内訳に沿った動的な出荷優先を通す:
 # 遅れている部品から出す / 専用部品が必要数 (674) に届いたら後回しになる / 届いた部品同士はカタログ順
 EXCLUSIVE_LINE = [
@@ -136,7 +136,7 @@ def run(sc):
 if __name__ == "__main__":
     out = {
         "generator": "Tools/parity_scenario.py",
-        "note": "balance_sim.py の produce/ship を ADJ_FACTOR=1.0 で回した結果。手で編集しない。",
+        "note": "balance_sim.py の produce/ship を港の強化 0 で回した結果。手で編集しない。",
         "scenarios": [run(sc) for sc in SCENARIOS],
     }
     json.dump(out, sys.stdout, ensure_ascii=False, indent=2, sort_keys=False)

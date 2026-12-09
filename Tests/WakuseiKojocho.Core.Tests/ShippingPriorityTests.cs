@@ -10,7 +10,6 @@ namespace WakuseiKojocho.Core.Tests
         private static GameState WithStock(double rocketShipped, double hullShipped)
         {
             var s = TestWorld.Empty();
-            TestWorld.Place(s, 0, 0, FacilityKind.Port); // 1ポート = 0.5個/秒
             s.ShippedRocketParts = rocketShipped;
             s.ShippedHullPanels = hullShipped;
             s.Add(ResourceId.RocketPart, 100);

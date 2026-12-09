@@ -11,10 +11,10 @@ namespace WakuseiKojocho.Core.Tests
     {
         // ---------------- タップの振り分け ----------------
 
-        private static (GameState s, int vein, int empty, int port) Board()
+        private static (GameState s, int vein, int empty, int port) Field()
         {
-            var s = TestWorld.Empty(gridSize: 5);
-            int port = TestWorld.Place(s, 4, 4, FacilityKind.Port);
+            var s = TestWorld.Empty();
+            int port = Board.PortCell; // フェーズ2: ポートは中央に固定
             int vein = s.CellIndex(1, 4);
             s.Veins[vein] = ResourceId.IronOre;
             return (s, vein, s.CellIndex(0, 0), port);
@@ -24,24 +24,24 @@ namespace WakuseiKojocho.Core.Tests
         public void BuildModeWithMiner_OnEmptyVein_Places()
         {
             // 以前はここが手掘りになり、採掘機をどこにも置けなかった (チュートリアル4で全員が止まる)
-            var (s, vein, _, _) = Board();
+            var (s, vein, _, _) = Field();
             Assert.Equal(CellTapAction.PlaceFacility, CellTap.Resolve(s, vein, attachMode: false, buildMode: true, FacilityKind.Miner));
         }
 
         [Fact]
-        public void Vein_IsMinedOutsideBuildMode_AndWithOtherPalettes()
+        public void Vein_IsSelectedOutsideBuildMode_AndWithOtherPalettes()
         {
-            var (s, vein, _, _) = Board();
-            Assert.Equal(CellTapAction.MineVein, CellTap.Resolve(s, vein, false, buildMode: false, FacilityKind.Miner));
-            // 採掘機以外は鉱脈に置けないので、建設モードでも従来どおり手掘り
-            foreach (var kind in new[] { FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler, FacilityKind.Port, FacilityKind.Belt })
-                Assert.Equal(CellTapAction.MineVein, CellTap.Resolve(s, vein, false, buildMode: true, kind));
+            var (s, vein, _, _) = Field();
+            Assert.Equal(CellTapAction.SelectVein, CellTap.Resolve(s, vein, false, buildMode: false, FacilityKind.Miner));
+            // 採掘機以外は鉱脈に置けないので、建設モードでも鉱脈を選ぶ (掘るのはピッケルのボタン)
+            foreach (var kind in new[] { FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler })
+                Assert.Equal(CellTapAction.SelectVein, CellTap.Resolve(s, vein, false, buildMode: true, kind));
         }
 
         [Fact]
         public void EmptyCell_PlacesOnlyInBuildMode()
         {
-            var (s, _, empty, _) = Board();
+            var (s, _, empty, _) = Field();
             Assert.Equal(CellTapAction.PlaceFacility, CellTap.Resolve(s, empty, false, buildMode: true, FacilityKind.Smelter));
             Assert.Equal(CellTapAction.None, CellTap.Resolve(s, empty, false, buildMode: false, FacilityKind.Smelter));
         }
@@ -49,10 +49,11 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Facility_IsTouched_EvenInBuildMode_AndAttachModeWinsEverything()
         {
-            var (s, vein, empty, port) = Board();
+            var (s, vein, empty, port) = Field();
             int miner = TestWorld.Place(s, 2, 4, FacilityKind.Miner, ResourceId.Quartz);
             Assert.Equal(CellTapAction.TouchMinedVein, CellTap.Resolve(s, miner, false, buildMode: true, FacilityKind.Miner)); // 採掘機の載った鉱脈は選択 + 手掘り (フェーズ1)
-            Assert.Equal(CellTapAction.TouchFacility, CellTap.Resolve(s, port, false, buildMode: false, FacilityKind.Belt));
+            Assert.Equal(CellTapAction.TouchPort, CellTap.Resolve(s, port, false, buildMode: false, FacilityKind.Miner));
+            Assert.Equal(CellTapAction.TouchPort, CellTap.Resolve(s, port, false, buildMode: true, FacilityKind.Smelter)); // ポートの上には置かない
             foreach (int cell in new[] { vein, empty, port, miner })
                 Assert.Equal(CellTapAction.Attach, CellTap.Resolve(s, cell, attachMode: true, buildMode: true, FacilityKind.Miner));
         }
@@ -62,7 +63,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void TapVein_CountsTaps_AndShowsThem()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TutorialStep = TutorialStep.TapVein;
             Assert.Equal("(0/30回)", TutorialDirector.ProgressText(s));
             s.ManualCounts[ResourceId.IronOre] = 12;
@@ -72,13 +73,14 @@ namespace WakuseiKojocho.Core.Tests
             Assert.EndsWith("  (12/30回)", TutorialDirector.BubbleText(s));
             s.ManualCounts[ResourceId.IronOre] = 30;
             Assert.True(TutorialDirector.IsStepComplete(s));
-            Assert.Contains("30回タップ", TutorialDirector.Lines[TutorialStep.TapVein]);
+            Assert.Contains("ピッケル", TutorialDirector.Lines[TutorialStep.TapVein]);
+            Assert.Contains("30回", TutorialDirector.Lines[TutorialStep.TapVein]);
         }
 
         [Fact]
         public void PurchaseSteps_ShowTheGoalInCredits()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             s.TutorialStep = TutorialStep.UpgradeIntro;
             s.Credits = 12.7;
             Assert.Equal("(いま 12/30 Cr)", TutorialDirector.ProgressText(s));
@@ -106,58 +108,21 @@ namespace WakuseiKojocho.Core.Tests
             foreach (var line in TutorialDirector.Lines.Values) Assert.DoesNotContain("開拓率", line);
         }
 
-        [Fact]
-        public void FirstPlanet_IronMiner_IsWalledIn_UntilAVeinBetweenGetsAMiner()
-        {
-            // 最初の惑星の初期配置: ポートの周りを鉱脈 (石英・石炭・銅鉱石) が囲み、鉄鉱石の採掘機からポートへベルトだけの道が無い
-            var s = new GameState();
-            PlanetSetup.InitNewGame(s);
-            int iron = -1, quartz = -1;
-            foreach (var kv in s.Veins)
-            {
-                if (kv.Value == ResourceId.IronOre) iron = kv.Key;
-                if (kv.Value == ResourceId.Quartz) quartz = kv.Key;
-            }
-            s.TutorialStep = TutorialStep.ConnectLine;
-            Assert.Equal("", TutorialDirector.ProgressText(s)); // 採掘機がまだ無い
-
-            s.Facilities[iron] = new PlacedFacility { Kind = FacilityKind.Miner, Recipe = ResourceId.IronOre, Level = 1 };
-            Assert.False(TutorialDirector.CanReachPortByBelts(s, iron));
-            Assert.True(TutorialDirector.MinerWalledIn(s));
-            Assert.Equal(TutorialDirector.WalledInNote, TutorialDirector.ProgressText(s));
-
-            // 間の石英に採掘機を置くと、そこを通ってベルトで繋げる
-            s.Facilities[quartz] = new PlacedFacility { Kind = FacilityKind.Miner, Recipe = ResourceId.Quartz, Level = 1 };
-            Assert.True(TutorialDirector.CanReachPortByBelts(s, iron));
-            Assert.False(TutorialDirector.MinerWalledIn(s));
-            Assert.Equal("", TutorialDirector.ProgressText(s));
-        }
-
-        [Fact]
-        public void OpenBoard_IsNotWalledIn()
-        {
-            var (s, vein, _, _) = Board();
-            s.Facilities[vein] = new PlacedFacility { Kind = FacilityKind.Miner, Recipe = ResourceId.IronOre, Level = 1 };
-            s.TutorialStep = TutorialStep.ConnectLine;
-            Assert.True(TutorialDirector.CanReachPortByBelts(s, vein));
-            Assert.False(TutorialDirector.MinerWalledIn(s));
-        }
-
         // ---------------- 中間目標の行 ----------------
 
         [Fact]
         public void AssemblerGoal_SaysWhatIsCounted()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             Assert.Equal("目標 1/7: 組立機の解放まで 部品あと 500 個  ★2", Milestones.NextLine(s));
         }
 
         [Fact]
-        public void GridGoal_OnLaterPlanets_ShowsTheShortfall()
+        public void OreGoal_OnLaterPlanets_ShowsTheShortfall()
         {
-            var s = TestWorld.Empty(gridSize: 5, planet: 1);
+            var s = TestWorld.Empty(planet: 1, ores: OreUnlock.PreUnlocked(1));
             s.Credits = 0;
-            Assert.Equal("目標 1/7: グリッドを6×6に拡張 (あと 2.00万 Cr)  ★2", Milestones.NextLine(s));
+            Assert.Equal("目標 1/7: 鉱石を7種まで解放 (次の解放まで あと 5.00万 Cr)  ★2", Milestones.NextLine(s));
         }
 
         // ---------------- 惑星の表示 ----------------
@@ -190,7 +155,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(TapSystem.StarChance * 1.5, TapSystem.StarChanceAt(1), 12);
             Assert.Equal(TapSystem.CritMultiplier * 1.2, TapSystem.CritMultiplierAt(1), 12);
 
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             double before = FactorySim.GlobalBoost(s);
             s.StarUpgrades[TapSystem.StarProductionKey] = 2;
             Assert.Equal(before + 2 * TapSystem.StarProductionPerLevel, FactorySim.GlobalBoost(s), 12);
@@ -213,9 +178,8 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void OfflineReport_KnowsTheCapAndTheCompletionDelta()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             PlanetSetup.LockShipRequirement(s);
-            TestWorld.Place(s, 4, 4, FacilityKind.Port);
             s.Inventory[ResourceId.RocketPart] = 2000; // 出荷待ちの船の部品 (ポートが毎秒0.5個ずつ出す)
             double before = FactorySim.DevelopmentRate(s);
 

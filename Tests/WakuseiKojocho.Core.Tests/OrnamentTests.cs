@@ -186,22 +186,18 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Ornament_IsSeparateMultiplierFromAdjacency()
+        public void Ornament_MultipliesTheBaseRate()
         {
-            // 隣接 +50% と装飾品 +50% は足し算 (x2.0) ではなく掛け算 (x2.25)
+            // フェーズ2で隣接ボーナスは廃止。装飾品 +50% はそのまま x1.5
             var s = TestWorld.Empty();
-            TestWorld.Place(s, 0, 0, FacilityKind.Port);
             int asm = TestWorld.Place(s, 1, 0, FacilityKind.Assembler, ResourceId.IndustrialMachine, 2);
-            TestWorld.Place(s, 2, 0, FacilityKind.Processor, ResourceId.Gear);
             foreach (var input in ResourceCatalog.All[ResourceId.IndustrialMachine].Recipe) s.Add(input.Key, 1e6);
-            s.Add(ResourceId.Iron, 1e6);
-            Assert.Equal(0.5, FactorySim.AdjacencyBonus(s, asm), 12);
             Ornaments.AddToInventory(s, new Ornament(OrnamentRarity.Rare));
             Assert.True(Ornaments.TryAttach(s, asm, new Ornament(OrnamentRarity.Rare)));
 
             double baseRate = FactorySim.OutputRate(s, ResourceId.IndustrialMachine, 2);
-            Assert.Equal(baseRate * 2.25, FactorySim.CellOutputRate(s, asm), 9);
-            Assert.Equal(baseRate * 2.25, ProducedInOneTick(s, ResourceId.IndustrialMachine), 9);
+            Assert.Equal(baseRate * 1.5, FactorySim.CellOutputRate(s, asm), 9);
+            Assert.Equal(baseRate * 1.5, ProducedInOneTick(s, ResourceId.IndustrialMachine), 9);
         }
 
         [Fact]

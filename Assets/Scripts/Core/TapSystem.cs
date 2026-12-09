@@ -27,8 +27,81 @@ namespace WakuseiKojocho.Core
         /// <summary>ゲーム内の抽選に使う共有の乱数 (テストは各関数に Random を渡して差し替える)。</summary>
         internal static readonly Random Rng = new Random();
 
-        /// <summary>タップ強化の価格 (急カーブ)。</summary>
+        /// <summary>ピッケル強化の価格 (急カーブ。以前のタップ強化と同じ式)。</summary>
         public static double TapPowerCost(int level) => Math.Floor(30 * Math.Pow(3.0, level));
+
+        // ---- ピッケル (フェーズ2) ----
+        // タップ強化をピッケルに置き換えた: TapPowerLevel がピッケルの段階。1回の採掘量は従来のタップ強化と同じ式
+        // (1 + 0.5 x 段階)、加えて振る速さ (ボタンを押しっぱなしにしたときの回数) が上がる。最終段階はドリル
+        /// <summary>ピッケルの最終段階 (ドリル)。</summary>
+        public const int PickaxeMaxLevel = 6;
+        /// <summary>段階ごとの名前 (Lv0..6)。</summary>
+        public static readonly string[] PickaxeNames =
+            { "石のピッケル", "銅のピッケル", "鉄のピッケル", "鋼のピッケル", "チタンのピッケル", "合金のピッケル", "ドリル" };
+        /// <summary>Lv0 の振る速さ (回/秒)。標準プレイヤーの連打の速さ (balance_sim.py の TAPS_PER_SEC) と同じ。</summary>
+        public const double PickaxeBaseSwings = 2.0;
+        /// <summary>1段ごとの振る速さの上がり幅 (回/秒)。</summary>
+        public const double PickaxeSwingStep = 0.25;
+
+        public static int PickaxeLevel(GameState s) => Math.Min(Math.Max(0, s.TapPowerLevel), PickaxeMaxLevel);
+        public static string PickaxeName(int level) => PickaxeNames[Math.Min(Math.Max(0, level), PickaxeMaxLevel)];
+        /// <summary>押しっぱなしで振る速さ (回/秒)。ドリルは 3.5 回/秒。</summary>
+        public static double PickaxeSwingsPerSecond(int level) => PickaxeBaseSwings + PickaxeSwingStep * Math.Min(Math.Max(0, level), PickaxeMaxLevel);
+        /// <summary>
+        /// ピッケルのボタンの長押しの刻み (純粋ロジック)。押した瞬間に 1 回振り、そのあとは毎秒 PickaxeSwingsPerSecond 回。
+        /// 連打は押すたびに 1 回 (ただし前の一振りから最短間隔 MinMashInterval は空ける: 指2本の高速連打で倍速にならないように)。
+        /// </summary>
+        public sealed class PickaxeSwing
+        {
+            /// <summary>連打の最短間隔 (秒)。長押しの間隔の半分なら、連打のほうが少し速く気持ちいい。</summary>
+            public const double MinMashFactor = 0.5;
+            private double _sinceSwing = 999;
+            private double _holdAcc;
+            private bool _held;
+
+            /// <summary>押した。振るなら true。</summary>
+            public bool Press(int level)
+            {
+                _held = true;
+                _holdAcc = 0;
+                double interval = 1.0 / PickaxeSwingsPerSecond(level);
+                if (_sinceSwing < interval * MinMashFactor) return false;
+                _sinceSwing = 0;
+                return true;
+            }
+
+            public void Release() => _held = false;
+
+            /// <summary>時間を進める。押しっぱなしの間に振る回数を返す。</summary>
+            public int Tick(int level, double dt)
+            {
+                _sinceSwing += dt;
+                if (!_held) return 0;
+                double interval = 1.0 / PickaxeSwingsPerSecond(level);
+                _holdAcc += dt;
+                int n = 0;
+                while (_holdAcc >= interval && n < 8)
+                {
+                    _holdAcc -= interval;
+                    n++;
+                }
+                if (n > 0) _sinceSwing = 0;
+                return n;
+            }
+        }
+
+        public static bool CanUpgradePickaxe(GameState s) => s.TapPowerLevel < PickaxeMaxLevel;
+
+        /// <summary>ピッケルを1段強化する (最終段階ならできない)。</summary>
+        public static bool TryUpgradePickaxe(GameState s)
+        {
+            if (!CanUpgradePickaxe(s)) return false;
+            double cost = TapPowerCost(s.TapPowerLevel);
+            if (s.Credits < cost) return false;
+            s.Credits -= cost;
+            s.TapPowerLevel++;
+            return true;
+        }
         /// <summary>マルチタップの解放に必要な累計タップ数 (段階)。</summary>
         public static long MultiTapRequirement(int level) => level switch
         {
@@ -53,7 +126,7 @@ namespace WakuseiKojocho.Core
 
         public static double TapPower(GameState s)
         {
-            double power = 1 + TapPowerPerLevel * s.TapPowerLevel; // 直線的な伸び (インフレ防止)
+            double power = 1 + TapPowerPerLevel * PickaxeLevel(s); // 直線的な伸び (インフレ防止)
             if (s.FrontierUpgrades.TryGetValue("tap_drill", out var lv)) power *= 1 + 0.25 * lv;
             return power;
         }

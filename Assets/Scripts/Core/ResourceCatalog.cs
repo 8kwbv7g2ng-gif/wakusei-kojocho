@@ -5,6 +5,7 @@ namespace WakuseiKojocho.Core
 {
     public enum ResourceTier { Raw, Material, Part, Product }
 
+    // Port と Belt は版8までのセーブの読み込み用 (フェーズ2で配置は廃止。ポートはフィールドの中央に固定)
     public enum FacilityKind { Miner, Smelter, Processor, Assembler, Port, Belt }
 
     public enum ResourceId
@@ -121,10 +122,12 @@ namespace WakuseiKojocho.Core
                 // 生産レートは Tier ごとの基準値 (Claudeレビュー数値案, 2026-12-07採用)
                 d.BaseRate = d.Tier switch
                 {
-                    ResourceTier.Raw => 1.0, // フェーズ1: 自動化を主力にするため 0.5 → 1.0 (balance_sim.py --phase1)
-                    ResourceTier.Material => 0.2,
-                    ResourceTier.Part => 0.1,
-                    ResourceTier.Product => 0.05,
+                    // フェーズ1: 原料は自動化を主力にするため 0.5 → 1.0 (balance_sim.py --phase1)。
+                    // フェーズ2: 隣接ボーナスを廃止し、その平均 (+25%) を素材・部品・製品に織り込んだ (0.2/0.1/0.05 の x1.25)
+                    ResourceTier.Raw => 1.0,
+                    ResourceTier.Material => 0.25,
+                    ResourceTier.Part => 0.125,
+                    ResourceTier.Product => 0.0625,
                     _ => 1.0
                 };
                 map[d.Id] = d;

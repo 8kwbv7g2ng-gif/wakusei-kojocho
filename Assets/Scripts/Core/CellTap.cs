@@ -9,15 +9,19 @@ namespace WakuseiKojocho.Core
         Attach,
         /// <summary>建設モード: パレットで選んだ設備を置く。</summary>
         PlaceFacility,
-        /// <summary>設備の無い鉱脈の手掘り。</summary>
-        MineVein,
+        /// <summary>
+        /// 設備の無い鉱脈を選ぶ (フェーズ2: 掘るのはピッケルのボタン。タップしただけでは掘らない)。
+        /// </summary>
+        SelectVein,
         /// <summary>設備の選択 (生産設備なら手伝いと整備も)。</summary>
         TouchFacility,
         /// <summary>
-        /// 採掘機の置かれた鉱脈: 設備の選択 (情報表示・手伝い・整備) に加えて、その鉱脈の手掘りも入る
-        /// (フェーズ1。自動採取とは別に、タップした分が上乗せされる)。
+        /// 採掘機の置かれた鉱脈: 設備の選択 (情報表示・手伝い・整備) に加えて、その鉱脈をピッケルの対象にする
+        /// (フェーズ1 の「自動化したマスも掘れる」をフェーズ2でも残す。自動採取とは別に、振った分が上乗せされる)。
         /// </summary>
-        TouchMinedVein
+        TouchMinedVein,
+        /// <summary>採掘場の中央に固定の出荷ポート (フェーズ2。港の強化の案内を出す。設置はしない)。</summary>
+        TouchPort
     }
 
     /// <summary>
@@ -31,18 +35,18 @@ namespace WakuseiKojocho.Core
         public static CellTapAction Resolve(GameState s, int cell, bool attachMode, bool buildMode, FacilityKind palette)
         {
             if (attachMode) return CellTapAction.Attach;
+            if (cell == Board.PortCell) return CellTapAction.TouchPort;
             if (s.Facilities.TryGetValue(cell, out var fac))
             {
-                // 採掘機の載った鉱脈は「選択 + 手掘り」。選択は従来どおりなので、情報表示・手伝い・整備とは競合しない
+                // 採掘機の載った鉱脈は「設備の選択 + ピッケルの対象」。掘るのはボタンなので情報表示・手伝い・整備とは競合しない
                 return fac.Kind == FacilityKind.Miner && s.Veins.ContainsKey(cell)
                     ? CellTapAction.TouchMinedVein
                     : CellTapAction.TouchFacility;
             }
             if (s.Veins.ContainsKey(cell))
             {
-                // 採掘機を選んだ建設モードなら置く。ほかの設備を選んでいるとき (鉱脈には置けない) と
-                // 建設モードでないときは従来どおり手掘り (連打で指がずれても誤購入しない)
-                return buildMode && palette == FacilityKind.Miner ? CellTapAction.PlaceFacility : CellTapAction.MineVein;
+                // 採掘機を選んだ建設モードなら置く。それ以外は鉱脈を選ぶ (掘るのはピッケルのボタン)
+                return buildMode && palette == FacilityKind.Miner ? CellTapAction.PlaceFacility : CellTapAction.SelectVein;
             }
             return buildMode ? CellTapAction.PlaceFacility : CellTapAction.None;
         }

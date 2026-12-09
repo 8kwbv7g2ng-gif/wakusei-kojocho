@@ -89,14 +89,14 @@ namespace WakuseiKojocho.Core.Tests
         {
             var p = new Profile();
             var s = NewGame();
-            s.GridSize = FactorySim.GridSizeLimit;
+            s.OresUnlocked = OreUnlock.Order.Length;
             Assert.Contains(Achievements.GridMax, Ids(Achievements.Check(p, 1, s, Now)));
 
             // スロットを消して最初から: 実績は残り、もう一度解放されることもない
             LifetimeTally.ForgetSlot(p, 1);
             var fresh = NewGame();
             Assert.Empty(Achievements.Check(p, 1, fresh, Now + 1));
-            fresh.GridSize = FactorySim.GridSizeLimit;
+            fresh.OresUnlocked = OreUnlock.Order.Length;
             Assert.Empty(Achievements.Check(p, 1, fresh, Now + 2));
             Assert.True(p.IsUnlocked(Achievements.GridMax));
         }
@@ -119,13 +119,13 @@ namespace WakuseiKojocho.Core.Tests
         {
             var p = new Profile();
             var s = NewGame();
-            s.GridSize = FactorySim.GridSizeLimit - 1;
+            s.OresUnlocked = OreUnlock.Order.Length - 1;
             s.TotalPartsProduced = FactorySim.AssemblerUnlockParts - 1;
             foreach (var node in FrontierTree.Nodes) s.FrontierUpgrades[node.Id] = node.MaxLevel;
             s.FrontierUpgrades[FrontierTree.Nodes[0].Id] = FrontierTree.Nodes[0].MaxLevel - 1; // 1段だけ残す
             Assert.Empty(Achievements.Check(p, 1, s, Now));
 
-            s.GridSize = FactorySim.GridSizeLimit;
+            s.OresUnlocked = OreUnlock.Order.Length;
             Assert.Equal(new[] { Achievements.GridMax }, Ids(Achievements.Check(p, 1, s, Now)));
 
             s.TotalPartsProduced = FactorySim.AssemblerUnlockParts;
@@ -187,7 +187,7 @@ namespace WakuseiKojocho.Core.Tests
         public void BoostActivation_IsCounted()
         {
             var p = new Profile();
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             int miner = TestWorld.PortAndMiner(s);
             FactorySim.Tick(s, 1.0); // 稼働率を入れる (発動の対象になる)
             s.RewardGaugeSeconds = PlayBoost.GaugeFullSeconds;
@@ -226,8 +226,8 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("到達した惑星 惑星1 / 惑星3", Achievements.ProgressText(Achievements.Find(Achievements.ReachPlanet3), p, null));
 
             var s = NewGame();
-            s.GridSize = 6;
-            Assert.Equal("工場の広さ 6×6 / 10×10", Achievements.ProgressText(Achievements.Find(Achievements.GridMax), p, s));
+            s.OresUnlocked = 6;
+            Assert.Equal("解放した鉱石 6 / 9 種 (あと 3 種)", Achievements.ProgressText(Achievements.Find(Achievements.GridMax), p, s));
             // 超えていても目標で止める
             p.Stats.Taps = 5000;
             Assert.Equal("累計タップ 1,000 / 1,000 回 (あと 0 回)", Achievements.ProgressText(Achievements.Find(Achievements.Taps1K), p, null));

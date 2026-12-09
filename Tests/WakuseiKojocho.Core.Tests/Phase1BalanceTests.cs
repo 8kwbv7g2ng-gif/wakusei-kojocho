@@ -26,7 +26,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void TapPower_GrowsByHalfPerLevel()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             Assert.Equal(1.0, TapSystem.TapPower(s), 12);
             s.TapPowerLevel = 4;
             Assert.Equal(3.0, TapSystem.TapPower(s), 12);
@@ -36,7 +36,7 @@ namespace WakuseiKojocho.Core.Tests
         public void RapidTapping_NoLongerRampsUp()
         {
             // コンボ廃止: 連打しても1回の量は変わらない (以前は10タップごとに +10%、最大 x2)
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             double first = TapSystem.TapMine(s, ResourceId.IronOre, new NoLuck()).Amount;
             double last = 0;
             for (int i = 0; i < 200; i++) last = TapSystem.TapMine(s, ResourceId.IronOre, new NoLuck()).Amount;
@@ -47,7 +47,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void HelpMultiplier_IsAlwaysTwo()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             int cell = TestWorld.Place(s, 0, 0, FacilityKind.Miner, ResourceId.IronOre);
             Assert.True(FactorySim.HelpFacility(s, cell));
             for (int i = 0; i < 100; i++) TapSystem.TapMine(s, ResourceId.IronOre, new NoLuck());
@@ -57,7 +57,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void MinedVein_ResolvesToSelectPlusHandMining_OtherFacilitiesDoNot()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             int miner = TestWorld.Place(s, 0, 0, FacilityKind.Miner, ResourceId.CopperOre);
             int smelter = TestWorld.Place(s, 2, 0, FacilityKind.Smelter, ResourceId.Iron);
             Assert.Equal(CellTapAction.TouchMinedVein, CellTap.Resolve(s, miner, false, buildMode: false, FacilityKind.Miner));
@@ -69,7 +69,7 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void TappingMinedVein_AddsHandMinedAmountOnTopOfAutomation()
         {
-            var s = TestWorld.Empty(gridSize: 5);
+            var s = TestWorld.Empty();
             int miner = TestWorld.Place(s, 0, 0, FacilityKind.Miner, ResourceId.CopperOre);
             double before = s.Get(ResourceId.CopperOre);
             var tap = TapSystem.TapMine(s, s.Veins[miner], new NoLuck());

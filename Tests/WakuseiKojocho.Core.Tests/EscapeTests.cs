@@ -47,7 +47,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(0, s.ShippedHullPanels);
             Assert.Equal(0, s.TotalShippedProducts);
             Assert.Equal(0, s.Get(ResourceId.Iron));
-            Assert.Single(s.Facilities); // 無料の出荷ポートだけ
+            Assert.Empty(s.Facilities); // フェーズ2: ポートは中央に固定で、設備としては置かない
         }
 
         [Fact]
@@ -66,17 +66,18 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Escape_WithoutTree_StartsAt5x5WithNoCreditsAndNoFreePlacements()
+        public void Escape_WithoutTree_StartsWithPreUnlockedOresNoCreditsAndNoFreePlacements()
         {
             var s = ReadyToEscape();
             FactorySim.Escape(s);
-            Assert.Equal(5, s.GridSize);
+            Assert.Equal(OreUnlock.PreUnlocked(s.PlanetIndex), s.OresUnlocked);
+            Assert.Equal(0, s.PortLevel);
             Assert.Equal(0, s.Credits);
             Assert.Equal(0, s.FreePlacements);
         }
 
         [Fact]
-        public void Escape_WithTree_GrantsFreePlacementsAndCredits_GridStays5x5()
+        public void Escape_WithTree_GrantsFreePlacementsAndCredits_OresStayPreUnlocked()
         {
             // 第5弾: 「設計図の持ち越し」は開始グリッド 6x6 から「次の惑星で設備12基まで無料」に変わった
             var s = ReadyToEscape();
@@ -85,12 +86,12 @@ namespace WakuseiKojocho.Core.Tests
 
             FactorySim.Escape(s);
 
-            Assert.Equal(5, s.GridSize);
+            Assert.Equal(OreUnlock.PreUnlocked(s.PlanetIndex), s.OresUnlocked);
+            Assert.Equal(0, s.PortLevel);
             Assert.Equal(12, s.FreePlacements);
             Assert.Equal(20000, s.Credits);
-            // 無料ポートはグリッドの右下の角に置かれる
-            int port = s.CellIndex(4, 4);
-            Assert.True(s.Facilities.TryGetValue(port, out var f) && f.Kind == FacilityKind.Port);
+            // フェーズ2: ポートは中央に固定なので、設備としては置かれない
+            Assert.DoesNotContain(s.Facilities.Values, f => f.Kind == FacilityKind.Port);
         }
 
         [Fact]
