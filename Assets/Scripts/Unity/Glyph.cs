@@ -14,6 +14,8 @@ namespace WakuseiKojocho.UnitySide
         public const string Help = "≫";
         /// <summary>アップグレード。</summary>
         public const string Up = "↑";
+        /// <summary>減っている (資源の ±/秒)。</summary>
+        public const string Down = "↓";
         /// <summary>見つけた・うれしい知らせ。</summary>
         public const string Sparkle = "★";
     }

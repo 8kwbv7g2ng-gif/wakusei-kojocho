@@ -97,7 +97,7 @@ namespace WakuseiKojocho.UnitySide
             var go = new GameObject("FxLayer", typeof(RectTransform));
             go.transform.SetParent(center, false);
             _fxLayer = (RectTransform)go.transform;
-            SetAnchors(_fxLayer, gridArea.anchorMin, gridArea.anchorMax, Vector2.zero, Vector2.zero);
+            SetAnchors(_fxLayer, gridArea.anchorMin, gridArea.anchorMax, gridArea.offsetMin, gridArea.offsetMax);
             // Graphic を持たないのでタップを横取りしない (中の部品も raycastTarget = false)
 
             _fxToggle = MakeButton(center, "", CellColor, ToggleFx, 14, 30);
@@ -127,7 +127,7 @@ namespace WakuseiKojocho.UnitySide
             if (_fxToggle == null) return;
             var label = _fxToggle.GetComponentInChildren<TextMeshProUGUI>();
             if (label != null) label.text = CellFxEnabled ? "演出 ON" : "演出 OFF";
-            ((Image)_fxToggle.targetGraphic).color = CellFxEnabled ? CellColor : new Color(0.14f, 0.18f, 0.22f);
+            Tint(_fxToggle, CellFxEnabled ? CellColor : FxOffButtonColor);
         }
 
         // ---------------- 浮かぶ数字 ----------------

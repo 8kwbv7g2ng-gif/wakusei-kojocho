@@ -7,14 +7,17 @@
 <title>惑星工場長 — 本物ベースの画面 (プロトタイプ)</title>
 <!--
   惑星工場長の「本物ベースの画面」。単一ファイル・外部アセットなし (CSS / SVG / JS を内包)。
-  - 見た目とレイアウト: Tools/screen-mockup (タイトル = 左パネル、本編 = ヘッダー + 3カラム、濃い半透明パネル・グリッド線と六角模様・オレンジ枠のピル型ボタン)
+  - 見た目とレイアウト: 実機の Unity UI (GameUI / UiSkin。screen-mockup に寄せたもの)。
+    タイトル = 左パネル (ロゴ・区切り線・ピル型ボタン・タグライン) + 下端の工場シルエット、
+    本編 = 全幅のヘッダー + 3カラム (資源リスト / 工場グリッド / ステータス)、切り込みパネル・グリッド線と六角模様・オレンジ枠のピル型ボタン
   - 中身・文言・挙動: 実装 (Assets/Scripts) と Tools/screen-prototype。
     盤面 (鉱脈とポートの位置)・資源カタログ (名前・基本レート・レシピ・売値・惑星補正)・チュートリアルの文面は、
     Core (WakuseiKojocho.Core) を実際に動かして取り出した値を埋め込んでいる (下の「実装から取り出したデータ」)。
     続きからのスロット1 は、惑星2 の初期盤面に設備を置いて Core の FactorySim.Tick を回した結果 (稼働率・材料不足・隣接ボーナス・在庫・毎秒の増減)。
     生産は FactorySim.Tick (オンライン) を JS に移したもので進む。
-  舞台は 1920x1080 (16:9) で作り、画面に収まるよう拡大縮小する (余った側は黒帯)。
-  実装とまだ違う点は README.md と画面右上の「差分」にまとめてある。
+  舞台は Unity の CanvasScaler (1920x1080 基準・幅に合わせる) と同じく、幅 1920 固定で高さを画面の縦横比に合わせる
+  (21:9 なら 約 823、16:9 なら 1080。高さは 760〜1440 に収め、外れた分は黒帯)。?aspect=21:9 のように比率を指定して確かめられる。
+  実装とまだ違う点は README.md と画面左下の「差分」にまとめてある。
 -->
 <style>
   :root {
@@ -26,7 +29,7 @@
   html, body { margin: 0; height: 100%; background: #02050a; overflow: hidden; -webkit-tap-highlight-color: transparent;
     font-family: "M PLUS Rounded 1c", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif; }
   #view { position: fixed; inset: 0; overflow: hidden; }
-  #stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; color: var(--text);
+  #stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; --H: 1080px; overflow: hidden; color: var(--text);
     user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   #stage * { box-sizing: border-box; }
   .scr { position: absolute; inset: 0; }
@@ -46,7 +49,7 @@
     background-size: 56px 97px, 32px 32px, 32px 32px; }
   .frame { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
   .frame svg { width: 100%; height: 100%; display: block; }
-  .phead { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 800; color: var(--teal2); letter-spacing: .04em; flex: none; }
+  .phead { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 800; color: var(--teal2); letter-spacing: .04em; flex: none; height: 34px; }
   .phead svg { width: 30px; height: 30px; flex: none; }
   .phead::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--tealDim), transparent); }
 
@@ -54,21 +57,22 @@
   .btn { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text);
     font-weight: 700; letter-spacing: .02em; flex: none; text-align: center; line-height: 1.2; transition: transform .06s, filter .1s; }
   .btn:active { transform: translateY(2px) scale(.99); filter: brightness(1.25); }
-  .btn.cut { --c: 10px; --edge: var(--orange); background: var(--edge);
-    clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
-  .btn.cut > .in { position: absolute; inset: 2px; background: var(--fill, rgba(10,22,34,0.88));
-    clip-path: polygon(calc(var(--c) - 1px) 0, 100% 0, 100% calc(100% - var(--c) + 1px), calc(100% - var(--c) + 1px) 100%, 0 100%, 0 calc(var(--c) - 1px)); }
-  .btn.cut:hover > .in { filter: brightness(1.35); }
+  /* 実装の UiSkin.StyleButton: 角丸 22 のピル・2px の枠・影。塗りと枠の色は役割 (UiSkin.Tone) で変わる */
+  .btn.cut { --edge: var(--orange); --fill: rgba(10,22,34,0.85); border: 2px solid var(--edge); border-radius: 22px; background: var(--fill);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45); }
+  .btn.cut > .in { display: none; }
+  .btn.cut:hover { filter: brightness(1.3); }
   .btn > .lb { position: relative; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; min-width: 0; }
   .btn.pill { border: 2px solid var(--orange); border-radius: 999px; background: rgba(10,22,34,0.80); box-shadow: 0 0 18px rgba(255,138,61,0.15), inset 0 0 14px rgba(255,138,61,0.10); }
   .btn.pill:hover { background: rgba(48,30,16,0.85); box-shadow: 0 0 26px rgba(255,138,61,0.35), inset 0 0 18px rgba(255,138,61,0.2); }
-  .btn.solid { background: linear-gradient(180deg, #ff9a4d, #e8632a); color: #1a0d05; font-weight: 900;
-    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); box-shadow: 0 0 30px rgba(255,138,61,0.4); }
+  .btn.solid { --edge: var(--orange2); --fill: #db6624; border: 2px solid var(--edge); border-radius: 22px; background: var(--fill); font-weight: 800;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45), 0 0 22px rgba(255,138,61,0.35); }
   .btn.teal { --edge: var(--teal); --fill: rgba(16,62,66,0.92); }
-  .btn.on { --edge: var(--orange2); --fill: rgba(96,52,20,0.92); }
-  .btn.sel::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 3px #fae8c7; }
+  .btn.on { --edge: var(--orange2); --fill: #db6624; }
+  .btn.gold { --edge: #ffc44d; --fill: rgba(120,87,26,0.94); }
+  .btn.sel::after { content: ""; position: absolute; inset: -2px; border-radius: 22px; pointer-events: none; box-shadow: inset 0 0 0 3px #fae8c7; }
   /* 押せない (interactable = false): Unity の disabledColor (0.784・α0.5) の近似 */
-  .btn.dis { opacity: .5; filter: saturate(.75) brightness(.85); cursor: default; }
+  .btn.dis { opacity: .5; filter: saturate(.75) brightness(.85); cursor: default; --edge: rgba(107,125,135,0.8); --fill: rgba(15,23,31,0.8); }
   .btn.dis:active { transform: none; }
   .btn.solid.dis { opacity: .62; filter: none; }
   .btn svg { width: 24px; height: 24px; flex: none; }
@@ -81,6 +85,13 @@
   .bar > b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; text-shadow: 0 1px 3px #000; }
 
   .card { background: var(--card); border: 1px solid rgba(63,208,201,0.18); border-radius: 10px; }
+  /* 資源リストの行 (実装: 角丸カード・アイコン・小さな名前と大きな所持数・右に ±/秒) */
+  .rrow { display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 4px 8px 4px 8px; flex: none; }
+  .rrow .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.05; overflow: hidden; white-space: nowrap; }
+  .rrow .nm small { font-size: 15px; color: var(--dim); }
+  .rrow .nm b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .rrow .rt { width: 70px; flex: none; text-align: right; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chip { display: flex; align-items: center; height: 46px; padding: 0 18px; font-size: 24px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .scroll { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
   .scroll::-webkit-scrollbar { width: 10px; height: 8px; } .scroll::-webkit-scrollbar-thumb { background: rgba(143,232,226,0.4); border-radius: 5px; }
   .hscroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; }
@@ -122,7 +133,7 @@
   /* オーバーレイ */
   .scrim { position: absolute; inset: 0; background: rgba(2,6,12,0.62); z-index: 20; }
   .ovl { position: absolute; inset: 0; padding: 30px 36px; display: flex; flex-direction: column; gap: 12px; }
-  .ovl h2 { margin: 0; font-size: 30px; color: var(--teal2); letter-spacing: .04em; display: flex; align-items: center; gap: 12px; flex: none; }
+  .ovl h2 { margin: 0; font-size: 30px; color: var(--teal2); letter-spacing: 4px; display: flex; align-items: center; gap: 12px; flex: none; }
   .ovl h2 svg { width: 34px; height: 34px; }
 
   /* スライダー (GameUI.Sound MakeSlider: 溝・塗り・つまみ) */
@@ -135,7 +146,7 @@
     background: #060d16; color: #e6eef2; font-size: 18px; line-height: 1.6; z-index: 100; }
   @media (orientation: portrait) and (max-width: 700px) { #rotate { display: flex; } }
   /* プロトタイプ側の注記 (ゲームの UI ではない) */
-  #diffBtn { position: fixed; right: 4px; top: 4px; z-index: 90; font: 11px/1 sans-serif; color: #9fb3c8; background: rgba(6,13,22,0.7);
+  #diffBtn { position: fixed; left: 4px; bottom: 4px; z-index: 90; font: 11px/1 sans-serif; color: #9fb3c8; background: rgba(6,13,22,0.7);
     border: 1px solid #2a3a4a; border-radius: 4px; padding: 5px 8px; cursor: pointer; opacity: .6; }
   #diffBox { position: fixed; inset: 5% 8%; z-index: 95; background: #0c141c; color: #dfe6ec; border: 1px solid #2a3a4a; border-radius: 8px;
     padding: 18px 22px; overflow: auto; font: 14px/1.6 sans-serif; display: none; }
@@ -290,15 +301,32 @@ const KIND_NAME = { Miner: "採掘機", Smelter: "精錬炉", Processor: "加工
 const KIND_SHORT = { Miner: "採掘", Smelter: "精錬", Processor: "加工", Assembler: "組立", Port: "ポート", Belt: "ベルト" };
 
 // 切り込みの縁取り (パネルの外枠)
-function frame(el, w, h, cut = 18) {
+function frame(el, w, h, cut = 18, acc = 60) {
   E(el, "frame", null, `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="M${cut} 1 H${w - cut} L${w - 1} ${cut} V${h - cut} L${w - cut} ${h - 1} H${cut} L1 ${h - cut} V${cut} Z" fill="none" stroke="rgba(63,208,201,0.55)" stroke-width="2"/>
-    <path d="M1 ${cut + 30} V${cut} L${cut} 1 H${cut + 60}" fill="none" stroke="#ff8a3d" stroke-width="4"/><path d="M${w - 1} ${h - cut - 30} V${h - cut} L${w - cut} ${h - 1} H${w - cut - 60}" fill="none" stroke="#ff8a3d" stroke-width="4"/></svg>`);
+    <path d="M1 ${cut + acc / 2} V${cut} L${cut} 1 H${cut + acc}" fill="none" stroke="#ff8a3d" stroke-width="4"/><path d="M${w - 1} ${h - cut - acc / 2} V${h - cut} L${w - cut} ${h - 1} H${w - cut - acc}" fill="none" stroke="#ff8a3d" stroke-width="4"/></svg>`);
 }
-function panel(parent, x, y, w, h, cut = 18) {
-  const p = E(parent, "panel", { left: x + "px", top: y + "px", width: w + "px", height: h + "px", "--cut": cut + "px" });
-  frame(p, w, h, cut);
+/**
+ * 切り込みパネル。y と h は 1080 基準の位置。o.bottom を渡すと上端 y・下端から o.bottom px で固定 (本編のカラム = 実装のアンカー (0,0)-(x,1))、
+ * o.rel なら高さの割合で置く (タイトルとオーバーレイ = 実装のアンカー (x, y/1080))。舞台の高さが変わったら枠を描き直す。
+ */
+const frameObserver = new ResizeObserver(es => { for (const e of es) { const p = e.target; if (p.offsetHeight > 0) drawFrame(p, p.offsetWidth, p.offsetHeight); } });
+function panel(parent, x, y, w, h, cut = 18, o = {}) {
+  const st = { left: x + "px", width: w + "px", "--cut": cut + "px" };
+  if (o.bottom != null) Object.assign(st, { top: y + "px", bottom: o.bottom + "px" });
+  else if (o.rel) Object.assign(st, { top: `calc(var(--H) * ${y / 1080})`, height: `calc(var(--H) * ${h / 1080})` });
+  else Object.assign(st, { top: y + "px", height: h + "px" });
+  const p = E(parent, "panel", st);
+  p._cut = cut; p._accent = o.accent ?? 60;
+  if (o.bottom != null || o.rel) frameObserver.observe(p);
+  drawFrame(p, w, o.bottom != null ? 1080 - y - o.bottom : h);
   return p;
 }
+function drawFrame(p, w, h) {
+  const old = p.querySelector(":scope > .frame"); if (old) old.remove();
+  frame(p, w, h, p._cut, p._accent);
+  p.insertBefore(p.lastChild, p.firstChild);
+}
+
 /** ボタン。kind: cut (枠) / pill / solid。o: font, icon, iconColor, style, cls, key */
 function Btn(parent, label, onClick, o = {}) {
   const kind = o.kind || "cut";
@@ -347,14 +375,60 @@ function backdrop(planet, opt = {}) {
 </svg>`;
 }
 
+/** UiSkin.Hash / FactorySkyline / FactorySilhouette と同じ形 (決まった乱数)。1024x160 を全幅 x 150 に伸ばして置く。 */
+function hashU(x, y, seed) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 2246822519 | 0)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+function factorySilhouette() {
+  const w = 1024, h = 160, top = new Array(w).fill(18), wins = [];
+  const R = (i, seed) => (hashU(i >>> 0, 0, seed) & 0xFFFF) / 65535;
+  for (let x = 0, n = 0; x < w; n++) {
+    const bw = 36 + Math.round(R(n, 3) * 84), bh = 34 + Math.round(R(n, 5) * 66);
+    if (R(n, 7) < 0.18) { x += Math.trunc(bw / 2); continue; }
+    for (let i = x; i < Math.min(w, x + bw); i++) top[i] = Math.max(top[i], bh);
+    for (let wy = 26; wy < bh - 8; wy += 12)
+      for (let wx = x + 6; wx < Math.min(w, x + bw) - 6; wx += 10)
+        if (R(wx * 131 + wy, 11) < 0.12) wins.push([wx, wy]);
+    x += bw + 2;
+  }
+  for (let i = 0; i < 14; i++) {
+    const cx = Math.round(R(i, 13) * w), kind = R(i, 17);
+    if (kind < 0.45) {
+      const cw = 6 + Math.round(R(i, 19) * 6), ch = 110 + Math.round(R(i, 23) * (h - 120));
+      for (let x = cx; x < Math.min(w, cx + cw); x++) top[x] = Math.max(top[x], ch);
+    } else {
+      const r = 22 + Math.round(R(i, 29) * 26), baseY = kind < 0.75 ? 40 : 18;
+      for (let x = Math.max(0, cx - r); x < Math.min(w, cx + r); x++) { const dx = x - cx; top[x] = Math.max(top[x], baseY + Math.round(Math.sqrt(r * r - dx * dx))); }
+    }
+  }
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"), img = g.createImageData(w, h), d = img.data;
+  const put = (x, y, r, gg, b, a) => { const k = ((h - 1 - y) * w + x) * 4; d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = a; }; // テクスチャは下から
+  for (let x = 0; x < w; x++) { const tp = Math.min(top[x], h); for (let y = 0; y < tp; y++) y === tp - 1 ? put(x, y, 255, 138, 61, 70) : put(x, y, 5, 10, 18, 245); }
+  for (const [wx, wy] of wins) for (let dx = 0; dx < 3; dx++) for (let dy = 0; dy < 4; dy++) if (wx + dx < w && wy + dy < h) put(wx + dx, wy + dy, 255, 160, 80, 220);
+  g.putImageData(img, 0, 0);
+  return c.toDataURL();
+}
+
 // =====================================================================
-// 舞台 (1920x1080 を画面に収める)
+// 舞台 (幅 1920 固定・高さは画面の縦横比に合わせる = Unity の CanvasScaler の「幅に合わせる」)
 // =====================================================================
+const ASPECT = (() => { const m = /^(\d+(?:\.\d+)?)[:x](\d+(?:\.\d+)?)$/.exec(new URLSearchParams(location.search).get("aspect") || ""); return m ? m[1] / m[2] : 0; })();
+let stageH = 1080;
 function fit() {
-  const v = document.getElementById("view"), w = v.clientWidth, h = v.clientHeight, s = Math.min(w / 1920, h / 1080);
+  const v = document.getElementById("view"), w = v.clientWidth, h = v.clientHeight;
+  const ratio = ASPECT || w / h;
+  const H = Math.round(Math.max(760, Math.min(1440, 1920 / ratio)));
+  const s = Math.min(w / 1920, h / H);
+  if (H !== stageH || !stage.style.height) {
+    stageH = H; stage.style.height = H + "px"; stage.style.setProperty("--H", H + "px");
+    if (game.on && ui.gridEl) buildGrid();
+  }
   stage.style.transform = `scale(${s})`;
   stage.style.left = ((w - 1920 * s) / 2) + "px";
-  stage.style.top = ((h - 1080 * s) / 2) + "px";
+  stage.style.top = ((h - H * s) / 2) + "px";
 }
 
 // =====================================================================
@@ -658,20 +732,28 @@ const ui = {};
 function buildTitle() {
   const root = E(stage, "scr"); ui.title = root;
   ui.titleBg = E(root, "scr");
-  const p = panel(root, 90, 80, 620, 920, 26);
-  const inner = E(p, "col", { position: "absolute", inset: "0", padding: "92px 56px 44px", gap: "22px" });
-  E(inner, "", { fontSize: "92px", fontWeight: 900, color: "var(--orange)", letterSpacing: ".04em", textAlign: "center", lineHeight: "1.05",
-    textShadow: "0 0 32px rgba(255,138,61,0.55), 0 4px 0 #6a2a08" }, "惑星工場長");
-  E(inner, "", { fontSize: "20px", color: "var(--dim)", textAlign: "center", lineHeight: "1.5" }, "不時着した惑星で工場を築き、帰る船を完成させよう");
-  E(inner, "row", { gap: "6px", margin: "8px 0 24px" }, [["var(--orange)", 3], ["var(--teal)", 1], ["var(--orange)", .4], ["var(--teal)", 2], ["var(--orange)", .4], ["var(--teal)", 1]]
+  // 画面下の工場のシルエット (全幅 x 150。パネルより奥)
+  E(root, "", { position: "absolute", left: "0", right: "0", bottom: "0", height: "150px", pointerEvents: "none",
+    background: `url(${factorySilhouette()}) 0 0 / 100% 100% no-repeat` });
+  // 左のパネル (実装のアンカー (0.047, 0.074)-(0.37, 0.926))
+  const p = panel(root, 90, 80, 620, 920, 22, { rel: true, accent: 42 });
+  const inner = E(p, "col", { position: "absolute", inset: "0", padding: "40px 44px 28px", gap: "12px" });
+  E(inner, "", { fontSize: "80px", fontWeight: 900, color: "var(--orange)", letterSpacing: "4px", textAlign: "center", lineHeight: "1.15", whiteSpace: "nowrap",
+    textShadow: "0 4px 0 #6b2908" }, "惑星工場長");
+  E(inner, "", { fontSize: "19px", color: "var(--dim)", textAlign: "center", lineHeight: "1.4" }, "不時着した惑星で工場を築き、帰る船を完成させよう");
+  E(inner, "row", { gap: "6px", flex: "none" }, [["var(--orange)", 3], ["var(--teal)", 1], ["var(--orange)", .4], ["var(--teal)", 2], ["var(--orange)", .4], ["var(--teal)", 1]]
     .map(([c, f]) => `<i style="display:block;height:4px;flex:${f};background:${c};clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)"></i>`).join(""));
-  const pill = (t, fn, big) => Btn(inner, t, fn, { kind: "pill", font: big ? 30 : 26, style: { height: big ? "84px" : "70px", letterSpacing: ".16em" } });
+  const pill = (t, fn, big) => Btn(inner, t, fn, { font: big ? 28 : 24, style: { height: big ? "68px" : "58px" } });
   pill("はじめから", () => openSlots(false), true);
   ui.continueBtn = pill("続きから", () => openSlots(true), true);
   pill("設定", openSettings);
   pill("実績", openAchievements);
   ui.titleNote = E(inner, "", { fontSize: "16px", color: "var(--note)", textAlign: "center", minHeight: "20px" });
-  E(root, "", { position: "absolute", right: "26px", bottom: "18px", fontSize: "16px", color: "var(--dim)", textShadow: "0 1px 3px #000" }, VERSION);
+  E(inner, "", { flex: "1" });
+  // タグライン (パネルの下端。上に細いティールの線)
+  E(inner, "", { height: "1px", flex: "none", background: "rgba(63,208,201,0.25)" });
+  E(inner, "", { fontSize: "19px", color: "var(--dim)", textAlign: "center", flex: "none" }, "惑星管理・工場建設シミュレーション");
+  E(root, "", { position: "absolute", right: "24px", bottom: "12px", fontSize: "16px", color: "var(--dim)", textShadow: "0 1px 3px #000" }, VERSION);
 
   // スロット選択
   const { scrim, box } = overlay(root, 360, 90, 1200, 900, I.slots, "");
@@ -691,8 +773,8 @@ function buildTitle() {
 /** オーバーレイ: 暗幕 + 切り込みパネル + 見出し。 */
 function overlay(parent, x, y, w, h, icon, title) {
   const scrim = E(parent, "scrim hidden");
-  const p = panel(scrim, x, y, w, h, 24);
-  p.style.background = "rgba(6,18,30,0.92)";
+  const p = panel(scrim, x, y, w, h, 18, { rel: true, accent: 42 });
+  p.style.background = "rgba(8,22,36,0.90)";
   const box = E(p, "ovl");
   E(box, null, null, `<h2>${icon}<span>${esc(title)}</span></h2>`);
   return { scrim, box, panel: p };
@@ -880,30 +962,33 @@ const PALETTE = [["採掘機", "Miner"], ["精錬炉", "Smelter"], ["加工機",
 function buildGame() {
   const root = E(stage, "scr hidden"); ui.game = root;
   ui.gameBg = E(root, "scr");
-  // ---- ヘッダー (実装の右カラム上端の2行: 「惑星工場長 — 惑星名」と「Cr ★ 開拓データ」)
-  const hd = panel(root, 16, 14, 1888, 80, 14);
-  const hl = E(hd, "row", { position: "absolute", inset: "0", padding: "0 28px", gap: "16px" });
-  E(hl, "", { width: "46px", height: "46px", display: "flex" }, I.planet);
-  ui.planetText = E(hl, "", { fontSize: "34px", fontWeight: 900, letterSpacing: ".04em" });
+  // ---- ヘッダー (全幅の1本。左に惑星のアイコン・「惑星工場長」| 惑星名、右にクレジット・星のかけら・開拓データ)
+  const hd = panel(root, 12, 12, 1896, 64, 12, { accent: 16 });
+  const hl = E(hd, "row", { position: "absolute", inset: "0", padding: "0 18px", gap: "12px" });
+  E(hl, "", { width: "44px", height: "44px", display: "flex", flex: "none" }, I.planet);
+  E(hl, "", { fontSize: "30px", fontWeight: 900, color: "var(--orange)", letterSpacing: "2px", whiteSpace: "nowrap" }, "惑星工場長");
+  E(hl, "", { width: "2px", height: "36px", background: "rgba(63,208,201,0.8)", flex: "none" });
+  ui.planetText = E(hl, "", { fontSize: "24px", fontWeight: 800, color: "var(--teal2)", whiteSpace: "nowrap" });
   E(hl, "", { flex: "1" });
-  const chip = icon => { const c = E(hl, "row card", { gap: "10px", padding: "6px 18px", height: "54px" }, `<span style="width:30px;height:30px;display:flex">${icon}</span>`); return E(c, "num", { fontSize: "26px" }); };
-  ui.crText = chip(I.coin); ui.crText.style.color = "var(--orange2)";
-  ui.starText = chip(I.star); ui.starText.style.color = "#ffd77a";
-  ui.dataText = chip(I.data); ui.dataText.style.color = "var(--teal2)";
+  const chip = color => E(hl, "chip card", { color });
+  ui.crText = chip("var(--orange2)");
+  ui.starText = chip("#ffd67a");
+  ui.dataText = chip("var(--teal2)");
 
-  // ---- 左カラム: 資源 & 生産レーン
-  const L = panel(root, 16, 108, 460, 958);
-  const lc = E(L, "col", { position: "absolute", inset: "0", padding: "24px 20px 22px", gap: "10px" });
-  E(lc, "phead", null, `${I.box}<span>資源 & 生産レーン</span>`);
+  // ---- 左カラム: 資源リスト (上端はヘッダーの下 = 実装の ColumnTop 84)
+  const L = panel(root, 12, 84, 445, 0, 18, { bottom: 12, accent: 42 });
+  const lc = E(L, "col", { position: "absolute", inset: "0", padding: "18px 16px 16px", gap: "8px" });
+  E(lc, "phead", null, `<span style="width:30px;height:30px;display:flex">${resIcon("IronOre")}</span><span>資源リスト</span>`);
   const keep = E(lc, "row", { gap: "10px", flex: "none" });
   ui.keepLabel = E(keep, "", { flex: "1", fontSize: "16px", color: "var(--dim)" });
   const KEEPS = [50, 100, 500, 1000];
   Btn(keep, "残量変更", () => { S.keepDefault = KEEPS[(KEEPS.indexOf(S.keepDefault) + 1) % KEEPS.length]; refreshResources(); }, { font: 16, style: { width: "150px", height: "34px" } });
-  ui.resList = E(lc, "scroll col", { flex: "1", gap: "6px", paddingRight: "4px" });
+  ui.resList = E(lc, "scroll col", { flex: "1", gap: "8px", paddingRight: "4px" });
 
-  // ---- 中央カラム: グリッド / パレット / 選択中のマス / 操作チップ / チュートリアルの吹き出し
-  const Cn = panel(root, 492, 108, 936, 958);
-  ui.center = E(Cn, "col", { position: "absolute", inset: "0", padding: "22px 24px 22px", gap: "10px" });
+  // ---- 中央カラム: 見出し「工場グリッド」 / グリッド / パレット / 選択中のマス / 操作チップ / チュートリアルの吹き出し
+  const Cn = panel(root, 480, 84, 925, 0, 18, { bottom: 12, accent: 42 });
+  ui.center = E(Cn, "col", { position: "absolute", inset: "0", padding: "18px 24px 22px", gap: "10px" });
+  E(ui.center, "phead", { marginRight: "100px" }, `<span style="width:30px;height:30px;display:flex">${facIcon("Belt")}</span><span>工場グリッド</span>`);
   ui.fxToggle = Btn(Cn, "演出 ON", () => setFx(!game.fx), { font: 14, style: { position: "absolute", right: "14px", top: "14px", width: "92px", height: "32px", zIndex: 6 } });
   ui.gridWrap = E(ui.center, "", { position: "relative", flex: "1", minHeight: "0" });
   ui.gridEl = E(ui.gridWrap, "", { position: "absolute", inset: "0" });
@@ -924,29 +1009,30 @@ function buildGame() {
   ui.bubbleText = E(ui.bubble, "", { flex: "1", fontSize: "17px", lineHeight: "1.38", fontWeight: 600 });
   ui.bubbleAck = Btn(ui.bubble, "わかった", onBubbleAck, { cls: "teal", font: 18, style: { width: "130px", height: "56px" } });
 
-  // ---- 右カラム (実装の並び: 船の完成度と内訳・目標・アップグレード・脱出・一括整備・ごほうびゲージ・装飾品・バージョン・設定/実績/タイトル)
-  const Rt = panel(root, 1444, 108, 460, 958);
-  const rc = E(Rt, "col", { position: "absolute", inset: "0", padding: "24px 22px 22px", gap: "12px" });
-  const dp = E(rc, "card col", { padding: "14px 18px", gap: "8px", flex: "none" });
+  // ---- 右カラム「ステータス」 (実装の並び: 出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出する → アップグレード → 一括整備 → 装飾品 → バージョン・設定/実績/タイトル)
+  const Rt = panel(root, 1428, 84, 480, 0, 18, { bottom: 12, accent: 42 });
+  const rc = E(Rt, "col", { position: "absolute", inset: "0", padding: "18px 18px 16px", gap: "8px" });
+  E(rc, "phead", null, `<span style="width:30px;height:30px;display:flex">${resIcon("RocketPart")}</span><span>ステータス</span>`);
+  ui.shipCard = E(rc, "card col", { padding: "10px 14px", gap: "1px", flex: "none", fontSize: "17px", lineHeight: "1.3" });
+  const dp = E(rc, "card col", { padding: "10px 14px", gap: "6px", flex: "none" });
   const dr = E(dp, "row", { justifyContent: "space-between", alignItems: "flex-end" });
-  E(dr, "", { fontSize: "21px", color: "var(--teal2)", fontWeight: 800 }, "船の完成度");
-  ui.devPct = E(dr, "num", { fontSize: "54px", lineHeight: "1", color: "#fff", textShadow: "0 0 20px rgba(63,208,201,0.5)" });
-  ui.devBar = E(dp, "bar", { height: "20px" }, `<i style="background:linear-gradient(90deg,var(--teal),#9fd08a,var(--orange))"></i>`).firstChild;
-  ui.devLines = E(dp, "col", { gap: "2px", fontSize: "16px" });
-  ui.milestone = E(rc, "", { fontSize: "16px", color: "var(--note)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "clip", flex: "none" });
-  Btn(rc, "↑ アップグレード", openUpgrade, { cls: "teal", font: 21, style: { height: "56px" } });
-  ui.escape = Btn(rc, "脱出する (船の完成で解放)", onEscape, { kind: "solid", font: 22, style: { height: "70px" } });
-  ui.maintAll = Btn(rc, "一括整備", maintainAll, { font: 19, style: { height: "50px" } });
-  ui.rewardBar = E(rc, "bar", { height: "24px", flex: "none", borderColor: "rgba(255,204,77,0.5)" }, `<i style="background:rgba(255,204,77,0.75)"></i><b></b>`);
-  ui.boostBtn = Btn(rc, "", activateBoost, { font: 17, style: { height: "50px", "--edge": "#c8942f", "--fill": "rgba(120,86,26,0.9)" } });
-  Btn(rc, "◆ 装飾品", () => showBanner("装飾品パネル (このプロトタイプでは省略)", 2), { font: 18, style: { height: "50px" } });
-  E(rc, "", { flex: "1" });
+  E(dr, "", { fontSize: "20px", color: "var(--teal2)", fontWeight: 800 }, "船の完成度");
+  ui.devPct = E(dr, "num", { fontSize: "46px", lineHeight: "1", color: "#fff" });
+  ui.devBar = E(dp, "bar", { height: "18px", flex: "none" }, `<i style="background:linear-gradient(90deg,var(--teal),#9ed18a,var(--orange))"></i>`).firstChild;
+  ui.milestone = E(rc, "", { fontSize: "17px", color: "var(--note)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "clip", flex: "none" });
+  ui.rewardBar = E(rc, "bar", { height: "26px", flex: "none", borderColor: "rgba(255,204,77,0.5)" }, `<i style="background:linear-gradient(90deg,rgba(255,176,102,0.85),rgba(255,196,77,0.85))"></i><b style="font-size:15px"></b>`);
+  ui.boostBtn = Btn(rc, "", activateBoost, { cls: "gold", font: 17, style: { height: "44px" } });
+  ui.escape = Btn(rc, "脱出する (船の完成で解放)", onEscape, { kind: "solid", font: 22, style: { height: "56px" } });
+  Btn(rc, "↑ アップグレード", openUpgrade, { cls: "teal", font: 20, style: { height: "48px" } });
+  ui.maintAll = Btn(rc, "一括整備", maintainAll, { font: 18, style: { height: "44px" } });
+  Btn(rc, "◆ 装飾品", () => showBanner("装飾品パネル (このプロトタイプでは省略)", 2), { font: 18, style: { height: "44px" } });
+  E(rc, "", { flex: "1", minHeight: "0" });
   E(rc, "", { textAlign: "right", fontSize: "13px", color: "var(--dim)", flex: "none" }, VERSION);
   const ft = E(rc, "row", { gap: "8px", flex: "none" });
-  const fb = (t, icon, fn, f) => Btn(ft, t, fn, { font: 15, icon, style: { flex: f, height: "46px" } });
-  fb("設定", `<span style="width:22px;height:22px;display:flex">${I.gear}</span>`, openSettings, "1");
-  fb("実績", `<span style="width:22px;height:22px;display:flex">${I.trophy}</span>`, openAchievements, "1");
-  fb("タイトルに戻る", `<span style="width:22px;height:22px;display:flex">${I.door}</span>`, returnToTitle, "1.8");
+  const fb = (t, icon, fn, f) => Btn(ft, t, fn, { font: 15, icon, style: { flex: f, height: "36px" } });
+  fb("設定", `<span style="width:20px;height:20px;display:flex">${I.gear}</span>`, openSettings, "1");
+  fb("実績", `<span style="width:20px;height:20px;display:flex">${I.trophy}</span>`, openAchievements, "1");
+  fb("タイトルに戻る", `<span style="width:20px;height:20px;display:flex">${I.door}</span>`, returnToTitle, "1.8");
 
   // ---- アップグレード
   const { scrim, box } = overlay(root, 300, 40, 1320, 1000, I.up, "アップグレード");
@@ -991,17 +1077,19 @@ function onBubbleAck() {
 
 // ---- ヘッダー・右カラム
 function refreshHud() {
-  ui.planetText.innerHTML = `<span style="color:var(--orange);text-shadow:0 0 18px rgba(255,138,61,0.5)">惑星工場長</span><span style="color:var(--teal2)"> — ${esc(planetName(S.planet))}</span>`;
+  ui.planetText.textContent = planetName(S.planet);
   ui.crText.textContent = `${jp(S.credits)} Cr`;
   ui.starText.textContent = `★${jp(S.stars)}`;
   ui.dataText.textContent = `開拓データ ${jp(S.frontier)}`;
   const dev = Math.min(1, devRate());
-  ui.devPct.innerHTML = `${Math.round(dev * 100)}<span style="font-size:26px">%</span>`;
+  ui.devPct.innerHTML = `${Math.round(dev * 100)}<span style="font-size:25px">%</span>`;
   ui.devBar.style.width = (dev * 100) + "%"; ui.devBar.style.display = dev >= 0.005 ? "" : "none";
-  ui.devLines.innerHTML = shipBreakdown().map(p => {
-    const line = `${p.ex ? "  ＋" : ""}${CAT[p.id].n} ${jp(p.shipped)}/${jp(p.need)}`;
-    return `<div style="color:${p.shipped >= p.need ? "#8FD6CF" : "#B8BFC2"};white-space:pre">${esc(line)}</div>`;
-  }).join("");
+  // 出荷状況 (GameUI.DevelopmentText): 1行目に見出しと製品の出荷数、その下に船の部品の 出荷数/必要数
+  ui.shipCard.innerHTML = `<div style="white-space:nowrap"><b style="color:var(--teal2)">出荷状況</b>&nbsp;&nbsp; <span style="color:var(--dim)">製品の出荷</span> <b class="num">${jp(S.shippedProducts)}</b> 個</div>`
+    + shipBreakdown().map(p => {
+      const line = `${p.ex ? "  ＋" : ""}${CAT[p.id].n} ${jp(p.shipped)}/${jp(p.need)}`;
+      return `<div style="font-size:85%;color:${p.shipped >= p.need ? "#8FD6CF" : "var(--dim)"};white-space:pre">${esc(line)}</div>`;
+    }).join("");
   ui.milestone.textContent = nextLine();
   const can = canEscape();
   ui.escape.classList.toggle("dis", !can);
@@ -1045,10 +1133,11 @@ function refreshResources(force) {
   if (force || !ui.resRows) {
     ui.resList.innerHTML = ""; ui.resRows = {};
     for (const id of IDS) {
-      const row = E(ui.resList, "card row", { gap: "8px", padding: "4px 6px 4px 8px", minHeight: "50px", flex: "none" });
-      E(row, "", { width: "34px", height: "34px", flex: "none", display: "flex" }, resIcon(id));
-      const name = E(row, "", { flex: "1", minWidth: "0", fontSize: "16px", whiteSpace: "nowrap", overflow: "hidden" });
-      const r = { row, name };
+      const row = E(ui.resList, "card rrow");
+      E(row, "", { width: "36px", height: "36px", flex: "none", display: "flex" }, resIcon(id));
+      const name = E(row, "nm", null, `<small>${esc(CAT[id].n)}</small><b></b>`);
+      const rt = E(row, "rt");
+      const r = { row, name, amt: name.querySelector("b"), rt };
       if (CAT[id].t !== 3) {
         Btn(row, "x10", () => sell(id, 10), { font: 13, style: { width: "40px", height: "34px" } });
         Btn(row, "全部", () => sell(id, Infinity, true), { font: 13, style: { width: "46px", height: "34px" } });
@@ -1068,9 +1157,10 @@ function refreshResources(force) {
   });
   for (const id of order) {
     const r = ui.resRows[id], amt = get(id), rate = S.net[id] || 0;
-    const rt = Math.abs(rate) < 0.05 ? "" : rate < -0.01 ? ` <span class="num" style="font-size:15px">(${sgn1(rate)}/s)</span>` : ` <span class="num" style="font-size:15px;color:var(--green);opacity:.85">(${sgn1(rate)}/s)</span>`;
-    r.name.innerHTML = `${esc(CAT[id].n)}  <span class="num" style="font-size:20px">${jp(amt)}</span>${rt}`;
-    r.name.style.color = rate < -0.01 ? "var(--bad)" : "var(--text)";
+    r.amt.textContent = jp(amt);
+    r.amt.style.color = rate < -0.01 ? "var(--bad)" : "var(--text)";
+    r.rt.textContent = Math.abs(rate) < 0.05 ? "" : `${rate < 0 ? "↓" : "↑"}${sgn1(rate)}/s`;
+    r.rt.style.color = rate < 0 ? "var(--bad)" : "var(--green)";
     r.row.classList.toggle("hidden", !(amt > 0 || CAT[id].t === 0));
     if (doSort) ui.resList.appendChild(r.row);
     if (r.auto) { const on = id in S.autoKeep; setLabel(r.auto, on ? "自動ON" : "自動"); r.auto.classList.toggle("teal", on); r.auto.classList.toggle("sel", on); }
@@ -1091,8 +1181,9 @@ function sell(id, n, all) {
 // ---- 中央: グリッド
 function buildGrid() {
   ui.gridEl.innerHTML = ""; ui.cellEls = [];
-  // GameUI.GridCellSize: 枠 (中央カラムの上 70%) に収まる大きさ・最大 120。枠の高さは吹き出しの有無で変えない
-  const n = S.grid, gap = 10, size = Math.min(120, (580 - gap * (n - 1)) / n);
+  // GameUI.GridCellSize: 枠に縦横とも収まる大きさ・最大 120。枠の高さは吹き出しの有無で変えない (舞台の高さが変わったら作り直す)
+  const n = S.grid, gap = 10, avail = Math.max(120, Math.min(ui.gridWrap.clientWidth, ui.gridWrap.clientHeight) || 580);
+  const size = Math.max(24, Math.min(120, (avail - gap * (n - 1)) / n));
   const gw = n * size + gap * (n - 1), ox = 0, oy = 0;
   Object.assign(ui.gridEl.style, { inset: "auto", left: "50%", top: "50%", width: gw + "px", height: gw + "px", transform: "translate(-50%, -50%)" });
   ui.gridEl.appendChild(ui.fxLayer);
@@ -1404,22 +1495,21 @@ document.addEventListener("keydown", ev => {
 // =====================================================================
 const DIFFS = {
   "screen-mockup から変えた点 (実装どおりにした)": [
-    "タイトル: 英字「PLANET FACTORY CHIEF」と下のタグライン・アイコンを外し、実装のサブタイトル「不時着した惑星で工場を築き、帰る船を完成させよう」にした。背景の工場のシルエットと宇宙船は実装の背景に無いので外した。",
-    "ヘッダー: 日目と一時停止ボタンを外し、実装の右カラム上端の2行 (「惑星工場長 — 惑星名」と「Cr ★ 開拓データ」) をここへ移した。",
-    "左カラム: 貯蔵容量を外し、実装の「資源 & 生産レーン」(自動売却の残量・各行の x10 / 全部 / 自動) にした。行は「名前 在庫 (±/秒)」で、減っている資源は赤く上へ寄る。",
+    "タイトル: 英字「PLANET FACTORY CHIEF」とタグラインのアイコンを外し、実装のサブタイトル「不時着した惑星で工場を築き、帰る船を完成させよう」と、パネル下端のタグライン「惑星管理・工場建設シミュレーション」にした。下端の工場のシルエットは実装の UiSkin.FactorySilhouette と同じ形 (宇宙船は無し)。",
+    "ヘッダー: 日目と一時停止ボタンを外し、実装どおり「惑星工場長 | 惑星名」と クレジット・★星のかけら・開拓データ にした。",
+    "左カラム「資源リスト」: 貯蔵容量のバーを外し、実装どおり各行を角丸カード (アイコン・小さな名前・大きな所持数・右に ↑+0.8/s の緑 / ↓-0.4/s の赤) にし、x10 / 全部 / 自動 もカードの中に置いた。減っている資源は赤く上へ寄る。",
     "中央: グリッドを実装どおり 5×5 の正方形にし、ベルトはマスに置く設備にした。盤面は Core の PlanetSetup.InitNewGame の結果 (惑星0 / 惑星2 の鉱脈とポートの位置)。下に建設パレット・選択中のマスの情報・操作チップ (強化・撤去・飾りを付ける・レシピ切替) を置いた。",
     "中央: COMBO バッジと「+24%生産効率」を外した。実装はコンボの数を文字で出さず、数字ポップと粒の色・大きさ・音の高さでだけ示す (採掘量 +10%/10回・最大 +100%)。数字ポップと粒は GameUI.Juice の値 (0.85 秒・46 上昇・段ごとの色と倍率・粒の数/距離/大きさ) にし、モックの光の輪とフラッシュは外した。",
     "中央下のメッセージ帯は、実装のチュートリアルの吹き出し (TutorialDirector の文面 + 進み具合 +「わかった」) にした。知らせ (バナー) は実装どおり中央パネルの上に出る。",
-    "右カラム: 「出荷 3/10 コンテナ」を、船の完成度の内訳 (例: ロケット部品 9000/1.61万、＋耐熱ロケット部品 1200/6912、船体パネル 1.06万/2.30万) にした。「完成まで○分」は外した。",
+    "右カラム「ステータス」: 実装の並び (出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出する → アップグレード → 一括整備 → 装飾品)。「出荷 3/10 コンテナ」は、出荷状況のカード (製品の出荷数と、船の部品の 出荷数/必要数。例: ロケット部品 9000/1.61万、＋耐熱ロケット部品 1200/6912) にした。船の完成度は大きな % とティール→オレンジのバー。「完成まで○分」は外した。",
     "右カラム: ごほうびゲージを実装どおりの表示 (「ごほうびゲージ 62%  (あと 8分)」、遊んでいる時間で貯まる) にし、満タンで「★ ごほうび: ランダムな1マスを5分間 2倍」のボタンが出る。",
-    "右カラム: 「開拓ツリー」ボタンを外し、実装どおり「↑ アップグレード」の中の行にした。目標の行・脱出 (船の完成で解放)・一括整備・◆ 装飾品を実装の並びで置いた。",
+    "右カラム: 「開拓ツリー」ボタンを外し、実装どおり「↑ アップグレード」の中の行にした。",
     "スロット選択: 番号の札と船の完成度のバーを外し、実装の文面 (「スロット1　惑星2 ヴォルカン　船の完成度 45%」+「最終プレイ …　開拓データ 累計 300」・前回のデータ) にした。",
     "実績: 実装どおり解放済みは「★ 名前　解放 日時」、未解放は条件と進み具合 (Achievements.cs の文面)。",
   ],
   "実装とまだ違う点 (近似)": [
-    "見た目 (パネルの切り込み・模様・ボタンの枠・配色・背景) は screen-mockup に合わせたもので、実装の UiSkin (角丸・面取り) と背景画像 (Backgrounds/bg_planet*.png) とは違う。アイコンも SVG の描き直し。フォントはブラウザの日本語フォント。",
-    "ヘッダーは実装に無い。実装では「惑星工場長 — 惑星名」と「Cr ★ 開拓データ」は右カラムの上端にある (中身は同じ文言)。",
-    "左カラムの行は、実装の1つの文字列 (「鉄鉱石  152 (+0.1/s)」) を、名前・在庫・±/秒で太さと色を変えて出している。",
+    "パネル (切り込み・グリッド線と六角模様・ティールの縁とオレンジの角)・ピル型ボタン (役割ごとの塗りと枠)・カードは実装の UiSkin を CSS で近似したもの。背景は実装の背景画像 (Backgrounds/bg_planet*.png) ではなく SVG の描き直し。アイコンも SVG。フォントはブラウザの日本語フォント。",
+    "舞台は Unity の CanvasScaler (幅 1920 に合わせる) と同じく、高さを画面の縦横比に合わせる (21:9 で 約 823)。高さは 760〜1440 に収めている。中央のグリッドの大きさは、パレット・情報・チップ・吹き出しの帯を引いた残り (実装は中央パネルの上 70%) から決めるので、21:9 では実装より少し小さい。",
     "生産は FactorySim.Tick (オンライン) を JS に移したもので 0.25 秒ごとに進む。オフライン・装飾品・装飾品のドロップ・ボトルネックの光・レシピ切替の促しは入れていない。",
     "スロット1 の盤面と数値は Core で回した結果だが、5×5 のまま船の完成度 45% にするための作り物 (実際は拡張しているはずの段階)。スロット2 は惑星0 の始めたばかり (チュートリアル「鉱脈をタップ」の 7/30)。",
     "星のかけら (★+1) の確率は見本として 3% (実装は 0.2%。強化で上がる)。クリティカル 5%・x10、コンボは実装どおり。",
