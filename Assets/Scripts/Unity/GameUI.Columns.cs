@@ -105,7 +105,7 @@ namespace WakuseiKojocho.UnitySide
                 SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(minX, 1), new Vector2(maxX, 1),
                     new Vector2(offL, -(ColumnTop + TutorialBubbleHeight)), new Vector2(offR, -ColumnTop));
 
-            // グリッドの枠の大きさが変わったので、マスの大きさを測り直す (作り直しは次の更新で)
+            // フィールドの窓の大きさが変わったので、ズームの範囲を測り直す (KeepViewportFitted。作り直しは次の更新で)
             Canvas.ForceUpdateCanvases();
             _gridDirty = true;
         }

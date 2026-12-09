@@ -102,7 +102,7 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private void ResetUiForNewGame()
         {
-            if (_painting) FinishPaint(false);
+            ResetFieldView(); // ステージ・ズーム・ピッケルの長押し (GameUI.Field.cs)
             CancelAttach(silent: true);
             CancelBuildMode();
             CancelRemoveArm();

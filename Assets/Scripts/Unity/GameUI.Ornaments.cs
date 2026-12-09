@@ -142,11 +142,9 @@ namespace WakuseiKojocho.UnitySide
         private void NotifyOrnamentFound(Ornament? found, bool fromShipment = false, int cell = -1)
         {
             if (!found.HasValue) return;
-            // 見つけたマス (タップしたマス / 出荷ならつながったポート) を強めに光らせる (演出)
+            // 見つけたマス (掘ったマス / 出荷なら中央のポート) を強めに光らせる (演出。表示中のステージに無ければ光らない)
             if (cell >= 0) GlowStrong(cell, DropGlowColor);
-            else if (fromShipment && State != null)
-                foreach (var kv in State.Facilities)
-                    if (kv.Value.Kind == FacilityKind.Port) GlowStrong(kv.Key, DropGlowColor);
+            else if (fromShipment) GlowStrong(Board.PortCell, DropGlowColor);
             string where = fromShipment ? "出荷の中から" : "";
             Sound(Sfx.Star);
             ShowBanner($"{Glyph.Sparkle} {where}装飾品を見つけた！「{found.Value.Name}」  右の「◆ 装飾品」から設備に付けられる", 5f, important: true);
@@ -188,7 +186,7 @@ namespace WakuseiKojocho.UnitySide
             layout.childForceExpandHeight = false;
             MakeText(_ornamentPanel.transform, "装飾品", 30);
             var desc = MakeText(_ornamentPanel.transform,
-                "マスに1個付けると、そのマスの設備の生産が上がる (隣接ボーナスとは別に掛け算)。付け替え・取り外しは自由。\n" +
+                "マスに1個付けると、そのマスの設備の生産が上がる (ほかの倍率と掛け算)。付け替え・取り外しは自由。\n" +
                 "汎用は全設備に、専用品は対象の設備にだけ付けられて +20% 上乗せ。タップ・出荷・長い放置 (8時間以上) でまれに見つかる", 16);
             desc.color = DimTextColor; // 説明は一歩引かせる (一覧と閉じるボタンを主役に)
             // 一覧はスクロールする (全15種を持つと 21:9 で「閉じる」が画面外に出ていた)。閉じるボタンは一覧の外で常に見える
@@ -485,18 +483,17 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        /// <summary>ツールチップの生産レートの内訳 (基本 x 隣接 x 装飾品 x ブースト)。掛かっている倍率だけ並べる。</summary>
-        private static string RateBreakdown(GameState s, int cell, PlacedFacility f, double adjacencyBonus)
+        /// <summary>ツールチップの生産レートの内訳 (基本 x 装飾品 x ブースト)。掛かっている倍率だけ並べる。</summary>
+        private static string RateBreakdown(GameState s, int cell, PlacedFacility f)
         {
             double baseRate = FactorySim.OutputRate(s, f.Recipe.Value, f.Level);
             double orn = Ornaments.Multiplier(s, cell);
             double boost = PlayBoost.Multiplier(s, cell);
             // 惑星の補正は基本レートに入っているので、取り出して見せる (以前は補正がどこにも出ていなかった)
             double planet = PlanetSetup.PlanetModifier(s.PlanetIndex, f.Recipe.Value);
-            if (adjacencyBonus <= 0 && orn <= 1.0 && boost <= 1.0 && planet == 1.0) return "";
+            if (orn <= 1.0 && boost <= 1.0 && planet == 1.0) return "";
             var sb = new System.Text.StringBuilder($"\n内訳: 基本 {baseRate / planet:0.##}");
             if (planet != 1.0) sb.Append($" × 惑星 x{planet:0.##}");
-            if (adjacencyBonus > 0) sb.Append($" × 隣接 x{1 + adjacencyBonus:0.##}");
             if (orn > 1.0) sb.Append($" × 装飾品 x{orn:0.##}");
             if (boost > 1.0) sb.Append($" × ブースト x{boost:0.#}");
             return sb.ToString();

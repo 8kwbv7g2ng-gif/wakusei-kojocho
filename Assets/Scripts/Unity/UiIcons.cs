@@ -18,6 +18,10 @@ namespace WakuseiKojocho.UnitySide
         public static Sprite Gear() => Get("gear", IsGear);
         public static Sprite Trophy() => Get("trophy", IsTrophy);
         public static Sprite Door() => Get("door", IsDoor);
+        /// <summary>ピッケル (フェーズ2: 掘るボタン。段ごとの色はボタン側で付ける)。</summary>
+        public static Sprite Pickaxe() => Get("pickaxe", IsPickaxe);
+        /// <summary>ドリル (ピッケルの最終段)。</summary>
+        public static Sprite Drill() => Get("drill", IsDrill);
 
         // 座標は中心が (0,0)、y は上向き、範囲はおよそ -32..32
 
@@ -55,6 +59,32 @@ namespace WakuseiKojocho.UnitySide
             bool shaft = x >= -14f && x <= 16f && Mathf.Abs(y) < 4f;
             bool head = x >= 12f && x <= 29f && Mathf.Abs(y) < (29f - x) * 0.8f;
             return (outer && !inner && !gap) || shaft || head;
+        }
+
+        private static bool IsPickaxe(float x, float y)
+        {
+            // 柄: 左下から右上への斜めの棒
+            float u = (x + y) * 0.7071f, v = (y - x) * 0.7071f;
+            bool handle = Mathf.Abs(v) < 3.4f && u > -38f && u < 22f;
+            // 頭: 柄の延長線上 (左下) を中心にした弧。柄の先で太く、両端は細く尖る
+            float dx = x + 7f, dy = y + 7f;
+            float r = Mathf.Sqrt(dx * dx + dy * dy);
+            float a = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+            float along = Mathf.Abs(Mathf.DeltaAngle(a, 45f)) / 58f; // 0 = 柄の先、1 = 先端
+            float thick = 6f * (1f - along * along) + 0.6f;
+            bool head = along < 1f && Mathf.Abs(r - 29f) < thick;
+            return handle || head;
+        }
+
+        private static bool IsDrill(float x, float y)
+        {
+            // 本体 (左の箱) + 先細りの刃 (右へ尖る) + 刃の溝
+            bool body = x >= -28f && x <= -6f && Mathf.Abs(y) <= 13f;
+            bool grip = x >= -22f && x <= -12f && y <= -13f && y >= -27f;
+            float half = Mathf.Max(0f, 10f * (1f - (x + 6f) / 34f));
+            bool bit = x > -6f && x < 28f && Mathf.Abs(y) < half;
+            bool groove = bit && Mathf.Abs(Mathf.Repeat(x - y * 0.8f, 9f) - 4.5f) < 1.0f;
+            return body || grip || (bit && !groove);
         }
 
         private static Sprite Get(string key, Func<float, float, bool> inside)

@@ -17,7 +17,10 @@ namespace WakuseiKojocho.UnitySide
     /// コンパイルは通る (#if ENABLE_LEGACY_INPUT_MANAGER)。
     ///
     /// キー割り当て:
-    ///   1〜6 (テンキー可)      パレットの設備を選ぶ (採掘機 / 精錬炉 / 加工機 / 組立機 / ポート / ベルト)
+    ///   1〜4 (テンキー可)      パレットの設備を選ぶ (採掘機 / 精錬炉 / 加工機 / 組立機)。そのステージに切り替わる
+    ///   Q / E                  ステージのタブを左右に切り替える (採掘 / 精錬 / 加工 / 組立)
+    ///   Space                  ピッケルで掘る (押しっぱなしで連続。選んだ鉱脈、無ければ中央に近い鉱脈)
+    ///   マウスホイール         フィールドのズーム (カーソルの位置を中心に)。ドラッグでパン
     ///   Esc                    開いているパネルを閉じる → 配置モード・確認待ち・カーソルを解除 → 終了の確認 (この順で1つ)
     ///                          Android の戻るボタンも Esc として届き、同じ階層に従う (GameUI.Guidance.cs)
     ///   右クリック             配置モード中: 配置モードを解除 / それ以外: 設備マスを撤去 (返金 50%)
@@ -29,11 +32,10 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class GameUI
     {
-        // 数字キー 1〜6 の順 (パレットの並びと同じ)
+        // 数字キー 1〜4 の順 (パレットの並びと同じ。フェーズ2でポートとベルトは外した)
         private static readonly FacilityKind[] PaletteOrder =
         {
-            FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor,
-            FacilityKind.Assembler, FacilityKind.Port, FacilityKind.Belt
+            FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler
         };
 
         private const string CursorFrameName = "CursorFrame";
@@ -90,6 +92,13 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
 
+            // Q / E: ステージの切り替え
+            if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.E))
+            {
+                int i = Array.IndexOf(StageOrder, _stage) + (Input.GetKeyDown(KeyCode.E) ? 1 : -1);
+                SwitchStage(StageOrder[(i + StageOrder.Length) % StageOrder.Length], true);
+            }
+
             // カーソル移動 (押した瞬間に1マス、押しっぱなしで連続)
             int dx = 0, dy = 0;
             if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) dx = -1;
@@ -116,7 +125,7 @@ namespace WakuseiKojocho.UnitySide
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
             {
                 if (!_cursorVisible) MoveCursor(s, 0, 0); // まだカーソルが無ければ出すだけ
-                else OnCellTapped(s.CellIndex(_cursorX, _cursorY));
+                else OnCellTapped(Board.Cell(_stage, _cursorX, _cursorY));
             }
 #endif
         }
@@ -150,15 +159,16 @@ namespace WakuseiKojocho.UnitySide
             {
                 // 最初の1回はカーソルを出すだけ: 選択中のマスがあればそこ、無ければ中央
                 _cursorVisible = true;
-                if (_selectedCell >= 0)
+                var (x0, y0, size) = Board.Bounds(s, _stage);
+                if (_selectedCell >= 0 && Board.StageOf(_selectedCell) == _stage)
                 {
-                    var (sx, sy) = GameState.CellXY(_selectedCell);
+                    var (sx, sy) = Board.XY(_selectedCell);
                     _cursorX = sx; _cursorY = sy;
                 }
                 else
                 {
-                    _cursorX = s.GridSize / 2;
-                    _cursorY = s.GridSize / 2;
+                    _cursorX = x0 + size / 2;
+                    _cursorY = y0 + size / 2;
                 }
             }
             else
@@ -172,8 +182,9 @@ namespace WakuseiKojocho.UnitySide
 
         private void ClampCursor(GameState s)
         {
-            _cursorX = Mathf.Clamp(_cursorX, 0, s.GridSize - 1);
-            _cursorY = Mathf.Clamp(_cursorY, 0, s.GridSize - 1);
+            var (x0, y0, size) = Board.Bounds(s, _stage);
+            _cursorX = Mathf.Clamp(_cursorX, x0, x0 + size - 1);
+            _cursorY = Mathf.Clamp(_cursorY, y0, y0 + size - 1);
         }
 
         /// <summary>カーソルの枠を付け直す (RefreshSelectionVisuals から呼ぶ)。</summary>
@@ -181,8 +192,8 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
-            if (_cursorVisible) ClampCursor(s); // グリッド拡張・脱出で大きさが変わっても外に出ない
-            int cursorCell = _cursorVisible ? s.CellIndex(_cursorX, _cursorY) : -1;
+            if (_cursorVisible) ClampCursor(s); // 鉱石の解放・脱出で大きさが変わっても外に出ない
+            int cursorCell = _cursorVisible ? Board.Cell(_stage, _cursorX, _cursorY) : -1;
             foreach (var kv in _cells)
                 UiSkin.SetFrame(kv.Value.Button, CursorFrameName, CursorFrameColor, kv.Key == cursorCell, 10, 3, inset: 4f);
         }
@@ -309,20 +320,13 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private string TooltipText(GameState s, int cell, PlacedFacility f)
         {
-            var connected = FactorySim.ConnectedCells(s);
-            bool isConnected = connected.Contains(cell);
             var sb = new StringBuilder();
             string lv = f.Kind != FacilityKind.Belt && f.Kind != FacilityKind.Port ? $" Lv{f.Level}" : "";
             sb.Append("<b>").Append(KindName(f.Kind)).Append(lv).Append("</b>");
 
             if (!f.Recipe.HasValue)
             {
-                if (f.Kind == FacilityKind.Port) sb.Append("\n製品を自動で出荷する");
-                else
-                {
-                    sb.Append("\n設備とポートをつなぐ");
-                    sb.Append(isConnected ? "\nポートに接続中" : "\n<color=#E8A090>ポートに繋がっていない</color>");
-                }
+                sb.Append("\n(旧セーブの残り。撤去できる)");
                 return sb.ToString();
             }
 
@@ -341,20 +345,16 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
 
-            double bonus = FactorySim.AdjacencyBonus(s, cell, connected);
-            // Tick と同じ式 (Core に一本化): 隣接ボーナス・装飾品・プレイ時間ブーストを含む
-            double full = FactorySim.OutputRate(s, def.Id, f.Level, bonus, FactorySim.CellMultiplier(s, cell));
-            bool running = f.Stall != StallReason.NotConnected && f.Stall != StallReason.WrongVein;
+            // Tick と同じ式 (Core に一本化): 装飾品・プレイ時間ブーストを含む (フェーズ2で隣接ボーナスは廃止)
+            double full = FactorySim.OutputRate(s, def.Id, f.Level, FactorySim.CellMultiplier(s, cell));
+            bool running = f.Stall != StallReason.WrongVein;
             double now = running ? full * f.Utilization : 0;
             sb.Append($"\n生産: 約 {now:0.##} 個/秒  (フル稼働 {full:0.##})");
-            sb.Append(RateBreakdown(s, cell, f, bonus));
+            sb.Append(RateBreakdown(s, cell, f));
 
             sb.Append($"\n稼働率 {f.Utilization * 100:F0}%");
             switch (f.Stall)
             {
-                case StallReason.NotConnected:
-                    sb.Append("  <color=#E8A090>停止: ポートに繋がっていない</color>");
-                    break;
                 case StallReason.WrongVein:
                     sb.Append("  <color=#E8A090>停止: 鉱脈の上にない</color>");
                     break;
@@ -379,7 +379,6 @@ namespace WakuseiKojocho.UnitySide
                 sb.Append($"\n{Glyph.Help}手伝い中 x{FactorySim.HelpMultiplier(s, f):0.#}  あと{Mathf.Ceil((float)f.HelpSecondsLeft)}秒");
             if (f.MaintainedSecondsLeft > 0)
                 sb.Append($"\n整備 あと {FormatDuration(f.MaintainedSecondsLeft)}");
-            if (bonus > 0) sb.Append($"\n隣接ボーナス +{bonus * 100:F0}%");
             var orn = Ornaments.AttachedAt(s, cell);
             if (orn.HasValue)
             {

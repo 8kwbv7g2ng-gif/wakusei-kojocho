@@ -1,0 +1,674 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using WakuseiKojocho.Core;
+
+namespace WakuseiKojocho.UnitySide
+{
+    /// <summary>
+    /// フェーズ2の中央カラム: ステージのタブ・フィールドのズーム/パン・ピッケルのボタン・鉱石の解放の演出。GameUI の続き (partial)。
+    ///
+    /// 操作 (スマホ・PC 共通):
+    /// - ドラッグでパン。動かした量が EventSystem のドラッグのしきい値 (端末の dpi から決める) を超えたらドラッグになり、
+    ///   そのマスのタップ (クリック) は EventSystem が取り消すので、タップ・選択と二重には動かない
+    /// - 2本指のピンチ、またはマウスホイールでズーム (指・カーソルの位置を中心に)
+    /// - ステージは上のタブで切り替える。ステージごとにズームと位置を覚えておく
+    /// - ピッケルのボタン: 押した瞬間に1回振り、押しっぱなしで毎秒「振る速さ」回 (Core の PickaxeSwing)。PC は Space でも
+    /// </summary>
+    public sealed partial class GameUI
+    {
+        /// <summary>マスの基準の一辺 (ズーム 1 のとき)。</summary>
+        private const float FieldCellSize = 80f;
+        /// <summary>採掘場を開いたときに横 (または縦) に見えるマスの数。</summary>
+        private const int FieldDefaultCells = 11;
+        /// <summary>一番寄ったときに見えるマスの数。</summary>
+        private const int FieldMinCells = 4;
+        private const float WheelZoomStep = 1.12f;
+
+        private static readonly Stage[] StageOrder = { Stage.Mining, Stage.Smelting, Stage.Processing, Stage.Assembly };
+
+        private Stage _stage = Stage.Mining;
+        private RectTransform _viewport;
+        private float _zoom = 1f;
+        private Vector2 _pan;
+        private bool _viewInitialized;
+        private readonly Dictionary<Stage, (float zoom, Vector2 pan)> _stageViews = new Dictionary<Stage, (float, Vector2)>();
+        private readonly Dictionary<Stage, Button> _stageTabs = new Dictionary<Stage, Button>();
+        private readonly Dictionary<Stage, TextMeshProUGUI> _stageTabLabels = new Dictionary<Stage, TextMeshProUGUI>();
+        private Vector2 _dragLast;
+        private bool _dragging;
+        private float _pinchLast = -1f;
+
+        private Button _pickaxeButton;
+        private Image _pickaxeIcon;
+        private TextMeshProUGUI _pickaxeLabel;
+        private readonly TapSystem.PickaxeSwing _swing = new TapSystem.PickaxeSwing();
+        private bool _pickaxeHeld;
+
+        // 解放の演出: 前回見た解放数と惑星 (増えたら新しいリングを光らせる)
+        private int _oresSeen = -1;
+        private int _planetSeen = -1;
+        private readonly List<int> _pendingRingGlow = new List<int>();
+
+        // ---------------- 作る ----------------
+
+        /// <summary>中央カラムの上端: ステージのタブ (採掘 / 精錬 / 加工 / 組立)。</summary>
+        private void BuildStageTabs(Transform center)
+        {
+            var row = new GameObject("StageTabs");
+            row.transform.SetParent(center, false);
+            var hl = row.AddComponent<HorizontalLayoutGroup>();
+            hl.spacing = 8;
+            hl.childForceExpandHeight = false;
+            hl.childForceExpandWidth = true;
+            hl.childAlignment = TextAnchor.MiddleLeft;
+            SetAnchors((RectTransform)row.transform, new Vector2(0, 1), new Vector2(1, 1),
+                new Vector2(PanelPad, -(PanelPad + 40)), new Vector2(-(PanelPad + 96), -PanelPad));
+            foreach (var st in StageOrder)
+            {
+                var captured = st;
+                var btn = MakeButton(row.transform, Board.StageName(st), CellColor, () => SwitchStage(captured, true), 18, 40);
+                AttachIcon(btn, IconLibrary.Facility(Board.KindFor(st)), 28);
+                _stageTabs[st] = btn;
+                _stageTabLabels[st] = btn.GetComponentInChildren<TextMeshProUGUI>();
+            }
+        }
+
+        /// <summary>
+        /// フィールドの窓 (はみ出しを切る) と、その中で動かす中身 (マスの GridLayoutGroup)。中身の大きさは固定のマスの大きさで決め、
+        /// 拡大・位置は localScale と anchoredPosition だけで動かす (レイアウトの再計算をしない)。
+        /// </summary>
+        private RectTransform BuildFieldViewport(Transform center, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            var vpGo = new GameObject("FieldViewport", typeof(RectTransform));
+            vpGo.transform.SetParent(center, false);
+            _viewport = (RectTransform)vpGo.transform;
+            SetAnchors(_viewport, anchorMin, anchorMax, offsetMin, offsetMax);
+            // 空いたところのドラッグ・ホイールも受けるための透明な面
+            var hit = vpGo.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            vpGo.AddComponent<RectMask2D>();
+            var input = vpGo.AddComponent<FieldViewportInput>();
+            input.Began = OnFieldDragBegin;
+            input.Moved = OnFieldDrag;
+            input.Ended = OnFieldDragEnd;
+            input.Scrolled = OnFieldScroll;
+
+            var gridGo = new GameObject("Grid", typeof(RectTransform));
+            gridGo.transform.SetParent(_viewport, false);
+            var rt = (RectTransform)gridGo.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            var layout = gridGo.AddComponent<GridLayoutGroup>();
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.spacing = new Vector2(GridSpacing, GridSpacing);
+            layout.padding = new RectOffset(GridPad, GridPad, GridPad, GridPad);
+            layout.cellSize = new Vector2(FieldCellSize, FieldCellSize);
+            layout.childAlignment = TextAnchor.UpperLeft;
+            _gridRoot = gridGo.transform;
+
+            // ドラッグとタップの切り分け: 指の太さを考えて、しきい値を dpi から決める (既定の 10px は高 dpi の端末で小さすぎる)
+            var es = EventSystem.current;
+            if (es != null)
+            {
+                float dpi = Screen.dpi > 1f ? Screen.dpi : 96f;
+                es.pixelDragThreshold = Mathf.Max(10, Mathf.RoundToInt(dpi * 0.07f));
+            }
+            return _viewport;
+        }
+
+        /// <summary>ピッケルのボタン (フィールドの右下に重ねる)。押した瞬間と押しっぱなしで振る。</summary>
+        private void BuildPickaxeButton(Transform center)
+        {
+            _pickaxeButton = MakeButton(center, "", AccentTeal, () => { }, 15, 112);
+            _pickaxeButton.onClick.RemoveAllListeners(); // 振るのは押した瞬間 (離したときのクリック音も鳴らさない)
+            var rt = (RectTransform)_pickaxeButton.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(_viewport.anchorMax.x, _viewport.anchorMin.y);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.sizeDelta = new Vector2(124f, 112f);
+            rt.anchoredPosition = new Vector2(_viewport.offsetMax.x - 10f, _viewport.offsetMin.y + 10f);
+            _pickaxeButton.GetComponent<LayoutElement>().ignoreLayout = true;
+            _pickaxeIcon = MakeImage(_pickaxeButton.transform, "PickaxeIcon", UiIcons.Pickaxe(), Color.white,
+                new Vector2(0.18f, 0.34f), new Vector2(0.82f, 0.95f));
+            _pickaxeLabel = _pickaxeButton.GetComponentInChildren<TextMeshProUGUI>();
+            var lrt = (RectTransform)_pickaxeLabel.transform;
+            lrt.anchorMin = new Vector2(0f, 0f);
+            lrt.anchorMax = new Vector2(1f, 0.34f);
+            _pickaxeLabel.enableAutoSizing = true;
+            _pickaxeLabel.fontSizeMin = 10;
+            _pickaxeLabel.fontSizeMax = 15;
+            var hold = _pickaxeButton.gameObject.AddComponent<HoldRelay>();
+            hold.Down = () => PressPickaxe(fromKey: false);
+            hold.Up = ReleasePickaxe;
+        }
+
+        // ---------------- ステージ ----------------
+
+        /// <summary>表示するステージを切り替える。fromTab なら案内も出す。</summary>
+        private void SwitchStage(Stage stage, bool fromTab)
+        {
+            if (_stage == stage && _viewInitialized) return;
+            SaveStageView();
+            _stage = stage;
+            _selectedCell = Board.StageOf(_selectedCell) == stage ? _selectedCell : -1;
+            _cursorVisible = false;
+            if (_buildMode && Board.StageFor(_paletteKind) != stage)
+            {
+                // 別のステージの設備を選んだままなら、そのステージの設備に持ち替える
+                _paletteKind = Board.KindFor(stage);
+            }
+            _gridDirty = true;
+            RebuildGrid();
+            if (fromTab && State != null) ShowBanner(StageHint(State, stage), 2.5f);
+            RefreshInfo();
+        }
+
+        private static string StageHint(GameState s, Stage stage)
+        {
+            int n = Board.CountOn(s, stage);
+            switch (stage)
+            {
+                case Stage.Mining:
+                    return $"採掘場: 鉱脈を選んでピッケルで掘る / 採掘機を鉱脈に置く (中央は出荷ポート)";
+                case Stage.Smelting:
+                    return $"精錬: 掘った資源から素材を作る ({n}/{Board.StageSize * Board.StageSize} マス使用)。資源は在庫から自動で流れる";
+                case Stage.Processing:
+                    return $"加工: 素材から部品を作る ({n}/{Board.StageSize * Board.StageSize} マス使用)";
+                default:
+                    return $"組立: 部品から製品・船の部品を作る ({n}/{Board.StageSize * Board.StageSize} マス使用)";
+            }
+        }
+
+        /// <summary>タブの見た目: 選んでいるステージ、止まっている設備のあるステージに印。チュートリアルの「精錬」は光らせる。</summary>
+        private void RefreshStageTabs(GameState s)
+        {
+            KeepViewportFitted();
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+            foreach (var st in StageOrder)
+            {
+                if (!_stageTabs.TryGetValue(st, out var btn)) continue;
+                bool sel = st == _stage;
+                Tint(btn, sel ? AccentTeal : CellColor);
+                UiSkin.SetSelected(btn, sel);
+                int stalled = 0, total = 0;
+                foreach (var kv in s.Facilities)
+                {
+                    if (Board.StageOf(kv.Key) != st || !kv.Value.Recipe.HasValue) continue;
+                    total++;
+                    if (kv.Value.Stall != StallReason.None) stalled++;
+                }
+                string label = Board.StageName(st) + (total > 0 ? $" {total}" : "") + (stalled > 0 ? $" {Glyph.Warn}" : "");
+                SetTextIfChanged(_stageTabLabels[st], label);
+                bool guide = st == Stage.Smelting && s.TutorialStep == TutorialStep.FirstSmelt && _stage != Stage.Smelting;
+                UiSkin.SetFrame(btn, TutorialVeinFrameName, TutorialVeinColor, guide, 10, 4, inset: 1f);
+                if (guide) PulseFrame(btn, pulse);
+            }
+        }
+
+        // ---------------- ズームとパン ----------------
+
+        /// <summary>今のステージの中身の大きさ (ズーム 1)。</summary>
+        private Vector2 FieldContentSize(int size)
+        {
+            float side = GridPad * 2 + size * FieldCellSize + (size - 1) * GridSpacing;
+            return new Vector2(side, side);
+        }
+
+        private Vector2 ViewportSize()
+        {
+            var r = _viewport != null ? _viewport.rect.size : Vector2.zero;
+            // 起動直後でまだ大きさが決まっていないときは基準解像度 (1920x1080) での大きさ
+            if (r.x < 1f || r.y < 1f) r = new Vector2(0.49f * 1920f - 2f * ColumnGap, 0.66f * (1080f - ColumnTop - EdgeGap));
+            return r;
+        }
+
+        /// <summary>ズームの範囲: 全体が入る倍率 〜 FieldMinCells マスが見える倍率。</summary>
+        private (float min, float max) ZoomRange(int size)
+        {
+            var vp = ViewportSize();
+            var content = FieldContentSize(size);
+            float fit = Mathf.Min(vp.x / content.x, vp.y / content.y);
+            float close = Mathf.Min(vp.x, vp.y) / (FieldMinCells * (FieldCellSize + GridSpacing));
+            float min = Mathf.Min(fit, 1f);
+            return (min, Mathf.Max(min, close));
+        }
+
+        private float DefaultZoom(Stage stage, int size)
+        {
+            var (min, max) = ZoomRange(size);
+            if (stage != Stage.Mining) return min; // 8×8 のステージは全体が見える大きさで開く
+            var vp = ViewportSize();
+            int cells = Mathf.Min(size, FieldDefaultCells);
+            float z = Mathf.Min(vp.x, vp.y) / (cells * (FieldCellSize + GridSpacing) + GridPad * 2);
+            return Mathf.Clamp(z, min, max);
+        }
+
+        private void SaveStageView() => _stageViews[_stage] = (_zoom, _pan);
+
+        private Vector2 _laidOutViewport;
+        private readonly HashSet<Stage> _touchedStages = new HashSet<Stage>();
+
+        /// <summary>
+        /// 窓の大きさが変わったとき (起動直後に大きさが決まった・画面の回転・カラムの折りたたみ): まだ動かしていないステージは
+        /// 既定のズームを取り直し、動かしたステージは範囲に収め直す。
+        /// </summary>
+        private void KeepViewportFitted()
+        {
+            if (_viewport == null || !_viewInitialized) return;
+            var size = _viewport.rect.size;
+            if (size.x < 1f || (Mathf.Approximately(size.x, _laidOutViewport.x) && Mathf.Approximately(size.y, _laidOutViewport.y))) return;
+            _laidOutViewport = size;
+            int side = CurrentFieldSize();
+            if (!_touchedStages.Contains(_stage))
+            {
+                _zoom = DefaultZoom(_stage, side);
+                _pan = Vector2.zero;
+            }
+            ApplyFieldTransform(side);
+            SaveStageView();
+        }
+
+        private static void PulseFrame(Button btn, float pulse)
+        {
+            var frame = btn.transform.Find(TutorialVeinFrameName);
+            var img = frame != null ? frame.GetComponent<Image>() : null;
+            if (img != null) img.color = new Color(TutorialVeinColor.r, TutorialVeinColor.g, TutorialVeinColor.b, 0.35f + 0.65f * pulse);
+        }
+
+        /// <summary>遊ぶデータが変わったとき: 採掘場から、既定のズームで開き直す。</summary>
+        private void ResetFieldView()
+        {
+            ReleasePickaxe();
+            _stageViews.Clear();
+            _touchedStages.Clear();
+            _stage = Stage.Mining;
+            _viewInitialized = false;
+            _oresSeen = -1;
+            _pendingRingGlow.Clear();
+            _gridDirty = true;
+        }
+
+        /// <summary>RebuildGrid から: 中身の大きさを決め、覚えておいたズームと位置を戻す (無ければ既定)。</summary>
+        private void LayoutFieldContent(GameState s, int size)
+        {
+            var rt = (RectTransform)_gridRoot;
+            rt.sizeDelta = FieldContentSize(size);
+            // 同じステージの作り直し (設置・撤去など) はいまのズームと位置のまま。ステージを替えたら覚えておいた値に戻す
+            if (!_viewInitialized || _laidOutStage != _stage)
+            {
+                if (_stageViews.TryGetValue(_stage, out var v)) { _zoom = v.zoom; _pan = v.pan; }
+                else { _zoom = DefaultZoom(_stage, size); _pan = Vector2.zero; }
+            }
+            _laidOutStage = _stage;
+            _viewInitialized = true;
+            ApplyFieldTransform(size);
+        }
+
+        private Stage _laidOutStage;
+
+        private int CurrentFieldSize()
+        {
+            var s = State;
+            return s == null ? Board.StageSize : Board.Bounds(s, _stage).size;
+        }
+
+        private void ApplyFieldTransform(int size)
+        {
+            if (_gridRoot == null) return;
+            var (min, max) = ZoomRange(size);
+            _zoom = Mathf.Clamp(_zoom, min, max);
+            var vp = ViewportSize();
+            var content = FieldContentSize(size) * _zoom;
+            float lx = Mathf.Max(0f, (content.x - vp.x) * 0.5f);
+            float ly = Mathf.Max(0f, (content.y - vp.y) * 0.5f);
+            _pan = new Vector2(Mathf.Clamp(_pan.x, -lx, lx), Mathf.Clamp(_pan.y, -ly, ly));
+            var rt = (RectTransform)_gridRoot;
+            rt.localScale = new Vector3(_zoom, _zoom, 1f);
+            rt.anchoredPosition = _pan;
+        }
+
+        /// <summary>窓の中の点 (窓の中心が原点) を中心に、倍率を factor 倍する。</summary>
+        private void ZoomAt(Vector2 localPoint, float factor)
+        {
+            int size = CurrentFieldSize();
+            var (min, max) = ZoomRange(size);
+            float next = Mathf.Clamp(_zoom * factor, min, max);
+            if (Mathf.Approximately(next, _zoom)) return;
+            _pan = localPoint - (localPoint - _pan) * (next / _zoom);
+            _zoom = next;
+            ApplyFieldTransform(size);
+        }
+
+        private bool ScreenToViewport(Vector2 screen, Camera cam, out Vector2 local)
+        {
+            local = Vector2.zero;
+            if (_viewport == null) return false;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_viewport, screen, cam, out var p)) return false;
+            // pivot 基準の座標を、窓の中心が原点の座標にする
+            var r = _viewport.rect;
+            local = p - r.center;
+            return true;
+        }
+
+        private void OnFieldDragBegin(PointerEventData e)
+        {
+            _dragging = ScreenToViewport(e.position, e.pressEventCamera, out _dragLast);
+        }
+
+        private void OnFieldDrag(PointerEventData e)
+        {
+            if (!_dragging || _pinchLast > 0f) return; // ピンチ中はパンしない
+            if (!ScreenToViewport(e.position, e.pressEventCamera, out var p)) return;
+            _pan += p - _dragLast;
+            _dragLast = p;
+            _touchedStages.Add(_stage);
+            ApplyFieldTransform(CurrentFieldSize());
+        }
+
+        private void OnFieldDragEnd(PointerEventData e)
+        {
+            _dragging = false;
+            SaveStageView();
+        }
+
+        private void OnFieldScroll(PointerEventData e)
+        {
+            if (Mathf.Abs(e.scrollDelta.y) < 0.01f) return;
+            if (!ScreenToViewport(e.position, e.enterEventCamera, out var p)) p = Vector2.zero;
+            ZoomAt(p, Mathf.Pow(WheelZoomStep, Mathf.Clamp(e.scrollDelta.y, -3f, 3f)));
+            _touchedStages.Add(_stage);
+            SaveStageView();
+        }
+
+        /// <summary>毎フレーム: 2本指のピンチ (旧 Input Manager のタッチ)。</summary>
+        private void HandlePinch()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (_viewport == null || Input.touchCount < 2 || IsModalOpen())
+            {
+                if (_pinchLast > 0f) SaveStageView();
+                _pinchLast = -1f;
+                return;
+            }
+            var a = Input.GetTouch(0).position;
+            var b = Input.GetTouch(1).position;
+            float dist = Vector2.Distance(a, b);
+            var cam = _canvas != null && _canvas.renderMode != RenderMode.ScreenSpaceOverlay ? _canvas.worldCamera : null;
+            if (!ScreenToViewport((a + b) * 0.5f, cam, out var mid)) return;
+            if (_pinchLast > 0f && dist > 1f) { ZoomAt(mid, dist / _pinchLast); _touchedStages.Add(_stage); }
+            _pinchLast = dist;
+            _dragging = false; // ピンチの後に残った1本指でパンが跳ねないように
+#endif
+        }
+
+        // ---------------- ピッケル ----------------
+
+        /// <summary>ピッケルで掘る対象: 選んでいる鉱脈 (採掘機が載っていてもよい)。</summary>
+        private int PickaxeTarget(GameState s)
+            => _selectedCell >= 0 && Board.StageOf(_selectedCell) == Stage.Mining && s.Veins.ContainsKey(_selectedCell) ? _selectedCell : -1;
+
+        private void PressPickaxe(bool fromKey)
+        {
+            var s = State;
+            if (s == null || IsModalOpen()) return;
+            if (_stage != Stage.Mining) SwitchStage(Stage.Mining, false);
+            if (PickaxeTarget(s) < 0)
+            {
+                // まだ鉱脈を選んでいなければ、空いている鉱脈を自動で選ぶ (最初の1振りで止まらないように)
+                int auto = FirstVein(s);
+                if (auto < 0)
+                {
+                    ShowBanner("掘れる鉱脈がない", 2f);
+                    Sound(Sfx.Fail);
+                    return;
+                }
+                _selectedCell = auto;
+                RefreshInfo();
+                RefreshSelectionVisuals();
+            }
+            _pickaxeHeld = true;
+            if (_swing.Press(TapSystem.PickaxeLevel(s))) SwingPickaxe(s);
+        }
+
+        private void ReleasePickaxe()
+        {
+            _pickaxeHeld = false;
+            _swing.Release();
+        }
+
+        /// <summary>チュートリアルで光らせる鉱脈: 設備の無い鉄鉱石の鉱脈のうち中央に近いもの (文面の「光っている鉱脈」を1つにする)。</summary>
+        private static int TutorialVeinCell(GameState s)
+        {
+            int best = -1, bestRing = int.MaxValue;
+            foreach (var kv in s.Veins)
+            {
+                if (kv.Value != ResourceId.IronOre || s.Facilities.ContainsKey(kv.Key)) continue;
+                var (x, y) = Board.XY(kv.Key);
+                int ring = Board.Ring(x, y);
+                if (ring < bestRing || (ring == bestRing && kv.Key < best)) { best = kv.Key; bestRing = ring; }
+            }
+            return best;
+        }
+
+        /// <summary>空いている鉱脈 (無ければ採掘機の載った鉱脈) のうち、中央に近いもの。</summary>
+        private static int FirstVein(GameState s)
+        {
+            int best = -1, bestKey = int.MaxValue;
+            foreach (var kv in s.Veins)
+            {
+                var (x, y) = Board.XY(kv.Key);
+                int key = Board.Ring(x, y) * 4 + (s.Facilities.ContainsKey(kv.Key) ? 1000 : 0);
+                if (key < bestKey || (key == bestKey && kv.Key < best)) { best = kv.Key; bestKey = key; }
+            }
+            return best;
+        }
+
+        /// <summary>1回振る: 掘る・数字・粒・音・装飾品の抽選 (フェーズ1の手触りのまま)。</summary>
+        private void SwingPickaxe(GameState s)
+        {
+            int cell = PickaxeTarget(s);
+            if (cell < 0) return;
+            var tap = TapSystem.TapMine(s, s.Veins[cell]);
+            PopTap(cell, tap);
+            PlayTapSound(tap);
+            NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
+            PunchPickaxeButton();
+        }
+
+        private float _pickaxePunch;
+
+        private void PunchPickaxeButton() => _pickaxePunch = 1f;
+
+        /// <summary>毎フレーム: 押しっぱなしの連続振り・ボタンの見た目。</summary>
+        private void UpdatePickaxe(GameState s)
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (!IsModalOpen())
+            {
+                if (Input.GetKeyDown(KeyCode.Space)) PressPickaxe(fromKey: true);
+                if (Input.GetKeyUp(KeyCode.Space)) ReleasePickaxe();
+            }
+#endif
+            int level = TapSystem.PickaxeLevel(s);
+            int n = _swing.Tick(level, Time.deltaTime);
+            if (_pickaxeHeld && IsModalOpen()) ReleasePickaxe();
+            for (int i = 0; i < n; i++) SwingPickaxe(s);
+
+            if (_pickaxeButton == null) return;
+            _pickaxePunch = Mathf.Max(0f, _pickaxePunch - Time.deltaTime * 6f);
+            float sc = 1f - 0.08f * _pickaxePunch;
+            _pickaxeButton.transform.localScale = new Vector3(sc, sc, 1f);
+            if (_pickaxeIcon != null)
+                _pickaxeIcon.rectTransform.localRotation = Quaternion.Euler(0, 0, 28f * _pickaxePunch);
+        }
+
+        /// <summary>0.25 秒ごと: ピッケルの名前・絵・色 (段で変わる)。</summary>
+        private void RefreshPickaxeButton(GameState s)
+        {
+            if (_pickaxeButton == null) return;
+            int level = TapSystem.PickaxeLevel(s);
+            bool drill = level >= TapSystem.PickaxeMaxLevel;
+            var sprite = drill ? UiIcons.Drill() : UiIcons.Pickaxe();
+            if (_pickaxeIcon.sprite != sprite) _pickaxeIcon.sprite = sprite;
+            _pickaxeIcon.color = PickaxeColor(level);
+            SetTextIfChanged(_pickaxeLabel, $"{TapSystem.PickaxeName(level)}\n{NumFormat.Jp(TapSystem.TapPower(s))}個 / {TapSystem.PickaxeSwingsPerSecond(level):0.##}回/秒");
+            // チュートリアル「ピッケルで掘ろう」: ボタンを光る枠で示す
+            bool guide = s.TutorialStep == TutorialStep.TapVein;
+            UiSkin.SetFrame(_pickaxeButton, TutorialVeinFrameName, TutorialVeinColor, guide, 12, 4, inset: 1f);
+            if (guide) PulseFrame(_pickaxeButton, 0.5f + 0.5f * Mathf.Sin(Time.time * 6f));
+        }
+
+        /// <summary>段ごとの色 (石 → 銅 → 鉄 → 鋼 → チタン → 合金 → ドリル)。</summary>
+        internal static Color PickaxeColor(int level) => level switch
+        {
+            0 => new Color(0.70f, 0.68f, 0.64f),
+            1 => new Color(0.92f, 0.58f, 0.36f),
+            2 => new Color(0.80f, 0.82f, 0.86f),
+            3 => new Color(0.62f, 0.74f, 0.86f),
+            4 => new Color(0.78f, 0.90f, 0.98f),
+            5 => new Color(1.00f, 0.84f, 0.42f),
+            _ => new Color(0.55f, 0.98f, 0.90f)
+        };
+
+        // ---------------- 鉱石の解放の演出 ----------------
+
+        /// <summary>
+        /// 0.25 秒ごと: 解放数が増えていたら (アップグレードで買った・読み込んだ) 新しいリングの鉱脈を光らせ、
+        /// 採掘場を少し引いて広がった外周が見えるようにする。脱出・読み込み直後は演出しない。
+        /// </summary>
+        private void CheckFieldGrowth(GameState s)
+        {
+            if (_planetSeen != s.PlanetIndex || _oresSeen < 0 || s.OresUnlocked < _oresSeen)
+            {
+                _planetSeen = s.PlanetIndex;
+                _oresSeen = s.OresUnlocked;
+                return;
+            }
+            if (s.OresUnlocked == _oresSeen) return;
+            int from = _oresSeen;
+            _oresSeen = s.OresUnlocked;
+            _pendingRingGlow.Clear();
+            int ring = (Board.FieldSize(s) - 1) / 2;
+            foreach (var kv in s.Veins)
+            {
+                var (x, y) = Board.XY(kv.Key);
+                if (Board.Ring(x, y) > (Board.FieldSize(from) - 1) / 2 && Board.Ring(x, y) <= ring) _pendingRingGlow.Add(kv.Key);
+            }
+            // 広がった分を見せるため、採掘場を少し引く (一番引いた倍率までに収める)
+            float shrink = (float)Board.FieldSize(from) / Board.FieldSize(s);
+            if (_stage == Stage.Mining)
+            {
+                _zoom *= shrink;
+                SaveStageView();
+                _gridDirty = true;
+            }
+            else
+            {
+                if (_stageViews.TryGetValue(Stage.Mining, out var v)) _stageViews[Stage.Mining] = (v.zoom * shrink, v.pan);
+                SwitchStage(Stage.Mining, false);
+            }
+        }
+
+        /// <summary>作り直したマスに、解放で出た鉱脈の光を付ける (RebuildGrid の後)。</summary>
+        private void FlushRingGlow()
+        {
+            if (_pendingRingGlow.Count == 0 || _stage != Stage.Mining) return;
+            foreach (int cell in _pendingRingGlow) GlowStrong(cell, new Color(1f, 0.92f, 0.55f));
+            _pendingRingGlow.Clear();
+        }
+
+        // ---------------- アップグレードの行 ----------------
+
+        private void AddFieldUpgradeRows(GameState s)
+        {
+            int lv = TapSystem.PickaxeLevel(s);
+            if (TapSystem.CanUpgradePickaxe(s))
+            {
+                double cost = TapSystem.TapPowerCost(s.TapPowerLevel);
+                AddUpgradeRow($"ピッケル: {TapSystem.PickaxeName(lv)} → {TapSystem.PickaxeName(lv + 1)} — 1振り {NumFormat.Jp(1 + TapSystem.TapPowerPerLevel * lv)} → {NumFormat.Jp(1 + TapSystem.TapPowerPerLevel * (lv + 1))} 個、" +
+                              $"毎秒 {TapSystem.PickaxeSwingsPerSecond(lv):0.##} → {TapSystem.PickaxeSwingsPerSecond(lv + 1):0.##} 回",
+                    $"{NumFormat.Jp(cost)} Cr", s.Credits >= cost, () => TapSystem.TryUpgradePickaxe(s));
+            }
+            else AddUpgradeRow($"ピッケル: {TapSystem.PickaxeName(lv)} (最高の段)", "MAX", false, () => { });
+
+            var next = OreUnlock.Next(s);
+            if (next.HasValue)
+            {
+                double cost = OreUnlock.NextCost(s);
+                int size = Board.FieldSize(s), nextSize = Board.FieldSize(s.OresUnlocked + 1);
+                AddUpgradeRow($"鉱石の解放: {ResourceCatalog.All[next.Value].Name} — 採掘場が {size}×{size} → {nextSize}×{nextSize} に広がり、外周に鉱脈が {OreUnlock.VeinsPerUnlock} つ出る ({s.OresUnlocked}/{OreUnlock.Order.Length} 種)",
+                    $"{NumFormat.Jp(cost)} Cr", s.Credits >= cost,
+                    () =>
+                    {
+                        if (!OreUnlock.TryUnlockNext(s)) return;
+                        ShowBanner($"{Glyph.Sparkle} {ResourceCatalog.All[next.Value].Name}を解放した！ 採掘場の外周に新しい鉱脈が出た", 3f, important: true);
+                        CheckFieldGrowth(s);
+                    });
+            }
+            else AddUpgradeRow($"鉱石の解放: 全 {OreUnlock.Order.Length} 種を解放済み", "MAX", false, () => { });
+
+            double portCost = FactorySim.PortUpgradeCost(s.PortLevel);
+            AddUpgradeRow($"出荷ポートの強化 Lv{s.PortLevel} — 出荷 毎秒 {FactorySim.ShipRatePerSecond(s):0.##} → {0.5 * (s.PortLevel + 2):0.##} 個",
+                $"{NumFormat.Jp(portCost)} Cr", s.Credits >= portCost, () => FactorySim.TryUpgradePort(s));
+        }
+
+        /// <summary>中央のポートを選んだときの一言。</summary>
+        private static string PortInfoText(GameState s)
+            => $"出荷ポート Lv{s.PortLevel}: 製品・船の部品を毎秒 {FactorySim.ShipRatePerSecond(s):0.##} 個出荷  /  強化 {NumFormat.Jp(FactorySim.PortUpgradeCost(s.PortLevel))} Cr (アップグレードから)";
+
+        /// <summary>鉱脈を選んだときの一言。</summary>
+        private string VeinInfoText(GameState s, int cell)
+        {
+            var ore = s.Veins[cell];
+            string name = ResourceCatalog.All[ore].Name;
+            int lv = TapSystem.PickaxeLevel(s);
+            string pick = $"右下の「{TapSystem.PickaxeName(lv)}」で掘る (押しっぱなしで連続)";
+            if (s.Facilities.ContainsKey(cell)) return $"{name}の鉱脈 (採掘機あり): {pick}";
+            double cost = Placement.Cost(s, cell, FacilityKind.Miner);
+            return $"{name}の鉱脈: {pick}  /  採掘機を置ける ({(cost <= 0 ? "無料" : NumFormat.Jp(cost) + " Cr")})";
+        }
+    }
+
+    /// <summary>フィールドの窓のドラッグ・ホイールを GameUI へ渡すだけの部品。</summary>
+    internal sealed class FieldViewportInput : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IScrollHandler
+    {
+        public Action<PointerEventData> Began;
+        public Action<PointerEventData> Moved;
+        public Action<PointerEventData> Ended;
+        public Action<PointerEventData> Scrolled;
+
+        public void OnBeginDrag(PointerEventData eventData) => Began?.Invoke(eventData);
+        public void OnDrag(PointerEventData eventData) => Moved?.Invoke(eventData);
+        public void OnEndDrag(PointerEventData eventData) => Ended?.Invoke(eventData);
+        public void OnScroll(PointerEventData eventData) => Scrolled?.Invoke(eventData);
+    }
+
+    /// <summary>押した・離した (指が外へ出た) を GameUI へ渡すだけの部品 (ピッケルのボタン)。</summary>
+    internal sealed class HoldRelay : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+    {
+        public Action Down;
+        public Action Up;
+        private bool _down;
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (eventData.button != PointerEventData.InputButton.Left) return;
+            _down = true;
+            Down?.Invoke();
+        }
+
+        public void OnPointerUp(PointerEventData eventData) => Release();
+        public void OnPointerExit(PointerEventData eventData) => Release();
+        private void OnDisable() => Release();
+
+        private void Release()
+        {
+            if (!_down) return;
+            _down = false;
+            Up?.Invoke();
+        }
+    }
+}

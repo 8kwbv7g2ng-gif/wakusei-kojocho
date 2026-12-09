@@ -9,7 +9,7 @@ namespace WakuseiKojocho.Core
     /// <summary>
     /// 装飾品の種類 = レア度 x 対象 (汎用 / 採掘機用 / 精錬炉用 / 加工機用 / 組立機用)。全15種。
     /// グリッドの1マスに1個まで装着でき、そのマスの設備の生産レートに (1 + 効果量) を掛ける
-    /// (隣接ボーナスとは別枠の乗算)。セーブには Code (0..14) で持つ。
+    /// (フェーズ2で隣接ボーナスは廃止)。セーブには Code (0..14) で持つ。
     /// </summary>
     public readonly struct Ornament : IEquatable<Ornament>
     {
