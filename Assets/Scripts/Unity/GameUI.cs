@@ -600,6 +600,7 @@ namespace WakuseiKojocho.UnitySide
 
             // 左カラム: 資源リスト
             var left = MakePanel(root, PanelColor);
+            _leftColumn = left;
             SetAnchors((RectTransform)left.transform, new Vector2(0, 0), new Vector2(0.24f, 1), new Vector2(EdgeGap, EdgeGap), new Vector2(-ColumnGap, -ColumnTop));
             UiSkin.StylePanel(left, PanelColor, SidePanelAlpha);
             MakeHeading(left.transform, IconLibrary.Resource(ResourceId.IronOre), "資源リスト");
@@ -621,6 +622,7 @@ namespace WakuseiKojocho.UnitySide
 
             // 中央カラム: 工場グリッド
             var center = MakePanel(root, PanelColor);
+            _centerColumn = center;
             SetAnchors((RectTransform)center.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 1), new Vector2(ColumnGap, EdgeGap), new Vector2(-ColumnGap, -ColumnTop));
             UiSkin.StylePanel(center, PanelColor, CenterPanelAlpha);
             // 見出し (右上の「演出 ON/OFF」のボタンと重ならないよう、線は手前で止める)
@@ -675,6 +677,7 @@ namespace WakuseiKojocho.UnitySide
             // 右カラム: ステータス。モックの流れ (出荷状況 → 船の完成度 → 次の目標 → ごほうびゲージ → 脱出 → アップグレード) に並べ、
             // 一括整備・装飾品はその下、バージョンと設定・実績・タイトルに戻るは下端
             var right = MakePanel(root, PanelColor);
+            _rightColumn = right;
             SetAnchors((RectTransform)right.transform, new Vector2(0.75f, 0), new Vector2(1, 1), new Vector2(ColumnGap, EdgeGap), new Vector2(-EdgeGap, -ColumnTop));
             UiSkin.StylePanel(right, PanelColor, SidePanelAlpha);
             var rightLayout = right.AddComponent<VerticalLayoutGroup>();
@@ -763,9 +766,12 @@ namespace WakuseiKojocho.UnitySide
             _upgradeList = MakeScrollList(_upgradePanel.transform, 9, out _upgradeScroll); // 行の間 (変更前 6)
             _upgradePanel.SetActive(false);
 
-            // チュートリアルの吹き出し (下部)
+            // チュートリアルの吹き出し (ヘッダーの下の上部帯。中央カラムの上に重ねる)。
+            // グリッドやパレットを塞がないよう、吹き出しはタップを素通しにし、「わかった」だけを押せるようにする (末尾で設定)。
+            // 横位置は中央カラムに合わせて ApplyColumnLayout が決める (GameUI.Columns.cs)
             _tutorialBubble = MakePanel(root, new Color(0.98f, 0.85f, 0.55f));
-            SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0.25f, 0), new Vector2(0.74f, 0.10f), new Vector2(ColumnGap, EdgeGap), new Vector2(-ColumnGap, -4));
+            SetAnchors((RectTransform)_tutorialBubble.transform, new Vector2(0.25f, 1), new Vector2(0.74f, 1),
+                new Vector2(ColumnGap, -(ColumnTop + TutorialBubbleHeight)), new Vector2(-ColumnGap, -ColumnTop));
             UiSkin.StylePanel(_tutorialBubble, new Color(0.98f, 0.85f, 0.55f), 1f);
             _tutorialText = MakeText(_tutorialBubble.transform, "", 20);
             _tutorialText.color = new Color(0.15f, 0.12f, 0.08f);
@@ -783,6 +789,9 @@ namespace WakuseiKojocho.UnitySide
             }, 18);
             SetAnchors((RectTransform)_tutorialAckButton.transform, new Vector2(0.82f, 0.15f), new Vector2(0.98f, 0.85f), Vector2.zero, Vector2.zero);
             _tutorialAckLabel = _tutorialAckButton.GetComponentInChildren<TextMeshProUGUI>();
+            MakeTapThrough(_tutorialBubble, _tutorialAckButton.transform);
+            // 左右カラムの折りたたみ (▽/△)。開閉の状態は PlayerPrefs に持つ (GameUI.Columns.cs)
+            BuildColumnToggles(root);
 
             // 不在中レポート (オーバーレイ)
             _reportPanel = MakePanel(root, PanelColor);
@@ -1841,8 +1850,12 @@ namespace WakuseiKojocho.UnitySide
             if (_maintainAllButton != null)
                 _maintainAllButton.gameObject.SetActive(s.TotalPartsProduced >= FactorySim.AssemblerUnlockParts);
             _escapeButton.interactable = can;
+            // 「脱出する」は船の完成度 100% (脱出できる) になってから出す。確認中 (2段階目) は出したまま。
+            // 非表示の間は右カラムのレイアウトが詰める
+            bool showEscape = can || Time.time <= _escapeArmUntil;
+            if (_escapeButton.gameObject.activeSelf != showEscape) _escapeButton.gameObject.SetActive(showEscape);
             if (Time.time > _escapeArmUntil) // 確認メッセージ表示中は上書きしない
-                _escapeLabel.text = can ? $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})" : "脱出する (船の完成で解放)";
+                _escapeLabel.text = $"脱出する (開拓データ +{NumFormat.Jp(FactorySim.EscapeGainPreview(s))})";
         }
 
         /// <summary>

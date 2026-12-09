@@ -26,7 +26,7 @@ namespace WakuseiKojocho.UnitySide
         public const string FallbackFontPath = "Fonts/MPLUSRounded1c-Regular";
 
         /// <summary>UI が使う記号。起動時にアトラスへ先に入れておく。</summary>
-        public const string UiSymbols = "！≫↑★◆←→＋—";
+        public const string UiSymbols = "！≫↑★◆←→＋—▽△";
 
         // 動的アセットの作り方。サンプリング 64pt・余白 6 (約 1 割) で、2048 角のアトラス 1 枚に 700 字ほど入る。
         // あふれたら 2 枚目以降のアトラスを足す (multi atlas)。
