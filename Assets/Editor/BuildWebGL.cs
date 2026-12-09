@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -90,6 +93,8 @@ namespace WakuseiKojocho.EditorTools
         /// <summary>
         /// TMP Essential Resources を取り込む (CI のまっさらなプロジェクトには無い)。
         /// Unity 6 では TMP は com.unity.ugui に入っていて、取り込み用の unitypackage もそこにある。
+        /// AssetDatabase.ImportPackage はバッチモードでは非同期で、取り込み完了前に存在確認へ
+        /// 進んでしまい CI で失敗した (2026-12-09) ため、unitypackage を自前で展開する。
         /// </summary>
         private static bool EnsureTmpEssentials()
         {
@@ -107,7 +112,15 @@ namespace WakuseiKojocho.EditorTools
             }
 
             Debug.Log("[BuildWebGL] TMP Essential Resources を取り込む: " + package);
-            AssetDatabase.ImportPackage(package, false);
+            try
+            {
+                ExtractUnityPackage(package);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[BuildWebGL] TMP Essential Resources の展開に失敗: " + ex);
+                return false;
+            }
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             if (!File.Exists(TmpSettingsPath))
@@ -124,6 +137,108 @@ namespace WakuseiKojocho.EditorTools
             if (info == null || string.IsNullOrEmpty(info.resolvedPath) || !Directory.Exists(info.resolvedPath)) return null;
             return Directory.GetFiles(info.resolvedPath, "TMP Essential Resources.unitypackage", SearchOption.AllDirectories)
                 .FirstOrDefault();
+        }
+
+        /// <summary>
+        /// .unitypackage (gzip された tar) を自前で展開する。
+        /// 中身は GUID フォルダごとに asset / asset.meta / pathname (旧形式は pathname.txt) が入っていて、
+        /// pathname の1行目が展開先パス。フォルダのエントリは asset を持たない。
+        /// </summary>
+        private static void ExtractUnityPackage(string packagePath)
+        {
+            byte[] tar;
+            using (var fs = File.OpenRead(packagePath))
+            using (var gz = new GZipStream(fs, CompressionMode.Decompress))
+            using (var ms = new MemoryStream())
+            {
+                gz.CopyTo(ms);
+                tar = ms.ToArray();
+            }
+
+            var entries = new Dictionary<string, TmpPackageEntry>();
+            int offset = 0;
+            while (offset + 512 <= tar.Length)
+            {
+                if (IsZeroBlock(tar, offset)) break;
+
+                string name = ReadTarString(tar, offset, 100);
+                string prefix = ReadTarString(tar, offset + 345, 155);
+                if (!string.IsNullOrEmpty(prefix)) name = prefix + "/" + name;
+
+                if ((tar[offset + 124] & 0x80) != 0)
+                    throw new InvalidDataException("tar のサイズが base-256 形式で未対応: " + name);
+                string sizeText = ReadTarString(tar, offset + 124, 12).Trim();
+                long size = string.IsNullOrEmpty(sizeText) ? 0 : Convert.ToInt64(sizeText, 8);
+
+                int dataStart = offset + 512;
+                var data = new byte[(int)size];
+                Buffer.BlockCopy(tar, dataStart, data, 0, (int)size);
+                offset = dataStart + (int)((size + 511) / 512 * 512);
+
+                string[] parts = name.Split('/');
+                if (parts.Length != 2) continue;
+                TmpPackageEntry entry;
+                if (!entries.TryGetValue(parts[0], out entry))
+                {
+                    entry = new TmpPackageEntry();
+                    entries[parts[0]] = entry;
+                }
+                switch (parts[1])
+                {
+                    case "pathname":
+                    case "pathname.txt":
+                        entry.Pathname = Encoding.UTF8.GetString(data).Split('\n')[0].Trim();
+                        break;
+                    case "asset":
+                        entry.Asset = data;
+                        break;
+                    case "asset.meta":
+                        entry.Meta = data;
+                        break;
+                }
+            }
+
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            int written = 0;
+            foreach (var entry in entries.Values)
+            {
+                if (string.IsNullOrEmpty(entry.Pathname)) continue;
+                string dest = Path.GetFullPath(Path.Combine(projectRoot,
+                    entry.Pathname.Replace('/', Path.DirectorySeparatorChar)));
+                if (!dest.StartsWith(projectRoot)) continue; // プロジェクト外への書き出し防止
+                if (entry.Asset != null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    File.WriteAllBytes(dest, entry.Asset);
+                    written++;
+                }
+                else
+                {
+                    Directory.CreateDirectory(dest);
+                }
+                if (entry.Meta != null) File.WriteAllBytes(dest + ".meta", entry.Meta);
+            }
+            Debug.Log("[BuildWebGL] TMP Essential Resources を展開した (" + written + " ファイル)");
+        }
+
+        private sealed class TmpPackageEntry
+        {
+            public string Pathname;
+            public byte[] Asset;
+            public byte[] Meta;
+        }
+
+        private static bool IsZeroBlock(byte[] buf, int offset)
+        {
+            for (int i = 0; i < 512; i++) if (buf[offset + i] != 0) return false;
+            return true;
+        }
+
+        private static string ReadTarString(byte[] buf, int offset, int maxLength)
+        {
+            int len = 0;
+            while (len < maxLength && buf[offset + len] != 0) len++;
+            return Encoding.UTF8.GetString(buf, offset, len);
         }
 
         /// <summary>
