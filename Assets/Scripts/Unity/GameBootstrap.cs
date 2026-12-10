@@ -62,6 +62,14 @@ namespace WakuseiKojocho.UnitySide
 
         private void Awake()
         {
+            // 新核の縦切り (試作): URL に ?core=2 のときだけ、旧核の代わりに縦切りの画面を出す (LineEntry)。
+            // 旧核のセーブ・プロフィールには触らない (縦切りは別のファイルに保存する)
+            if (LineEntry.Requested)
+            {
+                LineGame.Attach(gameObject);
+                enabled = false;
+                return;
+            }
             // スロット化する前の save.json をスロット1へ (一度だけ)。調査用の写しだけを移したときは知らせない
             MigratedLegacy = SaveSystem.MigrateLegacySave() && SaveSystem.HasData(1);
             Profile = ProfileStore.Load();

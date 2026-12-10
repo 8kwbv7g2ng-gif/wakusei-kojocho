@@ -34,6 +34,14 @@ jobs:
             echo "::warning file=Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json::コミット済みの fixture が balance_sim.py と一致しません。python3 Tools/parity_scenario.py で作り直してコミットしてください (テストは作り直した値で実行します)"
           fi
 
+      # 新核 (縦切り) も同じく Tools/line_sim.py から期待値を作り直す
+      - name: Regenerate line parity fixture from line_sim.py
+        run: |
+          python3 Tools/line_sim.py --parity > Tests/WakuseiKojocho.Core.Tests/Fixtures/line_parity_expected.json
+          if ! git diff --quiet -- Tests/WakuseiKojocho.Core.Tests/Fixtures/line_parity_expected.json; then
+            echo "::warning file=Tests/WakuseiKojocho.Core.Tests/Fixtures/line_parity_expected.json::コミット済みの fixture が line_sim.py と一致しません。python3 Tools/line_sim.py --parity で作り直してコミットしてください (テストは作り直した値で実行します)"
+          fi
+
       - name: Build Core (netstandard2.1, C# 9)
         run: dotnet build Core/WakuseiKojocho.Core.csproj -c Release
 

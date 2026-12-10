@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using WakuseiKojocho.Core.Line;
+using Xunit;
+
+namespace WakuseiKojocho.Core.Tests
+{
+    /// <summary>
+    /// 新核の C# (Core/Line) と Tools/line_sim.py の照合。Fixtures/line_parity_expected.json は
+    /// python3 Tools/line_sim.py --parity が作る (CI はテスト前に作り直す)。同じ手順 (買う・マージ・ツリー) を再生して、結果を比べる。
+    /// </summary>
+    public class LineParityTests
+    {
+        public static IEnumerable<object[]> Scenarios()
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(FixturePath()));
+            foreach (var sc in doc.RootElement.GetProperty("scenarios").EnumerateArray())
+                yield return new object[] { sc.GetProperty("name").GetString() };
+        }
+
+        private static string FixturePath()
+            => Path.Combine(AppContext.BaseDirectory, "Fixtures", "line_parity_expected.json");
+
+        [Theory]
+        [MemberData(nameof(Scenarios))]
+        public void CoreMatchesLineSim(string name)
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(FixturePath()));
+            JsonElement sc = default;
+            foreach (var e in doc.RootElement.GetProperty("scenarios").EnumerateArray())
+                if (e.GetProperty("name").GetString() == name) sc = e;
+
+            var s = LineState.NewGame();
+            s.Credits = sc.GetProperty("credits").GetDouble();
+            double dt = sc.GetProperty("dt").GetDouble();
+            int steps = sc.GetProperty("steps").GetInt32();
+            var actions = new List<(int at, string kind, string arg)>();
+            foreach (var a in sc.GetProperty("actions").EnumerateArray())
+                actions.Add((a.GetProperty("at").GetInt32(), a.GetProperty("kind").GetString(), a.GetProperty("arg").GetString()));
+
+            var ok = new List<bool>();
+            for (int i = 0; i < steps; i++)
+            {
+                foreach (var (at, kind, arg) in actions)
+                {
+                    if (at != i) continue;
+                    ok.Add(kind switch
+                    {
+                        "buy" => LineShop.TryBuy(s, Enum.Parse<LineStageId>(arg)),
+                        "merge" => LineShop.TryMerge(s, Enum.Parse<LineStageId>(arg)) > 0,
+                        _ => LineTree.TryBuy(s, arg)
+                    });
+                }
+                LineSim.Tick(s, dt);
+            }
+
+            var exp = sc.GetProperty("expected");
+            Near(exp.GetProperty("credits").GetDouble(), s.Credits, "credits");
+            Near(exp.GetProperty("shipped").GetDouble(), s.Shipped, "shipped");
+            Near(exp.GetProperty("earned").GetDouble(), s.Earned, "earned");
+            foreach (var b in exp.GetProperty("buffer").EnumerateObject())
+                Near(b.Value.GetDouble(), s.Stock(Enum.Parse<ResourceId>(b.Name)), "buffer " + b.Name);
+            foreach (var u in exp.GetProperty("units").EnumerateObject())
+            {
+                var want = new List<int>();
+                foreach (var t in u.Value.EnumerateArray()) want.Add(t.GetInt32());
+                Assert.Equal(want, LineShop.Tiers(s, Enum.Parse<LineStageId>(u.Name)));
+            }
+            var wantOk = new List<bool>();
+            foreach (var o in exp.GetProperty("ok").EnumerateArray()) wantOk.Add(o.GetBoolean());
+            Assert.Equal(wantOk, ok);
+            Assert.Equal(exp.GetProperty("bottleneck").GetString(), LineAnalysis.Bottleneck(s).ToString());
+        }
+
+        private static void Near(double expected, double actual, string what)
+        {
+            double tol = 1e-6 * Math.Max(1.0, Math.Abs(expected));
+            Assert.True(Math.Abs(expected - actual) <= tol, $"{what}: 期待 {expected} / 実際 {actual}");
+        }
+    }
+}

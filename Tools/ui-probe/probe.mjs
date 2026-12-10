@@ -20,7 +20,8 @@
 // 最後に `node probe.mjs report <dir>` で結果をまとめる。待ちは決まった秒数でなく、ゲームのフレームで数える。
 //  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
 //  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指) /
-//                  portrait (縦画面の表示) / early (起動直後のタップ)。既定は全部
+//                  portrait (縦画面の表示) / early (起動直後のタップ) /
+//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ)。既定は core2 以外の全部
 //  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
 //  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
 //  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
@@ -579,6 +580,63 @@ async function earlyCheck(browser, view, errors) {
   return out;
 }
 
+/**
+ * 新核の縦切り (?core=2) の画面。途中の状態 (core2demo=1、保存しない) で撮り、大きさを測り、
+ * 「鉄板のマージ」「精錬の買う」ボタンを実際にタップして、ゲームが受けたか (段位・台数が変わったか) を見る。
+ */
+async function core2Check(page, view, out) {
+  const t0 = Date.now();
+  await page.goto(BASE + '?touchprobe=1&core=2&core2demo=1' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 240000, polling: 200 });
+  out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
+  await frames(page, 3);
+  const r = { taps: [] };
+  await shot(page, view, 'core2-line');
+  let f = await full(page);
+  const rect = await canvasRect(page);
+  out.layout['core2-line'] = measureLayout(f, rect);
+  // ボタンを押して確かめる (押した所と反応した工程が合っているか)
+  const press = async (stage, label, check) => {
+    const f2 = await full(page);
+    const b = f2.buttons.find((x) => x.stage === stage && x.n.startsWith(label));
+    if (!b) { r.taps.push({ stage, label, ok: false, why: 'ボタンが無い' }); return; }
+    const p = toCss(rect, f2.screen, (b.r[0] + b.r[2]) / 2, (b.r[1] + b.r[3]) / 2);
+    const before = await probeState(page);
+    await tap(page, view, p);
+    await frames(page, 2);
+    const after = await probeState(page);
+    r.taps.push({ stage, label, ok: check(before, after), hit: b.hit, before: before.units[stage], after: after.units[stage] });
+  };
+  await press('Plate', 'マージ', (a, b) => b.merges === a.merges + 1);
+  await cmd(page, 'rich', 3);
+  await press('Smelt', '買う', (a, b) => b.units.Smelt.length === a.units.Smelt.length + 1);
+  await cmd(page, 'tree:open', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-tree');
+  out.layout['core2-tree'] = measureLayout(await full(page), rect);
+  await cmd(page, 'tree:close;complete', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-complete');
+  out.layout['core2-complete'] = measureLayout(await full(page), rect);
+  r.bottleneck = (await probeState(page)).bottleneck;
+  out.core2 = r;
+}
+
+/** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
+async function runCore2(browser, view, errors, out) {
+  const { context, page } = await openPage(browser, view, errors);
+  const boot = out.bootSeconds;
+  try {
+    checkDeadline('新核の縦切り');
+    await core2Check(page, view, out);
+  } catch (e) {
+    out.failure = (out.failure ? out.failure + ' / ' : '') + 'core2: ' + String(e).slice(0, 300);
+    try { await shot(page, view, 'core2-failure'); } catch { /* 撮れなくても続ける */ }
+  }
+  if (boot !== undefined) out.bootSeconds = Math.max(boot, out.bootSeconds ?? 0);
+  await context.close();
+}
+
 const MAIN_PARTS = ['screens', 'touch', 'pinch'];
 
 async function runView(browser, view) {
@@ -586,6 +644,7 @@ async function runView(browser, view) {
   const parts = [...PARTS];
   const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
   const t0 = Date.now();
+  if (PARTS.has('core2')) await runCore2(browser, view, errors, out);
   if (MAIN_PARTS.some((x) => PARTS.has(x))) await runMain(browser, view, errors, out, t0);
   for (const [part, fn] of [['portrait', portraitCheck], ['early', earlyCheck]]) {
     if (!PARTS.has(part)) continue;
@@ -690,7 +749,7 @@ function mergeByView(parts) {
     m.errors.push(...(r.errors || []));
     m.touch.push(...(r.touch || []));
     Object.assign(m.layout, r.layout || {});
-    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich', 'portrait', 'early']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
+    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich', 'portrait', 'early', 'core2']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
     if (r.bootSeconds !== undefined) m.bootSeconds = m.bootSeconds === undefined ? r.bootSeconds : Math.max(m.bootSeconds, r.bootSeconds);
     if (r.failure) m.failure = (m.failure ? m.failure + ' / ' : '') + `${r.job || ''} ${r.failure}`.trim();
   }
@@ -733,6 +792,16 @@ function summaryMarkdown(results, parts) {
           `${p.hiddenInLandscape ? 'はい' : 'いいえ'} / ${p.shownAgain ? 'はい' : 'いいえ'}${p.outsideAgain && p.outsideAgain.length ? ' (外: ' + p.outsideAgain.join(', ') + ')' : ''}`]
         : ['-', '-', '-', '-', '-', '-', '-', '-'];
       lines.push(`| ${r.view} | ${port.join(' | ')} | ${early} |`);
+    }
+  }
+  if (results.some((r) => r.core2)) {
+    lines.push('', '#### 新核の縦切り (?core=2)', '');
+    lines.push('| 端末 | ボタンのタップ (押した工程が反応) | 詰まり (完成表示のとき) |');
+    lines.push('|---|---|---|');
+    for (const r of results) {
+      if (!r.core2) continue;
+      const taps = r.core2.taps.map((x) => `${x.stage} ${x.label}: ${x.ok ? 'OK' : 'NG'}${x.why ? ' ' + x.why : ''} (${JSON.stringify(x.before)}→${JSON.stringify(x.after)})`).join('<br>');
+      lines.push(`| ${r.view} | ${taps} | ${r.core2.bottleneck} |`);
     }
   }
   // 所要時間 (ジョブごと)。準備 = ジョブの始まりからプローブが動き出すまで (成果物の取得・ブラウザの用意)
