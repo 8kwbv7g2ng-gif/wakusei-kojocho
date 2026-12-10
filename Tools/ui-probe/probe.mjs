@@ -553,13 +553,16 @@ async function earlyCheck(browser, view, errors) {
   if (view.touch) {
     scenarios.push({ name: 'rotate', start: portraitSize(view) });
     scenarios.push({ name: 'bar', start: { width: view.width, height: view.height - 50 } });
+    // ホーム画面から開いた (アドレスバーの無い全画面) ものとして縦で起動し、横に回す。iOS の不具合そのものは
+    // Chromium では起きないので、ここで見るのは「ホーム画面用の置き直しが動き、置き直したあともタップがずれない」こと
+    scenarios.push({ name: 'standalone', start: portraitSize(view), query: '&standalonetest=1' });
   }
   for (const sc of scenarios) {
     checkDeadline(`起動直後のタップ ${sc.name}`);
     const { context, page } = await openPage(browser, view, errors, sc.start);
     const r = { name: sc.name, presses: [] };
     try {
-      await boot(page, view);
+      await boot(page, sc.query ? { ...view, query: (view.query || '') + sc.query } : view);
       if (sc.start) {
         await frames(page, 2);
         await page.setViewportSize({ width: view.width, height: view.height });
@@ -569,7 +572,12 @@ async function earlyCheck(browser, view, errors) {
       r.seen = errs.length;
       r.unsupported = r.presses.every((x) => x.unsupported); // 押した位置を出さない古いビルド
       r.maxErr = errs.length ? +Math.max(...errs).toFixed(1) : null;
-      r.vp = await page.evaluate(() => (window.__wkVp ? { resets: window.__wkVp.resets } : null));
+      r.vp = await page.evaluate(() => {
+        const vp = window.__wkVp;
+        if (!vp) return null;
+        const c = document.getElementById('unity-container');
+        return { resets: vp.resets, standalone: !!vp.standalone, pins: vp.pins || 0, position: c ? getComputedStyle(c).position : null };
+      });
     } catch (e) {
       r.failure = String(e).slice(0, 300);
     }
@@ -786,7 +794,7 @@ function summaryMarkdown(results, parts) {
       if (!r.portrait && !r.early) continue;
       const p = r.portrait || {};
       const list = (a) => (a && a.length ? a.join('<br>') : 'なし');
-      const early = r.early ? r.early.scenarios.map((s) => `${s.name} ${s.failure ? '止まった' : s.unsupported ? '確かめられない (古いビルド)' : s.maxErr === null ? '受けない' : s.maxErr}${!s.unsupported && s.seen !== undefined && s.seen < EARLY_POINTS.length ? ` (${s.seen}/${EARLY_POINTS.length} 回)` : ''}`).join('<br>') : '-';
+      const early = r.early ? r.early.scenarios.map((s) => `${s.name} ${s.failure ? '止まった' : s.unsupported ? '確かめられない (古いビルド)' : s.maxErr === null ? '受けない' : s.maxErr}${!s.unsupported && s.seen !== undefined && s.seen < EARLY_POINTS.length ? ` (${s.seen}/${EARLY_POINTS.length} 回)` : ''}${s.vp && s.vp.standalone ? ` [置き直し ${s.vp.pins} 回・${s.vp.position}]` : ''}`).join('<br>') : '-';
       const port = r.portrait
         ? [p.size, p.failure ? `止まった ${p.failure}` : p.shown ? '出る' : '出ない', p.scale ?? '-', list(p.outside), list(p.outsidePanel), list(p.overflow), p.minTextCssPx ?? '-',
           `${p.hiddenInLandscape ? 'はい' : 'いいえ'} / ${p.shownAgain ? 'はい' : 'いいえ'}${p.outsideAgain && p.outsideAgain.length ? ' (外: ' + p.outsideAgain.join(', ') + ')' : ''}`]
