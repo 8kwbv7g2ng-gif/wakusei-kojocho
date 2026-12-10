@@ -120,8 +120,13 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>確かめ用の途中の状態 (URL に core2demo=1。プローブの撮影に使う。保存はしない)。惑星0 の鉄ライン。</summary>
     public static class LineDemo
     {
-        public static LineState MidGame()
+        /// <summary>
+        /// 確かめ用の途中の状態 (プローブの撮影用。保存しない)。惑星0 は前からの決まった形。
+        /// ほかの惑星は、各工程に段位2と1を1台ずつ置き、少し回した形。
+        /// </summary>
+        public static LineState MidGame(int planet = 0)
         {
+            if (planet > 0) return MidGameOther(planet);
             var s = LineState.NewGame();
             s.Units["Mine"] = new List<int> { 1, 1 };
             s.Units["Smelt"] = new List<int> { 2, 1 };
@@ -134,6 +139,20 @@ namespace WakuseiKojocho.Core.Line
             s.Credits = 420;
             s.Shipped = 96;
             s.Tree[LineTree.SpeedSmelt] = 1;
+            for (int i = 0; i < 240; i++) LineSim.Tick(s, 0.5);
+            return s;
+        }
+
+        private static LineState MidGameOther(int planet)
+        {
+            var s = LineState.NewGame(planet);
+            foreach (var def in s.Layout.Stages)
+            {
+                s.Units[def.Id] = new List<int> { 2, 1 };
+                s.Bought[def.Id] = 2;
+            }
+            s.Credits = 420;
+            s.Shipped = Math.Floor(s.Layout.ShipRequirement * 0.3);
             for (int i = 0; i < 240; i++) LineSim.Tick(s, 0.5);
             return s;
         }

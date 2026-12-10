@@ -5,6 +5,7 @@
   python3 Tools/line_sim.py                 # ツリーなし / ありで、完成までの時間・詰まりの移り変わり
   python3 Tools/line_sim.py --think 20      # プレイヤーが判断する間隔 (秒)
   python3 Tools/line_sim.py --layout sample # 見本の工場 (合流・取り合い) で回す
+  python3 Tools/line_sim.py --all --smart   # 惑星0〜3 の完成時間を目標時間と比べる
   python3 Tools/line_sim.py --parity        # C# との照合用の期待値 (JSON) を出す
 
 C# (LineDefs / LineLayouts / LineTree / LineSim / LineShop) の数字を変えたら、ここも合わせること。
@@ -37,6 +38,38 @@ LAYOUTS = {
         stage("Assemble", "組立", "FuelTank", 0.0625, 150, "speed_assemble", ("IronPlate", 2), ("Pipe", 1)),
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
+    # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
+    "glacia": dict(product="CoolingUnit", price=35.0, need=600.0, stages=[
+        stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
+        stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
+        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
+        stage("Cool", "冷却", "Coolant", 0.125, 40, "speed_cool", ("IceWater", 1)),
+        stage("Pipe", "パイプ", "Pipe", 0.125, 60, "speed_process", ("Iron", 2)),
+        stage("Assemble", "組立", "CoolingUnit", 0.0625, 150, "speed_assemble", ("Pipe", 1), ("Coolant", 2)),
+        stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
+    ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
+    # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
+    "volcan": dict(product="AlloyFrame", price=45.0, need=440.0, stages=[
+        stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
+        stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
+        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
+        stage("Alloy", "合金炉", "Steel", 0.1, 60, "speed_alloy", ("Iron", 2), ("Coal", 1)),
+        stage("Bolt", "ボルト", "Bolt", 0.1, 50, "speed_process", ("Iron", 1), out_count=2.0),
+        stage("SteelPlate", "鋼板", "SteelPlate", 0.1, 60, "speed_process", ("Steel", 1)),
+        stage("Assemble", "組立", "AlloyFrame", 0.05, 150, "speed_assemble", ("SteelPlate", 2), ("Bolt", 4)),
+        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
+    ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
+    # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
+    "tempest": dict(product="ChargedBattery", price=50.0, need=1200.0, stages=[
+        stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
+        stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
+        stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
+        stage("Plastic", "プラスチック", "Plastic", 0.125, 40, "speed_smelt", ("CrudeOil", 2)),
+        stage("Wire", "導線", "Wire", 0.125, 50, "speed_process", ("Copper", 1), out_count=2.0),
+        stage("Assemble", "組立", "Battery", 0.0625, 150, "speed_assemble", ("Wire", 2), ("Plastic", 1)),
+        stage("Charge", "充電", "ChargedBattery", 1.0 / 60.0, 200, "speed_charge", ("Battery", 4), out_count=4.0),
+        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
+    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
     # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
     "sample": dict(product="Bearing", price=60.0, need=200.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
@@ -291,7 +324,35 @@ def player_step(s, use_tree):
     return "stuck", bn
 
 
-def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0):
+def player_step_smart(s, use_tree):
+    """いちばん遅い工程に、値段の割に一番速くなる手を打つ (設備を買う か その工程の増速スキル)。
+    枠が埋まったらマージ。どちらも無ければ、ほかのスキル。"""
+    bn = bottleneck(s)
+    st = s.lay["by_id"][bn]
+    cap = capacity(s, bn)
+    options = []
+    if len(s.units[bn]) < slot_cap(s):
+        gain = st["rate"] * (1.0 + SPEED_PER * s.lv(st["speed"]))
+        options.append((price(s, bn) / gain, "buy"))
+    elif lowest_pair(s, bn) > 0:
+        try_merge(s, bn)
+        return "merge", bn
+    if use_tree and tree_available(s, st["speed"]):
+        gain = cap * SPEED_PER / (1.0 + SPEED_PER * s.lv(st["speed"]))
+        options.append((tree_cost(s, st["speed"]) / gain, "tree"))
+    if options:
+        _, kind = min(options)
+        if kind == "buy":
+            return ("buy", bn) if try_buy(s, bn) else ("wait_money", bn)
+        return ("tree", st["speed"]) if try_tree(s, st["speed"]) else ("wait_money", st["speed"])
+    if use_tree:
+        for node in TREE_ORDER:
+            if tree_available(s, node):
+                return ("tree", node) if try_tree(s, node) else ("wait_money", node)
+    return "stuck", bn
+
+
+def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False):
     s = State(planet, layout)
     need = s.lay["need"] if need is None else need
     t, nxt = 0.0, 0.0
@@ -304,7 +365,7 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
         t += dt
         if t >= nxt:
             nxt = t + think
-            act, what = player_step(s, use_tree)
+            act, what = (player_step_smart if smart else player_step)(s, use_tree)
             if act in counts:
                 counts[act] += 1
             elif act == "wait_money":
@@ -322,8 +383,8 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
                 gap_max=max(gaps) if gaps else 0)
 
 
-def report(use_tree, think, layout="iron", planet=0):
-    r = play(use_tree, think, layout=layout, planet=planet)
+def report(use_tree, think, layout="iron", planet=0, smart=False):
+    r = play(use_tree, think, layout=layout, planet=planet, smart=smart)
     s = r["s"]
     print(f"ツリー{'あり' if use_tree else 'なし'} (判断 {think:.0f}秒ごと): 完成 {r['t'] / 60:.1f}分  "
           f"買う {r['counts']['buy']} / マージ {r['counts']['merge']} / ツリー {r['counts']['tree']}  "
@@ -335,13 +396,17 @@ def report(use_tree, think, layout="iron", planet=0):
     return r
 
 
+# 惑星の順の工場と目標時間 (分)。2周目からは同じ4つを同じ順でくり返す (C# の LineLayouts.ForPlanet)
+PLANETS = [("iron", 13.5), ("glacia", 17.0), ("volcan", 21.0), ("tempest", 25.0)]
+
+
 # ---- C# との照合 ----
 def parity_scenarios():
     """決まった手順で進めた結果。LineParityTests が同じ手順を C# で再生して比べる。"""
     out = []
 
-    def run(name, credits, actions, dt, steps, layout="iron"):
-        s = State(0, layout)
+    def run(name, credits, actions, dt, steps, layout="iron", planet=0):
+        s = State(planet, layout)
         s.credits = credits
         log = []
         for i in range(steps):
@@ -356,7 +421,7 @@ def parity_scenarios():
                     log.append(bool(ok))
             tick(s, dt)
         out.append(dict(
-            name=name, layout=layout, credits=credits, dt=dt, steps=steps,
+            name=name, layout=layout, planet=planet, credits=credits, dt=dt, steps=steps,
             actions=[dict(at=a, kind=k, arg=g) for (a, k, g) in actions],
             expected=dict(credits=s.credits, shipped=s.shipped, earned=s.earned,
                           buffer=s.buffer, units={k: sorted(v, reverse=True) for k, v in s.units.items()},
@@ -379,6 +444,20 @@ def parity_scenarios():
         (20, "buy", "Assemble"), (30, "tree", "speed_smelt"), (40, "buy", "MineCoal"), (60, "buy", "Spring"),
         (80, "tree", "buffer"), (100, "buy", "Ship"), (120, "merge", "Assemble"), (140, "tree", "speed_process"),
     ], 1.0, 1200, layout="sample")
+    # 惑星1〜3 の工場 (台数の上限 = 3 + 惑星番号 も一緒に照合する)
+    run("glacia_rich", 6000.0, [
+        (0, "buy", "Cool"), (0, "buy", "Cool"), (5, "merge", "Cool"), (10, "buy", "Assemble"),
+        (20, "tree", "speed_cool"), (40, "buy", "Pipe"), (60, "buy", "MineIce"), (80, "buy", "Ship"),
+    ], 1.0, 900, layout="glacia", planet=1)
+    run("volcan_rich", 8000.0, [
+        (0, "buy", "Alloy"), (0, "buy", "Bolt"), (10, "buy", "Smelt"), (10, "buy", "Smelt"),
+        (20, "tree", "speed_alloy"), (40, "buy", "SteelPlate"), (60, "buy", "Assemble"), (80, "merge", "Smelt"),
+    ], 1.0, 900, layout="volcan", planet=2)
+    run("tempest_rich", 12000.0, [
+        (0, "buy", "Charge"), (0, "buy", "Charge"), (0, "buy", "Charge"), (0, "buy", "Charge"),
+        (0, "buy", "Charge"), (0, "buy", "Charge"), (10, "merge", "Charge"), (20, "tree", "speed_charge"),
+        (40, "buy", "Assemble"), (60, "buy", "Wire"), (80, "buy", "Ship"), (100, "buy", "Plastic"),
+    ], 1.0, 1200, layout="tempest", planet=3)
     return dict(scenarios=out)
 
 
@@ -387,15 +466,26 @@ def main():
     ap.add_argument("--think", type=float, default=10.0)
     ap.add_argument("--parity", action="store_true")
     ap.add_argument("-v", action="store_true", help="詰まりの移り変わりを表示")
-    ap.add_argument("--layout", default="iron", choices=sorted(LAYOUTS), help="工場の表 (iron = 惑星0、sample = 見本)")
-    ap.add_argument("--planet", type=int, default=0, help="惑星番号 (台数の上限 = 3 + 惑星番号)")
+    ap.add_argument("--layout", default="iron", choices=sorted(LAYOUTS), help="工場の表 (iron / glacia / volcan / tempest = 惑星0〜3、sample = 見本)")
+    ap.add_argument("--planet", type=int, default=None, help="惑星番号 (台数の上限 = 3 + 惑星番号)。省くと工場の表の惑星")
+    ap.add_argument("--smart", action="store_true", help="値段の割に一番速くなる手を選ぶプレイヤー (目標時間はこちらで合わせた)")
+    ap.add_argument("--all", action="store_true", help="惑星0〜3 をまとめて試算 (目標時間との比較)")
     a = ap.parse_args()
     if a.parity:
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
         print()
         return
+    if a.all:
+        print("惑星  工場       目標   ツリーあり(賢い)  ツリーなし(賢い)  ツリーあり(貪欲)")
+        for planet, (lay, target) in enumerate(PLANETS):
+            rs = [play(True, a.think, layout=lay, planet=planet, smart=True),
+                  play(False, a.think, layout=lay, planet=planet, smart=True),
+                  play(True, a.think, layout=lay, planet=planet)]
+            print(f"{planet}     {lay:8s} {target:5.1f}分  " + "  ".join(f"{r['t'] / 60:8.1f}分     " for r in rs))
+        return
+    planet = a.planet if a.planet is not None else next((i for i, (l, _) in enumerate(PLANETS) if l == a.layout), 0)
     for use_tree in (False, True):
-        r = report(use_tree, a.think, a.layout, a.planet)
+        r = report(use_tree, a.think, a.layout, planet, a.smart)
         if a.v:
             for t, bn in r["hist"][:40]:
                 print(f"     {t / 60:5.1f}分 {LAYOUTS[a.layout]['by_id'][bn]['name']}")

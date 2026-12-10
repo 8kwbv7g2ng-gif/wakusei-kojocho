@@ -15,7 +15,7 @@ using System.Runtime.InteropServices;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 新核の縦切り (鉄ライン) の仮の画面。URL に ?core=2 のときだけ GameBootstrap が付ける (LineEntry)。
+    /// 新核の縦切り (惑星ごとの工場) の仮の画面。URL に ?core=2 のときだけ GameBootstrap が付ける (LineEntry)。
     /// 本番の見た目は Claude Design のモックが来てから作る。ここは「遊んで感触を確かめる」ための最小限の画面。
     ///
     /// - 工程を左から右へ並べる: 採掘 → 精錬 → (鉄板 / パイプ) → 組立 → 出荷。一番遅い工程をオレンジで示す
@@ -80,7 +80,7 @@ namespace WakuseiKojocho.UnitySide
         private void Start()
         {
             _demo = LineEntry.Demo;
-            _s = _demo ? LineDemo.MidGame() : Load();
+            _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load();
             _font = GameUI.LoadRuntimeFont();
             // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
             GameUI.InitViewportWatch(false);
@@ -251,7 +251,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 var v = _stageViews[sr.Id];
                 v.Card.color = sr.IsBottleneck ? BottleneckColor : CardColor;
-                v.Name.text = sr.Name;
+                v.Name.text = sr.OutputCount > 1 ? $"{sr.Name} ({sr.OutputCount:0}個ずつ)" : sr.Name;
                 v.Status.text = LineAnalysis.StatusText(sr);
                 v.Status.color = sr.IsBottleneck ? UiSkin.OrangeLight : sr.Starved > 0.5 || sr.Blocked > 0.5 ? UiSkin.SubText : UiSkin.Green;
                 v.Tiers.text = TiersText(sr);
@@ -337,7 +337,7 @@ namespace WakuseiKojocho.UnitySide
             var header = Panel(_root, "Header", CardColor);
             Anchor(header.rectTransform, 0, 1, 1, 1, new Vector2(12, -112), new Vector2(-12, -12));
             UiSkin.StylePanel(header.gameObject, CardColor, 0.92f);
-            var title = Text(header.transform, "新しい工場 (試作)  鉄ライン", 30, TextAlignmentOptions.Left);
+            var title = Text(header.transform, $"新しい工場 (試作)  {_s.Layout.Name}", 30, TextAlignmentOptions.Left);
             Anchor(title.rectTransform, 0, 0.5f, 0.3f, 1, new Vector2(24, 0), new Vector2(0, -6));
             title.color = UiSkin.TealLight;
             _creditsText = Text(header.transform, "", 34, TextAlignmentOptions.Left);
