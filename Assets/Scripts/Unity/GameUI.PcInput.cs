@@ -35,7 +35,8 @@ namespace WakuseiKojocho.UnitySide
         // 数字キー 1〜4 の順 (パレットの並びと同じ。フェーズ2でポートとベルトは外した)
         private static readonly FacilityKind[] PaletteOrder =
         {
-            FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler
+            FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler,
+            FacilityKind.Belt // 5 キー: ベルト輸送の解放後だけ (SelectPalette が解放前は何もしない)
         };
 
         private const string CursorFrameName = "CursorFrame";

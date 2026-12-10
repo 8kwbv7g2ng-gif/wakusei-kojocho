@@ -15,7 +15,10 @@ namespace WakuseiKojocho.UnitySide
     {
         public const string LeftCollapsedPrefKey = "wk_left_collapsed";
         public const string RightCollapsedPrefKey = "wk_right_collapsed";
-        private const float CollapsedStripWidth = 52f; // たたんだカラムの帯の幅 (タップしやすい幅)
+        // UI 修正 第3弾: スマホで押しやすく、帯の幅 52 → 76、たたむボタン 44x40 → 76x60 (文字 20 → 32)
+        private const float CollapsedStripWidth = 76f; // たたんだカラムの帯の幅 (タップしやすい幅)
+        private const float CollapseButtonWidth = 76f;
+        private const float CollapseButtonHeight = 60f;
         private const float TutorialBubbleHeight = 84f;
         private const float TutorialAckWidth = 180f; // 吹き出しの「わかった」の幅 (吹き出しは全幅になったので固定の幅に)
 
@@ -55,17 +58,18 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>見出しの右端の「△」。レイアウトグループの外 (ignoreLayout) に置く。</summary>
         private void AddCollapseButton(Transform column, UnityEngine.Events.UnityAction onClick)
         {
-            var btn = MakeButton(column, "△", CellColor, onClick, 20, 40);
+            var btn = MakeButton(column, "△", CellColor, onClick, 32, CollapseButtonHeight);
             btn.gameObject.name = "CollapseButton";
             btn.GetComponent<LayoutElement>().ignoreLayout = true;
+            // 見出しの行 (高さ CollapseButtonHeight。右に CollapseButtonWidth の余白) の右端にちょうど重ねる
             SetAnchors((RectTransform)btn.transform, new Vector2(1, 1), new Vector2(1, 1),
-                new Vector2(-(PanelPad + 44), -(PanelPad + 2 + 40)), new Vector2(-PanelPad + 4, -(PanelPad + 2)));
+                new Vector2(-(PanelPad + CollapseButtonWidth), -(PanelPad + 2 + CollapseButtonHeight)), new Vector2(-PanelPad, -(PanelPad + 2)));
         }
 
         /// <summary>たたんだカラムの代わりに出す細い帯 (全体がボタン)。</summary>
         private Button MakeStrip(Transform root, string label, UnityEngine.Events.UnityAction onClick)
         {
-            var btn = MakeButton(root, label, CellColor, onClick, 18, 56);
+            var btn = MakeButton(root, label, CellColor, onClick, 26, 56); // 文字 18 → 26 (▽ を大きく)
             btn.gameObject.name = "CollapsedColumnStrip";
             var tmp = btn.GetComponentInChildren<TextMeshProUGUI>();
             tmp.alignment = TextAlignmentOptions.Top;

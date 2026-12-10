@@ -662,6 +662,8 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             EnterGameScreen();
+            // UI 修正 第3弾: 「はじめから」は最初に惑星の名前を聞く (初期値は既定の名前。「続きから」では聞かない)
+            if (newGame) OpenNamePanel(atStart: true);
         }
 
         private void RefreshSlotPanel()

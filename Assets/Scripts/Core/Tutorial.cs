@@ -36,6 +36,7 @@ namespace WakuseiKojocho.Core
         PickaxeButton,      // 見える窓の右下のピッケルのボタン
         AnyFacility,        // いまのステージで整備していない設備のマス (最初の1つ)
         EscapeButton,       // 右カラムの「脱出する」
+        StockCell,          // いまのステージで収取場所に物が貯まっている設備のマス (精錬炉を置いた後の「受け取る」。第3弾)
     }
 
     /// <summary>
@@ -72,7 +73,7 @@ namespace WakuseiKojocho.Core
                 { TutorialStep.UnlockOre,
                   $"最初に掘れるのは鉄鉱石だけ。「アップグレード」の「鉱石の解放」で銅鉱石 ({FirstUnlockCost:0} Cr) を解放すると、フィールドが外側に広がって新しい鉱脈が出る。" },
                 { TutorialStep.FirstSmelt,
-                  $"次は精錬。上のタブで「精錬」のステージに切り替えて、精錬炉 ({FirstSmeltCost:0} Cr) を空きマスに置くと、鉄鉱石を「鉄」に変える (最初から鉄のレシピ)。資源は在庫から自動で流れるので、繋がなくていい。" },
+                  $"次は精錬。上のタブで「精錬」のステージに切り替えて、精錬炉 ({FirstSmeltCost:0} Cr) を空きマスに置くと、鉄鉱石を「鉄」に変える (最初から鉄のレシピ)。できた鉄はマスの「収取場所」に貯まるので、精錬炉のマスをタップして受け取ろう。満杯になると止まるから、ときどき受け取ってね。" },
                 { TutorialStep.MaintainIntro,
                   "最後に大事なこと。設備をタップすると「整備」が満タンになって、出かける前のひと手間で留守中も効率75%で動き続ける。整備した設備は材料を優先して取るから、工場全体を整えるのがおすすめだよ。" },
                 { TutorialStep.Done,
@@ -101,15 +102,16 @@ namespace WakuseiKojocho.Core
 
         private static readonly TutorialTarget[] SellFirst = { TutorialTarget.SellButton };
         private static readonly TutorialTarget[] Nothing = new TutorialTarget[0];
+        private static readonly TutorialTarget[] CollectStock = { TutorialTarget.StageTabSmelting, TutorialTarget.StockCell };
 
         /// <summary>
         /// いま強調する対象 (操作する順)。買い物のステップで代金が足りないうちは、先に売る場所 (資源の「全部」) を示す。
-        /// 精錬炉を置いた後 (鉄ができるのを待つだけ) は何も示さない。<paramref name="step"/> は表示中のステップ
+        /// 精錬炉を置いた後は、精錬のステージと、鉄が貯まった精錬炉のマス (受け取る) を示す (第3弾)。<paramref name="step"/> は表示中のステップ
         /// (脱出の説明の割り込み中は EscapeReady。セーブ上のステップとは別)。
         /// </summary>
         public static IReadOnlyList<TutorialTarget> Targets(GameState s, TutorialStep step)
         {
-            if (step == TutorialStep.FirstSmelt && HasFacility(s, FacilityKind.Smelter)) return Nothing;
+            if (step == TutorialStep.FirstSmelt && HasFacility(s, FacilityKind.Smelter)) return CollectStock;
             double cost = step switch
             {
                 TutorialStep.UpgradeIntro => UpgradeIntroCost,

@@ -141,13 +141,33 @@ jobs:
             awk -v g="$total_gz" -v r="$total_raw" 'BEGIN { printf "| 合計 (.gz は圧縮した3つ) | %.2f MB | %.2f MB |\n", g/1048576, r/1048576 }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # ビルドだけの手動実行: できたビルドをヘッドレスの Chromium で動かし、タッチ (触ったマスが反応するか)・
+      # ボタンと文字の大きさ・はみ出しを端末の大きさごとに確かめる (Tools/ui-probe/probe.mjs。結果は Summary とログ)。
+      # ゲーム側は URL に touchprobe=1 を付けたときだけ答える。確かめの失敗でビルドの結果は変えない
+      - name: UI probe (build only)
+        if: github.event_name == 'workflow_dispatch' && !inputs.deploy
+        continue-on-error: true
+        timeout-minutes: 45
+        working-directory: Tools/ui-probe
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory ../../public > /dev/null 2>&1 &
+          server=$!
+          sleep 2
+          node probe.mjs || echo "::warning::ui-probe が途中で止まった"
+          kill $server || true
+
       # ビルドだけの手動実行: 中身を確かめられるように成果物として残す (gh-pages には出さない)
       - name: Upload build (build only)
         if: github.event_name == 'workflow_dispatch' && !inputs.deploy
         uses: actions/upload-artifact@v4
         with:
           name: webgl-build
-          path: public
+          path: |
+            public
+            Tools/ui-probe/probe-out
           retention-days: 3
 
       - name: Deploy to gh-pages

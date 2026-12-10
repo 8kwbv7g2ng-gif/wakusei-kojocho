@@ -46,14 +46,16 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void FirstSmelt_PointsAtTheTabPaletteAndCell_ThenNothingOnceASmelterIsPlaced()
+        public void FirstSmelt_PointsAtTheTabPaletteAndCell_ThenTheStockOnceASmelterIsPlaced()
         {
             var s = TestWorld.Empty();
             s.Credits = 1e6;
             Assert.Equal(new[] { TutorialTarget.StageTabSmelting, TutorialTarget.PaletteSmelter, TutorialTarget.EmptyCell },
                 TutorialDirector.Targets(s, TutorialStep.FirstSmelt).ToArray());
             TestWorld.Place(s, 0, 0, FacilityKind.Smelter, ResourceId.Iron);
-            Assert.Empty(TutorialDirector.Targets(s, TutorialStep.FirstSmelt));
+            // 置いた後は、精錬のステージと、鉄が貯まった精錬炉のマス (受け取る) を示す (第3弾)
+            Assert.Equal(new[] { TutorialTarget.StageTabSmelting, TutorialTarget.StockCell },
+                TutorialDirector.Targets(s, TutorialStep.FirstSmelt).ToArray());
         }
 
         [Fact]

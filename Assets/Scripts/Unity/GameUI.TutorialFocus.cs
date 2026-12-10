@@ -110,6 +110,20 @@ namespace WakuseiKojocho.UnitySide
                     foreach (int cell in Board.FreeCells(s, _stage))
                         if (!s.Veins.ContainsKey(cell) && cell != Board.PortCell) return CellButton(cell);
                     return null;
+                case TutorialTarget.StockCell:
+                {
+                    // たまっている設備 (無ければ精錬炉) のマス。別のステージを見ていれば精錬のタブ
+                    int best = -1;
+                    double most = -1;
+                    foreach (var kv in s.Facilities)
+                    {
+                        if (!Collection.UsesStock(kv.Value.Kind) || Board.StageOf(kv.Key) != Stage.Smelting) continue;
+                        if (kv.Value.Stock > most) { most = kv.Value.Stock; best = kv.Key; }
+                    }
+                    if (best < 0) return null;
+                    if (_stage != Stage.Smelting) return _stageTabs.TryGetValue(Stage.Smelting, out var st) ? st : null;
+                    return CellButton(best);
+                }
                 case TutorialTarget.AnyFacility:
                     foreach (var kv in s.Facilities)
                         if (Board.StageOf(kv.Key) == _stage && kv.Value.MaintainedSecondsLeft <= 0) return CellButton(kv.Key);

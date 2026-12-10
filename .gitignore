@@ -35,3 +35,7 @@ ExportedObj/
 # CI のビルドスクリプト (Assets/Editor/BuildWebGL.cs) が作るシーン。コミットしない
 /[Aa]ssets/CIBuild/
 /[Aa]ssets/CIBuild.meta
+
+# Python のキャッシュ (Tools/balance_sim.py を import したときにできる)
+__pycache__/
+*.pyc

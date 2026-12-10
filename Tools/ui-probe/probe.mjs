@@ -1,0 +1,393 @@
+// WebGL ビルドを実際に動かして、画面とタッチを確かめる (UI 修正 第3弾)。
+// build-webgl.yml のビルドだけの手動実行 (deploy を外したとき) で、public/ を手元のサーバーで配って動かす。
+//
+// 確かめること (端末・縦横比ごと):
+//  1. タッチ: 見えているマスの真ん中と端をタップして、そのマスが反応するか (ズーム 最小・既定・最大、採掘場と精錬)
+//     - マスの真ん中で一番上に当たる部品も数える (パネルの下に透けて見えるマスは押せない = 押すと別の部品が反応する)
+//     - ピンチ (2本指) のあとに、指を置いていたマスが勝手にタップされないか
+//  2. 大きさ: ボタンの当たり判定・文字の大きさ (CSS px)、画面からのはみ出し・ボタンの重なり・文字のはみ出し
+//  3. 「はじめから」で惑星の名前を聞くか (初期値が既定の名前か)
+//  4. スクリーンショット (jpeg を base64 でログに出す。成果物にも残す)
+//
+// ゲーム側の窓口は Assets/Scripts/Unity/GameUI.Probe.cs (URL に touchprobe=1 のときだけ動く)。
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE = process.env.PROBE_URL || 'http://127.0.0.1:8080/index.html';
+const OUT = process.env.PROBE_OUT || 'probe-out';
+const SUMMARY = process.env.GITHUB_STEP_SUMMARY;
+const PRINT_SHOTS = process.env.PROBE_PRINT_SHOTS !== '0';
+fs.mkdirSync(OUT, { recursive: true });
+
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+const VIEWS = [
+  { name: 'pc-1280x800', width: 1280, height: 800, dpr: 1, touch: false },
+  { name: 'phone-19.5x9-844x390@3', width: 844, height: 390, dpr: 3, touch: true, ua: IPHONE_UA },
+  { name: 'phone-21x9-960x411@2', width: 960, height: 411, dpr: 2, touch: true, ua: ANDROID_UA },
+  // 比べる用: スマホの UI の倍率 (GameUI.UiScale) を 1 に戻した 21:9
+  { name: 'phone-21x9-960x411@2-scale1', width: 960, height: 411, dpr: 2, touch: true, ua: ANDROID_UA, query: '&uiscale=1' },
+  { name: 'phone-16x9-732x412@2', width: 732, height: 412, dpr: 2, touch: true, ua: ANDROID_UA },
+  { name: 'tablet-1180x820@2', width: 1180, height: 820, dpr: 2, touch: true, ua: IPAD_UA },
+];
+const only = process.env.PROBE_VIEWS ? process.env.PROBE_VIEWS.split(',') : null;
+
+const results = [];
+const log = (...a) => console.log(...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function probeState(page) {
+  return page.evaluate(() => window.__wkProbe || null);
+}
+
+/** 命令を置いて、ゲームが受け取って数フレーム進むまで待つ。 */
+async function cmd(page, c, frames = 3) {
+  const s0 = (await probeState(page))?.seq ?? 0;
+  await page.evaluate((x) => { window.__wkProbeCmd = x; window.__wkProbeFull = null; }, c);
+  await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.seq >= n && !window.__wkProbeCmd, s0 + frames, { timeout: 60000, polling: 50 });
+}
+
+async function full(page, prefix = '') {
+  await cmd(page, prefix + 'publish', 2);
+  await page.waitForFunction(() => !!window.__wkProbeFull, null, { timeout: 30000, polling: 50 });
+  return page.evaluate(() => window.__wkProbeFull);
+}
+
+async function canvasRect(page) {
+  return page.evaluate(() => {
+    const c = document.querySelector('#unity-canvas') || document.querySelector('canvas');
+    const r = c.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+}
+
+/** Unity の画面 px (左下が原点) → ページの CSS px。 */
+function toCss(rect, screen, x, y) {
+  return { x: rect.left + (x * rect.width) / screen[0], y: rect.top + ((screen[1] - y) * rect.height) / screen[1] };
+}
+const cssW = (rect, screen, w) => (w * rect.width) / screen[0];
+const cssH = (rect, screen, h) => (h * rect.height) / screen[1];
+
+async function shot(page, view, label) {
+  const file = path.join(OUT, `${view.name}--${label}.jpg`);
+  const buf = await page.screenshot({ type: 'jpeg', quality: 55, scale: 'css' });
+  fs.writeFileSync(file, buf);
+  if (PRINT_SHOTS) {
+    const b64 = buf.toString('base64');
+    log(`::group::SHOT ${view.name}--${label} (${buf.length} bytes)`);
+    log(`SHOT-BEGIN ${view.name}--${label}`);
+    for (let i = 0; i < b64.length; i += 8000) log('SHOT ' + b64.slice(i, i + 8000));
+    log(`SHOT-END ${view.name}--${label}`);
+    log('::endgroup::');
+  }
+}
+
+const cdpSessions = new WeakMap();
+async function cdpFor(page) {
+  if (!cdpSessions.has(page)) cdpSessions.set(page, await page.context().newCDPSession(page));
+  return cdpSessions.get(page);
+}
+
+/**
+ * 1回タップする。押してから離すまで、ゲームのフレームが 2 つ進むのを待つ (実機の指は数フレーム触れている)。
+ * CI のソフト描画では 1 フレームが 0.2〜1.5 秒かかり、押す・離すが同じフレームに入るとタップが落ちるため。
+ */
+async function tap(page, view, p) {
+  const f0 = (await probeState(page)).frame;
+  const twoFrames = () => page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.frame >= n + 2, f0, { timeout: 8000, polling: 20 }).catch(() => {});
+  if (view.touch) {
+    const cdp = await cdpFor(page);
+    const pt = { x: p.x, y: p.y, id: 1, radiusX: 4, radiusY: 4, force: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
+    await twoFrames();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await twoFrames();
+    await page.mouse.up();
+  }
+}
+
+/** 1回タップして、ゲームが受けたタップ (無ければ cell: null) と、ゲームが見た指の位置・ステージを返す。 */
+async function tapAndRead(page, view, p) {
+  const before = await probeState(page);
+  await tap(page, view, p);
+  try {
+    await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.taps > n, before.taps, { timeout: 4000, polling: 30 });
+  } catch {
+    const now = await probeState(page);
+    return { cell: null, stage: now.stage, switches: now.stageSwitches - before.stageSwitches, lastSwitch: now.lastSwitch, dt: now.dt, cols: now.cols };
+  }
+  const after = await probeState(page);
+  return { cell: after.lastTap, pointer: after.lastPointer, tapStage: after.lastTapStage, stage: after.stage,
+    switches: after.stageSwitches - before.stageSwitches, lastSwitch: after.lastSwitch, dt: after.dt };
+}
+
+function inside(r, x, y) {
+  return x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+}
+
+/** 画面の状態 (ボタン・文字) の大きさを調べる。 */
+function measureLayout(f, rect) {
+  const sc = f.screen;
+  const buttons = f.buttons.map((b) => ({
+    n: b.n.replace(/\n/g, ' ').slice(0, 24),
+    w: cssW(rect, sc, b.r[2] - b.r[0]),
+    h: cssH(rect, sc, b.r[3] - b.r[1]),
+    off: b.r[0] < -1 || b.r[1] < -1 || b.r[2] > sc[0] + 1 || b.r[3] > sc[1] + 1,
+    clip: !!b.clip, // スクロールの見える範囲の外 (スクロールすれば出る。重なり・画面外には数えない)
+    covered: b.hit !== 'self' ? b.hit : null,
+  }));
+  const texts = f.texts.map((t) => ({
+    t: t.t.replace(/\n/g, ' ').slice(0, 24),
+    px: (t.px * rect.height) / sc[1],
+    over: t.over,
+    off: !!t.clip || t.r[0] < -1 || t.r[1] < -1 || t.r[2] > sc[0] + 1 || t.r[3] > sc[1] + 1,
+  }));
+  const onScreen = buttons.filter((b) => !b.off && !b.clip);
+  const minH = onScreen.length ? Math.min(...onScreen.map((b) => b.h)) : 0;
+  const small = onScreen.filter((b) => b.h < 32 || b.w < 32);
+  const minText = texts.length ? Math.min(...texts.map((t) => t.px)) : 0;
+  return {
+    buttons: buttons.length,
+    minButtonCssH: +minH.toFixed(1),
+    smallButtons: small.map((b) => `${b.n}(${b.w.toFixed(0)}x${b.h.toFixed(0)})`),
+    offscreenButtons: buttons.filter((b) => b.off && !b.clip).map((b) => b.n),
+    scrolledButtons: buttons.filter((b) => b.clip).length,
+    coveredButtons: buttons.filter((b) => b.covered && !b.off && !b.clip).map((b) => `${b.n}<-${b.covered}`),
+    minTextCssPx: +minText.toFixed(1),
+    // 小さい文字 (CSS 11px 未満) を小さい順に。何が小さいのかを見るため
+    smallTexts: texts.filter((t) => !t.off && t.px < 11).sort((x, y) => x.px - y.px).slice(0, 14).map((t) => `${t.t}(${t.px.toFixed(1)})`),
+    textsUnder11: texts.filter((t) => !t.off && t.px < 11).length,
+    texts: texts.filter((t) => !t.off).length,
+    overflowingTexts: texts.filter((t) => t.over).map((t) => t.t),
+    offscreenTexts: texts.filter((t) => t.off).map((t) => t.t),
+  };
+}
+
+/** そのズームで見えているマスをタップして、触ったマスが反応するかを数える。 */
+async function touchCheck(page, view, label) {
+  const f = await full(page);
+  const rect = await canvasRect(page);
+  const sc = f.screen;
+  const cells = f.cells;
+  const focus = f.focus;
+  const hittable = cells.filter((c) => c.hit === 'self');
+  const blocked = cells.filter((c) => c.hit !== 'self');
+  // 真ん中が窓の縁から 2 px 以内のマスは、どちらにも数えない (縁ちょうどのマスはゲームが外として扱う)
+  const inner = [focus[0] + 2, focus[1] + 2, focus[2] - 2, focus[3] - 2];
+  const outer = [focus[0] - 2, focus[1] - 2, focus[2] + 2, focus[3] + 2];
+  const blockedIn = blocked.filter((c) => inside(inner, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
+  // 窓の外なのに押せるマス (修正後は 0 のはず) と、薄くしたマスの数
+  const hittableOut = hittable.filter((c) => !inside(outer, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
+  const faded = cells.filter((c) => c.a !== undefined && c.a < 0.99).length;
+  const blockers = {};
+  for (const c of blocked) blockers[c.hit] = (blockers[c.hit] || 0) + 1;
+  const cellCss = cells.length ? cssW(rect, sc, cells[0].r[2] - cells[0].r[0]) : 0;
+
+  // 見本: 押せるマスから均等に最大 8 つ。うち 3 つは端 (真ん中から 40% ずらした4点) も
+  const pick = [];
+  const step = Math.max(1, Math.floor(hittable.length / 8));
+  for (let i = 0; i < hittable.length && pick.length < 8; i += step) pick.push(hittable[i]);
+  let ok = 0, wrong = 0, none = 0;
+  const wrongList = [];
+  // 外れたタップが別の部品を押して画面が変わったら (名前の入力・カラムの開閉・ステージ・タイトルに戻る)、記録して元に戻す。
+  // 戻さないと、後のタップが全部ずれた位置を押して、1回の外れが何十回にも数えられる
+  const s0 = await probeState(page);
+  const incidents = [];
+  const restore = async () => {
+    const st = await probeState(page);
+    if (!st.inGame) { incidents.push('title'); return false; }
+    if (st.namePanel) { incidents.push('name-panel'); await cmd(page, 'closename', 3); }
+    if (st.cols !== s0.cols) { incidents.push('columns ' + st.cols); await cmd(page, 'collapse:none', 4); }
+    if (st.stage !== s0.stage) { incidents.push('stage ' + st.stage); await cmd(page, 'stage:' + s0.stage, 4); }
+    return true;
+  };
+  const pointerErr = []; // ゲームが見た指の位置と、押した位置の差 (Unity の画面 px)
+  const details = [];
+  let aborted = false;
+  for (let i = 0; i < pick.length && !aborted; i++) {
+    const c = pick[i];
+    const cx = (c.r[0] + c.r[2]) / 2, cy = (c.r[1] + c.r[3]) / 2;
+    const hw = (c.r[2] - c.r[0]) * 0.4, hh = (c.r[3] - c.r[1]) * 0.4;
+    // 端の4点は見える窓の中にある点だけ (窓の外はカラム・タブの下なので、マスでなく上の部品が反応するのが正しい)
+    const pts = [[cx, cy]];
+    if (i < 3) for (const q of [[cx - hw, cy], [cx + hw, cy], [cx, cy - hh], [cx, cy + hh]]) if (inside(focus, q[0], q[1])) pts.push(q);
+    for (const [x, y] of pts) {
+      const r = await tapAndRead(page, view, toCss(rect, sc, x, y));
+      if (r.pointer) pointerErr.push([+(r.pointer[0] - x).toFixed(1), +(r.pointer[1] - y).toFixed(1)]);
+      if (r.cell === c.c) ok++;
+      else {
+        if (r.cell === null) none++;
+        else { wrong++; wrongList.push(`${c.c}->${r.cell}`); }
+        if (details.length < 6) {
+          // 外れたら、そのマスがいまどこにあるかを測り直す (タップの後に動いたのか、位置の読み替えがずれているのか)
+          const g = await full(page);
+          const now = g.cells.find((q) => q.c === c.c);
+          details.push({ target: c.c, at: [+x.toFixed(1), +y.toFixed(1)], got: r, was: c.r, now: now ? now.r : null, nowHit: now ? now.hit : null, zoomNow: g.zoom });
+        }
+        if (!(await restore())) { aborted = true; break; }
+      }
+    }
+  }
+  // パネルの下に透けたマスの真ん中を押すと、何が反応するか (マスでないこと)。ボタンの下のマスは押さない (押すとタブが切り替わる)
+  let blockedTapCell = 0;
+  for (const c of blocked.filter((q) => !/Button|Toggle|Slider|ScrollList|Row/.test(q.hit)).slice(0, 3)) {
+    const cx = (c.r[0] + c.r[2]) / 2, cy = (c.r[1] + c.r[3]) / 2;
+    const r = await tapAndRead(page, view, toCss(rect, sc, cx, cy));
+    if (r.cell !== null) blockedTapCell++;
+    if (!(await restore())) break;
+  }
+  const r = {
+    view: view.name, label, zoom: f.zoom, zoomRange: f.zoomRange,
+    cellCssPx: +cellCss.toFixed(1), visibleCells: cells.length, hittable: hittable.length,
+    blockedInsideWindow: blockedIn.length, blockedOutsideWindow: blocked.length - blockedIn.length, blockers,
+    hittableOutsideWindow: hittableOut.length, faded,
+    taps: ok + wrong + none, ok, wrong, none, wrongList, blockedTapCell, incidents,
+    pointerErrMax: pointerErr.length ? Math.max(...pointerErr.map((e) => Math.hypot(e[0], e[1]))).toFixed(1) : null,
+    pointerErr: pointerErr.slice(0, 8), details,
+  };
+  log(JSON.stringify(r));
+  return r;
+}
+
+/** 2本指のピンチ: 1本目はマスの上に置いたまま、2本目を離していく。指を離したあとにマスがタップされたら「勝手なタップ」。 */
+async function pinchCheck(page, view, context) {
+  const f = await full(page);
+  const rect = await canvasRect(page);
+  const sc = f.screen;
+  const c = f.cells.find((x) => x.hit === 'self' && inside(f.focus, (x.r[0] + x.r[2]) / 2, (x.r[1] + x.r[3]) / 2));
+  if (!c) return { view: view.name, pinch: 'no cell' };
+  const a = toCss(rect, sc, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2);
+  const cdp = await context.newCDPSession(page);
+  const before = await probeState(page);
+  const pt = (x, y, id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(a.x, a.y, 1)] });
+  await sleep(120);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(a.x, a.y, 1), pt(a.x + 30, a.y + 10, 2)] });
+  for (let i = 1; i <= 8; i++) {
+    await sleep(80);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(a.x, a.y, 1), pt(a.x + 30 + i * 12, a.y + 10 + i * 4, 2)] });
+  }
+  await sleep(120);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [pt(a.x, a.y, 1)] });
+  await sleep(150);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(600);
+  const after = await probeState(page);
+  const r = { view: view.name, pinchZoomFrom: before.zoom, pinchZoomTo: after.zoom, ghostTap: after.taps > before.taps ? after.lastTap : null };
+  log(JSON.stringify(r));
+  return r;
+}
+
+async function runView(browser, view) {
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height },
+    deviceScaleFactor: view.dpr,
+    isMobile: view.touch,
+    hasTouch: view.touch,
+    userAgent: view.ua,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+  const out = { view: view.name, errors, touch: [], layout: {} };
+  try {
+    const t0 = Date.now();
+    await page.goto(BASE + '?touchprobe=1' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+    await page.waitForFunction(() => !!window.__wkProbe, null, { timeout: 240000, polling: 200 });
+    out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
+    await sleep(1500);
+    await shot(page, view, 'title');
+
+    // はじめから → 惑星の名前を聞く
+    await cmd(page, 'newgame:1', 5);
+    await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.inGame, null, { timeout: 30000 });
+    await sleep(800);
+    const st = await probeState(page);
+    out.namePrompt = { open: st.namePanel, text: st.nameText };
+    await shot(page, view, 'name-prompt');
+    await cmd(page, 'closename', 3);
+    await sleep(800);
+    await shot(page, view, 'mining-tutorial');
+    {
+      const f = await full(page);
+      out.layout['mining-tutorial'] = measureLayout(f, await canvasRect(page));
+    }
+
+    await cmd(page, 'tutorial:off', 3);
+    for (const [stage, zooms] of [['Mining', ['min', 'default', 'max']], ['Smelting', ['min', 'max']]]) {
+      for (const z of zooms) {
+        await cmd(page, `stage:${stage};zoom:${z}`, 4);
+        await sleep(300);
+        out.touch.push(await touchCheck(page, view, `${stage}-${z}`));
+      }
+    }
+    if (view.touch) {
+      await cmd(page, 'stage:Mining;zoom:default', 4);
+      out.pinch = await pinchCheck(page, view, context);
+    }
+
+    // 収取場所とベルト・アップグレード画面の見た目 (お金を足して置く)
+    await cmd(page, 'rich;stage:Smelting;place:Smelter:1:1;place:Smelter:2:1;place:Smelter:4:4;zoom:default', 4);
+    await cmd(page, 'stage:Smelting;place:Belt:4:5;place:Belt:4:6;place:Belt:4:7;stock:1:1:120;stock:2:1:5000', 4);
+    await sleep(800);
+    await shot(page, view, 'smelting-stock');
+    {
+      const f = await full(page);
+      out.layout['smelting-stock'] = measureLayout(f, await canvasRect(page));
+    }
+    await cmd(page, 'upgrade:open', 4);
+    await sleep(800);
+    await shot(page, view, 'upgrade');
+    {
+      const f = await full(page);
+      out.layout['upgrade'] = measureLayout(f, await canvasRect(page));
+    }
+    await cmd(page, 'upgrade:close;collapse:both', 4);
+    await sleep(600);
+    await shot(page, view, 'collapsed');
+    {
+      const f = await full(page);
+      out.layout['collapsed'] = measureLayout(f, await canvasRect(page));
+    }
+    await cmd(page, 'collapse:none', 3);
+  } catch (e) {
+    out.failure = String(e).slice(0, 400);
+    try { await shot(page, view, 'failure'); } catch { /* 撮れなくても続ける */ }
+  }
+  await context.close();
+  return out;
+}
+
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+});
+for (const view of VIEWS) {
+  if (only && !only.includes(view.name)) continue;
+  log(`=== ${view.name} ===`);
+  const r = await runView(browser, view);
+  results.push(r);
+  log('RESULT ' + JSON.stringify(r));
+}
+await browser.close();
+fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+
+// Summary (表)
+const lines = ['### 画面とタッチの確かめ (ui-probe)', ''];
+lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 (別の部品が反応) | 窓の中で押せないマス | 窓の外で押せるマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
+lines.push('|---|---:|---|---|---:|---:|---|---:|---:|---|');
+for (const r of results) {
+  const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0), inc: a.inc + (x.incidents ? x.incidents.length : 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0, inc: 0 });
+  const lay = r.layout['mining-tutorial'] || {};
+  const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length} (スクロールの外 ${v.scrolledButtons ?? 0})`).join('<br>');
+  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} (${t.inc}) | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
+}
+const md = lines.join('\n') + '\n';
+log(md);
+if (SUMMARY) fs.appendFileSync(SUMMARY, md);

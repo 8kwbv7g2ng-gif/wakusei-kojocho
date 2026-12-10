@@ -8,7 +8,7 @@ namespace WakuseiKojocho.Core
     // GameState との変換は SaveFormat.ToData / FromData (Core にあるので Unity なしでテストできる)。
 
     [Serializable] public sealed class InvEntry { public int id; public double amount; }
-    [Serializable] public sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; public double paidAmount; public double maintainedSeconds; }
+    [Serializable] public sealed class FacilityEntry { public int cell; public int kind; public int recipe; public int level; public double paidAmount; public double maintainedSeconds; public double stock; }
     [Serializable] public sealed class AutoSellEntry { public int id; public double keep; }
     [Serializable] public sealed class VeinEntry { public int cell; public int resource; }
     [Serializable] public sealed class ManualEntry { public int id; public long count; }
@@ -79,6 +79,8 @@ namespace WakuseiKojocho.Core
         // 版9: 鉱石の解放数とポートの強化。セル番号はステージ付き (Board.Cell)。版8以前は SaveFormat.Migrate で作り直す
         public int oresUnlocked;
         public int portLevel;
+        // 版10: ベルト輸送の解放 (設備ごとの収取場所の在庫は FacilityEntry.stock)
+        public bool beltTransport;
     }
 
     public static partial class SaveFormat
@@ -94,6 +96,7 @@ namespace WakuseiKojocho.Core
                 starFragments = s.StarFragments,
                 oresUnlocked = s.OresUnlocked,
                 portLevel = s.PortLevel,
+                beltTransport = s.BeltTransport,
                 tapPowerLevel = s.TapPowerLevel,
                 multiTapLevel = s.MultiTapLevel,
                 planetIndex = s.PlanetIndex,
@@ -131,7 +134,8 @@ namespace WakuseiKojocho.Core
                     recipe = kv.Value.Recipe.HasValue ? (int)kv.Value.Recipe.Value : -1,
                     level = kv.Value.Level,
                     paidAmount = kv.Value.PaidAmount,
-                    maintainedSeconds = kv.Value.MaintainedSecondsLeft
+                    maintainedSeconds = kv.Value.MaintainedSecondsLeft,
+                    stock = kv.Value.Stock
                 });
             foreach (var kv in s.Veins) d.veins.Add(new VeinEntry { cell = kv.Key, resource = (int)kv.Value });
             foreach (var kv in s.ManualCounts) d.manualCounts.Add(new ManualEntry { id = (int)kv.Key, count = kv.Value });
@@ -159,6 +163,7 @@ namespace WakuseiKojocho.Core
                 StarFragments = d.starFragments,
                 OresUnlocked = Math.Max(1, d.oresUnlocked),
                 PortLevel = Math.Max(0, d.portLevel),
+                BeltTransport = d.beltTransport,
                 TapPowerLevel = d.tapPowerLevel,
                 MultiTapLevel = d.multiTapLevel,
                 PlanetIndex = d.planetIndex,
@@ -196,7 +201,8 @@ namespace WakuseiKojocho.Core
                         Recipe = e.recipe >= 0 ? (ResourceId)e.recipe : (ResourceId?)null,
                         Level = e.level,
                         PaidAmount = e.paidAmount,
-                        MaintainedSecondsLeft = e.maintainedSeconds
+                        MaintainedSecondsLeft = e.maintainedSeconds,
+                        Stock = Math.Max(0, double.IsNaN(e.stock) || double.IsInfinity(e.stock) ? 0 : e.stock)
                     };
             if (d.veins != null) foreach (var e in d.veins) s.Veins[e.cell] = (ResourceId)e.resource;
             if (d.manualCounts != null) foreach (var e in d.manualCounts) s.ManualCounts[(ResourceId)e.id] = e.count;

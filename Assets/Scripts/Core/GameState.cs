@@ -8,7 +8,8 @@ namespace WakuseiKojocho.Core
     {
         None,           // 順調 (または生産設備でない)
         InputShortage,  // 材料不足 (MissingInput が不足している資源)
-        WrongVein       // 採掘機が鉱脈の上にない / 鉱脈の種類と合っていない
+        WrongVein,      // 採掘機が鉱脈の上にない / 鉱脈の種類と合っていない
+        StockFull       // 収取場所が満杯 (受け取るまで止まる。第3弾)
     }
 
     /// <summary>グリッドに置かれた設備1つ分。</summary>
@@ -32,6 +33,11 @@ namespace WakuseiKojocho.Core
         public double HelpSecondsLeft;
         /// <summary>「整備」の残り秒数 (セーブ対象)。0より大きい間、オフラインでも高効率で動く。</summary>
         public double MaintainedSecondsLeft;
+        /// <summary>
+        /// 収取場所に貯まっている成果物の数 (セーブ対象。版10で追加)。精錬炉・加工機・組立機だけが使う。
+        /// 中身はいまのレシピの資源。受け取りは Collection.Collect、上限は Collection.Cap。
+        /// </summary>
+        public double Stock;
     }
 
     /// <summary>
@@ -57,6 +63,8 @@ namespace WakuseiKojocho.Core
         public int OresUnlocked = 1;
         /// <summary>出荷ポートの強化段数 (ポートは中央に1つ固定。出荷は毎秒 0.5 x (1 + 段数))。版9で追加。</summary>
         public int PortLevel;
+        /// <summary>ベルト輸送を解放したか (精錬・加工・組立のステージにベルトを置ける。惑星ごと。版10で追加)。</summary>
+        public bool BeltTransport;
 
         // タップ強化
         public int TapPowerLevel;       // タップ強化
@@ -178,6 +186,7 @@ namespace WakuseiKojocho.Core
                 StarFragments = StarFragments,
                 OresUnlocked = OresUnlocked,
                 PortLevel = PortLevel,
+                BeltTransport = BeltTransport,
                 TapPowerLevel = TapPowerLevel,
                 MultiTapLevel = MultiTapLevel,
                 PlanetIndex = PlanetIndex,
@@ -230,7 +239,8 @@ namespace WakuseiKojocho.Core
                     Stall = f.Stall,
                     MissingInput = f.MissingInput,
                     HelpSecondsLeft = f.HelpSecondsLeft,
-                    MaintainedSecondsLeft = f.MaintainedSecondsLeft
+                    MaintainedSecondsLeft = f.MaintainedSecondsLeft,
+                    Stock = f.Stock
                 };
             }
             return c;

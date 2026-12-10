@@ -49,6 +49,20 @@ namespace WakuseiKojocho.UnitySide
         private Vector2 _dragLast;
         private bool _dragging;
         private float _pinchLast = -1f;
+        // ピンチ (2本指) の操作中か。始まったら指が全部離れるまで (+少し) マスのタップを受けない
+        // (UI 修正 第3弾: 動かさなかった方の指を離したとき、その下のマスがタップされて設置・選択が起きていた)
+        private bool _pinchGesture;
+        private float _pinchBlockUntil;
+        private const float PinchTapBlockSeconds = 0.15f;
+
+        /// <summary>いまはマスのタップを受けないか (ピンチの最中と直後)。</summary>
+        private bool CellTapBlockedByPinch()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.touchCount >= 2) return true;
+#endif
+            return _pinchGesture || Time.unscaledTime < _pinchBlockUntil;
+        }
 
         private Button _pickaxeButton;
         private Image _pickaxeIcon;
@@ -74,11 +88,11 @@ namespace WakuseiKojocho.UnitySide
             hl.childForceExpandWidth = true;
             hl.childAlignment = TextAnchor.MiddleLeft;
             SetAnchors((RectTransform)row.transform, new Vector2(0, 1), new Vector2(1, 1),
-                new Vector2(PanelPad, -(PanelPad + 40)), new Vector2(-(PanelPad + 96), -PanelPad));
+                new Vector2(PanelPad, -(PanelPad + 52)), new Vector2(-(PanelPad + 96), -PanelPad));
             foreach (var st in StageOrder)
             {
                 var captured = st;
-                var btn = MakeButton(row.transform, Board.StageName(st), CellColor, () => SwitchStage(captured, true), 18, 40);
+                var btn = MakeButton(row.transform, Board.StageName(st), CellColor, () => SwitchStage(captured, true), 21, 52);
                 AttachIcon(btn, IconLibrary.Facility(Board.KindFor(st)), 28);
                 _stageTabs[st] = btn;
                 _stageTabLabels[st] = btn.GetComponentInChildren<TextMeshProUGUI>();
@@ -145,18 +159,20 @@ namespace WakuseiKojocho.UnitySide
             var rt = (RectTransform)_pickaxeButton.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(_fieldFocus.anchorMax.x, _fieldFocus.anchorMin.y);
             rt.pivot = new Vector2(1f, 0f);
-            rt.sizeDelta = new Vector2(124f, 112f);
+            rt.sizeDelta = new Vector2(140f, 128f); // 第3弾: 下の2行 (名前・1振りの個数と速さ) をスマホでも読める大きさに
             rt.anchoredPosition = new Vector2(_fieldFocus.offsetMax.x - 10f, _fieldFocus.offsetMin.y + 10f);
             _pickaxeButton.GetComponent<LayoutElement>().ignoreLayout = true;
             _pickaxeIcon = MakeImage(_pickaxeButton.transform, "PickaxeIcon", UiIcons.Pickaxe(), Color.white,
-                new Vector2(0.18f, 0.34f), new Vector2(0.82f, 0.95f));
+                new Vector2(0.22f, 0.40f), new Vector2(0.78f, 0.95f));
             _pickaxeLabel = _pickaxeButton.GetComponentInChildren<TextMeshProUGUI>();
             var lrt = (RectTransform)_pickaxeLabel.transform;
             lrt.anchorMin = new Vector2(0f, 0f);
-            lrt.anchorMax = new Vector2(1f, 0.34f);
+            lrt.anchorMax = new Vector2(1f, 0.40f);
+            lrt.offsetMin = new Vector2(4f, 2f);
+            lrt.offsetMax = new Vector2(-4f, 0f);
             _pickaxeLabel.enableAutoSizing = true;
-            _pickaxeLabel.fontSizeMin = 10;
-            _pickaxeLabel.fontSizeMax = 15;
+            _pickaxeLabel.fontSizeMin = 13;
+            _pickaxeLabel.fontSizeMax = 18;
             var hold = _pickaxeButton.gameObject.AddComponent<HoldRelay>();
             hold.Down = () => PressPickaxe(fromKey: false);
             hold.Up = ReleasePickaxe;
@@ -168,11 +184,13 @@ namespace WakuseiKojocho.UnitySide
         private void SwitchStage(Stage stage, bool fromTab)
         {
             if (_stage == stage && _viewInitialized) return;
+            ProbeNoteStage(stage, fromTab); // 確かめ用 (URL に touchprobe=1 のときだけ。GameUI.Probe.cs)
             SaveStageView();
             _stage = stage;
             _selectedCell = Board.StageOf(_selectedCell) == stage ? _selectedCell : -1;
             _cursorVisible = false;
-            if (_buildMode && Board.StageFor(_paletteKind) != stage)
+            bool keepBelt = _paletteKind == FacilityKind.Belt && Belts.AllowedOn(stage); // ベルトは採掘場以外ならどのステージでも置ける
+            if (_buildMode && !keepBelt && Board.StageFor(_paletteKind) != stage)
             {
                 // 別のステージの設備を選んだままなら、そのステージの設備に持ち替える
                 _paletteKind = Board.KindFor(stage);
@@ -358,6 +376,47 @@ namespace WakuseiKojocho.UnitySide
             var rt = (RectTransform)_gridRoot;
             rt.localScale = new Vector3(_zoom, _zoom, 1f);
             rt.anchoredPosition = focus.center + _pan;
+            UpdateCellWindowMask(force: false);
+        }
+
+        /// <summary>見える窓の外のマスの濃さ。</summary>
+        private const float OutsideWindowAlpha = 0.3f;
+
+        /// <summary>窓の内外を判定するときの内側への余白 (Canvas の単位)。縁ちょうどのマスを外にする。</summary>
+        private const float WindowEdgeInset = 1f;
+
+        /// <summary>
+        /// UI 修正 第3弾 (タッチのずれ): 見える窓の外 (タブの並び・左右カラム・下の操作パネルの下) に出ているマスは、
+        /// 真ん中が窓の外なら薄くして押せなくする。以前は窓の外のマスも同じ濃さで透けて見え、押すと上に重なった
+        /// タブ (ステージが切り替わる)・パレット・資源の行が反応して、「触ったマスと違う物が反応する」になっていた。
+        /// タブの隙間など上に何も無い所のマスは、薄いまま押しても反応しない (見えている濃いマスだけが押せる)。
+        /// マスの位置はレイアウトの計算を待たずに、並べ方 (GridLayoutGroup の設定) から直接求める。
+        /// </summary>
+        private void UpdateCellWindowMask(bool force)
+        {
+            var s = State;
+            if (s == null || _gridRoot == null || _cells.Count == 0) return;
+            var (x0, y0, size) = Board.Bounds(s, _stage);
+            // 縁ちょうどのマスは窓の外として扱う: 最大ズームでは窓の短い辺がちょうど FieldMinCells (4) マスぶんになり、
+            // 縁がマスの真ん中を通る。縁の上のマスを内とするか外とするかが小数の丸めで変わらないように、少し内側で判定する
+            var focus = FocusRect();
+            focus = Rect.MinMaxRect(focus.xMin + WindowEdgeInset, focus.yMin + WindowEdgeInset, focus.xMax - WindowEdgeInset, focus.yMax - WindowEdgeInset);
+            var origin = ((RectTransform)_gridRoot).anchoredPosition;
+            var content = FieldContentSize(size);
+            float step = FieldCellSize + GridSpacing;
+            foreach (var kv in _cells)
+            {
+                var v = kv.Value;
+                if (v.WindowGroup == null) continue;
+                var (x, y) = Board.XY(kv.Key);
+                float lx = -content.x * 0.5f + GridPad + (x - x0) * step + FieldCellSize * 0.5f;
+                float ly = content.y * 0.5f - GridPad - (y - y0) * step - FieldCellSize * 0.5f;
+                bool inside = focus.Contains(origin + new Vector2(lx, ly) * _zoom);
+                if (!force && inside == v.InsideWindow) continue;
+                v.InsideWindow = inside;
+                v.WindowGroup.alpha = inside ? 1f : OutsideWindowAlpha;
+                v.WindowGroup.blocksRaycasts = inside; // interactable は触らない (ボタンの無効色に変わらないように)
+            }
         }
 
         /// <summary>窓の中の点 (窓の中心が原点) を中心に、倍率を factor 倍する。</summary>
@@ -418,6 +477,12 @@ namespace WakuseiKojocho.UnitySide
         private void HandlePinch()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.touchCount >= 2) _pinchGesture = true;
+            else if (Input.touchCount == 0 && _pinchGesture)
+            {
+                _pinchGesture = false;
+                _pinchBlockUntil = Time.unscaledTime + PinchTapBlockSeconds;
+            }
             if (_viewport == null || Input.touchCount < 2 || IsModalOpen())
             {
                 if (_pinchLast > 0f) SaveStageView();
@@ -504,7 +569,7 @@ namespace WakuseiKojocho.UnitySide
             if (cell < 0) return;
             var tap = TapSystem.TapMine(s, s.Veins[cell]);
             PopTap(cell, tap);
-            PlayTapSound(tap);
+            PlaySwingSound(tap, TapSystem.PickaxeLevel(s)); // 振るたびに掘る音 (ドリルになったらドリルの音)
             NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
             PunchPickaxeButton();
         }
