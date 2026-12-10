@@ -300,9 +300,12 @@ namespace WakuseiKojocho.UnitySide
                     RectJson(sb, rt);
                     // 実際の文字の大きさ (自動縮小の後)。画面の px (= Canvas の倍率を掛けたもの)
                     sb.Append(",\"px\":").Append(F(t.fontSize * rt.lossyScale.y));
+                    // 自動で縮める文字は、preferredWidth/Height が縮める前 (最大) の大きさで測られるので、
+                    // 最小まで縮めてもまだ入らないときだけ、はみ出しと数える (それより大きい所で止まっていれば入っている)
+                    bool canShrink = t.enableAutoSizing && t.fontSize > t.fontSizeMin + 0.01f;
                     bool over = t.isTextOverflowing
-                                || (t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
-                                || t.preferredHeight > rt.rect.height + 2f;
+                                || (!canShrink && t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
+                                || (!canShrink && t.preferredHeight > rt.rect.height + 2f);
                     sb.Append(",\"over\":").Append(over ? "true" : "false");
                     rt.GetWorldCorners(_probeCorners);
                     if (ClippedByScroll(rt, (_probeCorners[0] + _probeCorners[2]) * 0.5f)) sb.Append(",\"clip\":true");
