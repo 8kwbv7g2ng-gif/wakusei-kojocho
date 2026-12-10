@@ -428,6 +428,8 @@ namespace WakuseiKojocho.EditorTools
             ("Assets/Resources/Backgrounds", 2048, false, false),
             // タイトルのロゴ (ドット絵 1818x276): 圧縮するとドットの縁がにじむので圧縮しない。拡大縮小でぼけないよう Point
             ("Assets/Resources/Title", 2048, false, true),
+            // 設定・実績・ドアのドット絵 (144x144): ロゴと同じく圧縮しない・Point
+            ("Assets/Resources/UiIcons", 256, false, true),
         };
 
         private static void ApplyTextureImportSettings()
