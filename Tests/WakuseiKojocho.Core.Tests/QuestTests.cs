@@ -62,11 +62,14 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Deliver_NeverAsksForProducts_Produce_NeverAsksForRawOres()
+        public void Deliver_AsksOnlyForRawAndMaterials_Produce_NeverAsksForRawOres()
         {
             var s = Fresh(6);
             s.TotalPartsProduced = FactorySim.AssemblerUnlockParts; // 組立機を置ける = 製品も候補になる
-            Assert.DoesNotContain(Quests.Candidates(s, QuestKind.Deliver), r => ResourceCatalog.All[r].Tier == ResourceTier.Product);
+            // 納品は原料・素材だけ (部品は船のラインの材料なので渡さない。製品は自動で出荷される)
+            Assert.All(Quests.Candidates(s, QuestKind.Deliver), r => Assert.Contains(ResourceCatalog.All[r].Tier, new[] { ResourceTier.Raw, ResourceTier.Material }));
+            Assert.Contains(Quests.Candidates(s, QuestKind.Deliver), r => ResourceCatalog.All[r].Tier == ResourceTier.Material);
+            Assert.Contains(Quests.Candidates(s, QuestKind.Produce), r => ResourceCatalog.All[r].Tier == ResourceTier.Part);
             Assert.DoesNotContain(Quests.Candidates(s, QuestKind.Produce), r => ResourceCatalog.All[r].Tier == ResourceTier.Raw);
             Assert.Contains(Quests.Candidates(s, QuestKind.Produce), r => ResourceCatalog.All[r].Tier == ResourceTier.Product);
         }

@@ -392,9 +392,9 @@ QUEST_MAX_LV = 12
 QUEST_REWARD = (1.5, 2.5)
 QUEST_REROLL_CD = 600.0
 QUEST_CHECK_EVERY = 60.0  # セッション中に依頼ボードを見る間隔 (秒。受け取りと同じ頻度)
-# 標準プレイヤーは在庫が必要数のこの倍あるときだけ納品する (ラインの材料を空にしない)。
-# 1.0 (足りたらすぐ納品) だと、ヘビーで船の部品の材料 (部品) まで渡してしまい、合計 +6% 遅くなる (PR の表)
-QUEST_DELIVER_SPARE = 2.0
+# 在庫が必要数のこの倍あれば納品する (1.0 = 足りたらすぐ)。納品の対象は原料・素材だけなので、すぐ渡しても
+# 船のラインの部品は減らない (部品も対象だった最初の案では、ヘビーが合計 +6% 遅くなった。PR #48)
+QUEST_DELIVER_SPARE = 1.0
 # (id, 値の関数, 目標, クレジット, 開拓データ)。Challenges.All と同じ並び
 CHALLENGES = [
     ("collect_10", lambda s: s.collects, 10, 500, 0),
@@ -443,7 +443,7 @@ def nice_amount(raw, mn):
     return max(mn, round(v / step) * step)
 
 def quest_allows(kind, tier):
-    return tier != "Product" if kind == "deliver" else tier != "Raw"
+    return tier in ("Raw", "Material") if kind == "deliver" else tier != "Raw"
 
 def quest_candidates(s, kind):
     return [r for r in R if quest_allows(kind, R[r][0]) and obtainable(s, r)
@@ -744,9 +744,12 @@ def bot_buy(s):
 
 def sell_surplus(s, buffer=100):
     """余剰の原料・素材をスクラップ買取 (売値x0.25) で資金にする。"""
+    # 納品の依頼の対象は、渡す分 (必要数 x QUEST_DELIVER_SPARE) まで売らずに貯める (第5弾)
+    hold = {q["target"]: q["amount"] * QUEST_DELIVER_SPARE for q in s.quests if q["kind"] == "deliver"} if QUESTS else {}
     for rid, (tier, price, _r, _o) in R.items():
-        if tier in ("Raw", "Material") and s.inv[rid] > buffer:
-            sell = s.inv[rid] - buffer
+        keep = max(buffer, hold.get(rid, 0.0))
+        if tier in ("Raw", "Material") and s.inv[rid] > keep:
+            sell = s.inv[rid] - keep
             s.inv[rid] -= sell
             s.credits += sell * price * MANUAL_SELL_FACTOR
 
