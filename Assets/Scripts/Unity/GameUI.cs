@@ -169,6 +169,12 @@ namespace WakuseiKojocho.UnitySide
 
         private void Awake()
         {
+            // 新核の縦切り (?core=2) では旧核の画面を作らない (Start・Update も呼ばれない)。画面は LineGame が出す
+            if (LineEntry.Requested)
+            {
+                enabled = false;
+                return;
+            }
             // インスペクターで繋ぎ忘れても動くよう、シーンの GameBootstrap を自分で探す (見つからなければ Start で画面に出す)
             if (bootstrap == null) bootstrap = FindBootstrap();
             // fontAsset が未割り当てなら Resources の日本語フォントから実行時に作る (GameUI.Font.cs)

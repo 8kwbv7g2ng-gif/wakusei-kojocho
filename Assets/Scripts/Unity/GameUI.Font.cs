@@ -45,7 +45,7 @@ namespace WakuseiKojocho.UnitySide
             fontAsset = LoadRuntimeFont();
         }
 
-        private static TMP_FontAsset LoadRuntimeFont()
+        internal static TMP_FontAsset LoadRuntimeFont()
         {
             if (s_runtimeFontTried) return s_runtimeFont;
             s_runtimeFontTried = true;

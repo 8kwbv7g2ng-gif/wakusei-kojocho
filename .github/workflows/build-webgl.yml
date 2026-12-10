@@ -198,6 +198,9 @@ jobs:
           - { name: tablet-screens, views: tablet-1180x820@2, parts: screens, labels: '' }
           - { name: tablet-touch-mining, views: tablet-1180x820@2, parts: 'touch,pinch', labels: 'Mining-min,Mining-default,Mining-max' }
           - { name: tablet-touch-smelting, views: tablet-1180x820@2, parts: 'touch,portrait', labels: 'Smelting-min,Smelting-max' }
+          # 新核の縦切り (?core=2) の画面とボタンのタップ
+          - { name: core2-a, views: 'pc-1280x800,phone-16x9-732x412@2', parts: core2, labels: '' }
+          - { name: core2-b, views: 'phone-19.5x9-844x390@3,phone-21x9-960x411@2', parts: core2, labels: '' }
     steps:
       - name: Note the start time
         run: echo "PROBE_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
