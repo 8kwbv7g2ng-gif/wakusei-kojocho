@@ -36,7 +36,7 @@ namespace WakuseiKojocho.Core
     /// 依頼 (第5弾、Issue #44)。発注元は「司令部」。依頼ボードに同時に最大3件を出す。
     ///
     /// 生成のきまり:
-    /// - 対象: いま手に入る資源 (ResourceAvailability.IsObtainable)。納品は原料・素材だけ (部品は船の部品のラインの材料なので渡しすぎるとラインが細る。製品は自動で出荷されて在庫に残らない)、
+    /// - 対象: いま手に入る資源 (ResourceAvailability.IsObtainable)。納品は原料・素材・部品 (製品は自動で出荷されて在庫に残らない)、
     ///   生産は素材・部品・製品 (原料は採掘機を置くだけで済むので出さない)。ボードに同じ依頼 (種類と資源が同じ) は2つ並べない
     /// - 数: 進行度 <see cref="Level"/> から決まる「依頼の値打ち」<see cref="ValueBudget"/> を、資源の売値で割って切りのよい数にする。
     ///   序盤 (進行度 0) は 120 Cr ぶん = 鉄 30 個・鉄板 15 個くらい。進行度が1上がるごとに 1.45 倍 (上限は進行度 12)
@@ -92,7 +92,7 @@ namespace WakuseiKojocho.Core
 
         /// <summary>その種類の依頼に出せる資源か (資源の段で決まる)。</summary>
         public static bool KindAllows(QuestKind kind, ResourceTier tier)
-            => kind == QuestKind.Deliver ? (tier == ResourceTier.Raw || tier == ResourceTier.Material) : tier != ResourceTier.Raw;
+            => kind == QuestKind.Deliver ? tier != ResourceTier.Product : tier != ResourceTier.Raw;
 
         /// <summary>その種類の依頼の候補 (カタログ順)。ボードにある同じ依頼は除く。</summary>
         public static List<ResourceId> Candidates(GameState s, QuestKind kind)
