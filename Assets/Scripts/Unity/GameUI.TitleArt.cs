@@ -1,0 +1,582 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using WakuseiKojocho.Core;
+
+namespace WakuseiKojocho.UnitySide
+{
+    /// <summary>
+    /// タイトル画面の絵と動き (Issue #57。モック: Tools/design-mock-title/index.html)。GameUI の続き (partial)。
+    ///
+    /// 絵はモックの SVG から書き出した3枚の静止画 (Tools/title-art/export.cjs):
+    ///   back  = 空・星雲・星・月・山並み (横に伸ばす)
+    ///   right = 惑星・発射塔・ロケット (右端からの距離を保つ)
+    ///   front = 街並み・四隅の暗がり (横に伸ばす)
+    /// 動く部品 (星のまたたき・窓の明かり・煙・荷物など) は Resources/Title/title_fx.json の一覧から小さな四角や丸で重ねる。
+    /// 画面全体は 1920×1080 の設計の座標で組み、縦が足りなければ縮める (横長の画面では横に広げる)。
+    ///
+    /// ゲーム名は GameBrand (Core) の1か所だけ。ロゴはドット絵 (Resources/Title/logo_mergeline.png・logo_letters.json。Tools/logo.zip から)。
+    /// 名前を変えるときは GameBrand.Name を書き換え、同じ形の画像と文字の位置の JSON を差し替える
+    /// (画像の文字が名前と合わない間は、ドット絵の代わりに文字で出す)。
+    /// </summary>
+    public sealed partial class GameUI
+    {
+        private const float TitleW = 1920f, TitleH = 1080f;
+        private static readonly Color TitleSky = ConsoleSkin.Hex(0x02070C);
+        private static readonly Color LogoColor = ConsoleSkin.Hex(0xFFB060);
+        private static readonly Color LogoMid = ConsoleSkin.Hex(0xB04E18);
+        private static readonly Color LogoDeep = ConsoleSkin.Hex(0x5A2408);
+        private static readonly Color CopyColor = ConsoleSkin.Hex(0xCFF3EE);
+        private static readonly Color ContinueSubColor = ConsoleSkin.Hex(0x5A2A08);
+
+        /// <summary>登場の演出の長さ (秒)。この間に画面を押すと最後まで飛ばす。</summary>
+        internal const float TitleIntroSeconds = 2.7f;
+
+        [Serializable] private sealed class TitleFxList { public TitleFxItem[] items; }
+        [Serializable] private sealed class TitleFxItem
+        {
+            public string k, layer, color;
+            public bool circle;
+            public float x, y, w, h, o, L, dur, delay;
+        }
+
+        private sealed class TitleFx
+        {
+            public TitleFxItem Def;
+            public RectTransform Rt;
+            public Graphic G;
+            public Vector2 Base;
+        }
+
+        private sealed class Reveal
+        {
+            public RectTransform Rt;
+            public CanvasGroup Group;
+            public float Start, Length, Rise;
+            public Vector2 Base;
+            public bool Steps; // 1文字ずつ落ちる (steps(6))
+        }
+
+        private RectTransform _titleStage;   // 設計の座標 (1920×1080) の絵と文字。縦に合わせて縮める
+        private RectTransform _titleArt;     // 絵の3枚 (ステージの中、下寄せ)
+        private RectTransform _titleSkyFill; // 画面の上の余り (空の色)
+        private readonly List<TitleFx> _titleFx = new List<TitleFx>();
+        private readonly List<Reveal> _titleReveals = new List<Reveal>();
+        private readonly List<Graphic> _logoShines = new List<Graphic>(); // ロゴの1文字ずつの白い重ね (時々光る)
+        private Image _continueGlow;
+        private Button _titleNewButton, _titleSlotsButton;
+        private TextMeshProUGUI _continueSub;
+        private float _titleShownAt = -100f;
+        private Vector2 _titleStageSize;
+        private bool _titleHasSave;
+
+        /// <summary>設計の座標 (幅 w・高さ h の画面) を何倍で出すか: 縦か横の足りない方に合わせる (16:9 で 1)。</summary>
+        internal static float TitleStageScale(float w, float h)
+            => Mathf.Max(0.01f, Mathf.Min(h / TitleH, w / TitleW));
+
+        /// <summary>「続きから」の2行目 (スロット・惑星の名前・船の完成度)。</summary>
+        internal static string ContinueSubText(SlotSummary s)
+            => s == null ? "" : $"スロット{s.Slot}　{s.PlanetName}　船 {SlotSummary.Percent(s.Development)}";
+
+        /// <summary>「続きから」でそのまま再開するスロット: 最後に遊んだスロットが読めればそれ、無ければ 0 (スロット選択を開く)。</summary>
+        internal static int ContinueSlot(IReadOnlyList<SlotSummary> slots, int lastSlot)
+        {
+            if (slots == null || !Profile.IsValidSlot(lastSlot) || lastSlot > slots.Count) return 0;
+            var s = slots[lastSlot - 1];
+            return s != null && s.HasData && s.Readable ? lastSlot : 0;
+        }
+
+        // ================= 組み立て =================
+
+        private void BuildTitleArt(Transform titleRoot)
+        {
+            var sky = ConsoleSkin.Image(titleRoot, "TitleSky", null, TitleSky);
+            ConsoleSkin.Stretch(sky.rectTransform);
+            _titleSkyFill = sky.rectTransform;
+
+            _titleStage = ConsoleSkin.Rect(titleRoot, "TitleStage");
+            _titleStage.anchorMin = _titleStage.anchorMax = new Vector2(0.5f, 0f);
+            _titleStage.pivot = new Vector2(0.5f, 0f);
+            _titleStage.anchoredPosition = Vector2.zero;
+            _titleStage.sizeDelta = new Vector2(TitleW, TitleH);
+
+            _titleArt = ConsoleSkin.Rect(_titleStage, "TitleArt");
+            ConsoleSkin.Stretch(_titleArt);
+            var layers = new Dictionary<string, RectTransform>
+            {
+                ["back"] = TitleLayer("back", "Backgrounds/title_back", stretch: true),
+                ["right"] = TitleLayer("right", "Backgrounds/title_right", stretch: false),
+            };
+            // 動く部品は、その層の絵の上に重ねる (街並みの手前の煙が街の後ろに隠れないよう、front の部品は front の上)
+            layers["front"] = TitleLayer("front", "Backgrounds/title_front", stretch: true);
+            BuildTitleFx(layers);
+        }
+
+        private RectTransform TitleLayer(string name, string path, bool stretch)
+        {
+            var tex = Resources.Load<Texture2D>(path);
+            var rt = ConsoleSkin.Rect(_titleArt, "Layer-" + name);
+            if (stretch)
+            {
+                ConsoleSkin.Stretch(rt);
+            }
+            else
+            {
+                rt.anchorMin = new Vector2(1f, 0f);
+                rt.anchorMax = new Vector2(1f, 1f);
+                rt.pivot = new Vector2(1f, 0.5f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(TitleW, 0f);
+            }
+            if (tex != null)
+            {
+                var img = rt.gameObject.AddComponent<RawImage>();
+                img.texture = tex;
+                img.raycastTarget = false;
+            }
+            return rt;
+        }
+
+        private void BuildTitleFx(Dictionary<string, RectTransform> layers)
+        {
+            var json = Resources.Load<TextAsset>("Title/title_fx");
+            if (json == null) return;
+            TitleFxList list;
+            try { list = JsonUtility.FromJson<TitleFxList>(json.text); }
+            catch (Exception) { return; }
+            if (list == null || list.items == null) return;
+            foreach (var d in list.items)
+            {
+                if (d == null || !layers.TryGetValue(d.layer ?? "", out var layer)) continue;
+                bool stretched = d.layer != "right";
+                Sprite sprite = d.circle ? ConsoleSkin.Disc() : null;
+                var color = ParseHex(d.color);
+                var img = ConsoleSkin.Image(layer, "Fx-" + d.k, sprite, color, sliced: false);
+                var rt = img.rectTransform;
+                float cx = d.x + d.w / 2f, cy = d.y + d.h / 2f;
+                // 横に伸ばす層は、画面の幅に対する割合の位置 (絵と一緒に動く)。右の層は右端からの距離のまま
+                rt.anchorMin = rt.anchorMax = stretched ? new Vector2(cx / TitleW, 1f) : new Vector2(0f, 1f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                var basePos = stretched ? new Vector2(0f, -cy) : new Vector2(cx, -cy);
+                rt.anchoredPosition = basePos;
+                rt.sizeDelta = new Vector2(Mathf.Max(1f, d.w), Mathf.Max(1f, d.h));
+                if (d.k == "meteor")
+                {
+                    // 流れ星: 細い帯 (右へ行くほど明るい)。動きは UpdateTitleArt
+                    img.sprite = HorizontalFade();
+                    rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+                    rt.pivot = new Vector2(0f, 0.5f);
+                }
+                _titleFx.Add(new TitleFx { Def = d, Rt = rt, G = img, Base = rt.anchoredPosition });
+            }
+        }
+
+        private static Sprite _fadeSprite;
+
+        /// <summary>左が透明・右が白の横の帯 (流れ星の尾)。</summary>
+        private static Sprite HorizontalFade()
+        {
+            if (_fadeSprite != null) return _fadeSprite;
+            const int w = 64;
+            var tex = new Texture2D(w, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w];
+            for (int i = 0; i < w; i++) px[i] = new Color32(255, 255, 255, (byte)(255 * i / (w - 1)));
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _fadeSprite = Sprite.Create(tex, new Rect(0, 0, w, 1), new Vector2(0.5f, 0.5f), 100f);
+            return _fadeSprite;
+        }
+
+        private static Color ParseHex(string s)
+        {
+            if (!string.IsNullOrEmpty(s) && s[0] == '#' && s.Length == 7
+                && int.TryParse(s.Substring(1), System.Globalization.NumberStyles.HexNumber, null, out int v))
+                return ConsoleSkin.Hex(v);
+            return Color.white;
+        }
+
+        /// <summary>ロゴ (ゲーム名と副題)・キャッチコピー・ボタン・右上の設定と実績。</summary>
+        private void BuildTitleHud()
+        {
+            // ---- ロゴ (モックの更新版: 上から 52 にドット絵のゲーム名、14 下に副題、16 下にキャッチコピー) ----
+            var logoWrap = ConsoleSkin.Rect(_titleStage, "TitleLogo");
+            logoWrap.anchorMin = logoWrap.anchorMax = new Vector2(0.5f, 1f);
+            logoWrap.pivot = new Vector2(0.5f, 1f);
+            logoWrap.anchoredPosition = new Vector2(0f, -52f);
+            logoWrap.sizeDelta = new Vector2(1400f, 300f);
+            AddReveal(logoWrap, 0.3f, 1.0f, 30f);
+
+            var glow = ConsoleSkin.Image(logoWrap, "LogoGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.30f), sliced: false);
+            ConsoleSkin.Place(glow.rectTransform, 150f, -70f, 1100f, 280f);
+
+            float logoH = BuildLogoLetters(logoWrap);
+            float y = logoH + 14f;
+            var sub = ConsoleSkin.Label(logoWrap, "LogoSubtitle", GameBrand.Subtitle, 34, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Center, fontAsset);
+            sub.characterSpacing = 12;
+            ConsoleSkin.Place(sub.rectTransform, 0f, y, 1400f, 36f);
+            var subShadow = sub.gameObject.AddComponent<Shadow>();
+            subShadow.effectColor = ConsoleSkin.Hex(0x0B3A3C);
+            subShadow.effectDistance = new Vector2(0f, -3f);
+            AddReveal(sub.rectTransform, 1.25f, 0.6f, -10f);
+            y += 36f + 16f;
+
+            // ---- キャッチコピー (両側にティールの線) ----
+            var copy = ConsoleSkin.Rect(logoWrap, "TitleCopy");
+            ConsoleSkin.Place(copy, 0f, y, 1400f, 32f);
+            var copyText = ConsoleSkin.Label(copy, "Text", "不時着した惑星で、帰る船を完成させよう", 24, CopyColor, TextAlignmentOptions.Center, fontAsset);
+            copyText.characterSpacing = 12;
+            ConsoleSkin.Stretch(copyText.rectTransform);
+            var cs = copyText.gameObject.AddComponent<Shadow>();
+            cs.effectColor = new Color(0f, 0f, 0f, 0.8f);
+            cs.effectDistance = new Vector2(0f, -2f);
+            float textW = copyText.preferredWidth > 1f ? copyText.preferredWidth : 620f;
+            for (int side = 0; side < 2; side++)
+            {
+                var line = ConsoleSkin.Image(copy, side == 0 ? "LineL" : "LineR", HorizontalFade(), ConsoleSkin.Teal, sliced: false);
+                float lx = side == 0 ? 700f - textW / 2f - 18f - 90f : 700f + textW / 2f + 18f;
+                ConsoleSkin.Place(line.rectTransform, lx, 15f, 90f, 2f);
+                if (side == 1) line.rectTransform.localScale = new Vector3(-1f, 1f, 1f); // 右は外へ向かって薄く
+            }
+            AddReveal(copy, 1.5f, 0.6f, 12f);
+
+            // ---- ボタン (下の中央に横並び) ----
+            var row = ConsoleSkin.Rect(_titleStage, "TitleButtons");
+            row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
+            row.pivot = new Vector2(0.5f, 1f);
+            row.anchoredPosition = new Vector2(0f, -880f);
+            row.sizeDelta = new Vector2(1000f, 100f);
+
+            _titleNewButton = ConsoleSkin.Button(row, "TitleNew", "はじめから", ConsoleSkin.ButtonKind.Normal, 26, OnTitleNewPressed, fontAsset);
+            ConsoleSkin.Place((RectTransform)_titleNewButton.transform, 0f, 14f, 280f, 72f);
+            AddReveal((RectTransform)_titleNewButton.transform, 1.9f, 0.5f, 12f);
+
+            _continueGlow = ConsoleSkin.Image(row, "ContinueGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.35f), sliced: false);
+            ConsoleSkin.Place(_continueGlow.rectTransform, 300f - 40f, -40f, 480f, 180f);
+            _continueButton = ConsoleSkin.Button(row, "TitleContinue", "続きから", ConsoleSkin.ButtonKind.Primary, 34, OnTitleContinuePressed, fontAsset);
+            var crt = (RectTransform)_continueButton.transform;
+            ConsoleSkin.Place(crt, 300f, 0f, 400f, 100f);
+            var label = crt.Find("Label") as RectTransform;
+            if (label != null) ConsoleSkin.Stretch(label, 10, 6, 10, 34);
+            _continueSub = ConsoleSkin.Label(crt, "Sub", "", 16, ContinueSubColor, TextAlignmentOptions.Center, fontAsset);
+            ConsoleSkin.Stretch(_continueSub.rectTransform, 10, 62, 10, 8);
+            ConsoleSkin.Fit(_continueSub, 12);
+            AddReveal(crt, 1.75f, 0.5f, 12f);
+            AddReveal(_continueGlow.rectTransform, 1.75f, 0.5f, 12f);
+
+            _titleSlotsButton = ConsoleSkin.Button(row, "TitleSlots", "スロットを選ぶ", ConsoleSkin.ButtonKind.Normal, 26,
+                () => OpenSlotPanel(resume: _titleHasSave), fontAsset);
+            ConsoleSkin.Place((RectTransform)_titleSlotsButton.transform, 720f, 14f, 280f, 72f);
+            AddReveal((RectTransform)_titleSlotsButton.transform, 2.05f, 0.5f, 12f);
+
+            // ---- 右上: 設定・実績 ----
+            var corner = ConsoleSkin.Rect(_titleStage, "TitleCorner");
+            corner.anchorMin = corner.anchorMax = new Vector2(1f, 1f);
+            corner.pivot = new Vector2(1f, 1f);
+            corner.anchoredPosition = new Vector2(-32f, -28f);
+            corner.sizeDelta = new Vector2(156f, 64f);
+            TitleIconButton(corner, "TitleSettings", 0f, UiIcons.Gear(), OpenSettingsPanel);
+            TitleIconButton(corner, "TitleAchievements", 84f, UiIcons.Trophy(), OpenAchievementsPanel);
+            AddReveal(corner, 2.2f, 0.5f, 12f);
+
+            // ---- 起動時の知らせ (ボタンの上) ----
+            _titleNote = ConsoleSkin.Label(_titleStage, "TitleNote", "", 18, NoteTextColor, TextAlignmentOptions.Bottom, fontAsset);
+            var nrt = _titleNote.rectTransform;
+            nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 1f);
+            nrt.pivot = new Vector2(0.5f, 0f);
+            nrt.anchoredPosition = new Vector2(0f, -864f);
+            nrt.sizeDelta = new Vector2(1200f, 120f);
+            _titleNote.textWrappingMode = TextWrappingModes.Normal;
+            var ns = _titleNote.gameObject.AddComponent<Shadow>();
+            ns.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            ns.effectDistance = new Vector2(0f, -2f);
+
+            // ---- バージョン (右下) ----
+            var version = ConsoleSkin.Label(_titleStage, "TitleVersion", VersionLabel(Application.version, SaveFormat.CurrentVersion),
+                16, ConsoleSkin.Dim, TextAlignmentOptions.BottomRight, fontAsset);
+            var vrt = version.rectTransform;
+            vrt.anchorMin = vrt.anchorMax = new Vector2(1f, 0f);
+            vrt.pivot = new Vector2(1f, 0f);
+            vrt.anchoredPosition = new Vector2(-32f, 20f);
+            vrt.sizeDelta = new Vector2(600f, 30f);
+            AddReveal(vrt, 2.2f, 0.5f, 0f);
+        }
+
+        private void TitleIconButton(RectTransform parent, string name, float x, Sprite icon, UnityEngine.Events.UnityAction onClick)
+        {
+            var b = ConsoleSkin.Button(parent, name, "", ConsoleSkin.ButtonKind.Ghost, 20, onClick, fontAsset);
+            ConsoleSkin.Place((RectTransform)b.transform, x, 0f, 72f, 64f);
+            if (icon == null) return;
+            var img = ConsoleSkin.Image(b.transform, "Icon", icon, ConsoleSkin.Sub, sliced: false);
+            img.preserveAspect = true;
+            var rt = img.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(28f, 28f);
+        }
+
+        [Serializable] private sealed class LogoLetters { public float height_px; public LogoLetter[] letters; }
+        [Serializable] private sealed class LogoLetter { public string @char; public float x_px, w_px; }
+
+        /// <summary>
+        /// ゲーム名を1文字ずつ (上から落ちてくる・時々光る)。ロゴのドット絵 (Resources/Title/logo_mergeline.png と
+        /// logo_letters.json) の文字が GameBrand.Name と同じならそれを切り出して使い、違えば (名前を変えて絵がまだ無い間) 文字で出す。
+        /// 戻り値はロゴの高さ。
+        /// </summary>
+        private float BuildLogoLetters(RectTransform logoWrap)
+        {
+            string name = GameBrand.Name;
+            var tex = Resources.Load<Texture2D>("Title/logo_mergeline");
+            var json = Resources.Load<TextAsset>("Title/logo_letters");
+            LogoLetters def = null;
+            if (tex != null && json != null)
+            {
+                try { def = JsonUtility.FromJson<LogoLetters>(json.text); } catch (Exception) { def = null; }
+            }
+            if (def != null && def.letters != null && def.height_px > 0f && LettersSpell(def.letters, name))
+            {
+                tex.filterMode = FilterMode.Point; // ドットをにじませない
+                float total = 0f;
+                foreach (var l in def.letters) total = Mathf.Max(total, l.x_px + l.w_px);
+                float x0 = (1400f - total) / 2f, h = def.height_px;
+                for (int i = 0; i < def.letters.Length; i++)
+                {
+                    var l = def.letters[i];
+                    var root = ConsoleSkin.Rect(logoWrap, "Letter-" + i);
+                    ConsoleSkin.Place(root, x0 + l.x_px, 0f, l.w_px, h);
+                    var uv = new Rect(l.x_px / total, 0f, l.w_px / total, 1f);
+                    var img = LogoPiece(root, "Main", tex, uv, Color.white);
+                    var sh = img.gameObject.AddComponent<Shadow>(); // 下の影 (モックの drop-shadow 0 8px)
+                    sh.effectColor = new Color(0f, 0f, 0f, 0.45f);
+                    sh.effectDistance = new Vector2(0f, -8f);
+                    var shine = LogoPiece(root, "Shine", tex, uv, new Color(1f, 1f, 1f, 0f));
+                    AddLetter(root, shine, i);
+                }
+                return h;
+            }
+
+            // 文字で出す (ドット絵が無い・名前が違う)。厚みは下にずらした濃い色の2枚
+            const float size = 138f, spacing = 10f;
+            var placed = new List<(RectTransform rt, float w)>();
+            float sum = 0f;
+            for (int i = 0; i < name.Length; i++)
+            {
+                string ch = name[i].ToString();
+                var root = ConsoleSkin.Rect(logoWrap, "Letter-" + i);
+                var deep = ConsoleSkin.Label(root, "Deep", ch, size, LogoDeep, TextAlignmentOptions.Center, fontAsset);
+                var mid = ConsoleSkin.Label(root, "Mid", ch, size, LogoMid, TextAlignmentOptions.Center, fontAsset);
+                var main = ConsoleSkin.Label(root, "Main", ch, size, LogoColor, TextAlignmentOptions.Center, fontAsset);
+                var shine = ConsoleSkin.Label(root, "Shine", ch, size, new Color(1f, 1f, 1f, 0f), TextAlignmentOptions.Center, fontAsset);
+                ConsoleSkin.Stretch(deep.rectTransform, 0, 12, 0, -12);
+                ConsoleSkin.Stretch(mid.rectTransform, 0, 6, 0, -6);
+                ConsoleSkin.Stretch(main.rectTransform);
+                ConsoleSkin.Stretch(shine.rectTransform);
+                float w = main.preferredWidth > 1f ? main.preferredWidth : size * (ch[0] < 0x80 ? 0.5f : 1f);
+                placed.Add((root, w));
+                AddLetter(root, shine, i);
+                sum += w + (i > 0 ? spacing : 0f);
+            }
+            float scale = sum > 1360f ? 1360f / sum : 1f; // 長い名前は縮める
+            float x = (1400f - sum * scale) / 2f;
+            foreach (var (rt, w) in placed)
+            {
+                ConsoleSkin.Place(rt, x, 0f, w, size);
+                rt.localScale = new Vector3(scale, scale, 1f);
+                x += (w + spacing) * scale;
+            }
+            foreach (var r in _titleReveals) if (r.Steps) r.Base = r.Rt.anchoredPosition; // 置き直した位置を登場の基準に
+            return size;
+        }
+
+        private static bool LettersSpell(LogoLetter[] letters, string name)
+        {
+            if (letters.Length != name.Length) return false;
+            for (int i = 0; i < letters.Length; i++)
+                if (letters[i] == null || letters[i].@char != name[i].ToString()) return false;
+            return true;
+        }
+
+        private static RawImage LogoPiece(RectTransform root, string name, Texture2D tex, Rect uv, Color color)
+        {
+            var rt = ConsoleSkin.Rect(root, name);
+            ConsoleSkin.Stretch(rt);
+            var img = rt.gameObject.AddComponent<RawImage>();
+            img.texture = tex;
+            img.uvRect = uv;
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        /// <summary>1文字の登場 (0.5 秒から 0.07 秒おきに上から落ちる) と、光らせる白い重ね。</summary>
+        private void AddLetter(RectTransform root, Graphic shine, int i)
+        {
+            _logoShines.Add(shine);
+            _titleReveals.Add(new Reveal { Rt = root, Group = root.gameObject.AddComponent<CanvasGroup>(), Start = 0.5f + i * 0.07f,
+                Length = 0.5f, Rise = -48f, Base = root.anchoredPosition, Steps = true });
+        }
+
+        private void AddReveal(RectTransform rt, float start, float length, float rise)
+        {
+            var g = rt.gameObject.GetComponent<CanvasGroup>();
+            if (g == null) g = rt.gameObject.AddComponent<CanvasGroup>(); // ?? は Unity の「破棄済み」を見分けないので使わない
+            _titleReveals.Add(new Reveal { Rt = rt, Group = g, Start = start, Length = length, Rise = rise, Base = rt.anchoredPosition });
+        }
+
+        // ================= ボタン =================
+
+        private void OnTitleNewPressed()
+        {
+            // セーブが無いときは真ん中の大きいボタンが「はじめから」で、左は押せない「続きから」
+            if (_titleHasSave) OpenSlotPanel(resume: false);
+        }
+
+        private void OnTitleContinuePressed()
+        {
+            if (!_titleHasSave) { OpenSlotPanel(resume: false); return; }
+            int slot = ContinueSlot(_slotSummaries, bootstrap != null ? bootstrap.Profile.LastSlot : 0);
+            if (slot > 0) StartSlot(slot, newGame: false);
+            else OpenSlotPanel(resume: true);
+        }
+
+        /// <summary>セーブの有無でボタンの並びを変える (RefreshTitle から)。</summary>
+        private void RefreshTitleButtons(bool any)
+        {
+            _titleHasSave = any;
+            if (_continueButton == null) return;
+            int slot = any ? ContinueSlot(_slotSummaries, bootstrap != null ? bootstrap.Profile.LastSlot : 0) : 0;
+            ConsoleSkin.SetLabel(_continueButton, any ? "続きから" : "はじめから");
+            if (_continueSub != null)
+                _continueSub.text = !any ? "新しいデータで始める"
+                    : slot > 0 ? ContinueSubText(_slotSummaries[slot - 1])
+                    : "続けるスロットを選ぶ";
+            ConsoleSkin.SetLabel(_titleNewButton, any ? "はじめから" : "続きから");
+            ConsoleSkin.SetEnabled(_titleNewButton, any);
+            if (_titleNewButton != null) _titleNewButton.interactable = any;
+            ConsoleSkin.SetEnabled(_titleSlotsButton, any);
+            if (_titleSlotsButton != null) _titleSlotsButton.interactable = any;
+        }
+
+        // ================= 毎フレーム =================
+
+        /// <summary>タイトル画面を出したとき: 登場の演出を最初から (演出 OFF なら最後の形のまま)。</summary>
+        private void StartTitleIntro()
+        {
+            _titleShownAt = FxOn ? Time.unscaledTime : -100f;
+            _titleStageSize = Vector2.zero; // 次のフレームで大きさを合わせ直す
+            UpdateTitleArt();
+        }
+
+        private void SkipTitleIntro() => _titleShownAt = -100f;
+
+        private bool TitleIntroRunning => Time.unscaledTime - _titleShownAt < TitleIntroSeconds;
+
+        /// <summary>タイトル画面の毎フレーム: 大きさ合わせ・登場の演出・背景の動き。</summary>
+        private void UpdateTitleArt()
+        {
+            if (_titleStage == null || _titleRoot == null || !_titleRoot.activeInHierarchy) return;
+            FitTitleStage();
+#if ENABLE_LEGACY_INPUT_MANAGER
+            // 登場の途中で押したら最後まで飛ばす (その1回はボタンに届かない: まだ押せない状態)
+            if (TitleIntroRunning && (Input.GetMouseButtonDown(0) || Input.touchCount > 0)) SkipTitleIntro();
+#endif
+            float now = Time.unscaledTime;
+            float t = now - _titleShownAt;
+            foreach (var r in _titleReveals) ApplyReveal(r, t);
+
+            bool fx = FxOn;
+            // ロゴの文字が時々光る (6 秒ごと、1文字ずつずれて)
+            for (int i = 0; i < _logoShines.Count; i++)
+            {
+                float p = fx ? Mathf.Repeat(now - (2.4f + i * 0.09f), 6f) / 6f : 0f;
+                float k = p < 0.80f || p > 0.92f ? 0f : p < 0.86f ? (p - 0.80f) / 0.06f : (0.92f - p) / 0.06f;
+                _logoShines[i].color = new Color(1f, 1f, 1f, 0.45f * k);
+            }
+            // 「続きから」の光 (2.4 秒で強く弱く)
+            if (_continueGlow != null)
+            {
+                float k = fx && _titleHasSave ? 0.5f - 0.5f * Mathf.Cos(Mathf.Max(0f, now - 2.6f) / 2.4f * Mathf.PI * 2f) : 0f;
+                _continueGlow.color = new Color(1f, 0.54f, 0.24f, Mathf.Lerp(0.30f, 0.75f, k));
+                _continueGlow.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.92f, 1.08f, k);
+            }
+            foreach (var f in _titleFx) AnimateFx(f, fx ? now : 0f, fx);
+        }
+
+        /// <summary>設計の座標の画面を、今の画面の大きさに合わせる (縦が足りなければ縮める・横長なら横に広げる)。</summary>
+        private void FitTitleStage()
+        {
+            var root = (RectTransform)_titleRoot.transform;
+            var size = root.rect.size;
+            if (size == _titleStageSize || size.x < 1f || size.y < 1f) return;
+            _titleStageSize = size;
+            float s = TitleStageScale(size.x, size.y);
+            _titleStage.localScale = new Vector3(s, s, 1f);
+            _titleStage.sizeDelta = new Vector2(Mathf.Max(TitleW, size.x / s), TitleH);
+        }
+
+        private static void ApplyReveal(Reveal r, float t)
+        {
+            float p = r.Length <= 0f ? 1f : Mathf.Clamp01((t - r.Start) / r.Length);
+            if (r.Steps) p = Mathf.Floor(p * 6f) / 6f;
+            float e = r.Steps ? p : 1f - (1f - p) * (1f - p) * (1f - p); // ease-out
+            if (r.Group != null)
+            {
+                r.Group.alpha = e;
+                bool on = p >= 1f;
+                r.Group.blocksRaycasts = on;
+                r.Group.interactable = on;
+            }
+            if (r.Rt != null) r.Rt.anchoredPosition = r.Base + new Vector2(0f, -r.Rise * (1f - e));
+        }
+
+        private static void AnimateFx(TitleFx f, float now, bool fx)
+        {
+            var d = f.Def;
+            float dur = Mathf.Max(0.05f, d.dur);
+            float p = Mathf.Repeat((now - d.delay) / dur, 1f);
+            float a = d.o > 0f ? d.o : 1f;
+            Vector2 off = Vector2.zero;
+            float scale = 1f;
+            switch (d.k)
+            {
+                case "tw": // またたき: 濃さ o → 0.08 → o
+                    a = fx ? Mathf.Lerp(d.o, 0.08f, 0.5f - 0.5f * Mathf.Cos(p * Mathf.PI * 2f)) : d.o;
+                    break;
+                case "blink": a = !fx || p <= 0.5f ? 1f : 0.15f; break;
+                case "weld": a = !fx || p < 0.5f ? 1f : 0.15f; break;
+                case "padl": a = fx ? Mathf.Lerp(0.35f, 1f, 0.5f - 0.5f * Mathf.Cos(p * Mathf.PI * 2f)) : 0.7f; break;
+                case "win": a = fx && p >= 0.83f && p < 0.91f ? 0.08f : d.o; break;
+                case "cargo": off.x = fx ? d.L * p : 0f; break;
+                case "vapor":
+                    if (!fx) { a = 0f; break; }
+                    a = p < 0.2f ? 0.6f * p / 0.2f : 0.6f * (1f - (p - 0.2f) / 0.8f);
+                    off.y = 40f * p;
+                    scale = Mathf.Lerp(0.5f, 2.4f, p);
+                    break;
+                case "puff":
+                    if (!fx) { a = 0f; break; }
+                    a = p < 0.12f ? 0.85f * p / 0.12f : 0.85f * (1f - (p - 0.12f) / 0.88f);
+                    off = new Vector2(46f * p, 210f * p);
+                    scale = Mathf.Lerp(0.4f, 3.2f, p);
+                    break;
+                case "meteor":
+                {
+                    if (!fx || p < 0.88f || p > 0.96f) { a = 0f; break; }
+                    float q = (p - 0.88f) / 0.08f;
+                    a = q < 0.125f ? q / 0.125f : 1f - (q - 0.125f) / 0.875f;
+                    f.Rt.anchoredPosition = new Vector2(Mathf.Lerp(1100f, 640f, q), -Mathf.Lerp(120f, 300f, q));
+                    f.Rt.localEulerAngles = new Vector3(0f, 0f, -158f);
+                    var mc = f.G.color;
+                    f.G.color = new Color(mc.r, mc.g, mc.b, a);
+                    return;
+                }
+            }
+            f.Rt.anchoredPosition = f.Base + off;
+            f.Rt.localScale = new Vector3(scale, scale, 1f);
+            var c = f.G.color;
+            f.G.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(a));
+        }
+    }
+}

@@ -1,0 +1,72 @@
+{
+ "cell_px": 9,
+ "rows": 14,
+ "letters": [
+  {
+   "char": "M",
+   "x_dot": 0,
+   "w_dot": 12,
+   "x_px": 0,
+   "w_px": 108
+  },
+  {
+   "char": "E",
+   "x_dot": 15,
+   "w_dot": 9,
+   "x_px": 135,
+   "w_px": 81
+  },
+  {
+   "char": "R",
+   "x_dot": 26,
+   "w_dot": 10,
+   "x_px": 234,
+   "w_px": 90
+  },
+  {
+   "char": "G",
+   "x_dot": 38,
+   "w_dot": 10,
+   "x_px": 342,
+   "w_px": 90
+  },
+  {
+   "char": "E",
+   "x_dot": 51,
+   "w_dot": 9,
+   "x_px": 459,
+   "w_px": 81
+  },
+  {
+   "char": "L",
+   "x_dot": 62,
+   "w_dot": 8,
+   "x_px": 558,
+   "w_px": 72
+  },
+  {
+   "char": "I",
+   "x_dot": 72,
+   "w_dot": 2,
+   "x_px": 648,
+   "w_px": 18
+  },
+  {
+   "char": "N",
+   "x_dot": 77,
+   "w_dot": 12,
+   "x_px": 693,
+   "w_px": 108
+  },
+  {
+   "char": "E",
+   "x_dot": 92,
+   "w_dot": 9,
+   "x_px": 828,
+   "w_px": 81
+  }
+ ],
+ "total_px": 909,
+ "height_px": 138,
+ "note": "ロゴのドット絵 (logo_mergeline.png は 2 倍の大きさ。x_px/w_px/height_px は 1 倍の値) の1文字ずつの位置。Tools/logo.zip の logo-letters.json と同じ"
+}
