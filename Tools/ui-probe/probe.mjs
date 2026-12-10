@@ -8,6 +8,10 @@
 //  2. 大きさ: ボタンの当たり判定・文字の大きさ (CSS px)、画面からのはみ出し・ボタンの重なり・文字のはみ出し
 //  3. 「はじめから」で惑星の名前を聞くか (初期値が既定の名前か)
 //  4. スクリーンショット (jpeg を base64 でログに出す。成果物にも残す)
+//  5. 縦画面 (portrait): 「横画面専用」の表示が出て、アイコン・見出し・本文が画面 (見えている範囲) に収まり、文字がはみ出さないか。
+//     横に戻すと消え、縦にするとまた出るか (iPhone の実機フィードバック: 縦画面で見出しと本文が左右に見切れていた)
+//  6. 起動直後のタップ (early): 起動した直後・縦から横へ回した直後・ブラウザのバーの出入りの直後に押して、
+//     Unity が受けた位置と押した位置のずれ (CSS px) を見る (iPhone の実機フィードバック: 開いた直後だけタップがずれる)
 //
 // ゲーム側の窓口は Assets/Scripts/Unity/GameUI.Probe.cs (URL に touchprobe=1 のときだけ動く)。
 //
@@ -15,7 +19,8 @@
 // 6 端末を 1 本で回すと 40 分を超えた。build-webgl.yml は端末と確かめる部分ごとにジョブを分けて並べて走らせ、
 // 最後に `node probe.mjs report <dir>` で結果をまとめる。待ちは決まった秒数でなく、ゲームのフレームで数える。
 //  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
-//  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指)。既定は全部
+//  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指) /
+//                  portrait (縦画面の表示) / early (起動直後のタップ)。既定は全部
 //  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
 //  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
 //  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
@@ -42,7 +47,7 @@ const VIEWS = [
   { name: 'tablet-1180x820@2', width: 1180, height: 820, dpr: 2, touch: true, ua: IPAD_UA },
 ];
 const only = process.env.PROBE_VIEWS ? process.env.PROBE_VIEWS.split(',') : null;
-const PARTS = new Set((process.env.PROBE_PARTS || 'screens,touch,pinch').split(',').map((x) => x.trim()).filter(Boolean));
+const PARTS = new Set((process.env.PROBE_PARTS || 'screens,touch,pinch,portrait,early').split(',').map((x) => x.trim()).filter(Boolean));
 const TOUCH_LABELS = [['Mining', 'min'], ['Mining', 'default'], ['Mining', 'max'], ['Smelting', 'min'], ['Smelting', 'max']];
 const onlyLabels = process.env.PROBE_LABELS ? process.env.PROBE_LABELS.split(',').map((x) => x.trim()).filter(Boolean) : null;
 const JOB = process.env.PROBE_JOB || '';
@@ -432,24 +437,174 @@ function checkDeadline(what) {
   if (DEADLINE && Date.now() > DEADLINE) throw new Error(`時間切れ (${process.env.PROBE_DEADLINE_SEC} 秒): ${what} の前で止めた`);
 }
 
-async function runView(browser, view) {
+/** 端末の設定でページを開く (size を渡すとその大きさで)。ページのエラーは errors に貯める。 */
+async function openPage(browser, view, errors, size) {
   const context = await browser.newContext({
-    viewport: { width: view.width, height: view.height },
+    viewport: size || { width: view.width, height: view.height },
     deviceScaleFactor: view.dpr,
     isMobile: view.touch,
     hasTouch: view.touch,
     userAgent: view.ua,
   });
   const page = await context.newPage();
-  const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+  return { context, page };
+}
+
+/** ゲームを開いて、確かめ用の窓口が動き出すまで待つ。 */
+async function boot(page, view) {
+  await page.goto(BASE + '?touchprobe=1' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction(() => !!window.__wkProbe, null, { timeout: 240000, polling: 200 });
+}
+
+/** 縦長の大きさ: スマホ・タブレットは端末を縦にした大きさ、PC はウィンドウを縦長にした大きさ (キャンバスは 960x600 のまま)。 */
+const portraitSize = (view) => (view.touch
+  ? { width: Math.min(view.width, view.height), height: Math.max(view.width, view.height) }
+  : { width: 600, height: 900 });
+
+/** Unity の画面 px の範囲 [左, 下, 右, 上] → ページの CSS px の範囲 [左, 上, 右, 下]。 */
+function rectCss(rect, screen, r) {
+  const a = toCss(rect, screen, r[0], r[1]), b = toCss(rect, screen, r[2], r[3]);
+  return [a.x, b.y, b.x, a.y];
+}
+const within = (r, box, tol = 1) => r[0] >= box[0] - tol && r[1] >= box[1] - tol && r[2] <= box[2] + tol && r[3] <= box[3] + tol;
+const r1 = (r) => r.map((v) => Math.round(v * 10) / 10);
+
+/** いまの「横画面専用」表示の中身を、見えている範囲 (キャンバスとウィンドウの重なり) と比べる。 */
+async function measurePortrait(page, size) {
+  const st = await probeState(page);
+  const p = st.portrait;
+  if (!p) return { shown: false };
+  const rect = await canvasRect(page);
+  const visible = [Math.max(0, rect.left), Math.max(0, rect.top), Math.min(size.width, rect.left + rect.width), Math.min(size.height, rect.top + rect.height)];
+  const sc = st.screen;
+  const panel = p.panel ? rectCss(rect, sc, p.panel) : null;
+  const items = [];
+  if (panel) items.push({ n: 'パネル', r: panel });
+  if (p.icon) items.push({ n: 'アイコン', r: rectCss(rect, sc, p.icon) });
+  for (const t of p.texts) items.push({ n: t.t.split('\n')[0].slice(0, 16), r: rectCss(rect, sc, t.ink && t.ink[2] > t.ink[0] ? t.ink : t.r), over: t.over, px: t.px });
+  const outside = items.filter((x) => !within(x.r, visible)).map((x) => `${x.n} ${r1(x.r).join(',')}`);
+  const outsidePanel = panel ? items.filter((x) => x.n !== 'パネル' && !within(x.r, panel)).map((x) => x.n) : [];
+  const overflow = items.filter((x) => x.over).map((x) => x.n);
+  const textPx = items.filter((x) => x.px !== undefined).map((x) => +(x.px * rect.height / sc[1]).toFixed(1));
+  return { shown: true, scale: p.scale, visible: r1(visible), panel: panel ? r1(panel) : null, outside, outsidePanel, overflow, minTextCssPx: textPx.length ? Math.min(...textPx) : null };
+}
+
+/**
+ * 縦画面 (iPhone の実機フィードバック): 縦長で開くと「横画面専用」が出て、全部が見えている範囲に収まるか。
+ * 横にすると消え、縦に戻すとまた出て、収まっているか。
+ */
+async function portraitCheck(browser, view, errors) {
+  const size = portraitSize(view);
+  const { context, page } = await openPage(browser, view, errors, size);
+  const out = { size: `${size.width}x${size.height}` };
+  try {
+    await boot(page, view);
+    await frames(page, 4);
+    Object.assign(out, await measurePortrait(page, size));
+    await shot(page, view, 'portrait');
+    await page.setViewportSize({ width: view.width, height: view.height });
+    await frames(page, 4);
+    out.hiddenInLandscape = !(await probeState(page)).portrait;
+    await page.setViewportSize(size);
+    await frames(page, 4);
+    const again = await measurePortrait(page, size);
+    out.shownAgain = again.shown;
+    out.outsideAgain = again.outside;
+  } catch (e) {
+    out.failure = String(e).slice(0, 300);
+  }
+  await context.close();
+  log('PORTRAIT ' + view.name + ' ' + JSON.stringify(out));
+  return out;
+}
+
+/**
+ * 押して、Unity が受けた位置 (press) と押した位置のずれを CSS px で返す。押す位置はキャンバスの割合 (fx, fy)。
+ * Unity の位置は、受けたフレームの画面の大きさとキャンバスの範囲で CSS px に直す。
+ */
+async function pressAndCompare(page, view, fx, fy) {
+  const rect = await canvasRect(page);
+  const p = { x: rect.left + rect.width * fx, y: rect.top + rect.height * fy };
+  const before = (await probeState(page)).press;
+  if (!before) return { at: [fx, fy], unsupported: true };
+  await tap(page, view, p);
+  await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.press[0] > n, before[0], { timeout: 15000, polling: 30 }).catch(() => {});
+  const st = await probeState(page);
+  if (!(st.press[0] > before[0])) return { at: [fx, fy], seen: false };
+  const css = toCss(await canvasRect(page), st.screen, st.press[1], st.press[2]);
+  return { at: [fx, fy], seen: true, err: [+(css.x - p.x).toFixed(1), +(css.y - p.y).toFixed(1)] };
+}
+
+const EARLY_POINTS = [[0.25, 0.3], [0.5, 0.5], [0.75, 0.7]];
+
+/**
+ * 起動直後のタップ (iPhone の実機フィードバック: 開いた直後だけタップがずれ、しばらく触ると治る)。
+ * 待たずにすぐ押して、Unity が受けた位置と押した位置のずれを見る。
+ *  - boot: 起動した直後 (タイトル画面)
+ *  - rotate: 縦で開いて (「横画面専用」が出ている)、横に回した直後 (タッチの端末だけ)
+ *  - bar: ブラウザのバーが出た大きさで開いて、バーが引っ込んだ直後 (タッチの端末だけ。縦 50 CSS px)
+ */
+async function earlyCheck(browser, view, errors) {
+  const out = { scenarios: [] };
+  const scenarios = [{ name: 'boot' }];
+  if (view.touch) {
+    scenarios.push({ name: 'rotate', start: portraitSize(view) });
+    scenarios.push({ name: 'bar', start: { width: view.width, height: view.height - 50 } });
+  }
+  for (const sc of scenarios) {
+    checkDeadline(`起動直後のタップ ${sc.name}`);
+    const { context, page } = await openPage(browser, view, errors, sc.start);
+    const r = { name: sc.name, presses: [] };
+    try {
+      await boot(page, view);
+      if (sc.start) {
+        await frames(page, 2);
+        await page.setViewportSize({ width: view.width, height: view.height });
+      }
+      for (const [fx, fy] of EARLY_POINTS) r.presses.push(await pressAndCompare(page, view, fx, fy));
+      const errs = r.presses.filter((x) => x.seen).map((x) => Math.hypot(x.err[0], x.err[1]));
+      r.seen = errs.length;
+      r.unsupported = r.presses.every((x) => x.unsupported); // 押した位置を出さない古いビルド
+      r.maxErr = errs.length ? +Math.max(...errs).toFixed(1) : null;
+      r.vp = await page.evaluate(() => (window.__wkVp ? { resets: window.__wkVp.resets } : null));
+    } catch (e) {
+      r.failure = String(e).slice(0, 300);
+    }
+    await context.close();
+    out.scenarios.push(r);
+  }
+  log('EARLY ' + view.name + ' ' + JSON.stringify(out));
+  return out;
+}
+
+const MAIN_PARTS = ['screens', 'touch', 'pinch'];
+
+async function runView(browser, view) {
+  const errors = [];
   const parts = [...PARTS];
   const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
   const t0 = Date.now();
+  if (MAIN_PARTS.some((x) => PARTS.has(x))) await runMain(browser, view, errors, out, t0);
+  for (const [part, fn] of [['portrait', portraitCheck], ['early', earlyCheck]]) {
+    if (!PARTS.has(part)) continue;
+    try {
+      checkDeadline(part === 'portrait' ? '縦画面の表示' : '起動直後のタップ');
+      out[part] = await fn(browser, view, errors);
+    } catch (e) {
+      out.failure = (out.failure ? out.failure + ' / ' : '') + String(e).slice(0, 300);
+    }
+  }
+  out.seconds = +((Date.now() - t0) / 1000).toFixed(1);
+  return out;
+}
+
+/** 画面写真・大きさ・タップ・ピンチ・ツリー (1 つのページで順に)。 */
+async function runMain(browser, view, errors, out, t0) {
+  const { context, page } = await openPage(browser, view, errors);
   try {
-    await page.goto(BASE + '?touchprobe=1' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
-    await page.waitForFunction(() => !!window.__wkProbe, null, { timeout: 240000, polling: 200 });
+    await boot(page, view);
     out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
     await frames(page, 3);
     if (PARTS.has('screens')) await shot(page, view, 'title');
@@ -517,9 +672,7 @@ async function runView(browser, view) {
     out.failure = String(e).slice(0, 400);
     try { await shot(page, view, 'failure'); } catch { /* 撮れなくても続ける */ }
   }
-  out.seconds = +((Date.now() - t0) / 1000).toFixed(1);
   await context.close();
-  return out;
 }
 
 // ---- まとめ (Summary の表) ----
@@ -537,7 +690,7 @@ function mergeByView(parts) {
     m.errors.push(...(r.errors || []));
     m.touch.push(...(r.touch || []));
     Object.assign(m.layout, r.layout || {});
-    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
+    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich', 'portrait', 'early']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
     if (r.bootSeconds !== undefined) m.bootSeconds = m.bootSeconds === undefined ? r.bootSeconds : Math.max(m.bootSeconds, r.bootSeconds);
     if (r.failure) m.failure = (m.failure ? m.failure + ' / ' : '') + `${r.job || ''} ${r.failure}`.trim();
   }
@@ -565,6 +718,22 @@ function summaryMarkdown(results, parts) {
     const t = r.tree;
     if (!t) { lines.push(`| ${r.view} | - | - | - | - | - | - | ${(r.resStart || []).join(' ')} |`); continue; }
     lines.push(`| ${r.view} | ${t.nodeCss ? t.nodeCss.join('×') : '-'} | ${t.tapOk}/${t.tapWrong}/${t.tapNone} | ${t.pan ? t.pan.join(', ') : '-'} | ${t.zoom ? t.zoom.join('→') : '-'} | ${t.buyButton ?? '-'} (${t.ores ? t.ores.join('→') : '-'}) | ${t.copperAppeared ? 'はい' : 'いいえ'} | ${(r.resStart || []).join(' ')} |`);
+  }
+  if (results.some((r) => r.portrait || r.early)) {
+    lines.push('', '#### 縦画面の表示と起動直後のタップ', '');
+    lines.push('| 端末 | 縦画面 (CSS px) | 「横画面専用」 | 倍率 | 見えている範囲の外 | パネルの外 | 文字のはみ出し | 最小文字 (CSS px) | 横で消える / 縦でまた出る | 起動直後のタップのずれ 最大 (CSS px) |');
+    lines.push('|---|---|---|---:|---|---|---|---:|---|---|');
+    for (const r of results) {
+      if (!r.portrait && !r.early) continue;
+      const p = r.portrait || {};
+      const list = (a) => (a && a.length ? a.join('<br>') : 'なし');
+      const early = r.early ? r.early.scenarios.map((s) => `${s.name} ${s.failure ? '止まった' : s.unsupported ? '確かめられない (古いビルド)' : s.maxErr === null ? '受けない' : s.maxErr}${!s.unsupported && s.seen !== undefined && s.seen < EARLY_POINTS.length ? ` (${s.seen}/${EARLY_POINTS.length} 回)` : ''}`).join('<br>') : '-';
+      const port = r.portrait
+        ? [p.size, p.failure ? `止まった ${p.failure}` : p.shown ? '出る' : '出ない', p.scale ?? '-', list(p.outside), list(p.outsidePanel), list(p.overflow), p.minTextCssPx ?? '-',
+          `${p.hiddenInLandscape ? 'はい' : 'いいえ'} / ${p.shownAgain ? 'はい' : 'いいえ'}${p.outsideAgain && p.outsideAgain.length ? ' (外: ' + p.outsideAgain.join(', ') + ')' : ''}`]
+        : ['-', '-', '-', '-', '-', '-', '-', '-'];
+      lines.push(`| ${r.view} | ${port.join(' | ')} | ${early} |`);
+    }
   }
   // 所要時間 (ジョブごと)。準備 = ジョブの始まりからプローブが動き出すまで (成果物の取得・ブラウザの用意)
   lines.push('', '#### 所要時間', '');

@@ -187,15 +187,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pc, views: pc-1280x800, parts: 'screens,touch,pinch', labels: '' }
-          - { name: 16x9, views: phone-16x9-732x412@2, parts: 'screens,touch,pinch', labels: '' }
+          - { name: pc, views: pc-1280x800, parts: 'screens,touch,pinch,portrait,early', labels: '' }
+          - { name: 16x9, views: phone-16x9-732x412@2, parts: 'screens,touch,pinch,portrait', labels: '' }
           - { name: 21x9, views: phone-21x9-960x411@2, parts: 'screens,touch,pinch', labels: '' }
           - { name: 21x9-scale1, views: phone-21x9-960x411@2-scale1, parts: 'screens,touch,pinch', labels: '' }
           - { name: 19.5x9-screens, views: phone-19.5x9-844x390@3, parts: screens, labels: '' }
           - { name: 19.5x9-touch, views: phone-19.5x9-844x390@3, parts: 'touch,pinch', labels: '' }
+          # 縦画面の「横画面専用」の表示と、起動直後のタップ (iPhone の実機フィードバック)
+          - { name: 19.5x9-early, views: phone-19.5x9-844x390@3, parts: 'portrait,early', labels: '' }
           - { name: tablet-screens, views: tablet-1180x820@2, parts: screens, labels: '' }
           - { name: tablet-touch-mining, views: tablet-1180x820@2, parts: 'touch,pinch', labels: 'Mining-min,Mining-default,Mining-max' }
-          - { name: tablet-touch-smelting, views: tablet-1180x820@2, parts: touch, labels: 'Smelting-min,Smelting-max' }
+          - { name: tablet-touch-smelting, views: tablet-1180x820@2, parts: 'touch,portrait', labels: 'Smelting-min,Smelting-max' }
     steps:
       - name: Note the start time
         run: echo "PROBE_JOB_START=$(date +%s)" >> "$GITHUB_ENV"

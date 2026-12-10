@@ -189,6 +189,7 @@ namespace WakuseiKojocho.UnitySide
             // 縦画面の「横画面専用」表示はタイトルより先に用意し、最初のフレームから被せる (GameUI.Portrait.cs)
             BuildPortraitLock();
             UpdatePortraitLock();
+            StartViewportWatch(); // スマホのページのずれを戻す見張りと、sizelog=1 の記録 (GameUI.Portrait.cs)
             if (bootstrap == null)
             {
                 ShowMissingBootstrapError(); // 何も押せない画面のまま黙って止まらないように (GameUI.Title.cs)
@@ -201,6 +202,7 @@ namespace WakuseiKojocho.UnitySide
         private void Update()
         {
             UpdatePortraitLock(); // 縦長なら操作を止めるオーバーレイを出す。時間 (工場・保存) は止めない (GameUI.Portrait.cs)
+            UpdateSizeLog();      // URL に sizelog=1 のときだけ: 大きさと指の位置の記録 (GameUI.Portrait.cs)
             if (bootstrap == null) return;
             SyncScreen();         // タイトル ↔ 本編の切り替え (GameUI.Title.cs)
             UpdateProbe();        // 確かめ用の窓口 (URL に touchprobe=1 のときだけ。GameUI.Probe.cs)

@@ -40,6 +40,9 @@ namespace WakuseiKojocho.UnitySide
         private Vector2 _probeLastPointer;
         private string _probeLastTapStage = "";
         private int _probeStageSwitches;
+        private int _probePressCount;          // 押した回数 (タッチの始まり・マウスのボタンを押した瞬間)。どこを押しても数える
+        private Vector2 _probeLastPress;
+        private int _probeLastPressFrame = -1;
         private string _probeLastSwitch = "";
         private readonly List<RaycastResult> _probeHits = new List<RaycastResult>();
         private readonly Vector3[] _probeCorners = new Vector3[4];
@@ -83,6 +86,7 @@ namespace WakuseiKojocho.UnitySide
         private void UpdateProbe()
         {
             if (!ProbeOn) return;
+            ProbeNotePress();
 #if UNITY_WEBGL && !UNITY_EDITOR
             string cmd = WakuseiProbeTakeCommand();
             if (!string.IsNullOrEmpty(cmd))
@@ -95,6 +99,31 @@ namespace WakuseiKojocho.UnitySide
             }
             WakuseiProbePublish(ProbeJson(_probeFull));
             _probeFull = false;
+#endif
+        }
+
+        /// <summary>
+        /// 押した位置を覚える (起動直後のタップのずれの確かめ: iPhone の実機フィードバック)。
+        /// マスだけでなく、タイトル画面でも縦画面のオーバーレイの上でも、Unity が受けた位置を確かめる側が押した位置と比べられるように。
+        /// </summary>
+        private void ProbeNotePress()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                var t = Input.GetTouch(i);
+                if (t.phase != TouchPhase.Began) continue;
+                _probePressCount++;
+                _probeLastPress = t.position;
+                _probeLastPressFrame = Time.frameCount;
+                return;
+            }
+            if (Input.touchCount == 0 && Input.GetMouseButtonDown(0))
+            {
+                _probePressCount++;
+                _probeLastPress = Input.mousePosition;
+                _probeLastPressFrame = Time.frameCount;
+            }
 #endif
         }
 
@@ -189,6 +218,9 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"stageSwitches\":").Append(_probeStageSwitches);
             sb.Append(",\"lastSwitch\":\"").Append(_probeLastSwitch).Append('"');
             sb.Append(",\"dt\":").Append(F(Time.unscaledDeltaTime));
+            sb.Append(",\"press\":[").Append(_probePressCount).Append(',').Append(F(_probeLastPress.x)).Append(',')
+              .Append(F(_probeLastPress.y)).Append(',').Append(_probeLastPressFrame).Append(']');
+            if (_portraitLocked) ProbePortraitJson(sb);
             // カラムの開閉 (L/R = たたんでいる)。タップでカラムが閉じて窓が動いたのを見分ける
             sb.Append(",\"cols\":");
             Str(sb, (_leftCollapsed ? "L" : "-") + (_rightCollapsed ? "R" : "-"));
@@ -315,6 +347,41 @@ namespace WakuseiKojocho.UnitySide
             }
             sb.Append('}');
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// 縦画面の「横画面専用」オーバーレイ (出ている間だけ): パネル・アイコン・文字の画面上の範囲と、文字のはみ出し。
+        /// 確かめる側は、どれも画面 (と見えている範囲) に収まり、文字がはみ出していないことを見る。
+        /// </summary>
+        private void ProbePortraitJson(StringBuilder sb)
+        {
+            sb.Append(",\"portrait\":{\"scale\":").Append(F(_portraitScaler != null ? _portraitScaler.scaleFactor : 0f));
+            if (_portraitPanel != null) { sb.Append(",\"panel\":"); RectJson(sb, _portraitPanel); }
+            if (_portraitIconArea != null) { sb.Append(",\"icon\":"); RectJson(sb, _portraitIconArea); }
+            sb.Append(",\"texts\":[");
+            bool first = true;
+            foreach (var t in _portraitLock.GetComponentsInChildren<TextMeshProUGUI>(false))
+            {
+                if (string.IsNullOrEmpty(t.text)) continue;
+                if (!first) sb.Append(',');
+                first = false;
+                var rt = t.rectTransform;
+                sb.Append("{\"t\":"); Str(sb, t.text.Length > 40 ? t.text.Substring(0, 40) : t.text);
+                sb.Append(",\"r\":"); RectJson(sb, rt);
+                // 文字そのものの範囲 (枠ではなく、実際に描かれる文字の幅と高さ)
+                var b = t.textBounds;
+                var lo = rt.TransformPoint(b.min);
+                var hi = rt.TransformPoint(b.max);
+                sb.Append(",\"ink\":[").Append(F(lo.x)).Append(',').Append(F(lo.y)).Append(',').Append(F(hi.x)).Append(',').Append(F(hi.y)).Append(']');
+                sb.Append(",\"px\":").Append(F(t.fontSize * rt.lossyScale.y));
+                bool canShrink = t.enableAutoSizing && t.fontSize > t.fontSizeMin + 0.01f;
+                bool over = t.isTextOverflowing
+                            || (!canShrink && t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
+                            || (!canShrink && t.preferredHeight > rt.rect.height + 2f);
+                sb.Append(",\"over\":").Append(over ? "true" : "false");
+                sb.Append('}');
+            }
+            sb.Append("]}");
         }
 
         /// <summary>その部品の真ん中が、親のスクロールの見える範囲 (RectMask2D) の外か (スクロールで隠れている)。</summary>
