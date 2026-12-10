@@ -36,6 +36,10 @@ namespace WakuseiKojocho.UnitySide
         private int _probeTapCount;
         private int _probeLastTap = -1;
         private int _probeLastTapFrame = -1;
+        private Vector2 _probeLastPointer;
+        private string _probeLastTapStage = "";
+        private int _probeStageSwitches;
+        private string _probeLastSwitch = "";
         private readonly List<RaycastResult> _probeHits = new List<RaycastResult>();
         private readonly Vector3[] _probeCorners = new Vector3[4];
 
@@ -59,6 +63,19 @@ namespace WakuseiKojocho.UnitySide
             _probeTapCount++;
             _probeLastTap = cell;
             _probeLastTapFrame = Time.frameCount;
+            _probeLastTapStage = _stage.ToString();
+#if ENABLE_LEGACY_INPUT_MANAGER
+            // ゲームが受けた指・カーソルの位置 (Unity の画面 px)。確かめる側が押した位置と比べる
+            _probeLastPointer = Input.touchCount > 0 ? Input.GetTouch(0).position : (Vector2)Input.mousePosition;
+#endif
+        }
+
+        /// <summary>SwitchStage から: ステージが切り替わった回数と理由 (確かめ用)。</summary>
+        private void ProbeNoteStage(Stage to, bool fromTab)
+        {
+            if (!ProbeOn) return;
+            _probeStageSwitches++;
+            _probeLastSwitch = to + (fromTab ? ":tab" : ":code") + "@" + Time.frameCount;
         }
 
         /// <summary>Update の最初に毎フレーム。</summary>
@@ -158,6 +175,11 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"taps\":").Append(_probeTapCount);
             sb.Append(",\"lastTap\":").Append(_probeLastTap);
             sb.Append(",\"lastTapFrame\":").Append(_probeLastTapFrame);
+            sb.Append(",\"lastPointer\":[").Append(F(_probeLastPointer.x)).Append(',').Append(F(_probeLastPointer.y)).Append(']');
+            sb.Append(",\"lastTapStage\":\"").Append(_probeLastTapStage).Append('"');
+            sb.Append(",\"stageSwitches\":").Append(_probeStageSwitches);
+            sb.Append(",\"lastSwitch\":\"").Append(_probeLastSwitch).Append('"');
+            sb.Append(",\"dt\":").Append(F(Time.unscaledDeltaTime));
             sb.Append(",\"stage\":\"").Append(_stage).Append('"');
             sb.Append(",\"zoom\":").Append(F(_zoom));
             sb.Append(",\"namePanel\":").Append(IsNamePanelOpen() ? "true" : "false");

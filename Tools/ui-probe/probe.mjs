@@ -88,17 +88,19 @@ async function tap(page, view, p) {
   else await page.mouse.click(p.x, p.y);
 }
 
-/** 1回タップして、ゲームが受けたタップ (無ければ null) を返す。 */
+/** 1回タップして、ゲームが受けたタップ (無ければ cell: null) と、ゲームが見た指の位置・ステージを返す。 */
 async function tapAndRead(page, view, p) {
   const before = await probeState(page);
   await tap(page, view, p);
   try {
-    await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.taps > n, before.taps, { timeout: 2500, polling: 30 });
+    await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.taps > n, before.taps, { timeout: 4000, polling: 30 });
   } catch {
-    return null;
+    const now = await probeState(page);
+    return { cell: null, stage: now.stage, switches: now.stageSwitches - before.stageSwitches, lastSwitch: now.lastSwitch, dt: now.dt };
   }
   const after = await probeState(page);
-  return after.lastTap;
+  return { cell: after.lastTap, pointer: after.lastPointer, tapStage: after.lastTapStage, stage: after.stage,
+    switches: after.stageSwitches - before.stageSwitches, lastSwitch: after.lastSwitch, dt: after.dt };
 }
 
 function inside(r, x, y) {
@@ -157,6 +159,8 @@ async function touchCheck(page, view, label) {
   for (let i = 0; i < hittable.length && pick.length < 8; i += step) pick.push(hittable[i]);
   let ok = 0, wrong = 0, none = 0;
   const wrongList = [];
+  const pointerErr = []; // ゲームが見た指の位置と、押した位置の差 (Unity の画面 px)
+  const details = [];
   for (let i = 0; i < pick.length; i++) {
     const c = pick[i];
     const cx = (c.r[0] + c.r[2]) / 2, cy = (c.r[1] + c.r[3]) / 2;
@@ -164,24 +168,35 @@ async function touchCheck(page, view, label) {
     const pts = [[cx, cy]];
     if (i < 3) pts.push([cx - hw, cy], [cx + hw, cy], [cx, cy - hh], [cx, cy + hh]);
     for (const [x, y] of pts) {
-      const got = await tapAndRead(page, view, toCss(rect, sc, x, y));
-      if (got === c.c) ok++;
-      else if (got === null) none++;
-      else { wrong++; wrongList.push(`${c.c}->${got}`); }
+      const r = await tapAndRead(page, view, toCss(rect, sc, x, y));
+      if (r.pointer) pointerErr.push([+(r.pointer[0] - x).toFixed(1), +(r.pointer[1] - y).toFixed(1)]);
+      if (r.cell === c.c) ok++;
+      else {
+        if (r.cell === null) none++;
+        else { wrong++; wrongList.push(`${c.c}->${r.cell}`); }
+        if (details.length < 6) {
+          // 外れたら、そのマスがいまどこにあるかを測り直す (タップの後に動いたのか、位置の読み替えがずれているのか)
+          const g = await full(page);
+          const now = g.cells.find((q) => q.c === c.c);
+          details.push({ target: c.c, at: [+x.toFixed(1), +y.toFixed(1)], got: r, was: c.r, now: now ? now.r : null, nowHit: now ? now.hit : null, zoomNow: g.zoom });
+        }
+      }
     }
   }
-  // パネルの下に透けたマスの真ん中を押すと、何が反応するか (マスでないこと)
+  // パネルの下に透けたマスの真ん中を押すと、何が反応するか (マスでないこと)。ボタンの下のマスは押さない (押すとタブが切り替わる)
   let blockedTapCell = 0;
-  for (const c of blocked.slice(0, 3)) {
+  for (const c of blocked.filter((q) => !/Button|Toggle|Slider|ScrollList|Row/.test(q.hit)).slice(0, 3)) {
     const cx = (c.r[0] + c.r[2]) / 2, cy = (c.r[1] + c.r[3]) / 2;
-    const got = await tapAndRead(page, view, toCss(rect, sc, cx, cy));
-    if (got !== null) blockedTapCell++;
+    const r = await tapAndRead(page, view, toCss(rect, sc, cx, cy));
+    if (r.cell !== null) blockedTapCell++;
   }
   const r = {
     view: view.name, label, zoom: f.zoom, zoomRange: f.zoomRange,
     cellCssPx: +cellCss.toFixed(1), visibleCells: cells.length, hittable: hittable.length,
     blockedInsideWindow: blockedIn.length, blockedOutsideWindow: blocked.length - blockedIn.length, blockers,
     taps: ok + wrong + none, ok, wrong, none, wrongList, blockedTapCell,
+    pointerErrMax: pointerErr.length ? Math.max(...pointerErr.map((e) => Math.hypot(e[0], e[1]))).toFixed(1) : null,
+    pointerErr: pointerErr.slice(0, 8), details,
   };
   log(JSON.stringify(r));
   return r;
@@ -318,7 +333,7 @@ for (const r of results) {
   const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow }), { ok: 0, wrong: 0, none: 0, bin: 0 });
   const lay = r.layout['mining-tutorial'] || {};
   const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length}`).join('<br>');
-  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} | ${t.bin} | ${r.pinch ? (r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
+  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} | ${t.bin} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
 }
 const md = lines.join('\n') + '\n';
 log(md);

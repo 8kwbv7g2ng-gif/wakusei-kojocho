@@ -182,6 +182,7 @@ namespace WakuseiKojocho.UnitySide
         private void SwitchStage(Stage stage, bool fromTab)
         {
             if (_stage == stage && _viewInitialized) return;
+            ProbeNoteStage(stage, fromTab); // 確かめ用 (URL に touchprobe=1 のときだけ。GameUI.Probe.cs)
             SaveStageView();
             _stage = stage;
             _selectedCell = Board.StageOf(_selectedCell) == stage ? _selectedCell : -1;
