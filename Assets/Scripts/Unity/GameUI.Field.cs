@@ -88,11 +88,11 @@ namespace WakuseiKojocho.UnitySide
             hl.childForceExpandWidth = true;
             hl.childAlignment = TextAnchor.MiddleLeft;
             SetAnchors((RectTransform)row.transform, new Vector2(0, 1), new Vector2(1, 1),
-                new Vector2(PanelPad, -(PanelPad + 40)), new Vector2(-(PanelPad + 96), -PanelPad));
+                new Vector2(PanelPad, -(PanelPad + 52)), new Vector2(-(PanelPad + 96), -PanelPad));
             foreach (var st in StageOrder)
             {
                 var captured = st;
-                var btn = MakeButton(row.transform, Board.StageName(st), CellColor, () => SwitchStage(captured, true), 18, 40);
+                var btn = MakeButton(row.transform, Board.StageName(st), CellColor, () => SwitchStage(captured, true), 21, 52);
                 AttachIcon(btn, IconLibrary.Facility(Board.KindFor(st)), 28);
                 _stageTabs[st] = btn;
                 _stageTabLabels[st] = btn.GetComponentInChildren<TextMeshProUGUI>();

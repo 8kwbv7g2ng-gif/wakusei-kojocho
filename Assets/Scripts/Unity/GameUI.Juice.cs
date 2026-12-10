@@ -104,12 +104,12 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>中央カラムの右上の「演出 ON/OFF」のボタン。</summary>
         private void AddFxToggle(Transform center)
         {
-            _fxToggle = MakeButton(center, "", CellColor, ToggleFx, 14, 30);
+            _fxToggle = MakeButton(center, "", CellColor, ToggleFx, 17, 52); // UI 修正 第3弾: 30 → 52 (タブと同じ高さ)
             var rt = (RectTransform)_fxToggle.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(1f, 1f);
-            rt.sizeDelta = new Vector2(88f, 30f);
-            rt.anchoredPosition = new Vector2(-8f, -8f);
+            rt.sizeDelta = new Vector2(88f, 52f);
+            rt.anchoredPosition = new Vector2(-8f, -PanelPad);
             RefreshFxToggle();
         }
 

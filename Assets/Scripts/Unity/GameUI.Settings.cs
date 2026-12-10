@@ -33,10 +33,14 @@ namespace WakuseiKojocho.UnitySide
         private void BuildSettingsFooter(Transform right)
         {
             // 余った高さを吸う空き (下の2行を右カラムの下端に寄せる)
-            var spacer = new GameObject("Spacer");
-            spacer.transform.SetParent(right, false);
-            spacer.AddComponent<RectTransform>();
-            spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
+            // (UI 修正 第3弾: 右カラムの中身はスクロールする一覧が余りの高さを全部使うので、空きは置かない)
+            if (_rightScroll == null)
+            {
+                var spacer = new GameObject("Spacer");
+                spacer.transform.SetParent(right, false);
+                spacer.AddComponent<RectTransform>();
+                spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
+            }
 
             var version = MakeText(right, VersionLabel(Application.version, SaveFormat.CurrentVersion), 13, TextAlignmentOptions.Right);
             version.color = DimTextColor;

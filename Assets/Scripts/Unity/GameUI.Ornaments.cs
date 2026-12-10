@@ -49,8 +49,8 @@ namespace WakuseiKojocho.UnitySide
             var gaugeEdge = UiSkin.AddFrame(gauge, "Edge", new Color(1f, 0.80f, 0.30f, 0.5f), 6, 1);
             gaugeEdge.gameObject.SetActive(true);
             var le = gauge.AddComponent<LayoutElement>();
-            le.minHeight = 26;
-            le.preferredHeight = 26;
+            le.minHeight = 40; // UI 修正 第3弾: 26 → 40
+            le.preferredHeight = 40;
             var fill = MakePanel(gauge.transform, Color.white);
             var fillImg = fill.GetComponent<Image>();
             fillImg.sprite = UiSkin.GradientSprite("reward", UiSkin.OrangeLight, new Color(1f, 0.77f, 0.30f));
@@ -58,7 +58,7 @@ namespace WakuseiKojocho.UnitySide
             fillImg.raycastTarget = false;
             _rewardFill = (RectTransform)fill.transform;
             SetAnchors(_rewardFill, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -1));
-            _rewardText = MakeText(gauge.transform, "", 15, TextAlignmentOptions.Center);
+            _rewardText = MakeText(gauge.transform, "", 20, TextAlignmentOptions.Center);
             _rewardText.fontStyle = FontStyles.Bold;
             _rewardText.raycastTarget = false;
             // 塗りの明るい所でも読めるように、文字に濃い縁を付ける
@@ -67,7 +67,7 @@ namespace WakuseiKojocho.UnitySide
             SetAnchors((RectTransform)_rewardText.transform, Vector2.zero, Vector2.one, new Vector2(6, 0), new Vector2(-6, 0));
 
             // 満タンのときだけ出すボタン
-            _boostButton = MakeButton(right, "", BoostButtonColor, OnBoostPressed, 17, 44);
+            _boostButton = MakeButton(right, "", BoostButtonColor, OnBoostPressed, 21, 56);
             _boostLabel = _boostButton.GetComponentInChildren<TextMeshProUGUI>();
             _boostButton.gameObject.SetActive(false);
         }
@@ -75,7 +75,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>右カラムの「◆ 装飾品」(一括整備の下)。</summary>
         private void BuildOrnamentButton(Transform right)
         {
-            MakeButton(right, "◆ 装飾品", CellColor, OpenOrnamentPanel, 18, 44);
+            MakeButton(right, "◆ 装飾品", CellColor, OpenOrnamentPanel, 22, 56);
         }
 
         private void RefreshReward(GameState s)
