@@ -9,6 +9,9 @@
 # - 手動実行で deploy を外すと、ビルドとサイズの記録だけをして gh-pages には出さない
 #   (ブランチの変更のビルド結果の大きさを、公開中の版を差し替えずに測るため。ビルドは成果物として 3 日だけ残す)
 # - ビルドの大きさ (.gz と展開後) は毎回ジョブの Summary に出す
+# - 画面とタッチの確かめ (ui-probe) は、ビルドのあとに別のジョブで端末ごとに並べて走らせる (2026-12-10 から)。
+#   1 本で 6 端末を回すと 40 分を超えたため。main ではデプロイを済ませてから走るので、公開は待たせない。
+#   確かめが失敗・時間切れでも、実行の結果 (ビルドとデプロイ) は変えない
 name: Build WebGL
 
 on:
@@ -26,11 +29,6 @@ on:
         type: boolean
         default: true
 
-# デプロイが重ならないよう 1 本ずつ。走っている途中のものは止めない
-concurrency:
-  group: webgl-deploy
-  cancel-in-progress: false
-
 permissions:
   contents: write
 
@@ -39,6 +37,12 @@ jobs:
     name: Build WebGL and deploy to gh-pages
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # ビルドとデプロイが重ならないよう 1 本ずつ。走っている途中のものは止めない。
+    # 以前は実行全体に掛けていたので、ビルドだけの実行のプローブ (40 分) が終わるまで main のデプロイが待たされた。
+    # いまはビルドのジョブだけに掛けて、プローブのジョブは並びの外で走らせる
+    concurrency:
+      group: webgl-deploy
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,12 +66,18 @@ jobs:
           fi
           echo "Unity のライセンス Secret は設定済み"
 
-      # Unity の Docker イメージが大きいので、ランナーの使わないツールを消して空きを作る
+      # Unity の Docker イメージが大きいので、空きが足りないときだけ、ランナーの使わないツールを消して空きを作る。
+      # いまのランナー (Ubuntu 26.04) は最初から 80 GB 以上空いていて、消すのに 1 分半かかっていた
       - name: Free disk space
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h /
+          avail=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          if [ "${avail:-0}" -lt 40 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+            df -h /
+          else
+            echo "空きが ${avail} GB あるので消さない"
+          fi
 
       - name: Cache Library
         uses: actions/cache@v4
@@ -141,37 +151,6 @@ jobs:
             awk -v g="$total_gz" -v r="$total_raw" 'BEGIN { printf "| 合計 (.gz は圧縮した3つ) | %.2f MB | %.2f MB |\n", g/1048576, r/1048576 }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # ビルドだけの手動実行: できたビルドをヘッドレスの Chromium で動かし、タッチ (触ったマスが反応するか)・
-      # ボタンと文字の大きさ・はみ出しを端末の大きさごとに確かめる (Tools/ui-probe/probe.mjs。結果は Summary とログ)。
-      # ゲーム側は URL に touchprobe=1 を付けたときだけ答える。確かめの失敗でビルドの結果は変えない
-      - name: UI probe (build only)
-        if: github.event_name == 'workflow_dispatch' && !inputs.deploy
-        continue-on-error: true
-        timeout-minutes: 45
-        working-directory: Tools/ui-probe
-        run: |
-          set -euo pipefail
-          npm install --no-save --no-audit --no-fund playwright@1.49.1
-          # 実行環境の Ubuntu が新しくなると、--with-deps が入れるフォントのパッケージが無くて止まる (2026-12-10、26.04)。
-          # そのときはブラウザだけを入れて続ける (確かめるのは Unity の canvas なので、ページのフォントは使わない)
-          npx playwright install --with-deps chromium || { echo "::warning::ブラウザの依存パッケージを入れられなかったので、ブラウザだけを入れる"; npx playwright install chromium; }
-          python3 -m http.server 8080 --bind 127.0.0.1 --directory ../../public > /dev/null 2>&1 &
-          server=$!
-          sleep 2
-          node probe.mjs || echo "::warning::ui-probe が途中で止まった"
-          kill $server || true
-
-      # ビルドだけの手動実行: 中身を確かめられるように成果物として残す (gh-pages には出さない)
-      - name: Upload build (build only)
-        if: github.event_name == 'workflow_dispatch' && !inputs.deploy
-        uses: actions/upload-artifact@v4
-        with:
-          name: webgl-build
-          path: |
-            public
-            Tools/ui-probe/probe-out
-          retention-days: 3
-
       - name: Deploy to gh-pages
         if: github.event_name != 'workflow_dispatch' || inputs.deploy
         uses: peaceiris/actions-gh-pages@v4
@@ -181,3 +160,123 @@ jobs:
           publish_branch: gh-pages
           # ビルドは毎回数十 MB になるので、gh-pages は最新の 1 コミットだけにして履歴を膨らませない
           force_orphan: true
+
+      # できたビルドを成果物にする (プローブのジョブが使う。ビルドだけの実行では中身を確かめられるように 3 日残す)。
+      # デプロイのあとに置いて、公開を先に済ませる
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgl-build
+          path: public
+          retention-days: ${{ (github.event_name == 'workflow_dispatch' && !inputs.deploy) && 3 || 1 }}
+
+  # 画面とタッチの確かめ (Tools/ui-probe/probe.mjs)。ビルドをヘッドレスの Chromium で動かし、タッチ (触ったマスが反応するか)・
+  # ボタンと文字の大きさ・はみ出し・アップグレードのツリーを端末の大きさごとに確かめる。ゲーム側は URL に touchprobe=1 を
+  # 付けたときだけ答える。CI のソフト描画は画面の実ピクセル数に比例して重いので、端末ごと (重い 19.5:9 とタブレットは
+  # 確かめる部分ごと) にジョブを分けて並べて走らせる。失敗・時間切れでも実行の結果は変えない (continue-on-error)
+  probe:
+    name: UI probe (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    # 読むだけ (成果物とキャッシュは実行の中のトークンで扱う)
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: pc, views: pc-1280x800, parts: 'screens,touch,pinch', labels: '' }
+          - { name: 16x9, views: phone-16x9-732x412@2, parts: 'screens,touch,pinch', labels: '' }
+          - { name: 21x9, views: phone-21x9-960x411@2, parts: 'screens,touch,pinch', labels: '' }
+          - { name: 21x9-scale1, views: phone-21x9-960x411@2-scale1, parts: 'screens,touch,pinch', labels: '' }
+          - { name: 19.5x9-screens, views: phone-19.5x9-844x390@3, parts: screens, labels: '' }
+          - { name: 19.5x9-touch, views: phone-19.5x9-844x390@3, parts: 'touch,pinch', labels: '' }
+          - { name: tablet-screens, views: tablet-1180x820@2, parts: screens, labels: '' }
+          - { name: tablet-touch-mining, views: tablet-1180x820@2, parts: 'touch,pinch', labels: 'Mining-min,Mining-default,Mining-max' }
+          - { name: tablet-touch-smelting, views: tablet-1180x820@2, parts: touch, labels: 'Smelting-min,Smelting-max' }
+    steps:
+      - name: Note the start time
+        run: echo "PROBE_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Checkout (probe only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/ui-probe
+
+      - name: Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: webgl-build
+          path: public
+
+      # ブラウザ (Chromium) は版ごとに使い回す。依存パッケージ (apt) は毎回入れる
+      - name: Cache Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-1.49.1-chromium-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Playwright
+        working-directory: Tools/ui-probe
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright@1.49.1
+          # 実行環境の Ubuntu が新しくなると、--with-deps が入れるフォントのパッケージが無くて止まる (2026-12-10、26.04)。
+          # そのときはブラウザだけを入れて続ける (確かめるのは Unity の canvas なので、ページのフォントは使わない)
+          npx playwright install --with-deps chromium || { echo "::warning::ブラウザの依存パッケージを入れられなかったので、ブラウザだけを入れる"; npx playwright install chromium; }
+
+      # 10 分で残りを飛ばしてそこまでの結果を書き (PROBE_DEADLINE_SEC)、12 分でステップごと打ち切る
+      - name: Run probe
+        working-directory: Tools/ui-probe
+        timeout-minutes: 12
+        env:
+          PROBE_VIEWS: ${{ matrix.views }}
+          PROBE_PARTS: ${{ matrix.parts }}
+          PROBE_LABELS: ${{ matrix.labels }}
+          PROBE_JOB: ${{ matrix.name }}
+          PROBE_DEADLINE_SEC: '600'
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory ../../public > /dev/null 2>&1 &
+          server=$!
+          for i in $(seq 1 50); do curl -fsS -o /dev/null http://127.0.0.1:8080/index.html && break; sleep 0.2; done
+          node probe.mjs || echo "::warning::ui-probe が途中で止まった"
+          kill $server || true
+
+      - name: Upload probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.name }}
+          path: Tools/ui-probe/probe-out
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # 端末ごと・部分ごとの結果を 1 つの表にまとめて Summary に出す (所要時間の表も)
+  probe-report:
+    name: UI probe report
+    needs: [build, probe]
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (probe only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/ui-probe
+
+      - name: Download probe results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probe-*
+          path: probe-results
+
+      - name: Report
+        run: |
+          mkdir -p probe-results
+          node Tools/ui-probe/probe.mjs report probe-results

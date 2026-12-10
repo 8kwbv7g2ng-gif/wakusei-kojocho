@@ -10,7 +10,15 @@
 //  4. スクリーンショット (jpeg を base64 でログに出す。成果物にも残す)
 //
 // ゲーム側の窓口は Assets/Scripts/Unity/GameUI.Probe.cs (URL に touchprobe=1 のときだけ動く)。
-import { chromium } from 'playwright';
+//
+// 速さ (2026-12-10): CI のソフト描画では 1 フレームが画面の実ピクセル数に比例して重く (19.5:9 の 3 倍で約 1 秒)、
+// 6 端末を 1 本で回すと 40 分を超えた。build-webgl.yml は端末と確かめる部分ごとにジョブを分けて並べて走らせ、
+// 最後に `node probe.mjs report <dir>` で結果をまとめる。待ちは決まった秒数でなく、ゲームのフレームで数える。
+//  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
+//  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指)。既定は全部
+//  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
+//  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
+//  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -34,6 +42,13 @@ const VIEWS = [
   { name: 'tablet-1180x820@2', width: 1180, height: 820, dpr: 2, touch: true, ua: IPAD_UA },
 ];
 const only = process.env.PROBE_VIEWS ? process.env.PROBE_VIEWS.split(',') : null;
+const PARTS = new Set((process.env.PROBE_PARTS || 'screens,touch,pinch').split(',').map((x) => x.trim()).filter(Boolean));
+const TOUCH_LABELS = [['Mining', 'min'], ['Mining', 'default'], ['Mining', 'max'], ['Smelting', 'min'], ['Smelting', 'max']];
+const onlyLabels = process.env.PROBE_LABELS ? process.env.PROBE_LABELS.split(',').map((x) => x.trim()).filter(Boolean) : null;
+const JOB = process.env.PROBE_JOB || '';
+const T_START = Date.now();
+const DEADLINE = Number(process.env.PROBE_DEADLINE_SEC || 0) > 0 ? T_START + Number(process.env.PROBE_DEADLINE_SEC) * 1000 : 0;
+const JOB_START = Number(process.env.PROBE_JOB_START || 0) * 1000; // ジョブの始まり (準備にかかった時間を出すため)
 
 const results = [];
 const log = (...a) => console.log(...a);
@@ -112,17 +127,21 @@ async function tap(page, view, p) {
   }
 }
 
-/** 1回タップして、ゲームが受けたタップ (無ければ cell: null) と、ゲームが見た指の位置・ステージを返す。 */
+/**
+ * 1回タップして、ゲームが受けたタップ (無ければ cell: null) と、ゲームが見た指の位置・ステージを返す。
+ * 反応が無いことは、離してからゲームのフレームが 4 つ進んでも数が増えないことで決める
+ * (以前は 4 秒待っていた。PC では 15 フレーム近く待つことになり、反応の無いはずのタップのたびに無駄に待っていた)。
+ */
 async function tapAndRead(page, view, p) {
   const before = await probeState(page);
   await tap(page, view, p);
-  try {
-    await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.taps > n, before.taps, { timeout: 4000, polling: 30 });
-  } catch {
-    const now = await probeState(page);
-    return { cell: null, stage: now.stage, switches: now.stageSwitches - before.stageSwitches, lastSwitch: now.lastSwitch, dt: now.dt, cols: now.cols };
-  }
+  const released = (await probeState(page)).frame;
+  await page.waitForFunction((a) => window.__wkProbe && (window.__wkProbe.taps > a[0] || window.__wkProbe.frame >= a[1] + 4),
+    [before.taps, released], { timeout: 15000, polling: 30 }).catch(() => {});
   const after = await probeState(page);
+  if (!(after.taps > before.taps)) {
+    return { cell: null, stage: after.stage, switches: after.stageSwitches - before.stageSwitches, lastSwitch: after.lastSwitch, dt: after.dt, cols: after.cols };
+  }
   return { cell: after.lastTap, pointer: after.lastPointer, tapStage: after.lastTapStage, stage: after.stage,
     switches: after.stageSwitches - before.stageSwitches, lastSwitch: after.lastSwitch, dt: after.dt };
 }
@@ -277,7 +296,7 @@ async function pinchCheck(page, view, context) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [pt(a.x, a.y, 1)] });
   await sleep(150);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await sleep(600);
+  await frames(page, 3); // 離したあとの勝手なタップが届くまで (以前は 0.6 秒。3 倍の端末では 1 フレームより短かった)
   const after = await probeState(page);
   const r = { view: view.name, pinchZoomFrom: before.zoom, pinchZoomTo: after.zoom, ghostTap: after.taps > before.taps ? after.lastTap : null };
   log(JSON.stringify(r));
@@ -369,7 +388,7 @@ async function treeCheck(page, view, context, out) {
   }
   r.zoom = [z0, (await probeState(page)).tree.zoom];
   await cmd(page, 'tree:fit', 3);
-  await sleep(300);
+  await frames(page, 2);
   await shot(page, view, 'tree-fit');
   out.layout['tree-fit'] = measureLayout(await full(page), rect);
 
@@ -391,7 +410,7 @@ async function treeCheck(page, view, context, out) {
     }
     r.buyButton = buy ? buy.n : null;
   } else r.buyButton = node ? 'ノードが押せない ' + node.hit : 'ノードが無い';
-  await sleep(600);
+  await frames(page, 2);
   const g = await full(page);
   r.ores = [oresBefore, (await probeState(page)).ores];
   r.copperAppeared = !resBefore.includes('CopperOre') && (g.res || []).includes('CopperOre');
@@ -400,12 +419,17 @@ async function treeCheck(page, view, context, out) {
 
   // 5) 開拓ツリーのタブ
   await cmd(page, 'tab:frontier', 3);
-  await sleep(400);
+  await frames(page, 2);
   await shot(page, view, 'upgrade-frontier');
   out.layout['upgrade-frontier'] = measureLayout(await full(page), rect);
   await cmd(page, 'tab:tree', 3);
   log(JSON.stringify(r));
   return r;
+}
+
+/** 時間切れなら投げる (呼んだところまでの結果は残る)。 */
+function checkDeadline(what) {
+  if (DEADLINE && Date.now() > DEADLINE) throw new Error(`時間切れ (${process.env.PROBE_DEADLINE_SEC} 秒): ${what} の前で止めた`);
 }
 
 async function runView(browser, view) {
@@ -420,109 +444,186 @@ async function runView(browser, view) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
-  const out = { view: view.name, errors, touch: [], layout: {} };
+  const parts = [...PARTS];
+  const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
+  const t0 = Date.now();
   try {
-    const t0 = Date.now();
     await page.goto(BASE + '?touchprobe=1' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     await page.waitForFunction(() => !!window.__wkProbe, null, { timeout: 240000, polling: 200 });
     out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
-    await sleep(1500);
-    await shot(page, view, 'title');
+    await frames(page, 3);
+    if (PARTS.has('screens')) await shot(page, view, 'title');
 
     // はじめから → 惑星の名前を聞く
     await cmd(page, 'newgame:1', 5);
     await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.inGame, null, { timeout: 30000 });
-    await sleep(800);
+    await frames(page, 2);
     const st = await probeState(page);
     out.namePrompt = { open: st.namePanel, text: st.nameText };
-    await shot(page, view, 'name-prompt');
+    if (PARTS.has('screens')) await shot(page, view, 'name-prompt');
     await cmd(page, 'closename', 3);
-    await sleep(800);
-    await shot(page, view, 'mining-tutorial');
-    {
+    if (PARTS.has('screens')) {
+      await frames(page, 2);
+      await shot(page, view, 'mining-tutorial');
       const f = await full(page);
       out.layout['mining-tutorial'] = measureLayout(f, await canvasRect(page));
       out.resStart = f.res; // 資源リストに出ている行 (はじめ。鉄鉱石だけのはず)
     }
 
     await cmd(page, 'tutorial:off', 3);
-    for (const [stage, zooms] of [['Mining', ['min', 'default', 'max']], ['Smelting', ['min', 'max']]]) {
-      for (const z of zooms) {
+    if (PARTS.has('touch')) {
+      for (const [stage, z] of TOUCH_LABELS) {
+        if (onlyLabels && !onlyLabels.includes(`${stage}-${z}`)) continue;
+        checkDeadline(`タップ ${stage}-${z}`);
         await cmd(page, `stage:${stage};zoom:${z}`, 4);
-        await sleep(300);
+        await frames(page, 1);
         out.touch.push(await touchCheck(page, view, `${stage}-${z}`));
       }
     }
-    if (view.touch) {
+    if (PARTS.has('pinch') && view.touch) {
+      checkDeadline('ピンチ');
       await cmd(page, 'stage:Mining;zoom:default', 4);
       out.pinch = await pinchCheck(page, view, context);
     }
 
-    // 収取場所とベルト・アップグレード画面の見た目 (お金を足して置く)
-    await cmd(page, 'rich;stage:Smelting;place:Smelter:1:1;place:Smelter:2:1;place:Smelter:4:4;zoom:default', 4);
-    await cmd(page, 'stage:Smelting;place:Belt:4:5;place:Belt:4:6;place:Belt:4:7;stock:1:1:120;stock:2:1:5000', 4);
-    await sleep(800);
-    await shot(page, view, 'smelting-stock');
-    {
-      const f = await full(page);
-      out.layout['smelting-stock'] = measureLayout(f, await canvasRect(page));
-      out.resRich = f.res;
+    if (PARTS.has('screens')) {
+      // 収取場所とベルト・アップグレード画面の見た目 (お金を足して置く)
+      checkDeadline('収取場所の画面');
+      await cmd(page, 'rich;stage:Smelting;place:Smelter:1:1;place:Smelter:2:1;place:Smelter:4:4;zoom:default', 4);
+      await cmd(page, 'stage:Smelting;place:Belt:4:5;place:Belt:4:6;place:Belt:4:7;stock:1:1:120;stock:2:1:5000', 4);
+      await frames(page, 2);
+      await shot(page, view, 'smelting-stock');
+      {
+        const f = await full(page);
+        out.layout['smelting-stock'] = measureLayout(f, await canvasRect(page));
+        out.resRich = f.res;
+      }
+      checkDeadline('アップグレードの画面');
+      await cmd(page, 'upgrade:open', 4);
+      await frames(page, 2);
+      await shot(page, view, 'upgrade');
+      out.layout['upgrade'] = measureLayout(await full(page), await canvasRect(page));
+      checkDeadline('ツリー');
+      // ツリーの画面が無い版 (第4弾より前のビルド) では飛ばす
+      if ((await probeState(page)).tree) out.tree = await treeCheck(page, view, context, out);
+      checkDeadline('カラムを畳んだ画面');
+      await cmd(page, 'upgrade:close;collapse:both', 4);
+      await frames(page, 2);
+      await shot(page, view, 'collapsed');
+      out.layout['collapsed'] = measureLayout(await full(page), await canvasRect(page));
+      await cmd(page, 'collapse:none', 3);
     }
-    await cmd(page, 'upgrade:open', 4);
-    await sleep(800);
-    await shot(page, view, 'upgrade');
-    {
-      const f = await full(page);
-      out.layout['upgrade'] = measureLayout(f, await canvasRect(page));
-    }
-    out.tree = await treeCheck(page, view, context, out);
-    await cmd(page, 'upgrade:close;collapse:both', 4);
-    await sleep(600);
-    await shot(page, view, 'collapsed');
-    {
-      const f = await full(page);
-      out.layout['collapsed'] = measureLayout(f, await canvasRect(page));
-    }
-    await cmd(page, 'collapse:none', 3);
   } catch (e) {
     out.failure = String(e).slice(0, 400);
     try { await shot(page, view, 'failure'); } catch { /* 撮れなくても続ける */ }
   }
+  out.seconds = +((Date.now() - t0) / 1000).toFixed(1);
   await context.close();
   return out;
 }
 
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
-});
-for (const view of VIEWS) {
-  if (only && !only.includes(view.name)) continue;
-  log(`=== ${view.name} ===`);
-  const r = await runView(browser, view);
-  results.push(r);
-  log('RESULT ' + JSON.stringify(r));
-}
-await browser.close();
-fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+// ---- まとめ (Summary の表) ----
 
-// Summary (表)
-const lines = ['### 画面とタッチの確かめ (ui-probe)', ''];
-lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 (別の部品が反応) | 窓の中で押せないマス | 窓の外で押せるマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
-lines.push('|---|---:|---|---|---:|---:|---|---:|---:|---|');
-for (const r of results) {
-  const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0), inc: a.inc + (x.incidents ? x.incidents.length : 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0, inc: 0 });
-  const lay = r.layout['mining-tutorial'] || {};
-  const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length} (スクロールの外 ${v.scrolledButtons ?? 0})`).join('<br>');
-  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} (${t.inc}) | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
+const VIEW_ORDER = VIEWS.map((v) => v.name);
+const LABEL_ORDER = TOUCH_LABELS.map(([a, b]) => `${a}-${b}`);
+
+/** 端末ごとに、ジョブ (部分) に分かれた結果を 1 つにまとめる。 */
+function mergeByView(parts) {
+  const byView = new Map();
+  for (const r of parts) {
+    if (!byView.has(r.view)) byView.set(r.view, { view: r.view, errors: [], touch: [], layout: {}, jobs: [] });
+    const m = byView.get(r.view);
+    m.jobs.push({ job: r.job, parts: r.parts, seconds: r.seconds, boot: r.bootSeconds, setup: r.setupSeconds, failure: r.failure });
+    m.errors.push(...(r.errors || []));
+    m.touch.push(...(r.touch || []));
+    Object.assign(m.layout, r.layout || {});
+    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
+    if (r.bootSeconds !== undefined) m.bootSeconds = m.bootSeconds === undefined ? r.bootSeconds : Math.max(m.bootSeconds, r.bootSeconds);
+    if (r.failure) m.failure = (m.failure ? m.failure + ' / ' : '') + `${r.job || ''} ${r.failure}`.trim();
+  }
+  const merged = [...byView.values()];
+  merged.sort((a, b) => VIEW_ORDER.indexOf(a.view) - VIEW_ORDER.indexOf(b.view));
+  for (const m of merged) m.touch.sort((a, b) => LABEL_ORDER.indexOf(a.label) - LABEL_ORDER.indexOf(b.label));
+  return merged;
 }
-lines.push('', '#### アップグレードのツリーと資源リスト', '');
-lines.push('| 端末 | ノード (CSS px) | ノードのタップ 正/誤/無反応 | パン (ツリーの移動) | ズーム 前→後 | 購入 (鉱石 前→後) | 銅鉱石がリストに出た | 資源リスト (はじめ) |');
-lines.push('|---|---|---|---|---|---|---|---|');
-for (const r of results) {
-  const t = r.tree;
-  if (!t) { lines.push(`| ${r.view} | - | - | - | - | - | - | ${(r.resStart || []).join(' ')} |`); continue; }
-  lines.push(`| ${r.view} | ${t.nodeCss ? t.nodeCss.join('×') : '-'} | ${t.tapOk}/${t.tapWrong}/${t.tapNone} | ${t.pan ? t.pan.join(', ') : '-'} | ${t.zoom ? t.zoom.join('→') : '-'} | ${t.buyButton ?? '-'} (${t.ores ? t.ores.join('→') : '-'}) | ${t.copperAppeared ? 'はい' : 'いいえ'} | ${(r.resStart || []).join(' ')} |`);
+
+function summaryMarkdown(results, parts) {
+  const lines = ['### 画面とタッチの確かめ (ui-probe)', ''];
+  lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 (別の部品が反応) | 窓の中で押せないマス | 窓の外で押せるマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
+  lines.push('|---|---:|---|---|---:|---:|---|---:|---:|---|');
+  for (const r of results) {
+    const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0), inc: a.inc + (x.incidents ? x.incidents.length : 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0, inc: 0 });
+    const lay = r.layout['mining-tutorial'] || {};
+    const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length} (スクロールの外 ${v.scrolledButtons ?? 0})`).join('<br>');
+    const fail = r.failure ? `<br>**止まった**: ${r.failure}` : '';
+    lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} (${t.inc}) | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${(issues || '-') + fail} |`);
+  }
+  lines.push('', '#### アップグレードのツリーと資源リスト', '');
+  lines.push('| 端末 | ノード (CSS px) | ノードのタップ 正/誤/無反応 | パン (ツリーの移動) | ズーム 前→後 | 購入 (鉱石 前→後) | 銅鉱石がリストに出た | 資源リスト (はじめ) |');
+  lines.push('|---|---|---|---|---|---|---|---|');
+  for (const r of results) {
+    const t = r.tree;
+    if (!t) { lines.push(`| ${r.view} | - | - | - | - | - | - | ${(r.resStart || []).join(' ')} |`); continue; }
+    lines.push(`| ${r.view} | ${t.nodeCss ? t.nodeCss.join('×') : '-'} | ${t.tapOk}/${t.tapWrong}/${t.tapNone} | ${t.pan ? t.pan.join(', ') : '-'} | ${t.zoom ? t.zoom.join('→') : '-'} | ${t.buyButton ?? '-'} (${t.ores ? t.ores.join('→') : '-'}) | ${t.copperAppeared ? 'はい' : 'いいえ'} | ${(r.resStart || []).join(' ')} |`);
+  }
+  // 所要時間 (ジョブごと)。準備 = ジョブの始まりからプローブが動き出すまで (成果物の取得・ブラウザの用意)
+  lines.push('', '#### 所要時間', '');
+  lines.push('| ジョブ | 端末 | 部分 | 準備 s | 起動 s | プローブ s |');
+  lines.push('|---|---|---|---:|---:|---:|');
+  const rows = [...parts].sort((a, b) => (VIEW_ORDER.indexOf(a.view) - VIEW_ORDER.indexOf(b.view)) || String(a.job).localeCompare(String(b.job)));
+  for (const r of rows) lines.push(`| ${r.job || '-'} | ${r.view} | ${(r.parts || []).join(',')} | ${r.setupSeconds ?? '-'} | ${r.bootSeconds ?? '-'} | ${r.seconds ?? '-'}${r.failure ? ' (止まった)' : ''} |`);
+  const starts = parts.map((r) => r.jobStartedAt || r.startedAt).filter(Boolean);
+  const ends = parts.map((r) => r.finishedAt).filter(Boolean);
+  if (starts.length && ends.length) {
+    const wall = (Math.max(...ends) - Math.min(...starts)) / 1000;
+    lines.push('', `プローブ全体 (最初のジョブの始まり → 最後のジョブの終わり): ${(wall / 60).toFixed(1)} 分`);
+  }
+  return lines.join('\n') + '\n';
 }
-const md = lines.join('\n') + '\n';
-log(md);
-if (SUMMARY) fs.appendFileSync(SUMMARY, md);
+
+/** dir の下の results.json (ジョブごと) を全部読む。 */
+function readResults(dir) {
+  const found = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const q = path.join(d, e.name);
+      if (e.isDirectory()) walk(q);
+      else if (e.name === 'results.json') found.push(...JSON.parse(fs.readFileSync(q, 'utf8')));
+    }
+  };
+  walk(dir);
+  return found;
+}
+
+if (process.argv[2] === 'report') {
+  // まとめ役: 各ジョブの results.json を集めて、端末ごとに 1 行の表にする
+  const dir = process.argv[3] || OUT;
+  const parts = readResults(dir);
+  const merged = mergeByView(parts);
+  fs.writeFileSync(path.join(dir, 'merged.json'), JSON.stringify(merged, null, 2));
+  const md = parts.length ? summaryMarkdown(merged, parts) : '### 画面とタッチの確かめ (ui-probe)\n\n結果がありません (プローブのジョブが全部止まった)\n';
+  fs.writeFileSync(path.join(dir, 'summary.md'), md);
+  log(md);
+  if (SUMMARY) fs.appendFileSync(SUMMARY, md);
+} else {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  });
+  for (const view of VIEWS) {
+    if (only && !only.includes(view.name)) continue;
+    log(`=== ${view.name} (${[...PARTS].join(',')}${onlyLabels ? ' ' + onlyLabels.join(',') : ''}) ===`);
+    const startedAt = Date.now();
+    const r = await runView(browser, view);
+    Object.assign(r, { startedAt, finishedAt: Date.now(), jobStartedAt: JOB_START || undefined,
+      setupSeconds: JOB_START ? +((T_START - JOB_START) / 1000).toFixed(1) : undefined });
+    results.push(r);
+    log('RESULT ' + JSON.stringify(r));
+  }
+  await browser.close();
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+  const md = summaryMarkdown(mergeByView(results), results);
+  log(md);
+  // ジョブに分けて走らせているときは、まとめ役のジョブだけが Summary に書く
+  if (SUMMARY && !JOB) fs.appendFileSync(SUMMARY, md);
+}
