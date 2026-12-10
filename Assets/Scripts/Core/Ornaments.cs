@@ -310,12 +310,19 @@ namespace WakuseiKojocho.Core
         public const double DurationSeconds = 5 * 60;
         public const double BoostMultiplier = 2.0;
 
-        /// <summary>前面にいた時間を足す (満タンで止まる = 溜めすぎない)。</summary>
+        /// <summary>
+        /// 前面にいた時間を足す (満タンで止まる = 溜めすぎない)。
+        /// アップグレードツリー「ごほうびゲージ加速」を買っていると、その倍率で速くたまる。
+        /// </summary>
         public static void AddPlayTime(GameState s, double dt)
         {
             if (dt <= 0) return;
-            s.RewardGaugeSeconds = Math.Min(GaugeFullSeconds, s.RewardGaugeSeconds + dt);
+            s.RewardGaugeSeconds = Math.Min(GaugeFullSeconds, s.RewardGaugeSeconds + dt * UpgradeTree.GaugeSpeed(s));
         }
+
+        /// <summary>満タンまでの残りの実時間 (秒。ゲージ加速込み)。</summary>
+        public static double SecondsToFull(GameState s)
+            => Math.Max(0, GaugeFullSeconds - s.RewardGaugeSeconds) / UpgradeTree.GaugeSpeed(s);
 
         public static double GaugeProgress(GameState s) => Math.Min(1.0, Math.Max(0, s.RewardGaugeSeconds / GaugeFullSeconds));
 

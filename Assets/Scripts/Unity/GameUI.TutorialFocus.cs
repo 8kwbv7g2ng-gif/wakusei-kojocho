@@ -22,7 +22,8 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<Component> _tutorialLit = new List<Component>();
         private readonly List<Component> _tutorialNext = new List<Component>();
         private readonly Dictionary<ResourceId, Button> _sellAllButtons = new Dictionary<ResourceId, Button>();
-        private readonly Dictionary<TutorialTarget, Button> _upgradeTargetButtons = new Dictionary<TutorialTarget, Button>();
+        /// <summary>チュートリアルで見える所へ動かしたツリーのノード (同じノードで何度も動かして、指のパンとぶつからないように)。</summary>
+        private Button _treeRevealedFor;
         private Button _upgradeButton;
 
         /// <summary>毎フレーム: いまの対象を光らせ、前に光らせていた物の枠を消す。</summary>
@@ -94,7 +95,16 @@ namespace WakuseiKojocho.UnitySide
                 case TutorialTarget.UnlockOreRow:
                     // アップグレード画面を開いていなければ、まず開くボタン
                     if (_upgradePanel == null || !_upgradePanel.activeSelf) return _rightCollapsed ? _rightStrip : _upgradeButton;
-                    return _upgradeTargetButtons.TryGetValue(target, out var row) && row != null ? row : null;
+                {
+                    // 第4弾: ツリーのノード (選んだら購入ボタン)。ノードが窓の外なら一度だけ見える所へ動かす
+                    var b = TreeTargetButton(s, target);
+                    if (b != null && b != _treeBuyButton && b != _treeTabButton && _treeRevealedFor != b)
+                    {
+                        _treeRevealedFor = b;
+                        RevealTreeNode(b);
+                    }
+                    return b;
+                }
                 case TutorialTarget.PaletteMiner:
                     return _paletteButtons.TryGetValue(FacilityKind.Miner, out var pm) ? pm : null;
                 case TutorialTarget.PaletteSmelter:

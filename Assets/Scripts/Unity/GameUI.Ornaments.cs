@@ -90,7 +90,7 @@ namespace WakuseiKojocho.UnitySide
             if (PlayBoost.IsActive(s) && s.Facilities.TryGetValue(s.BoostCell, out var bf))
                 gaugeText = $"2倍中: {FacilityDisplayName(bf)} あと {FormatMmSs(s.BoostSecondsLeft)}";
             else if (PlayBoost.GaugeFull(s)) gaugeText = "ごほうびゲージ 満タン！";
-            else gaugeText = $"ごほうびゲージ {p * 100:0}%  (あと {Mathf.CeilToInt((float)(PlayBoost.GaugeFullSeconds - s.RewardGaugeSeconds) / 60f)}分)";
+            else gaugeText = $"ごほうびゲージ {p * 100:0}%  (あと {Mathf.CeilToInt((float)PlayBoost.SecondsToFull(s) / 60f)}分)";
             if (_rewardText.text != gaugeText) _rewardText.text = gaugeText;
 
             bool full = PlayBoost.GaugeFull(s);

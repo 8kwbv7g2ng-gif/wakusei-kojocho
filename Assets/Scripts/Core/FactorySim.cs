@@ -132,7 +132,8 @@ namespace WakuseiKojocho.Core
         }
 
         /// <summary>
-        /// 1基あたりの素のサイクル数 (回/秒): レシピの基本レート x Lv x 全体ブースト x 惑星補正 x 製品ライン高速化。
+        /// 1基あたりの素のサイクル数 (回/秒): レシピの基本レート x Lv x 全体ブースト x 惑星補正 x 製品ライン高速化
+        /// x 採掘機の増速 (原料だけ。アップグレードツリー)。
         /// 手伝い・オフライン効率・材料不足は含まない。設備の種類はレシピで決まる (ResourceDef.MadeBy)。
         /// Tick の希望サイクル数はこれにマスの倍率 x 効率 x dt を掛けたもの。
         /// </summary>
@@ -142,7 +143,8 @@ namespace WakuseiKojocho.Core
         private static double BaseCycleRate(GameState s, ResourceDef def, int level, double boost)
             => def.BaseRate * level * boost
                * PlanetSetup.PlanetModifier(s.PlanetIndex, def.Id)
-               * (def.Tier == ResourceTier.Product ? FrontierTree.ProductRateMultiplier(s) : 1.0);
+               * (def.Tier == ResourceTier.Product ? FrontierTree.ProductRateMultiplier(s) : 1.0)
+               * (def.Tier == ResourceTier.Raw ? UpgradeTree.MinerRateMultiplier(s) : 1.0); // ツリー「採掘機の増速」
 
         /// <summary>
         /// 1基あたりの生産レート (個/秒、フル稼働・オンライン・手伝いなし)。
@@ -284,8 +286,8 @@ namespace WakuseiKojocho.Core
             var stocked = new HashSet<int>(); // 収取場所に貯める設備 (ベルトでつながっていない精錬・加工・組立)
             var startedFull = new HashSet<int>(); // この tick の始めに収取場所が満杯だった設備
             var demand = new Dictionary<ResourceId, double>();
-            double offlineBase = FrontierTree.OfflineBaseEfficiency(s);
-            double offlineMaintained = FrontierTree.MaintainedEfficiency(s);
+            double offlineBase = UpgradeTree.OfflineBaseEfficiency(s);       // 開拓ツリー + ツリー「留守番の工夫」
+            double offlineMaintained = UpgradeTree.MaintainedEfficiency(s); // 同 + ツリー「整備の質」
             foreach (var kv in producers)
             {
                 var f = kv.Value;
@@ -301,7 +303,7 @@ namespace WakuseiKojocho.Core
                 {
                     // 収取場所の空きの分しか作らない (満杯なら止まり、材料も取らない)
                     stocked.Add(kv.Key);
-                    double room = Math.Max(0, Collection.Cap(f) - f.Stock);
+                    double room = Math.Max(0, Collection.Cap(s, f) - f.Stock);
                     if (room <= 1e-9) startedFull.Add(kv.Key);
                     want = Math.Min(want, room / def.OutputCount);
                 }
@@ -354,7 +356,7 @@ namespace WakuseiKojocho.Core
                 double produced = def.OutputCount * cycles;
                 if (stocked.Contains(kv.Key))
                 {
-                    f.Stock = Math.Min(Collection.Cap(f), f.Stock + produced); // 受け取るまで在庫には入らない
+                    f.Stock = Math.Min(Collection.Cap(s, f), f.Stock + produced); // 受け取るまで在庫には入らない
                 }
                 else
                 {
@@ -647,6 +649,7 @@ namespace WakuseiKojocho.Core
             s.MilestonesDone.Clear(); // 中間目標は次の惑星の目標に切り替わる
             s.PortLevel = 0;
             s.BeltTransport = false; // ベルト輸送の解放は惑星ごと (鉱石の解放・ポートの強化と同じ)
+            s.PlanetTree.Clear();    // ツリーの第4弾のノード (採掘機の増速・ボーナス・収取場所の拡張) も惑星ごと
             s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
             return gain;

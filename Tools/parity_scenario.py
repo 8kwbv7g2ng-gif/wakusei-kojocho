@@ -11,6 +11,8 @@ FactorySim.Tick を同じ回数回し、在庫・出荷数・クレジットを�
 - 第3弾の収取場所: "belts": True のシナリオは、精錬・加工・組立の設備がすべてベルトでつながった状態 (成果物は在庫に直接入る)。
   C# 側は TestWorld.Comb(connect: true) で設備の行の間にベルトの行を敷く。
   "belts": False のシナリオは、成果物がマスの収取場所に貯まり、上限で止まる状態 (受け取らない)。
+- 第4弾のツリー: "tree" のあるシナリオは、新しいノード (路線名 -> 段) を買った状態。
+  C# 側は GameState.PlanetTree に "<路線名>_<段>" を 1 段目から入れる (採掘機の増速・収取場所の拡張の効果を比べる)。
 - 使い方: python3 Tools/parity_scenario.py > Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json
   CI はテストの前にこのスクリプトで fixture を作り直すので、balance_sim.py と C# がずれると落ちる。
 """
@@ -108,6 +110,9 @@ SCENARIOS = [
     # 収取場所に貯まり、上限で止まる (受け取らない)。精錬炉は 30 分で満杯になり、下流は在庫の分だけ動く
     {"name": "planet0_stock_fills_and_stops", "planet": 0, "dt": 1.0, "steps": 3600, "facilities": LINE, "belts": False},
     {"name": "planet0_stock_coarse_steps", "planet": 0, "dt": 600.0, "steps": 6, "facilities": LINE, "belts": False},
+    # 第4弾のツリー: 採掘機の増速 II (+20%) と収取場所の拡張 I (上限 45分ぶん)。精錬炉が満杯になる前後を通す
+    {"name": "planet0_tree_miner_and_stock", "planet": 0, "dt": 1.0, "steps": 3600, "facilities": LINE, "belts": False,
+     "tree": {"auto_miner": 2, "logi_stock": 1}},
 ]
 
 
@@ -123,6 +128,7 @@ def run(sc):
     s = bs.State()
     s.planet = sc["planet"]
     s.belts = sc["belts"]
+    s.ptree = dict(sc.get("tree", {}))
     for kind, recipe, level in sc["facilities"]:
         s.facilities.append({"kind": kind, "recipe": recipe, "level": level})
     for _ in range(sc["steps"]):
@@ -134,6 +140,7 @@ def run(sc):
         "dt": sc["dt"],
         "steps": sc["steps"],
         "belts": sc["belts"],
+        "tree": dict(sc.get("tree", {})),
         "facilities": [{"kind": k, "recipe": r, "level": lv} for k, r, lv in sc["facilities"]],
         "expected": {
             "inventory": {k: v for k, v in s.inv.items() if abs(v) > 0},

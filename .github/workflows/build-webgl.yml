@@ -152,7 +152,9 @@ jobs:
         run: |
           set -euo pipefail
           npm install --no-save --no-audit --no-fund playwright@1.49.1
-          npx playwright install --with-deps chromium
+          # 実行環境の Ubuntu が新しくなると、--with-deps が入れるフォントのパッケージが無くて止まる (2026-12-10、26.04)。
+          # そのときはブラウザだけを入れて続ける (確かめるのは Unity の canvas なので、ページのフォントは使わない)
+          npx playwright install --with-deps chromium || { echo "::warning::ブラウザの依存パッケージを入れられなかったので、ブラウザだけを入れる"; npx playwright install chromium; }
           python3 -m http.server 8080 --bind 127.0.0.1 --directory ../../public > /dev/null 2>&1 &
           server=$!
           sleep 2

@@ -57,7 +57,7 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.StockBadge == null) return;
             int count = (int)Math.Floor(fac.Stock + 1e-9);
-            bool full = Collection.IsFull(fac);
+            bool full = Collection.IsFull(s, fac);
             bool show = count > 0;
             if (v.StockBadge.activeSelf != show) v.StockBadge.SetActive(show);
             if (show)
@@ -109,8 +109,8 @@ namespace WakuseiKojocho.UnitySide
         {
             if (!Collection.UsesStock(fac.Kind) || !fac.Recipe.HasValue) return "";
             if (s.BeltTransport && Belts.IsConnected(s, cell)) return "  /  ベルトで自動搬出中";
-            double cap = Collection.Cap(fac);
-            string head = Collection.IsFull(fac) ? $"{Glyph.Warn}満杯で停止中" : "収取場所";
+            double cap = Collection.Cap(s, fac);
+            string head = Collection.IsFull(s, fac) ? $"{Glyph.Warn}満杯で停止中" : "収取場所";
             return $"  /  {head} {NumFormat.Jp(Math.Floor(fac.Stock + 1e-9))}/{NumFormat.Jp(cap)} (タップで受け取る)";
         }
 
@@ -134,26 +134,6 @@ namespace WakuseiKojocho.UnitySide
                 _paletteKind = Board.KindFor(_stage);
                 RefreshSelectionVisuals();
             }
-        }
-
-        /// <summary>アップグレードの行: 「ベルト輸送」の解放 (部品の累計生産が条件。解放後は1行の説明だけ)。</summary>
-        private void AddBeltUpgradeRow(GameState s)
-        {
-            if (s.BeltTransport)
-            {
-                AddUpgradeRow("ベルト輸送: 解放済み — パレットの「ベルト」を精錬・加工・組立のステージに置き、外周までつなぐ", "済", false, () => { });
-                return;
-            }
-            bool partsOk = s.TotalPartsProduced >= Belts.RequiredParts;
-            string cond = partsOk ? "" : $" (部品の累計生産 {NumFormat.Jp(s.TotalPartsProduced)}/{NumFormat.Jp(Belts.RequiredParts)} で解放できる)";
-            AddUpgradeRow($"ベルト輸送 — 外周につないだベルトの隣の設備は、作った物が自動で在庫に入る (タップで受け取らなくてよい){cond}",
-                $"{NumFormat.Jp(Belts.UnlockCost)} Cr", partsOk && s.Credits >= Belts.UnlockCost,
-                () =>
-                {
-                    if (!Belts.TryUnlock(s)) return;
-                    ShowBanner($"{Glyph.Sparkle} ベルト輸送を解放した！ パレットの「ベルト」を外周までつなごう", 3f, important: true);
-                    RefreshBeltPalette(s);
-                });
         }
     }
 }

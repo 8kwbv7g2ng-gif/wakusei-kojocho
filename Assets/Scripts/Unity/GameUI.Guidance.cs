@@ -301,7 +301,7 @@ namespace WakuseiKojocho.UnitySide
             string id = OneTimeHints.TakeDue(s);
             if (id == null) return;
             if (id == OneTimeHints.FirstEscape)
-                QueueHint(OneTimeHints.Lines[id], "ツリーを開く", OpenUpgradePanel); // 開拓ツリーはアップグレード画面の中
+                QueueHint(OneTimeHints.Lines[id], "開拓ツリーを開く", OpenFrontierTreePanel); // 開拓ツリーはアップグレード画面のタブ
             else
                 QueueHint(OneTimeHints.Lines[id]);
         }

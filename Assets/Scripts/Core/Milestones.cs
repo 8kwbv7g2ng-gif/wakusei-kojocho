@@ -193,7 +193,7 @@ namespace WakuseiKojocho.Core
         {
             { GaugeFull, "ごほうびゲージが満タン！右の「★ ごほうび」を押すと、動いている設備の1マスが5分間 2倍になる。" },
             { StockPiling, "在庫が溜まってきた。左の資源の「自動」を押すと、残量を残して余りを自動で売ってくれる。" },
-            { FirstEscape, "脱出おめでとう！手に入れた開拓データは「アップグレード」の開拓ツリーで恒久強化に使える。" },
+            { FirstEscape, "脱出おめでとう！手に入れた開拓データは「アップグレード」の「開拓ツリー」のタブで恒久強化に使える。" },
         };
 
         public static bool Seen(GameState s, string id) => s.SeenHints.Contains(id);

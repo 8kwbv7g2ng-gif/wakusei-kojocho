@@ -81,6 +81,8 @@ namespace WakuseiKojocho.Core
         public int portLevel;
         // 版10: ベルト輸送の解放 (設備ごとの収取場所の在庫は FacilityEntry.stock)
         public bool beltTransport;
+        // 版11: アップグレードツリーの、第4弾で足したノードの段 (惑星ごと)。版10以前には無く、空 = 何も買っていないで読む
+        public List<UpgradeEntry> planetTree = new List<UpgradeEntry>();
     }
 
     public static partial class SaveFormat
@@ -141,6 +143,9 @@ namespace WakuseiKojocho.Core
             foreach (var kv in s.ManualCounts) d.manualCounts.Add(new ManualEntry { id = (int)kv.Key, count = kv.Value });
             foreach (var kv in s.StarUpgrades) d.starUpgrades.Add(new UpgradeEntry { key = kv.Key, level = kv.Value });
             foreach (var kv in s.FrontierUpgrades) d.frontierUpgrades.Add(new UpgradeEntry { key = kv.Key, level = kv.Value });
+            var treeIds = new List<string>(s.PlanetTree.Keys);
+            treeIds.Sort(StringComparer.Ordinal);
+            foreach (var id in treeIds) d.planetTree.Add(new UpgradeEntry { key = id, level = s.PlanetTree[id] });
             foreach (var kv in s.OrnamentInventory) d.ornamentInventory.Add(new OrnamentStackEntry { code = kv.Key, count = kv.Value });
             foreach (var kv in s.CellOrnaments) d.cellOrnaments.Add(new OrnamentCellEntry { cell = kv.Key, code = kv.Value });
             d.milestonesDone.AddRange(s.MilestonesDone);
@@ -208,6 +213,9 @@ namespace WakuseiKojocho.Core
             if (d.manualCounts != null) foreach (var e in d.manualCounts) s.ManualCounts[(ResourceId)e.id] = e.count;
             if (d.starUpgrades != null) foreach (var e in d.starUpgrades) s.StarUpgrades[e.key] = e.level;
             if (d.frontierUpgrades != null) foreach (var e in d.frontierUpgrades) s.FrontierUpgrades[e.key] = e.level;
+            if (d.planetTree != null)
+                foreach (var e in d.planetTree)
+                    if (!string.IsNullOrEmpty(e.key) && e.level > 0) s.PlanetTree[e.key] = e.level;
             if (d.ornamentInventory != null)
                 foreach (var e in d.ornamentInventory)
                     if (e.count > 0 && Ornament.TryFromCode(e.code, out var o)) Ornaments.AddToInventory(s, o, e.count);

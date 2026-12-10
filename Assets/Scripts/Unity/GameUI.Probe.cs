@@ -22,6 +22,7 @@ namespace WakuseiKojocho.UnitySide
     ///   ボタンと文字の位置・大きさ・はみ出しも置く
     /// - 命令 (window.__wkProbeCmd。";" で区切って複数): newgame / closename / stage:精錬 などの段の名前 / zoom:min|default|max /
     ///   tutorial:off / rich / place:Smelter:x:y / stock:x:y:n / collapse:left|right|none / upgrade:open|close / publish
+    ///   tree:select:&lt;id&gt; / tree:reveal:&lt;id&gt; / tree:fit / tab:tree|frontier (第4弾のツリー画面)
     /// 判定や進行には関わらない (命令は確かめるための状態を作るだけ)。
     /// </summary>
     public sealed partial class GameUI
@@ -147,7 +148,7 @@ namespace WakuseiKojocho.UnitySide
                 {
                     if (s == null) break;
                     int cell = Board.Cell(_stage, int.Parse(parts[1], CultureInfo.InvariantCulture), int.Parse(parts[2], CultureInfo.InvariantCulture));
-                    if (s.Facilities.TryGetValue(cell, out var f)) f.Stock = Math.Min(Collection.Cap(f), double.Parse(parts[3], CultureInfo.InvariantCulture));
+                    if (s.Facilities.TryGetValue(cell, out var f)) f.Stock = Math.Min(Collection.Cap(s, f), double.Parse(parts[3], CultureInfo.InvariantCulture));
                     break;
                 }
                 case "collapse":
@@ -156,6 +157,14 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "upgrade":
                     if (parts[1] == "open") OpenUpgradePanelForProbe(); else if (_upgradePanel != null) _upgradePanel.SetActive(false);
+                    break;
+                case "tree":
+                    if (parts[1] == "fit") FitTree();
+                    else if (parts[1] == "select" && parts.Length > 2) SelectTreeNode(parts[2]);
+                    else if (parts[1] == "reveal" && parts.Length > 2 && _treeNodeViews.TryGetValue(parts[2], out var tv)) RevealTreeNode(tv.Button);
+                    break;
+                case "tab":
+                    SetUpgradeTab(parts[1] == "frontier");
                     break;
             }
         }
@@ -188,6 +197,14 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"namePanel\":").Append(IsNamePanelOpen() ? "true" : "false");
             if (_nameInput != null) { sb.Append(",\"nameText\":"); Str(sb, _nameInput.text); }
             if (_canvas != null) sb.Append(",\"scale\":").Append(F(_canvas.scaleFactor));
+            // アップグレードのツリー (第4弾): 開いているか・タブ・選んだノード・倍率・位置。鉱石の解放数とピッケルの段
+            sb.Append(",\"tree\":{\"open\":").Append(_upgradePanel != null && _upgradePanel.activeSelf ? "true" : "false");
+            sb.Append(",\"tab\":\"").Append(_frontierTabOpen ? "frontier" : "tree").Append('"');
+            sb.Append(",\"sel\":"); Str(sb, _treeSelected ?? "");
+            sb.Append(",\"zoom\":").Append(F(_treeZoom));
+            if (_treeContent != null) sb.Append(",\"pos\":[").Append(F(_treeContent.anchoredPosition.x)).Append(',').Append(F(_treeContent.anchoredPosition.y)).Append(']');
+            sb.Append('}');
+            if (State != null) sb.Append(",\"ores\":").Append(State.OresUnlocked).Append(",\"pick\":").Append(State.TapPowerLevel);
             if (full && State != null)
             {
                 var (min, max) = ZoomRange(CurrentFieldSize());
@@ -218,6 +235,7 @@ namespace WakuseiKojocho.UnitySide
                              : Array.Empty<Button>())
                 {
                     if (_gridRoot != null && b.transform.IsChildOf(_gridRoot)) continue; // マスは cells に
+                    if (_treeContent != null && b.transform.IsChildOf(_treeContent)) continue; // ツリーのノードは nodes に
                     var rt = (RectTransform)b.transform;
                     rt.GetWorldCorners(_probeCorners);
                     var c = (_probeCorners[0] + _probeCorners[2]) * 0.5f;
@@ -233,6 +251,36 @@ namespace WakuseiKojocho.UnitySide
                     sb.Append(",\"on\":").Append(b.interactable ? "true" : "false");
                     if (ClippedByScroll(rt, c)) sb.Append(",\"clip\":true"); // スクロールで隠れている (重なりではない)
                     sb.Append('}');
+                }
+                // ツリーのノード (開いているときだけ): 範囲・一番上に当たる部品・状態・窓 (RectMask2D) の中か
+                sb.Append("],\"nodes\":[");
+                first = true;
+                if (_upgradePanel != null && _upgradePanel.activeSelf && !_frontierTabOpen)
+                    foreach (var kv in _treeNodeViews)
+                    {
+                        var rt = (RectTransform)kv.Value.Button.transform;
+                        rt.GetWorldCorners(_probeCorners);
+                        var c = (_probeCorners[0] + _probeCorners[2]) * 0.5f;
+                        if (!first) sb.Append(',');
+                        first = false;
+                        sb.Append("{\"id\":"); Str(sb, kv.Key);
+                        sb.Append(",\"r\":"); RectJson(sb, rt);
+                        sb.Append(",\"hit\":"); Str(sb, HitName(c, kv.Value.Button.gameObject));
+                        sb.Append(",\"st\":"); Str(sb, UpgradeTree.StateOf(State, kv.Value.Node).ToString());
+                        if (ClippedByScroll(rt, c)) sb.Append(",\"clip\":true");
+                        sb.Append('}');
+                    }
+                sb.Append(']');
+                if (_treeViewport != null) { sb.Append(",\"treeViewport\":"); RectJson(sb, _treeViewport); }
+                // 資源リストに出ている行 (第4弾の絞り込み)
+                sb.Append(",\"res\":[");
+                first = true;
+                foreach (var kv in _resourceRows)
+                {
+                    if (kv.Value == null || !kv.Value.activeSelf) continue;
+                    if (!first) sb.Append(',');
+                    first = false;
+                    Str(sb, kv.Key.ToString());
                 }
                 sb.Append("],\"texts\":[");
                 first = true;
@@ -252,9 +300,12 @@ namespace WakuseiKojocho.UnitySide
                     RectJson(sb, rt);
                     // 実際の文字の大きさ (自動縮小の後)。画面の px (= Canvas の倍率を掛けたもの)
                     sb.Append(",\"px\":").Append(F(t.fontSize * rt.lossyScale.y));
+                    // 自動で縮める文字は、preferredWidth/Height が縮める前 (最大) の大きさで測られるので、
+                    // 最小まで縮めてもまだ入らないときだけ、はみ出しと数える (それより大きい所で止まっていれば入っている)
+                    bool canShrink = t.enableAutoSizing && t.fontSize > t.fontSizeMin + 0.01f;
                     bool over = t.isTextOverflowing
-                                || (t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
-                                || t.preferredHeight > rt.rect.height + 2f;
+                                || (!canShrink && t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
+                                || (!canShrink && t.preferredHeight > rt.rect.height + 2f);
                     sb.Append(",\"over\":").Append(over ? "true" : "false");
                     rt.GetWorldCorners(_probeCorners);
                     if (ClippedByScroll(rt, (_probeCorners[0] + _probeCorners[2]) * 0.5f)) sb.Append(",\"clip\":true");

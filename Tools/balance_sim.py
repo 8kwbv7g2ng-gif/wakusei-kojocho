@@ -19,6 +19,8 @@ C# 側が正で、ここの定数は C# と一致させること。
   python3 balance_sim.py --report   惑星0〜5 の脱出時間・組立機の数と稼働率・ツリーの表
   python3 balance_sim.py --options  判断材料 A/B/C (必要数の伸び・開拓データ・最適化) の試算表
   python3 balance_sim.py --compare  惑星専用部品の有無の比較
+  python3 balance_sim.py --stock    収取場所 (第3弾) の有無・上限・ベルトの価格の比較
+  python3 balance_sim.py --tree     アップグレードのツリー化 (第4弾): 前提条件と新しいノードの買い方の比較
 """
 import math
 
@@ -131,6 +133,9 @@ class State:
         self.tap_raw = 0.0   # 手掘りの累計
         self.active_t = 0.0  # セッション中の累計秒
         self.early = None    # 最初のアクティブ30分の (自動, 手掘り)
+        self.ptree = {}      # 第4弾のノード: 路線名 -> 段 (惑星ごと)
+        self.tree_log = []   # (時刻, 路線名, 段) 集計用
+        self.buy_log = []    # (時刻, 何を) 序盤の動線の集計用
 
     def count(self, kind, recipe=None):
         return sum(1 for f in self.facilities if f["kind"] == kind and (recipe is None or f["recipe"] == recipe))
@@ -210,9 +215,64 @@ BELT_COST = 30.0            # ベルト1マス (Belts.BeltCost)。シムでは�
 COLLECT_EVERY = 60.0        # セッション中に受け取る間隔 (秒)。プレイヤーが画面を見てタップする頻度
 STOCK_KINDS = ("Smelter", "Processor", "Assembler")
 
-def stock_cap(f):
+def stock_cap(f, s=None):
     tier, _p, _r, out = R[f["recipe"]]
-    return max(STOCK_MIN_CAP, math.ceil(out * RATE[tier] * f["level"] * STOCK_CAP_SECONDS))
+    sec = STOCK_CAP_SECONDS + (TREE_NEW["logi_stock"][2] * tree_lv(s, "logi_stock") if s is not None else 0.0)
+    return max(STOCK_MIN_CAP, math.ceil(out * RATE[tier] * f["level"] * sec))
+
+# ---- アップグレードのツリー化 (第4弾: UpgradeTree.cs のミラー) ----
+# 以前からあるアップグレードは価格も効果も同じ。ツリーで足された前提条件のうち、買う順番に効くもの:
+#   マルチタップ x2 はピッケル1段目の後 / ベルト輸送は出荷ポートの強化 Lv1 の後
+# (鉱石の解放は以前から順番どおり。★の強化はシムで扱わない)
+TREE_PREREQS = True
+# 第4弾で足したノード (惑星ごと。脱出で消える): 路線名 -> ([段ごとの価格], 前提 (路線名, 段) or None, 1段の効果量)
+TREE_NEW = {
+    "auto_miner":     ([2000, 12000], None, 0.10),             # 採掘機 (原料) の生産 +10%/段
+    "bonus_gauge":    ([1500, 9000], None, 0.25),              # ごほうびゲージのたまる速さ +25%/段 (シムはブーストを扱わない)
+    "bonus_maintain": ([4000, 20000], ("bonus_gauge", 1), 0.05),  # 整備した設備の留守中の効率 +5%/段
+    "bonus_offline":  ([15000], ("bonus_maintain", 1), 0.05),     # 留守中の基本効率 +5%
+    "logi_stock":     ([2500, 10000], ("port", 1), 900.0),       # 収取場所の上限 +15分ぶん/段
+}
+# 新しいノードの買い方: "none" (買わない) / "rich" (価格の2倍の資金があるときだけ) / "asap" (買えたらすぐ)
+TREE_NEW_POLICY = "rich"
+# 買う順番 (「rich」「asap」で上から見て、前提を満たして買えるものを1つ買う)
+TREE_NEW_ORDER = ["auto_miner", "bonus_gauge", "bonus_maintain", "logi_stock", "auto_miner",
+                  "bonus_maintain", "bonus_offline", "bonus_gauge", "logi_stock"]
+
+def tree_lv(s, line):
+    return s.ptree.get(line, 0) if s is not None else 0
+
+def tree_prereq_met(s, line):
+    req = TREE_NEW[line][1]
+    if req is None:
+        return True
+    name, lv = req
+    if name == "port":
+        return s.port_lv >= lv
+    return tree_lv(s, name) >= lv
+
+def buy_new_tree_node(s):
+    """第4弾のノードを TREE_NEW_ORDER の順に1つ買う。買えたら True。"""
+    if TREE_NEW_POLICY == "none":
+        return False
+    seen = {}
+    for line in TREE_NEW_ORDER:
+        seen[line] = seen.get(line, 0) + 1
+        lv = tree_lv(s, line)
+        costs = TREE_NEW[line][0]
+        if lv >= seen[line] or lv >= len(costs):
+            continue  # この段は買ってある
+        if not tree_prereq_met(s, line):
+            continue
+        cost = costs[lv]
+        need = cost * (2.0 if TREE_NEW_POLICY == "rich" else 1.0)
+        if s.credits >= need:
+            s.credits -= cost
+            s.ptree[line] = lv + 1
+            s.tree_log.append((getattr(s, "clock_t", 0.0), line, lv + 1))
+            return True
+        return False  # 順番待ち (先のノードのために貯める)
+    return False
 
 def uses_stock(s, f):
     return STOCK_ON and f["kind"] in STOCK_KINDS and not s.belts
@@ -237,10 +297,11 @@ def produce(s, dt):
         tier, _p, recipe, _o = R[f["recipe"]]
         mod = PLANET_MOD.get(s.planet, {}).get(f["kind"], 1.0)
         pr = (1 + 0.25 * s.tree.get("product_rate", 0)) if tier == "Product" else 1.0
-        want = RATE[tier] * f["level"] * ADJ_FACTOR * mod * pr * dt
+        miner = (1 + TREE_NEW["auto_miner"][2] * tree_lv(s, "auto_miner")) if tier == "Raw" else 1.0  # ツリー「採掘機の増速」
+        want = RATE[tier] * f["level"] * ADJ_FACTOR * mod * pr * miner * dt
         if uses_stock(s, f):
             # 収取場所の空きの分しか作らない (満杯なら止まる。材料も取らない)
-            want = min(want, max(0.0, stock_cap(f) - f.get("stock", 0.0)) / R[f["recipe"]][3])
+            want = min(want, max(0.0, stock_cap(f, s) - f.get("stock", 0.0)) / R[f["recipe"]][3])
         wants[i] = want
         for inp, n in recipe.items():
             demand[inp] = demand.get(inp, 0.0) + n * want
@@ -473,14 +534,24 @@ def bot_buy(s):
     if s.tap_lv < PICKAXE_MAX and s.credits >= tap_power_cost(s.tap_lv):
         s.credits -= tap_power_cost(s.tap_lv)
         s.tap_lv += 1
+        s.buy_log.append((getattr(s, "clock_t", 0.0), f"ピッケル{s.tap_lv}"))
         return True
     # 3) 鉱石の解放 (次の鉱石が、この惑星の船の部品か稼ぎ用の製品に要るとき)
     if s.unlocked < len(ORE_ORDER) and ORE_ORDER[s.unlocked] in needed_ores(s):
         if s.credits >= unlock_cost(s.unlocked):
             unlock_next(s)
+            s.buy_log.append((getattr(s, "clock_t", 0.0), f"鉱石{s.unlocked}"))
             return True
     # 3.5) ベルト輸送の解放 (買えるようになったらすぐ。今ある設備の分のベルトも置く)
     if STOCK_ON and not s.belts and s.parts_produced >= BELT_REQUIRES_PARTS:
+        if TREE_PREREQS and s.port_lv < 1:
+            # ツリー: ベルト輸送はポートの強化 Lv1 の後。先にポートを買う
+            if s.credits >= port_cost(s.port_lv):
+                s.credits -= port_cost(s.port_lv)
+                s.port_lv += 1
+                s.buy_log.append((getattr(s, "clock_t", 0.0), "ポート1 (ベルトの前提)"))
+                return True
+            return False
         n = sum(1 for f in s.facilities if f["kind"] in STOCK_KINDS)
         need = BELT_UNLOCK_COST + BELT_COST * n
         if n > 0 and s.credits >= need:
@@ -493,6 +564,10 @@ def bot_buy(s):
     if sum(s.inv[p] for p in SHIP_PARTS) > 20 and s.credits >= port_cost(s.port_lv):
         s.credits -= port_cost(s.port_lv)
         s.port_lv += 1
+        s.buy_log.append((getattr(s, "clock_t", 0.0), f"ポート{s.port_lv}"))
+        return True
+    # 4.5) 第4弾のノード (採掘機の増速・ボーナス・収取場所の拡張)
+    if buy_new_tree_node(s):
         return True
     tg = targets(s)
     # 5) 立ち上げ: 追いかける製品のラインに欠けている工程を1基ずつ (Tier の低い順)
@@ -557,6 +632,9 @@ def reset_for_planet(s, planet):
     s.port_lv = 0
     s.belts = False
     s.belts_at = None
+    s.ptree = {}  # 第4弾のノードは惑星ごと
+    s.tree_log = []
+    s.buy_log = []
     s.shipped = {p: 0.0 for p in SHIP_PARTS}
     s.shipped_total = 0.0
     s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
@@ -588,13 +666,16 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
     end = max_days * day_len
     maintained = 0.0
     offline_elapsed = 0.0
-    base_eff = 0.5 + 0.1 * s.tree.get("offline_efficiency", 0)
-    maint_eff = min(1.0, base_eff + 0.25)
+    def effs():
+        # ツリー「留守番の工夫」「整備の質」は惑星の途中で買うので、毎 tick 求める (UpgradeTree.OfflineBaseEfficiency / MaintainedEfficiency)
+        b = 0.5 + 0.1 * s.tree.get("offline_efficiency", 0) + TREE_NEW["bonus_offline"][2] * tree_lv(s, "bonus_offline")
+        return b, min(1.0, b + 0.25 + TREE_NEW["bonus_maintain"][2] * tree_lv(s, "bonus_maintain"))
     maint_cap = (11 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
     offline_cap = (11 + 2 * s.tree.get("offline_cap", 0)) * 3600.0
     while t < end:
         tod = (clock0 + t) % day_len
         in_session = any(st * 60 <= tod < st * 60 + session_len for st in schedule)
+        base_eff, maint_eff = effs()
         if in_session:
             offline_elapsed = 0.0
             maintained = maint_cap  # セッション中に全設備を整備 (1タップ満タン前提)
@@ -625,11 +706,14 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
             if s.early is None and s.planet == 0 and s.active_t >= 30 * 60:
                 s.early = (s.auto_raw, s.tap_raw)
             for lv, req in [(1, 500), (2, 2500), (3, 10000), (4, 40000)]:
+                if TREE_PREREQS and s.tap_lv < 1:
+                    break  # ツリー: マルチタップはピッケル1段目の後
                 if s.total_taps >= req and s.multi_lv < lv:
                     cost = math.floor(250 * 6 ** (lv - 1))
                     if s.credits >= cost:
                         s.credits -= cost
                         s.multi_lv = lv
+                        s.buy_log.append((t, f"マルチタップ{lv}"))
             sell_surplus(s)
             for _ in range(5):
                 if not bot_buy(s):
@@ -652,7 +736,8 @@ def planet_record(s, planet, t, gain):
     util = {r: (a[0] / a[1] if a[1] > 0 else 0.0) for r, a in s.util_acc.items() if r in asm}
     return {"planet": planet, "hours": t / 3600, "reach": s.reach_t / 3600, "assemblers": asm, "util": util,
             "grid": s.unlocked, "facilities": len(s.facilities), "gain": gain,
-            "belts_h": (s.belts_at / 3600) if s.belts_at is not None else None}
+            "belts_h": (s.belts_at / 3600) if s.belts_at is not None else None,
+            "tree_log": list(s.tree_log), "buy_log": list(s.buy_log)}
 
 def frontier_gain(s):
     return math.floor(math.sqrt(s.shipped_total) * 2 * (1 + FRONTIER_PLANET_BONUS * s.planet))
@@ -854,9 +939,57 @@ def stock_compare(planets=4):
         print(f"| {name} | {g(out[0])} | {f(out[0])} | {bh} | {g(out[1])} | {f(out[1])} |")
     STOCK_ON, STOCK_CAP_SECONDS, BELT_UNLOCK_COST, BELT_REQUIRES_PARTS = base
 
+def tree_compare(planets=4):
+    """第4弾のツリー化: 前提条件と新しいノードの買い方で、脱出の条件を満たすまでの時間を比べる。
+    あわせて惑星0 (標準) の序盤の動線 (最初の買い物の時刻) を出す。"""
+    global TREE_PREREQS, TREE_NEW_POLICY
+    base = (TREE_PREREQS, TREE_NEW_POLICY)
+    variants = [
+        ("第3弾まで (前提なし・新ノードなし)", False, "none"),
+        ("ツリー: 前提だけ (新ノードは買わない)", True, "none"),
+        ("ツリー: 新ノードを資金に余裕があるとき買う (価格の2倍)", True, "rich"),
+        ("ツリー: 新ノードを買えたらすぐ買う", True, "asap"),
+    ]
+    # 条件達成 = 船が完成して脱出できるようになった時刻 (セッション待ちを除く)。脱出 = 実際に脱出した時刻 (次のセッションまで待つ)
+    print("| 案 | 標準 惑星0 条件達成 / 脱出 | 標準 0〜%d 合計 条件達成 / 脱出 | ヘビー 惑星0 条件達成 / 脱出 | ヘビー 0〜%d 合計 条件達成 / 脱出 | 新ノードを買った時刻 (標準 惑星0) |" % (planets - 1, planets - 1))
+    print("|---|---|---|---|---|---|")
+    early = {}
+    for name, pre, pol in variants:
+        TREE_PREREQS, TREE_NEW_POLICY = pre, pol
+        out, logs = [], None
+        for kind in SCHEDULES:
+            recs = []
+            run_campaign(kind, planets, quiet=True, records=recs, reach=True)
+            if kind == "standard" and recs:
+                logs = recs[0]
+            out.append(recs)
+        def g(recs):
+            if not recs:
+                return "未達"
+            return f"{recs[0]['reach']:.1f}h / {recs[0]['hours']:.1f}h"
+        def f(recs):
+            if len(recs) < planets:
+                return "未達"
+            return f"{sum(r['reach'] for r in recs):.1f}h / {sum(r['hours'] for r in recs):.1f}h"
+        tl = "-" if not logs or not logs.get("tree_log") else "、".join(f"{n} {lv} ({tt / 3600:.1f}h)" for tt, n, lv in logs["tree_log"])
+        print(f"| {name} | {g(out[0])} | {f(out[0])} | {g(out[1])} | {f(out[1])} | {tl} |")
+        early[name] = logs.get("buy_log", []) if logs else []
+    print()
+    print("惑星0 (標準) の最初の買い物 (時刻はゲームを始めてからの経過):")
+    for name, log in early.items():
+        firsts = {}
+        for tt, what in log:
+            key = what.rstrip("0123456789") if not what.startswith("ポート1 (") else what
+            if what in ("ピッケル1", "ピッケル2", "鉱石2", "鉱石3", "マルチタップ1") or what.startswith("ポート1"):
+                firsts.setdefault(what, tt)
+        print(f"- {name}: " + "、".join(f"{k} {v / 60:.0f}分" for k, v in sorted(firsts.items(), key=lambda kv: kv[1])))
+    TREE_PREREQS, TREE_NEW_POLICY = base
+
 if __name__ == "__main__":
     import sys
-    if "--stock" in sys.argv:
+    if "--tree" in sys.argv:
+        tree_compare()
+    elif "--stock" in sys.argv:
         stock_compare()
     elif "--phase1" in sys.argv:
         phase1()

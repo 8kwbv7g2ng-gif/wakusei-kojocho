@@ -31,15 +31,24 @@ namespace WakuseiKojocho.Core
         /// 収取場所の上限 (個)。Lv1 で 30 分ぶん: 鉄 (精錬) 450・鉄板 (加工) 225・ネジ 450・製品 (組立) 113。
         /// Lv に比例して増える (Lv を上げても満杯までの時間は変わらない)。生産設備でなければ 0。
         /// </summary>
-        public static double Cap(PlacedFacility f)
+        public static double Cap(PlacedFacility f) => Cap(f, CapSeconds);
+
+        /// <summary>収取場所の上限 (個)。アップグレードツリー「収取場所の拡張」の分も入れる (ゲームではこちらを使う)。</summary>
+        public static double Cap(GameState s, PlacedFacility f) => Cap(f, s == null ? CapSeconds : UpgradeTree.StockCapSeconds(s));
+
+        /// <summary>上限 = 素の生産レート x 秒数 (最小 MinCap)。</summary>
+        public static double Cap(PlacedFacility f, double capSeconds)
         {
             if (f == null || !f.Recipe.HasValue || !UsesStock(f.Kind)) return 0;
             var def = ResourceCatalog.All[f.Recipe.Value];
-            return Math.Max(MinCap, Math.Ceiling(def.OutputCount * def.BaseRate * Math.Max(1, f.Level) * CapSeconds));
+            return Math.Max(MinCap, Math.Ceiling(def.OutputCount * def.BaseRate * Math.Max(1, f.Level) * capSeconds));
         }
 
-        /// <summary>収取場所が満杯か。</summary>
-        public static bool IsFull(PlacedFacility f) => UsesStock(f.Kind) && f.Recipe.HasValue && f.Stock >= Cap(f) - 1e-9;
+        /// <summary>収取場所が満杯か (ツリーの拡張込みの上限で見る)。</summary>
+        public static bool IsFull(GameState s, PlacedFacility f) => UsesStock(f.Kind) && f.Recipe.HasValue && f.Stock >= Cap(s, f) - 1e-9;
+
+        /// <summary>収取場所が満杯か (拡張なしの上限で見る。テスト用)。</summary>
+        public static bool IsFull(PlacedFacility f) => IsFull(null, f);
 
         /// <summary>
         /// そのマスの収取場所の物を全部受け取って在庫に入れる。戻り値は受け取った量 (無ければ 0)。
