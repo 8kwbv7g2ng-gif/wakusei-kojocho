@@ -231,6 +231,7 @@ namespace WakuseiKojocho.UnitySide
                     sb.Append(",\"hit\":");
                     Str(sb, HitName(c, b.gameObject));
                     sb.Append(",\"on\":").Append(b.interactable ? "true" : "false");
+                    if (ClippedByScroll(rt, c)) sb.Append(",\"clip\":true"); // スクロールで隠れている (重なりではない)
                     sb.Append('}');
                 }
                 sb.Append("],\"texts\":[");
@@ -255,12 +256,23 @@ namespace WakuseiKojocho.UnitySide
                                 || (t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
                                 || t.preferredHeight > rt.rect.height + 2f;
                     sb.Append(",\"over\":").Append(over ? "true" : "false");
+                    rt.GetWorldCorners(_probeCorners);
+                    if (ClippedByScroll(rt, (_probeCorners[0] + _probeCorners[2]) * 0.5f)) sb.Append(",\"clip\":true");
                     sb.Append('}');
                 }
                 sb.Append(']');
             }
             sb.Append('}');
             return sb.ToString();
+        }
+
+        /// <summary>その部品の真ん中が、親のスクロールの見える範囲 (RectMask2D) の外か (スクロールで隠れている)。</summary>
+        private bool ClippedByScroll(RectTransform rt, Vector3 center)
+        {
+            var mask = rt.GetComponentInParent<RectMask2D>();
+            if (mask == null || mask.transform == rt) return false;
+            ((RectTransform)mask.transform).GetWorldCorners(_probeCorners);
+            return center.x < _probeCorners[0].x || center.x > _probeCorners[2].x || center.y < _probeCorners[0].y || center.y > _probeCorners[2].y;
         }
 
         /// <summary>画面の点で一番上に当たる部品: self (自分かその子) / 部品の名前 (親の名前つき) / none。</summary>

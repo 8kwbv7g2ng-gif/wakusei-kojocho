@@ -139,15 +139,16 @@ function measureLayout(f, rect) {
     w: cssW(rect, sc, b.r[2] - b.r[0]),
     h: cssH(rect, sc, b.r[3] - b.r[1]),
     off: b.r[0] < -1 || b.r[1] < -1 || b.r[2] > sc[0] + 1 || b.r[3] > sc[1] + 1,
+    clip: !!b.clip, // スクロールの見える範囲の外 (スクロールすれば出る。重なり・画面外には数えない)
     covered: b.hit !== 'self' ? b.hit : null,
   }));
   const texts = f.texts.map((t) => ({
     t: t.t.replace(/\n/g, ' ').slice(0, 24),
     px: (t.px * rect.height) / sc[1],
     over: t.over,
-    off: t.r[0] < -1 || t.r[1] < -1 || t.r[2] > sc[0] + 1 || t.r[3] > sc[1] + 1,
+    off: !!t.clip || t.r[0] < -1 || t.r[1] < -1 || t.r[2] > sc[0] + 1 || t.r[3] > sc[1] + 1,
   }));
-  const onScreen = buttons.filter((b) => !b.off);
+  const onScreen = buttons.filter((b) => !b.off && !b.clip);
   const minH = onScreen.length ? Math.min(...onScreen.map((b) => b.h)) : 0;
   const small = onScreen.filter((b) => b.h < 32 || b.w < 32);
   const minText = texts.length ? Math.min(...texts.map((t) => t.px)) : 0;
@@ -155,8 +156,9 @@ function measureLayout(f, rect) {
     buttons: buttons.length,
     minButtonCssH: +minH.toFixed(1),
     smallButtons: small.map((b) => `${b.n}(${b.w.toFixed(0)}x${b.h.toFixed(0)})`),
-    offscreenButtons: buttons.filter((b) => b.off).map((b) => b.n),
-    coveredButtons: buttons.filter((b) => b.covered && !b.off).map((b) => `${b.n}<-${b.covered}`),
+    offscreenButtons: buttons.filter((b) => b.off && !b.clip).map((b) => b.n),
+    scrolledButtons: buttons.filter((b) => b.clip).length,
+    coveredButtons: buttons.filter((b) => b.covered && !b.off && !b.clip).map((b) => `${b.n}<-${b.covered}`),
     minTextCssPx: +minText.toFixed(1),
     // 小さい文字 (CSS 11px 未満) を小さい順に。何が小さいのかを見るため
     smallTexts: texts.filter((t) => !t.off && t.px < 11).sort((x, y) => x.px - y.px).slice(0, 14).map((t) => `${t.t}(${t.px.toFixed(1)})`),
@@ -176,9 +178,12 @@ async function touchCheck(page, view, label) {
   const focus = f.focus;
   const hittable = cells.filter((c) => c.hit === 'self');
   const blocked = cells.filter((c) => c.hit !== 'self');
-  const blockedIn = blocked.filter((c) => inside(focus, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
+  // 真ん中が窓の縁から 2 px 以内のマスは、どちらにも数えない (縁ちょうどのマスはゲームが外として扱う)
+  const inner = [focus[0] + 2, focus[1] + 2, focus[2] - 2, focus[3] - 2];
+  const outer = [focus[0] - 2, focus[1] - 2, focus[2] + 2, focus[3] + 2];
+  const blockedIn = blocked.filter((c) => inside(inner, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
   // 窓の外なのに押せるマス (修正後は 0 のはず) と、薄くしたマスの数
-  const hittableOut = hittable.filter((c) => !inside(focus, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
+  const hittableOut = hittable.filter((c) => !inside(outer, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
   const faded = cells.filter((c) => c.a !== undefined && c.a < 0.99).length;
   const blockers = {};
   for (const c of blocked) blockers[c.hit] = (blockers[c.hit] || 0) + 1;
@@ -380,7 +385,7 @@ lines.push('|---|---:|---|---|---:|---:|---|---:|---:|---|');
 for (const r of results) {
   const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0), inc: a.inc + (x.incidents ? x.incidents.length : 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0, inc: 0 });
   const lay = r.layout['mining-tutorial'] || {};
-  const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length}`).join('<br>');
+  const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length} (スクロールの外 ${v.scrolledButtons ?? 0})`).join('<br>');
   lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} (${t.inc}) | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
 }
 const md = lines.join('\n') + '\n';

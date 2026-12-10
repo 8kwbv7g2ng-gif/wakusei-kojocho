@@ -159,18 +159,20 @@ namespace WakuseiKojocho.UnitySide
             var rt = (RectTransform)_pickaxeButton.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(_fieldFocus.anchorMax.x, _fieldFocus.anchorMin.y);
             rt.pivot = new Vector2(1f, 0f);
-            rt.sizeDelta = new Vector2(124f, 112f);
+            rt.sizeDelta = new Vector2(140f, 128f); // 第3弾: 下の2行 (名前・1振りの個数と速さ) をスマホでも読める大きさに
             rt.anchoredPosition = new Vector2(_fieldFocus.offsetMax.x - 10f, _fieldFocus.offsetMin.y + 10f);
             _pickaxeButton.GetComponent<LayoutElement>().ignoreLayout = true;
             _pickaxeIcon = MakeImage(_pickaxeButton.transform, "PickaxeIcon", UiIcons.Pickaxe(), Color.white,
-                new Vector2(0.18f, 0.34f), new Vector2(0.82f, 0.95f));
+                new Vector2(0.22f, 0.40f), new Vector2(0.78f, 0.95f));
             _pickaxeLabel = _pickaxeButton.GetComponentInChildren<TextMeshProUGUI>();
             var lrt = (RectTransform)_pickaxeLabel.transform;
             lrt.anchorMin = new Vector2(0f, 0f);
-            lrt.anchorMax = new Vector2(1f, 0.34f);
+            lrt.anchorMax = new Vector2(1f, 0.40f);
+            lrt.offsetMin = new Vector2(4f, 2f);
+            lrt.offsetMax = new Vector2(-4f, 0f);
             _pickaxeLabel.enableAutoSizing = true;
-            _pickaxeLabel.fontSizeMin = 10;
-            _pickaxeLabel.fontSizeMax = 15;
+            _pickaxeLabel.fontSizeMin = 13;
+            _pickaxeLabel.fontSizeMax = 18;
             var hold = _pickaxeButton.gameObject.AddComponent<HoldRelay>();
             hold.Down = () => PressPickaxe(fromKey: false);
             hold.Up = ReleasePickaxe;
@@ -380,6 +382,9 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>見える窓の外のマスの濃さ。</summary>
         private const float OutsideWindowAlpha = 0.3f;
 
+        /// <summary>窓の内外を判定するときの内側への余白 (Canvas の単位)。縁ちょうどのマスを外にする。</summary>
+        private const float WindowEdgeInset = 1f;
+
         /// <summary>
         /// UI 修正 第3弾 (タッチのずれ): 見える窓の外 (タブの並び・左右カラム・下の操作パネルの下) に出ているマスは、
         /// 真ん中が窓の外なら薄くして押せなくする。以前は窓の外のマスも同じ濃さで透けて見え、押すと上に重なった
@@ -392,7 +397,10 @@ namespace WakuseiKojocho.UnitySide
             var s = State;
             if (s == null || _gridRoot == null || _cells.Count == 0) return;
             var (x0, y0, size) = Board.Bounds(s, _stage);
+            // 縁ちょうどのマスは窓の外として扱う: 最大ズームでは窓の短い辺がちょうど FieldMinCells (4) マスぶんになり、
+            // 縁がマスの真ん中を通る。縁の上のマスを内とするか外とするかが小数の丸めで変わらないように、少し内側で判定する
             var focus = FocusRect();
+            focus = Rect.MinMaxRect(focus.xMin + WindowEdgeInset, focus.yMin + WindowEdgeInset, focus.xMax - WindowEdgeInset, focus.yMax - WindowEdgeInset);
             var origin = ((RectTransform)_gridRoot).anchoredPosition;
             var content = FieldContentSize(size);
             float step = FieldCellSize + GridSpacing;
