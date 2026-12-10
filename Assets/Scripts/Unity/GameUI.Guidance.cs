@@ -179,13 +179,13 @@ namespace WakuseiKojocho.UnitySide
             bool armed = (_removeArmCell >= 0 && Time.time <= _removeArmUntil) || Time.time <= _escapeArmUntil;
             switch (ResolveBack(IsQuitDialogOpen(), _reportPanel != null && _reportPanel.activeSelf,
                         _upgradePanel != null && _upgradePanel.activeSelf, _buildMode, armed, _cursorVisible, QuitSupported(),
-                        IsOrnamentPanelOpen(), IsAttachMode, IsSharedPanelOpen()))
+                        IsOrnamentPanelOpen() || IsQuestPanelOpen(), IsAttachMode, IsSharedPanelOpen()))
             {
                 case BackAction.CloseQuitDialog: _quitPanel.SetActive(false); break;
                 case BackAction.CloseSharedPanel: CloseTopSharedPanel(); break;
                 case BackAction.CloseReport: _reportPanel.SetActive(false); break;
                 case BackAction.CloseUpgrade: _upgradePanel.SetActive(false); break;
-                case BackAction.CloseOrnaments: _ornamentPanel.SetActive(false); break;
+                case BackAction.CloseOrnaments: _ornamentPanel.SetActive(false); CloseQuestPanel(); break; // 依頼ボードも同じ段で閉じる
                 case BackAction.CancelBuildMode: CancelBuildMode(); break;
                 case BackAction.CancelAttach: CancelAttach(); break;
                 case BackAction.CancelConfirm:

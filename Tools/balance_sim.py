@@ -21,8 +21,10 @@ C# 側が正で、ここの定数は C# と一致させること。
   python3 balance_sim.py --compare  惑星専用部品の有無の比較
   python3 balance_sim.py --stock    収取場所 (第3弾) の有無・上限・ベルトの価格の比較
   python3 balance_sim.py --tree     アップグレードのツリー化 (第4弾): 前提条件と新しいノードの買い方の比較
+  python3 balance_sim.py --quests   依頼とチャレンジ (第5弾) の有無で脱出時間を比べる
 """
 import math
+import random
 
 # ---- 資源定義 (ResourceCatalog.cs のミラー) ----
 # id: (tier, sell_price, recipe{input: n}, output_count)
@@ -136,6 +138,19 @@ class State:
         self.ptree = {}      # 第4弾のノード: 路線名 -> 段 (惑星ごと)
         self.tree_log = []   # (時刻, 路線名, 段) 集計用
         self.buy_log = []    # (時刻, 何を) 序盤の動線の集計用
+        # 第5弾: 依頼とチャレンジ (Quests.cs)
+        self.quests = []        # [{kind, target, amount, progress, reward}] (惑星ごと)
+        self.quest_cd = 0.0     # 「見送る」のクールタイムの残り秒
+        self.quest_serial = 0
+        self.quests_done = 0    # 達成した依頼の通算
+        self.quest_credits = 0.0  # 依頼の報酬の合計 (集計用。惑星ごと)
+        self.collects = 0       # 収取場所から受け取った回数の通算
+        self.belt_delivered = False
+        self.shipped_all = 0.0  # 製品の出荷の通算 (脱出しても減らない)
+        self.ch_reached = set()
+        self.ch_claimed = set()
+        self.ch_credits = 0.0   # チャレンジの報酬の合計 (集計用。通算)
+        self.frontier_bonus = 0.0  # チャレンジの開拓データ (脱出のときに足す)
 
     def count(self, kind, recipe=None):
         return sum(1 for f in self.facilities if f["kind"] == kind and (recipe is None or f["recipe"] == recipe))
@@ -284,6 +299,7 @@ def collect_all(s):
         if st > 0:
             s.inv[f["recipe"]] += st
             f["stock"] = 0.0
+            s.collects += 1  # マス1つのタップ = 受け取り1回 (チャレンジ用)
 
 def produce(s, dt):
     """FactorySim.Tick の生産部分 (需要比例配分)。dt は効率適用済みの秒数。"""
@@ -317,6 +333,8 @@ def produce(s, dt):
         for inp, n in recipe.items():
             s.inv[inp] -= n * cycles
         made = out * cycles
+        if QUESTS:
+            quest_on_produced(s, f["recipe"], made)
         if uses_stock(s, f):
             f["stock"] = f.get("stock", 0.0) + made
         else:
@@ -358,9 +376,149 @@ def ship(s, dt):
         s.inv[rid] -= amt
         s.credits += amt * R[rid][1]
         s.shipped_total += amt
+        s.shipped_all += amt
         if rid in s.shipped:
             s.shipped[rid] += amt
         budget -= amt
+
+
+# ---- 依頼とチャレンジ (第5弾、Quests.cs のミラー) ----
+# シムで写すのはクレジットと開拓データの報酬だけ (装飾品・ごほうびゲージはシムに無いので入れない)
+QUESTS = True
+QUEST_BOARD = 3
+QUEST_BASE = 120.0
+QUEST_GROWTH = 1.45
+QUEST_MAX_LV = 12
+QUEST_REWARD = (1.5, 2.5)
+QUEST_REROLL_CD = 600.0
+QUEST_CHECK_EVERY = 60.0  # セッション中に依頼ボードを見る間隔 (秒。受け取りと同じ頻度)
+# 標準プレイヤーは在庫が必要数のこの倍あるときだけ納品する (ラインの材料を空にしない)。
+# 1.0 (足りたらすぐ納品) だと、ヘビーで船の部品の材料 (部品) まで渡してしまい、合計 +6% 遅くなる (PR の表)
+QUEST_DELIVER_SPARE = 2.0
+# (id, 値の関数, 目標, クレジット, 開拓データ)。Challenges.All と同じ並び
+CHALLENGES = [
+    ("collect_10", lambda s: s.collects, 10, 500, 0),
+    ("taps_1k", lambda s: s.total_taps, 1000, 1000, 0),
+    ("products_100", lambda s: s.shipped_all, 100, 1500, 0),
+    ("quests_10", lambda s: s.quests_done, 10, 3000, 0),
+    ("ornaments_3", lambda s: 0, 3, 2000, 0),     # 装飾品はシムに無い
+    ("belt_first", lambda s: 1 if s.belt_delivered else 0, 1, 3000, 0),
+    ("collect_100", lambda s: s.collects, 100, 3000, 0),
+    ("products_1k", lambda s: s.shipped_all, 1000, 5000, 0),
+    ("taps_10k", lambda s: s.total_taps, 10000, 5000, 0),
+    ("ship_25", lambda s: dev_rate(s) * 100, 25, 3000, 0),
+    ("ship_50", lambda s: dev_rate(s) * 100, 50, 8000, 0),
+    ("ship_75", lambda s: dev_rate(s) * 100, 75, 20000, 5),
+    ("ornaments_10", lambda s: 0, 10, 0, 0),
+    ("quests_50", lambda s: s.quests_done, 50, 15000, 0),
+    ("products_10k", lambda s: s.shipped_all, 10000, 30000, 5),
+]
+
+def dev_rate(s):
+    """C# の FactorySim.DevelopmentRate: 内訳の全項目の合算 (各項目は必要数で頭打ち)。"""
+    done = total = 0.0
+    for part, need in ship_breakdown(s):
+        done += min(s.shipped[part], need)
+        total += need
+    return done / total if total > 0 else 0.0
+
+def obtainable(s, rid):
+    """C# の ResourceAvailability.IsObtainable。"""
+    tier = R[rid][0]
+    if tier == "Raw":
+        return rid in ORE_ORDER[:s.unlocked]
+    if not recipe_available(s.planet, rid):
+        return False
+    if MADE_BY[rid] == "Assembler" and s.parts_produced < ASSEMBLER_UNLOCK_PARTS:
+        return False
+    return all(obtainable(s, i) for i in R[rid][2])
+
+def quest_level(s):
+    l = s.planet + max(0, s.unlocked - 1) + (2 if s.parts_produced >= ASSEMBLER_UNLOCK_PARTS else 0) + (1 if s.belts else 0)
+    return max(0, min(QUEST_MAX_LV, l))
+
+def nice_amount(raw, mn):
+    v = max(mn, raw)
+    step = 1 if v <= 10 else 5 if v <= 50 else 10 if v <= 200 else 50
+    return max(mn, round(v / step) * step)
+
+def quest_allows(kind, tier):
+    return tier != "Product" if kind == "deliver" else tier != "Raw"
+
+def quest_candidates(s, kind):
+    return [r for r in R if quest_allows(kind, R[r][0]) and obtainable(s, r)
+            and not any(q["kind"] == kind and q["target"] == r for q in s.quests)]
+
+def gen_quest(s):
+    rng = random.Random(s.quest_serial * 7919 + s.planet * 104729 + 17)
+    s.quest_serial += 1
+    kind = "deliver" if rng.random() < 0.5 else "produce"
+    cands = quest_candidates(s, kind)
+    if not cands:
+        kind = "produce" if kind == "deliver" else "deliver"
+        cands = quest_candidates(s, kind)
+    if not cands:
+        return None
+    target = cands[min(len(cands) - 1, int(rng.random() * len(cands)))]
+    price = R[target][1]
+    amount = nice_amount(QUEST_BASE * QUEST_GROWTH ** quest_level(s) / price, 1 if R[target][0] == "Product" else 5)
+    factor = QUEST_REWARD[0] + (QUEST_REWARD[1] - QUEST_REWARD[0]) * rng.random()
+    return {"kind": kind, "target": target, "amount": amount, "progress": 0.0,
+            "reward": max(10, round(price * amount * factor / 10) * 10)}
+
+def quest_on_produced(s, rid, made):
+    for q in s.quests:
+        if q["kind"] == "produce" and q["target"] == rid and q["progress"] < q["amount"]:
+            q["progress"] = min(q["amount"], q["progress"] + made)
+
+def quest_fill(s):
+    while len(s.quests) < QUEST_BOARD:
+        q = gen_quest(s)
+        if q is None:
+            break
+        s.quests.append(q)
+
+def quest_stuck(s, q):
+    """標準プレイヤーが見送る依頼: いま作っていない物 (納品なら在庫も足りない)。"""
+    if q["kind"] == "deliver" and s.inv[q["target"]] >= q["amount"] * QUEST_DELIVER_SPARE:
+        return False
+    if R[q["target"]][0] == "Raw":
+        return q["target"] not in s.veins
+    return s.count(MADE_BY[q["target"]], q["target"]) == 0
+
+def quest_session(s):
+    """セッション中に依頼ボードを見る: 生産の依頼は完了したら受け取り、納品は在庫があれば渡し、
+    作っていない物の依頼はクールタイムが明けていれば見送る。チャレンジは達成したらすぐ受け取る。"""
+    if not any(f["kind"] == "Smelter" for f in s.facilities) and s.planet == 0 and not s.quests:
+        return  # チュートリアル (精錬まで) が終わるまで依頼ボードは開かない
+    quest_fill(s)
+    for i in range(len(s.quests)):
+        q = s.quests[i]
+        done = (q["kind"] == "produce" and q["progress"] >= q["amount"] - 1e-9) or \
+               (q["kind"] == "deliver" and s.inv[q["target"]] >= q["amount"] * QUEST_DELIVER_SPARE - 1e-9)
+        if done:
+            if q["kind"] == "deliver":
+                s.inv[q["target"]] -= q["amount"]
+            s.credits += q["reward"]
+            s.quest_credits += q["reward"]
+            s.quests_done += 1
+            nq = gen_quest(s)
+            s.quests[i] = nq if nq is not None else q
+        elif s.quest_cd <= 0 and quest_stuck(s, q):
+            nq = gen_quest(s)
+            if nq is not None:
+                s.quests[i] = nq
+                s.quest_cd = QUEST_REROLL_CD
+    if STOCK_ON and s.belts and any(f["kind"] in STOCK_KINDS for f in s.facilities):
+        s.belt_delivered = True
+    for cid, val, target, cr, fd in CHALLENGES:
+        if cid in s.ch_reached or val(s) < target - 1e-9:
+            continue
+        s.ch_reached.add(cid)
+        s.ch_claimed.add(cid)
+        s.credits += cr
+        s.ch_credits += cr
+        s.frontier_bonus += fd
 
 # ---- プレイヤーポリシー (現実的な中級プレイヤー) ----
 # 考え方:
@@ -645,6 +803,9 @@ def reset_for_planet(s, planet):
     s.veins = ["IronOre"] * FIRST_VEINS
     for ore in ORE_ORDER[1:s.unlocked]:
         s.veins += [ore] * VEINS_PER_UNLOCK
+    s.quests = []  # 依頼は惑星ごと (Quests.ResetForNewPlanet)。チャレンジは残る
+    s.quest_cd = 0.0
+    s.quest_credits = 0.0
 
 # 現実的なセッション時刻 (分: 0時起点)。標準は朝・昼・夜、ヘビーは6回
 SCHEDULES = {
@@ -692,6 +853,8 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
         if eff > 0:
             produce(s, dt * eff)
             ship(s, dt * eff)
+        if s.quest_cd > 0:
+            s.quest_cd = max(0.0, s.quest_cd - dt)  # クールタイムは留守の間も減る
         s.clock_t = t
         if in_session and STOCK_ON and (t % COLLECT_EVERY) < dt:
             collect_all(s)
@@ -714,6 +877,8 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
                         s.credits -= cost
                         s.multi_lv = lv
                         s.buy_log.append((t, f"マルチタップ{lv}"))
+            if QUESTS and (t % QUEST_CHECK_EVERY) < dt:
+                quest_session(s)  # 売る前に見る (納品できる物を売ってしまわない)
             sell_surplus(s)
             for _ in range(5):
                 if not bot_buy(s):
@@ -737,7 +902,9 @@ def planet_record(s, planet, t, gain):
     return {"planet": planet, "hours": t / 3600, "reach": s.reach_t / 3600, "assemblers": asm, "util": util,
             "grid": s.unlocked, "facilities": len(s.facilities), "gain": gain,
             "belts_h": (s.belts_at / 3600) if s.belts_at is not None else None,
-            "tree_log": list(s.tree_log), "buy_log": list(s.buy_log)}
+            "tree_log": list(s.tree_log), "buy_log": list(s.buy_log),
+            "quest_credits": s.quest_credits, "quests_done": s.quests_done, "ch_credits": s.ch_credits,
+            "challenges": len(s.ch_reached)}
 
 def frontier_gain(s):
     return math.floor(math.sqrt(s.shipped_total) * 2 * (1 + FRONTIER_PLANET_BONUS * s.planet))
@@ -767,7 +934,8 @@ def run_campaign(kind="standard", planets=4, quiet=False, records=None, reach=Fa
             hours.append(None)
             break
         gain = frontier_gain(s)
-        frontier += gain
+        frontier += gain + s.frontier_bonus  # チャレンジの開拓データ (節目の少量)
+        s.frontier_bonus = 0.0
         rec = planet_record(s, p, t, gain)
         frontier = buy_tree(s, frontier)
         rec["tree_during"] = tree_before
@@ -985,9 +1153,40 @@ def tree_compare(planets=4):
         print(f"- {name}: " + "、".join(f"{k} {v / 60:.0f}分" for k, v in sorted(firsts.items(), key=lambda kv: kv[1])))
     TREE_PREREQS, TREE_NEW_POLICY = base
 
+
+def quest_compare(planets=4):
+    """第5弾の依頼とチャレンジ: なし / あり で脱出時間を比べる (条件達成 = セッション待ちを除く、脱出 = 実際に脱出した時刻)。
+    環境変数 SPARE で納品の方針 (在庫が必要数の何倍あれば納品するか) を変えられる。"""
+    global QUESTS, QUEST_DELIVER_SPARE
+    import os
+    base = QUESTS
+    QUEST_DELIVER_SPARE = float(os.environ.get("SPARE", QUEST_DELIVER_SPARE))
+    rows = {}
+    for on in (False, True):
+        QUESTS = on
+        for kind in SCHEDULES:
+            recs = []
+            run_campaign(kind, planets, quiet=True, records=recs)
+            rows[(on, kind)] = recs
+    QUESTS = base
+    print("| プレイヤー | 惑星 | 条件達成 なし → あり | 差 | 脱出 なし → あり | 差 | 依頼の達成数 (通算) | 依頼の報酬 | チャレンジ (通算) |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    for kind in SCHEDULES:
+        off, on = rows[(False, kind)], rows[(True, kind)]
+        for i in range(min(len(off), len(on))):
+            a, b = off[i], on[i]
+            print(f"| {kind} | {a['planet']} | {a['reach']:.1f}h → {b['reach']:.1f}h | {(b['reach'] / a['reach'] - 1) * 100:+.1f}% "
+                  f"| {a['hours']:.1f}h → {b['hours']:.1f}h | {(b['hours'] / a['hours'] - 1) * 100:+.1f}% "
+                  f"| {b['quests_done']} | {b['quest_credits']:,.0f} Cr | {b['challenges']} 件 / {b['ch_credits']:,.0f} Cr |")
+        ra, rb = sum(r['reach'] for r in off), sum(r['reach'] for r in on)
+        ha, hb = sum(r['hours'] for r in off), sum(r['hours'] for r in on)
+        print(f"| {kind} | 0〜{planets - 1} 合計 | {ra:.1f}h → {rb:.1f}h | {(rb / ra - 1) * 100:+.1f}% | {ha:.1f}h → {hb:.1f}h | {(hb / ha - 1) * 100:+.1f}% | | | |")
+
 if __name__ == "__main__":
     import sys
-    if "--tree" in sys.argv:
+    if "--quests" in sys.argv:
+        quest_compare()
+    elif "--tree" in sys.argv:
         tree_compare()
     elif "--stock" in sys.argv:
         stock_compare()

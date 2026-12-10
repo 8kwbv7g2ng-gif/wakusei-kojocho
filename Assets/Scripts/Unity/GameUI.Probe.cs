@@ -22,7 +22,7 @@ namespace WakuseiKojocho.UnitySide
     ///   ボタンと文字の位置・大きさ・はみ出しも置く
     /// - 命令 (window.__wkProbeCmd。";" で区切って複数): newgame / closename / stage:精錬 などの段の名前 / zoom:min|default|max /
     ///   tutorial:off / rich / place:Smelter:x:y / stock:x:y:n / collapse:left|right|none / upgrade:open|close / publish
-    ///   tree:select:&lt;id&gt; / tree:reveal:&lt;id&gt; / tree:fit / tab:tree|frontier (第4弾のツリー画面)
+    ///   tree:select:&lt;id&gt; / tree:reveal:&lt;id&gt; / tree:fit / tab:tree|frontier (第4弾のツリー画面) / quest:open|close|quest|challenge (第5弾の依頼ボード)
     /// 判定や進行には関わらない (命令は確かめるための状態を作るだけ)。
     /// </summary>
     public sealed partial class GameUI
@@ -166,6 +166,11 @@ namespace WakuseiKojocho.UnitySide
                 case "tab":
                     SetUpgradeTab(parts[1] == "frontier");
                     break;
+                case "quest": // 依頼ボード (第5弾): quest:open / quest:close / quest:challenge / quest:list
+                    if (parts[1] == "open") OpenQuestPanel();
+                    else if (parts[1] == "close") CloseQuestPanel();
+                    else SetQuestTab(parts[1] == "challenge");
+                    break;
             }
         }
 
@@ -195,6 +200,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"stage\":\"").Append(_stage).Append('"');
             sb.Append(",\"zoom\":").Append(F(_zoom));
             sb.Append(",\"namePanel\":").Append(IsNamePanelOpen() ? "true" : "false");
+            sb.Append(",\"quests\":").Append(ProbeQuestJson());
             if (_nameInput != null) { sb.Append(",\"nameText\":"); Str(sb, _nameInput.text); }
             if (_canvas != null) sb.Append(",\"scale\":").Append(F(_canvas.scaleFactor));
             // アップグレードのツリー (第4弾): 開いているか・タブ・選んだノード・倍率・位置。鉱石の解放数とピッケルの段

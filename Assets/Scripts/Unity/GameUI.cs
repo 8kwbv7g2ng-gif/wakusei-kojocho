@@ -245,6 +245,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_attachPick.HasValue && Ornaments.Count(s, _attachPick.Value) <= 0) CancelAttach(silent: true);
                 DrainShipDrops(s);
                 CheckMilestones(s);
+                CheckQuests(s); // 依頼の補充・完了とチャレンジの達成 (GameUI.Quests.cs)
                 CheckOneTimeHints(s);
                 CheckAchievements(); // 実績の解放はバナーで (吹き出しは使わない。GameUI.Title.cs)
                 RefreshSharedPanels();
@@ -785,6 +786,8 @@ namespace WakuseiKojocho.UnitySide
             // いちばん長い文言 (「目標 5/7: 製品2,600個の出荷まで あと 2,600 個  ★2」) はプロトタイプで枠の 93%。
             // フォントの差で折り返さないよう、1行のまま縮める (第8弾レビュー)
             FitOneLine(_milestoneText, 14, 20);
+            // 依頼のミニ表示 (いちばん進んでいる依頼1件と進捗バー。タップで依頼ボード。GameUI.Quests.cs)
+            BuildQuestMini(rightBody);
             // ごほうびゲージ (満タンのときだけボタンが出る。GameUI.Ornaments.cs)
             BuildRewardUI(rightBody);
             _escapeButton = MakeButton(rightBody, "脱出する", AccentOrange, OnEscape, 26, 68);
@@ -854,6 +857,9 @@ namespace WakuseiKojocho.UnitySide
 
             // 装飾品の一覧 (オーバーレイ)
             BuildOrnamentPanel(root);
+
+            // 依頼ボード (オーバーレイ。GameUI.Quests.cs)
+            BuildQuestPanel(root);
 
             // 終了の確認 (Esc / Android の戻るボタンで、閉じる物が何も無いときに出す)。タイトル画面でも出すので本編の外に置く
             BuildQuitPanel(canvas.transform);
@@ -1842,8 +1848,9 @@ namespace WakuseiKojocho.UnitySide
 
         private void OpenUpgradePanel(bool frontier)
         {
-            // パネルは同時に1枚だけ (装飾品パネルの上に重ねない)
+            // パネルは同時に1枚だけ (装飾品パネル・依頼ボードの上に重ねない)
             if (_ornamentPanel != null) _ornamentPanel.SetActive(false);
+            CloseQuestPanel();
             CancelAttach(silent: true);
             HideTooltip();
             _upgradePanel.SetActive(true);

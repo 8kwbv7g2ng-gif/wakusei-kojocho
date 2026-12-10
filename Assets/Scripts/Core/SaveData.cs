@@ -20,6 +20,14 @@ namespace WakuseiKojocho.Core
     /// <summary>プレイヤーが付けた惑星の名前 (惑星番号と名前)。版8で追加。</summary>
     [Serializable] public sealed class PlanetNameEntry { public int planet; public string name; }
 
+    /// <summary>依頼ボードの依頼1件。版12で追加。</summary>
+    [Serializable]
+    public sealed class QuestEntry
+    {
+        public int kind; public int target; public double amount; public double progress;
+        public double rewardCredits; public int rewardOrnament = -1; public double rewardGauge;
+    }
+
     [Serializable]
     public sealed class SaveData
     {
@@ -83,6 +91,15 @@ namespace WakuseiKojocho.Core
         public bool beltTransport;
         // 版11: アップグレードツリーの、第4弾で足したノードの段 (惑星ごと)。版10以前には無く、空 = 何も買っていないで読む
         public List<UpgradeEntry> planetTree = new List<UpgradeEntry>();
+        // 版12: 依頼 (惑星ごと) とチャレンジ (このデータの通算)。版11以前には無く、SaveFormat.Migrate で埋める
+        public List<QuestEntry> quests = new List<QuestEntry>();
+        public double questRerollCooldown;
+        public int questSerial;
+        public long questsCompleted;
+        public long collectCount;
+        public bool beltDelivered;
+        public List<string> challengesReached = new List<string>();
+        public List<string> challengesClaimed = new List<string>();
     }
 
     public static partial class SaveFormat
@@ -124,8 +141,23 @@ namespace WakuseiKojocho.Core
                 ornamentHintShown = s.OrnamentHintShown,
                 escapeCount = s.EscapeCount,
                 shippedProductsAllTime = s.ShippedProductsAllTime,
-                boostActivations = s.BoostActivations
+                boostActivations = s.BoostActivations,
+                questRerollCooldown = s.QuestRerollCooldown,
+                questSerial = s.QuestSerial,
+                questsCompleted = s.QuestsCompleted,
+                collectCount = s.CollectCount,
+                beltDelivered = s.BeltDelivered
             };
+            foreach (var q in s.Quests)
+                d.quests.Add(new QuestEntry
+                {
+                    kind = (int)q.Kind, target = (int)q.Target, amount = q.Amount, progress = q.Progress,
+                    rewardCredits = q.RewardCredits, rewardOrnament = q.RewardOrnament, rewardGauge = q.RewardGaugeSeconds
+                });
+            d.challengesReached.AddRange(s.ChallengesReached);
+            d.challengesReached.Sort(StringComparer.Ordinal);
+            d.challengesClaimed.AddRange(s.ChallengesClaimed);
+            d.challengesClaimed.Sort(StringComparer.Ordinal);
             foreach (var kv in s.AutoSellKeep) d.autoSell.Add(new AutoSellEntry { id = (int)kv.Key, keep = kv.Value });
             foreach (var kv in s.Inventory) d.inventory.Add(new InvEntry { id = (int)kv.Key, amount = kv.Value });
             foreach (var kv in s.Facilities)
@@ -194,8 +226,30 @@ namespace WakuseiKojocho.Core
                 OrnamentHintShown = d.ornamentHintShown,
                 EscapeCount = d.escapeCount,
                 ShippedProductsAllTime = d.shippedProductsAllTime,
-                BoostActivations = d.boostActivations
+                BoostActivations = d.boostActivations,
+                QuestRerollCooldown = Finite(d.questRerollCooldown, 0, Quests.RerollCooldownSeconds),
+                QuestSerial = d.questSerial,
+                QuestsCompleted = Math.Max(0, d.questsCompleted),
+                CollectCount = Math.Max(0, d.collectCount),
+                BeltDelivered = d.beltDelivered
             };
+            if (d.quests != null)
+                foreach (var e in d.quests)
+                {
+                    // 壊れた依頼 (知らない種類・資源、数が 0 以下) は読み捨てる。空いた枠は次の判定で補充される
+                    if (e == null || (e.kind != 0 && e.kind != 1) || !Enum.IsDefined(typeof(ResourceId), e.target)) continue;
+                    if (!(e.amount > 0) || double.IsInfinity(e.amount) || s.Quests.Count >= Quests.BoardSize) continue;
+                    s.Quests.Add(new Quest
+                    {
+                        Kind = (QuestKind)e.kind, Target = (ResourceId)e.target, Amount = e.amount,
+                        Progress = Finite(e.progress, 0, e.amount),
+                        RewardCredits = Finite(e.rewardCredits, 0, double.MaxValue),
+                        RewardOrnament = Ornament.TryFromCode(e.rewardOrnament, out _) ? e.rewardOrnament : -1,
+                        RewardGaugeSeconds = Finite(e.rewardGauge, 0, PlayBoost.GaugeFullSeconds)
+                    });
+                }
+            if (d.challengesReached != null) foreach (var id in d.challengesReached) if (!string.IsNullOrEmpty(id)) s.ChallengesReached.Add(id);
+            if (d.challengesClaimed != null) foreach (var id in d.challengesClaimed) if (!string.IsNullOrEmpty(id)) s.ChallengesClaimed.Add(id);
             if (d.autoSell != null) foreach (var e in d.autoSell) s.AutoSellKeep[(ResourceId)e.id] = e.keep;
             if (d.inventory != null) foreach (var e in d.inventory) s.Inventory[(ResourceId)e.id] = e.amount;
             if (d.facilities != null)
@@ -231,5 +285,9 @@ namespace WakuseiKojocho.Core
             Migrate(s, d.version);
             return s;
         }
+
+        /// <summary>NaN・無限大を lo に、範囲外を lo..hi に寄せる。</summary>
+        private static double Finite(double v, double lo, double hi)
+            => double.IsNaN(v) || double.IsInfinity(v) ? lo : Math.Max(lo, Math.Min(hi, v));
     }
 }

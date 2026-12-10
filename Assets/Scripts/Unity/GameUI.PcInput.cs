@@ -60,7 +60,7 @@ namespace WakuseiKojocho.UnitySide
         private bool IsModalOpen() =>
             _portraitLocked // 縦画面の「横画面専用」表示 (GameUI.Portrait.cs)
             || (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf)
-            || IsQuitDialogOpen() || IsOrnamentPanelOpen() || IsSharedPanelOpen() || IsNamePanelOpen();
+            || IsQuitDialogOpen() || IsOrnamentPanelOpen() || IsQuestPanelOpen() || IsSharedPanelOpen() || IsNamePanelOpen();
 
         // ---------------- キー・マウス ----------------
 

@@ -242,6 +242,7 @@ namespace WakuseiKojocho.Core
                     s.Add(cf.Recipe.Value, cf.Stock);
                     delta[cf.Recipe.Value] = (delta.TryGetValue(cf.Recipe.Value, out var dc) ? dc : 0) + cf.Stock;
                     cf.Stock = 0;
+                    s.BeltDelivered = true; // ベルトで流れた (チャレンジ「ベルト輸送で初出荷」)
                 }
             }
 
@@ -362,7 +363,9 @@ namespace WakuseiKojocho.Core
                 {
                     s.Add(def.Id, produced);
                     delta[def.Id] = (delta.TryGetValue(def.Id, out var d1) ? d1 : 0) + produced;
+                    if (connected.Contains(kv.Key)) s.BeltDelivered = true; // チャレンジ「ベルト輸送で初出荷」
                 }
+                Quests.OnProduced(s, def.Id, produced); // 生産の依頼 (受注してからの分だけ数える)
                 if (producedSink != null)
                     producedSink[def.Id] = (producedSink.TryGetValue(def.Id, out var p0) ? p0 : 0) + produced;
                 if (def.Tier == ResourceTier.Part) s.TotalPartsProduced += produced;
@@ -389,6 +392,7 @@ namespace WakuseiKojocho.Core
             foreach (var kv in sold)
                 delta[kv.Key] = (delta.TryGetValue(kv.Key, out var d3) ? d3 : 0) - kv.Value;
 
+            Quests.Advance(s, dt);    // 依頼の「見送る」のクールタイム
             PlayBoost.Advance(s, dt); // ブーストの残り時間 (この tick の生産には効かせてから減らす)
 
             // レート (個/秒) の平滑化更新。増減のなかった資源は 0 へ減衰させる
@@ -652,6 +656,7 @@ namespace WakuseiKojocho.Core
             s.PlanetTree.Clear();    // ツリーの第4弾のノード (採掘機の増速・ボーナス・収取場所の拡張) も惑星ごと
             s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
+            Quests.ResetForNewPlanet(s); // 依頼は惑星ごと: 新しい惑星の進行度で作り直す (チャレンジは残る)
             return gain;
         }
     }

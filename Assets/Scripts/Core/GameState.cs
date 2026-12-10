@@ -142,6 +142,24 @@ namespace WakuseiKojocho.Core
         /// </summary>
         public Dictionary<int, string> CustomPlanetNames = new Dictionary<int, string>();
 
+        // 版12: 依頼とチャレンジ (Quests.cs、第5弾)
+        /// <summary>依頼ボードの依頼 (最大 Quests.BoardSize 件。惑星ごと: 脱出で作り直す)。</summary>
+        public List<Quest> Quests = new List<Quest>();
+        /// <summary>「見送る」のクールタイムの残り秒数 (0 なら見送れる)。</summary>
+        public double QuestRerollCooldown;
+        /// <summary>依頼を作った回数 (依頼の乱数の種。脱出しても戻さない)。</summary>
+        public int QuestSerial;
+        /// <summary>達成した依頼の通算 (脱出しても減らない。チャレンジ用)。</summary>
+        public long QuestsCompleted;
+        /// <summary>収取場所から受け取った回数の通算 (脱出しても減らない。チャレンジ用)。</summary>
+        public long CollectCount;
+        /// <summary>ベルトで搬出口につながった設備の物が在庫に入ったことがあるか (チャレンジ用)。</summary>
+        public bool BeltDelivered;
+        /// <summary>達成したチャレンジ (Challenges の Id。脱出しても残る)。</summary>
+        public HashSet<string> ChallengesReached = new HashSet<string>();
+        /// <summary>報酬を受け取ったチャレンジ。</summary>
+        public HashSet<string> ChallengesClaimed = new HashSet<string>();
+
         // 資源ごとの純増減レート (個/秒、Tick が平滑化して更新する実行時情報。±/秒表示用)
         [NonSerialized] public Dictionary<ResourceId, double> NetRates = new Dictionary<ResourceId, double>();
 
@@ -219,8 +237,16 @@ namespace WakuseiKojocho.Core
                 BoostSecondsLeft = BoostSecondsLeft,
                 EscapeCount = EscapeCount,
                 ShippedProductsAllTime = ShippedProductsAllTime,
-                BoostActivations = BoostActivations
+                BoostActivations = BoostActivations,
+                QuestRerollCooldown = QuestRerollCooldown,
+                QuestSerial = QuestSerial,
+                QuestsCompleted = QuestsCompleted,
+                CollectCount = CollectCount,
+                BeltDelivered = BeltDelivered,
+                ChallengesReached = new HashSet<string>(ChallengesReached),
+                ChallengesClaimed = new HashSet<string>(ChallengesClaimed)
             };
+            foreach (var q in Quests) c.Quests.Add(q.Clone());
             foreach (var kv in Inventory) c.Inventory[kv.Key] = kv.Value;
             foreach (var kv in Veins) c.Veins[kv.Key] = kv.Value;
             foreach (var kv in StarUpgrades) c.StarUpgrades[kv.Key] = kv.Value;

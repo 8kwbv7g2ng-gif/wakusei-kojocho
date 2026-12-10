@@ -58,7 +58,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>アップグレード画面以外のパネル (装飾品・レポート・設定など) を開いている間は光らせない。</summary>
         private bool IsModalOpenExceptUpgrade() =>
             (_reportPanel != null && _reportPanel.activeSelf)
-            || IsQuitDialogOpen() || IsOrnamentPanelOpen() || IsSharedPanelOpen() || IsNamePanelOpen();
+            || IsQuitDialogOpen() || IsOrnamentPanelOpen() || IsQuestPanelOpen() || IsSharedPanelOpen() || IsNamePanelOpen();
 
         /// <summary>画面の状態で、その対象の操作がもう済んでいるか (済んでいれば次の対象へ)。</summary>
         private bool IsTargetDone(GameState s, TutorialTarget target)

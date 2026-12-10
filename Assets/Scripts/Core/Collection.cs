@@ -60,6 +60,7 @@ namespace WakuseiKojocho.Core
             double amount = f.Stock;
             f.Stock = 0;
             s.Add(f.Recipe.Value, amount);
+            s.CollectCount++; // チャレンジ「収取場所から受け取る」
             if (f.Stall == StallReason.StockFull) f.Stall = StallReason.None; // 次の Tick で動き出す (表示を先に戻す)
             return amount;
         }

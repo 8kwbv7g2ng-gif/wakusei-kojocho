@@ -202,6 +202,7 @@ namespace WakuseiKojocho.UnitySide
             HideTooltip();
             // パネルは同時に1枚だけ (重なると「閉じる」がどちらのものか分からなくなる)
             if (_upgradePanel != null) _upgradePanel.SetActive(false);
+            CloseQuestPanel();
             RefreshOrnamentPanel();
             _ornamentPanel.SetActive(true);
             ScrollToTop(_ornamentScroll);

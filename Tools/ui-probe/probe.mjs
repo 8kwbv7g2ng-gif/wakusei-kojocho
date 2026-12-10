@@ -506,6 +506,23 @@ async function runView(browser, view) {
       checkDeadline('ツリー');
       // ツリーの画面が無い版 (第4弾より前のビルド) では飛ばす
       if ((await probeState(page)).tree) out.tree = await treeCheck(page, view, context, out);
+      checkDeadline('依頼ボード');
+      // 依頼ボード (第5弾): 右カラムのミニ表示と、パネルの2つのタブ。依頼ボードの無い版 (第5弾より前のビルド) では飛ばす
+      await cmd(page, 'upgrade:close', 3);
+      if ((await probeState(page)).quests) {
+        const q0 = (await probeState(page)).quests;
+        await cmd(page, 'quest:open', 4);
+        await frames(page, 2);
+        await shot(page, view, 'quests');
+        out.layout['quests'] = measureLayout(await full(page), await canvasRect(page));
+        await cmd(page, 'quest:challenge', 4);
+        await frames(page, 2);
+        await shot(page, view, 'challenges');
+        out.layout['challenges'] = measureLayout(await full(page), await canvasRect(page));
+        const q1 = (await probeState(page)).quests;
+        await cmd(page, 'quest:close', 3);
+        out.quests = { open: q0.open, count: q0.count, mini: q0.mini, panel: q1.panel, tab: q1.tab };
+      }
       checkDeadline('カラムを畳んだ画面');
       await cmd(page, 'upgrade:close;collapse:both', 4);
       await frames(page, 2);
@@ -537,7 +554,7 @@ function mergeByView(parts) {
     m.errors.push(...(r.errors || []));
     m.touch.push(...(r.touch || []));
     Object.assign(m.layout, r.layout || {});
-    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
+    for (const k of ['namePrompt', 'pinch', 'tree', 'resStart', 'resRich', 'quests']) if (r[k] !== undefined && m[k] === undefined) m[k] = r[k];
     if (r.bootSeconds !== undefined) m.bootSeconds = m.bootSeconds === undefined ? r.bootSeconds : Math.max(m.bootSeconds, r.bootSeconds);
     if (r.failure) m.failure = (m.failure ? m.failure + ' / ' : '') + `${r.job || ''} ${r.failure}`.trim();
   }
@@ -565,6 +582,17 @@ function summaryMarkdown(results, parts) {
     const t = r.tree;
     if (!t) { lines.push(`| ${r.view} | - | - | - | - | - | - | ${(r.resStart || []).join(' ')} |`); continue; }
     lines.push(`| ${r.view} | ${t.nodeCss ? t.nodeCss.join('×') : '-'} | ${t.tapOk}/${t.tapWrong}/${t.tapNone} | ${t.pan ? t.pan.join(', ') : '-'} | ${t.zoom ? t.zoom.join('→') : '-'} | ${t.buyButton ?? '-'} (${t.ores ? t.ores.join('→') : '-'}) | ${t.copperAppeared ? 'はい' : 'いいえ'} | ${(r.resStart || []).join(' ')} |`);
+  }
+  if (results.some((r) => r.quests)) {
+    lines.push('', '#### 依頼ボード', '');
+    lines.push('| 端末 | 依頼の数 | 右カラムのミニ表示 | パネル (依頼 / チャレンジ) のはみ出し・重なり |');
+    lines.push('|---|---:|---|---|');
+    for (const r of results) {
+      const q = r.quests;
+      if (!q) { lines.push(`| ${r.view} | - | - | - |`); continue; }
+      const lay = (k) => { const v = r.layout[k]; return v ? `画面外 ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字 ${v.overflowingTexts.length}` : '-'; };
+      lines.push(`| ${r.view} | ${q.count} | ${q.mini ? '出ている' : '出ない'} | ${lay('quests')} / ${lay('challenges')} |`);
+    }
   }
   // 所要時間 (ジョブごと)。準備 = ジョブの始まりからプローブが動き出すまで (成果物の取得・ブラウザの用意)
   lines.push('', '#### 所要時間', '');

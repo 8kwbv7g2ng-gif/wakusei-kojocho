@@ -43,10 +43,14 @@ namespace WakuseiKojocho.Core
     ///      前提のノードを買っていないのに以前買っていた段 (例: ピッケル無しのマルチタップ) は、購入済みのまま効果も残し、
     ///      その先のノードも買える (UpgradeTree.PrerequisitesMet)。版10以前は planetTree が空 = 新しいノードは未購入で読む。
     ///      念のため、段が負のもの (手で書き換えたセーブなど) は 0 にする。上限を超えた段は減らさない (効果を減らさないため)
+    ///  12: 依頼とチャレンジ (第5弾): 依頼ボードの依頼 (quests)・見送りのクールタイム・依頼の乱数の種・依頼の達成数・
+    ///      収取場所の受け取り回数・ベルトで運んだか・チャレンジの達成と受取を追加。
+    ///      版11以前は依頼が空 (チュートリアルを終えていれば次の判定で新しく作る) で、チャレンジは
+    ///      Challenges.MigrateFromLegacy でいまの累計値から判定できるものを達成済み (未受取) にする
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 11;
+        public const int CurrentVersion = 12;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
@@ -56,6 +60,7 @@ namespace WakuseiKojocho.Core
         /// 版9より前: 盤面をステージ別・解放制に作り直す (MigrateBoardFromLegacy)。
         /// 版10より前: 組立機を解放済みならベルト輸送を解放済みにする。
         /// 版11より前: 以前のアップグレードの負の段を 0 にする (段はそのまま対応するノードの購入済みとして読める)。
+        /// 版12より前: チャレンジをいまの累計値から達成済み (未受取) にする。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
@@ -85,6 +90,7 @@ namespace WakuseiKojocho.Core
             }
             if (savedVersion < 10 && s.TotalPartsProduced >= Belts.RequiredParts) s.BeltTransport = true;
             if (savedVersion < 11) UpgradeTree.NormalizeLegacyLevels(s);
+            if (savedVersion < 12) Challenges.MigrateFromLegacy(s);
             return CurrentVersion;
         }
 
