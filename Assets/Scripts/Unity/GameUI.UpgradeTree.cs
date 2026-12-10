@@ -191,6 +191,9 @@ namespace WakuseiKojocho.UnitySide
                 head.color = TreeLineColor(kv.Key);
                 head.raycastTarget = false;
                 head.textWrappingMode = TextWrappingModes.NoWrap;
+                head.enableAutoSizing = true; // 1列だけの路線 (グリッド拡張) は幅がノード1つぶんなので、入らなければ縮める
+                head.fontSizeMin = 16;
+                head.fontSizeMax = 26;
                 PlaceInTree((RectTransform)head.transform, new Vector2(x0, -TreePad * 0.5f), new Vector2(x1 - x0, 40f));
                 var bar = MakeImage(_treeContent, "LineBar", null, TreeLineColor(kv.Key), Vector2.zero, Vector2.zero, preserveAspect: false);
                 PlaceInTree(bar.rectTransform, new Vector2(x0, -TreePad * 0.5f - 44f), new Vector2(x1 - x0, 4f));

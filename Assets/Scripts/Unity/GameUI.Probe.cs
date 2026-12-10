@@ -275,9 +275,9 @@ namespace WakuseiKojocho.UnitySide
                 // 資源リストに出ている行 (第4弾の絞り込み)
                 sb.Append(",\"res\":[");
                 first = true;
-                foreach (var kv in _resourceLabels)
+                foreach (var kv in _resourceRows)
                 {
-                    if (kv.Value == null || !kv.Value.transform.parent.gameObject.activeSelf) continue;
+                    if (kv.Value == null || !kv.Value.activeSelf) continue;
                     if (!first) sb.Append(',');
                     first = false;
                     Str(sb, kv.Key.ToString());

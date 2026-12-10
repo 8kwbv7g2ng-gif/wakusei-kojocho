@@ -163,7 +163,9 @@ namespace WakuseiKojocho.UnitySide
             public CanvasGroup WindowGroup;
             public bool InsideWindow = true;
         }
-        private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
+        private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>(); // 所持数 (大きく太く)
+        private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceNames = new Dictionary<ResourceId, TextMeshProUGUI>();  // 名前と ±/秒 (小さく淡く)
+        private readonly Dictionary<ResourceId, GameObject> _resourceRows = new Dictionary<ResourceId, GameObject>();
 
         private void Awake()
         {
@@ -1671,6 +1673,8 @@ namespace WakuseiKojocho.UnitySide
                 for (int i = 0; i < _resourceList.childCount; i++) toRemove.Add(_resourceList.GetChild(i).gameObject);
                 foreach (var go in toRemove) Destroy(go);
                 _resourceLabels.Clear();
+                _resourceNames.Clear();
+                _resourceRows.Clear();
                 _autoSellButtons.Clear();
                 _sellAllButtons.Clear();
                 _catalogOrder.Clear();
@@ -1691,13 +1695,38 @@ namespace WakuseiKojocho.UnitySide
                     hl.childAlignment = TextAnchor.MiddleLeft;
                     var resIcon = IconLibrary.Resource(def.Id);
                     hl.padding = resIcon != null ? new RectOffset((int)ResourceIconSize + 16, 8, 8, 8) : new RectOffset(12, 8, 8, 8);
-                    var label = MakeText(row.transform, "", 34);
+                    // 名前の行と所持数の行は別の文字にする (第4弾。1つの文字にまとめていたときは、文字を大きくすると
+                    // 名前が「鉄鉱 / 石」のように途中で折り返した)。どちらも1行に収め、入らなければその行だけ縮める
+                    var labelBox = new GameObject("Label", typeof(RectTransform));
+                    labelBox.transform.SetParent(row.transform, false);
+                    var lbLayout = labelBox.AddComponent<VerticalLayoutGroup>();
+                    lbLayout.spacing = -2;
+                    lbLayout.childAlignment = TextAnchor.MiddleLeft;
+                    lbLayout.childControlWidth = true;
+                    lbLayout.childControlHeight = true;
+                    lbLayout.childForceExpandWidth = true;
+                    lbLayout.childForceExpandHeight = false;
+                    var lbElement = labelBox.AddComponent<LayoutElement>();
+                    lbElement.flexibleWidth = 1;
+                    lbElement.minWidth = 0;
+                    var nameText = MakeText(labelBox.transform, def.Name, 21);
+                    nameText.color = DimTextColor;
+                    nameText.textWrappingMode = TextWrappingModes.NoWrap;
+                    nameText.enableAutoSizing = true;
+                    nameText.fontSizeMin = 12;
+                    nameText.fontSizeMax = 21; // 所持数の 62% (以前の <size=62%> と同じ)
+                    nameText.overflowMode = TextOverflowModes.Ellipsis;
+                    nameText.raycastTarget = false;
+                    _resourceNames[def.Id] = nameText;
+                    var label = MakeText(labelBox.transform, "", 34);
+                    label.fontStyle = FontStyles.Bold;
+                    label.textWrappingMode = TextWrappingModes.NoWrap;
                     label.enableAutoSizing = true; // 長い数値でも折り返さず縮める
                     label.fontSizeMin = 16;
                     label.fontSizeMax = 34; // 変更前 24 → 30
-                    label.lineSpacing = -8;
-                    label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+                    label.raycastTarget = false;
                     _resourceLabels[def.Id] = label;
+                    _resourceRows[def.Id] = row;
                     // ±/秒は名前の行の右に入れる (UI 修正 第2弾。以前は右端の別の欄 (幅 70)。ボタンを大きくした分の幅を空けた)
                     if (resIcon != null)
                     {
@@ -1769,9 +1798,10 @@ namespace WakuseiKojocho.UnitySide
                 double rate = s.NetRates.TryGetValue(def.Id, out var rv) ? rv : 0;
                 var label = _resourceLabels[def.Id];
                 // 名前は小さく淡く、所持数を大きく太く。±/秒は名前の後ろに小さく (増えていれば緑の↑、減っていれば赤の↓)
-                SetTextIfChanged(label, $"<size=62%><color={DimTextHex}>{def.Name}</color>{RateSuffix(rate)}</size>\n<b>{NumFormat.Jp(amount)}</b>");
+                SetTextIfChanged(_resourceNames[def.Id], def.Name + RateSuffix(rate));
+                SetTextIfChanged(label, NumFormat.Jp(amount));
                 label.color = rate < -0.01 ? UtilBad : TextColor;
-                var rowGo = label.transform.parent.gameObject;
+                var rowGo = _resourceRows[def.Id];
                 if (doSort) rowGo.transform.SetSiblingIndex(sibling++);
                 // 第4弾: 出すのは「いま手に入るもの」だけ (解放済みの鉱石と、いま作れる物。在庫がある物も出す)。
                 // 以前は在庫が 0 でも原料は全部出ていて、まだ解放していない鉱石が並んでいた
