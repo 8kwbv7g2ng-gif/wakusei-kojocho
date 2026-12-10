@@ -983,8 +983,7 @@ namespace WakuseiKojocho.UnitySide
         private void OpenTree()
         {
             Sound(Sfx.Click);
-            _treePanel.SetActive(true);
-            RefreshTree();
+            ShowTree();
         }
 
         // ================= 表示の更新 =================

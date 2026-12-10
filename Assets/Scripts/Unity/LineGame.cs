@@ -48,15 +48,7 @@ namespace WakuseiKojocho.UnitySide
 
         private Transform _root;
         private GameObject _treePanel, _completePanel;
-        private TextMeshProUGUI _treeCreditsText, _completeText;
-        private readonly Dictionary<string, TreeRow> _treeRows = new Dictionary<string, TreeRow>();
-
-        private sealed class TreeRow
-        {
-            public TextMeshProUGUI Title, Effect;
-            public Button Buy;
-            public TextMeshProUGUI BuyLabel;
-        }
+        private TextMeshProUGUI _completeText;
 
         /// <summary>GameBootstrap から: 縦切りの画面を付ける。</summary>
         public static LineGame Attach(GameObject host) => host.AddComponent<LineGame>();
@@ -241,85 +233,6 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        private void RefreshTree()
-        {
-            _treeCreditsText.text = $"所持 {NumFormat.Jp(_s.Credits)} Cr";
-            foreach (var n in LineTree.Nodes(_s))
-            {
-                var row = _treeRows[n.Id];
-                int lv = LineTree.Level(_s, n.Id);
-                var st = LineTree.StateOf(_s, n);
-                row.Title.text = n.MaxLevel > 1 ? $"{n.Name}  {lv}/{n.MaxLevel}" : $"{n.Name}{(lv > 0 ? "  取得済み" : "")}";
-                row.Effect.text = st == LineTreeNodeState.Maxed ? "最大まで上げた"
-                    : st == LineTreeNodeState.Locked ? n.EffectText(lv) + "\n" + LineTree.MissingRequirementsText(_s, n)
-                    : n.EffectText(lv);
-                row.BuyLabel.text = st == LineTreeNodeState.Maxed ? "最大" : $"{NumFormat.Jp(LineTree.NextCost(_s, n))} Cr";
-                UiSkin.SetTone(row.Buy, LineTree.CanBuy(_s, n.Id) ? UiSkin.Tone.Teal : UiSkin.Tone.Disabled);
-            }
-        }
-
-        // ================= 画面を作る =================
-
-        private void BuildTreePanel()
-        {
-            _treePanel = Panel(_root, "TreeDim", DimColor).gameObject;
-            Fill((RectTransform)_treePanel.transform, 0, 0, 1, 1);
-            var panel = Panel(_treePanel.transform, "TreePanel", CardColor);
-            Anchor(panel.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f, Vector2.zero, Vector2.zero);
-            UiSkin.StylePanel(panel.gameObject, CardColor, 0.97f);
-            var head = Text(panel.transform, "スキルツリー (この惑星の間だけ効く。クレジットで買う)", 30, TextAlignmentOptions.Left);
-            Anchor(head.rectTransform, 0, 1, 0.7f, 1, new Vector2(24, -64), new Vector2(0, -14));
-            head.color = UiSkin.TealLight;
-            head.enableAutoSizing = true; head.fontSizeMin = 18; head.fontSizeMax = 30;
-            _treeCreditsText = Text(panel.transform, "", 26, TextAlignmentOptions.Right);
-            Anchor(_treeCreditsText.rectTransform, 0.55f, 1, 1, 1, new Vector2(0, -64), new Vector2(-220, -14));
-            _treeCreditsText.color = UiSkin.OrangeLight;
-            var close = MakeButton(panel.transform, "閉じる", () => _treePanel.SetActive(false), 24);
-            Anchor((RectTransform)close.transform, 1, 1, 1, 1, new Vector2(-200, -68), new Vector2(-20, -12));
-
-            // 2列 x 5段に並べる (左: 工程の増速、右: 物流と出荷・工房)
-            var area = new GameObject("TreeRows", typeof(RectTransform)).GetComponent<RectTransform>();
-            area.SetParent(panel.transform, false);
-            Anchor(area, 0, 0, 1, 1, new Vector2(20, 16), new Vector2(-20, -80));
-            var left = new List<LineTreeNode>();
-            var right = new List<LineTreeNode>();
-            foreach (var n in LineTree.Nodes(_s)) (n.Group == LineTreeGroup.Speed ? left : right).Add(n);
-            int rows = Math.Max(left.Count, right.Count);
-            for (int col = 0; col < 2; col++)
-            {
-                var list = col == 0 ? left : right;
-                for (int i = 0; i < list.Count; i++)
-                {
-                    float x0 = col * 0.5f, x1 = x0 + 0.5f;
-                    float y1 = 1f - (float)i / rows, y0 = 1f - (float)(i + 1) / rows;
-                    BuildTreeRow(area, list[i], x0, y0, x1, y1);
-                }
-            }
-            _treePanel.SetActive(false);
-        }
-
-        private void BuildTreeRow(RectTransform parent, LineTreeNode n, float x0, float y0, float x1, float y1)
-        {
-            var bg = Panel(parent, "Node-" + n.Id, new Color(1f, 1f, 1f, 0.04f));
-            Anchor(bg.rectTransform, x0, y0, x1, y1, new Vector2(6, 4), new Vector2(-6, -4));
-            UiSkin.Round(bg, 10);
-            var row = new TreeRow();
-            row.Title = Text(bg.transform, n.Name, 26, TextAlignmentOptions.TopLeft);
-            Anchor(row.Title.rectTransform, 0, 0.5f, 0.72f, 1, new Vector2(16, 0), new Vector2(0, -6));
-            row.Title.color = n.Group == LineTreeGroup.Speed ? UiSkin.TealLight : n.Group == LineTreeGroup.Logistics ? UiSkin.Green : UiSkin.OrangeLight;
-            row.Title.enableAutoSizing = true; row.Title.fontSizeMin = 16; row.Title.fontSizeMax = 26;
-            row.Effect = Text(bg.transform, "", 20, TextAlignmentOptions.TopLeft);
-            Anchor(row.Effect.rectTransform, 0, 0, 0.72f, 0.55f, new Vector2(16, 4), Vector2.zero);
-            row.Effect.color = UiSkin.SubText;
-            row.Effect.textWrappingMode = TextWrappingModes.Normal;
-            row.Effect.enableAutoSizing = true; row.Effect.fontSizeMin = 12; row.Effect.fontSizeMax = 20;
-            string id = n.Id;
-            row.Buy = MakeButton(bg.transform, "", () => OnTreeBuy(id), 22);
-            Anchor((RectTransform)row.Buy.transform, 0.74f, 0.5f, 1, 0.5f, new Vector2(0, -28), new Vector2(-12, 28));
-            row.BuyLabel = row.Buy.GetComponentInChildren<TextMeshProUGUI>();
-            _treeRows[n.Id] = row;
-        }
-
         private void BuildCompletePanel()
         {
             _completePanel = Panel(_root, "CompleteDim", DimColor).gameObject;
@@ -445,7 +358,7 @@ namespace WakuseiKojocho.UnitySide
             switch (p[0])
             {
                 case "publish": _probeFull = true; break;
-                case "tree": _treePanel.SetActive(p.Length > 1 && p[1] == "open"); if (_treePanel.activeSelf) RefreshTree(); break;
+                case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
                 case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.Layout.ShipRequirement); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
@@ -470,6 +383,17 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"merges\":").Append(_s != null ? _s.Merges : 0);
             sb.Append(",\"bottleneck\":\"").Append(_s != null ? LineAnalysis.Bottleneck(_s) : "").Append('"');
             sb.Append(",\"tree\":").Append(_treePanel != null && _treePanel.activeSelf ? "true" : "false");
+            sb.Append(",\"treeSel\":\"").Append(_treeSel ?? "").Append('"');
+            sb.Append(",\"treeLv\":{");
+            bool firstLv = true;
+            if (_s != null)
+                foreach (var n in LineTree.Nodes(_s))
+                {
+                    if (!firstLv) sb.Append(',');
+                    firstLv = false;
+                    sb.Append('"').Append(n.Id).Append("\":").Append(LineTree.Level(_s, n.Id));
+                }
+            sb.Append('}');
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
