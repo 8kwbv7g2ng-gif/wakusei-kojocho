@@ -339,6 +339,7 @@ namespace WakuseiKojocho.UnitySide
             _creditsText = Text(header.transform, "", 34, TextAlignmentOptions.Left);
             Anchor(_creditsText.rectTransform, 0, 0, 0.3f, 0.5f, new Vector2(24, 6), Vector2.zero);
             _creditsText.color = UiSkin.OrangeLight;
+            FitOneLine(_creditsText, 20);
 
             var barBack = Panel(header.transform, "CompletionBar", new Color(1f, 1f, 1f, 0.08f));
             Anchor(barBack.rectTransform, 0.32f, 0.55f, 0.98f, 0.88f, Vector2.zero, Vector2.zero);
@@ -349,6 +350,7 @@ namespace WakuseiKojocho.UnitySide
             Anchor(_completionFill, 0, 0, 0, 1, Vector2.zero, Vector2.zero);
             _completionText = Text(barBack.transform, "", 24, TextAlignmentOptions.Center);
             Fill(_completionText.rectTransform, 0, 0, 1, 1);
+            FitOneLine(_completionText, 14);
             _speedText = Text(header.transform, "", 24, TextAlignmentOptions.Left);
             Anchor(_speedText.rectTransform, 0.32f, 0.05f, 0.98f, 0.5f, Vector2.zero, Vector2.zero);
             _speedText.color = UiSkin.SubText;
@@ -371,6 +373,7 @@ namespace WakuseiKojocho.UnitySide
                 var arrow = Text(line, "→", 40, TextAlignmentOptions.Center);
                 Anchor(arrow.rectTransform, X(c) + colW, 0.45f, X(c + 1), 0.55f, Vector2.zero, Vector2.zero);
                 arrow.color = UiSkin.Teal;
+                FitOneLine(arrow, 18);
             }
 
             // ---- 下の帯 ----
@@ -403,9 +406,10 @@ namespace WakuseiKojocho.UnitySide
             float nameSize = half ? 28 : 32, small = half ? 20 : 22;
             // 上から: 名前と状態 / 段位 / 速さ / 置き場。下: 買う・マージ
             v.Name = Text(t, "", nameSize, TextAlignmentOptions.TopLeft);
-            Anchor(v.Name.rectTransform, 0, 1, 1, 1, new Vector2(16, -(nameSize + 18)), new Vector2(-16, -10));
+            Anchor(v.Name.rectTransform, 0, 1, 1, 1, new Vector2(16, -(nameSize + 26)), new Vector2(-16, -8));
             v.Name.color = UiSkin.Text;
-            float y = nameSize + 18;
+            FitOneLine(v.Name, 18);
+            float y = nameSize + 28;
             v.Status = Line(t, small, ref y);
             v.Tiers = Line(t, small + 2, ref y);
             v.Speed = Line(t, small, ref y);
@@ -422,6 +426,18 @@ namespace WakuseiKojocho.UnitySide
             v.Merge = MakeButton(t, "マージ", () => OnMerge(id), half ? 20 : 22);
             Anchor((RectTransform)v.Merge.transform, 0.6f, 0, 1, 0, new Vector2(4, 12), new Vector2(-12, 12 + bh));
             _stageViews[id] = v;
+        }
+
+        /// <summary>
+        /// 1行の文字を枠に収める。枠が1行の高さより低いと「…」の省略で文字が丸ごと消えるため、
+        /// 枠に合わせて縮め、それでも入らない分は枠の外に描く (消えるよりはよい)。
+        /// </summary>
+        private static void FitOneLine(TextMeshProUGUI tmp, float minSize)
+        {
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMax = tmp.fontSize;
+            tmp.fontSizeMin = Mathf.Min(minSize, tmp.fontSize);
+            tmp.overflowMode = TextOverflowModes.Overflow;
         }
 
         /// <summary>カードの上から順に1行ずつ置く (y は上からの位置。置いた分だけ進める)。</summary>
