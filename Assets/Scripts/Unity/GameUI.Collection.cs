@@ -57,7 +57,7 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.StockBadge == null) return;
             int count = (int)Math.Floor(fac.Stock + 1e-9);
-            bool full = Collection.IsFull(fac);
+            bool full = Collection.IsFull(s, fac);
             bool show = count > 0;
             if (v.StockBadge.activeSelf != show) v.StockBadge.SetActive(show);
             if (show)
@@ -109,8 +109,8 @@ namespace WakuseiKojocho.UnitySide
         {
             if (!Collection.UsesStock(fac.Kind) || !fac.Recipe.HasValue) return "";
             if (s.BeltTransport && Belts.IsConnected(s, cell)) return "  /  ベルトで自動搬出中";
-            double cap = Collection.Cap(fac);
-            string head = Collection.IsFull(fac) ? $"{Glyph.Warn}満杯で停止中" : "収取場所";
+            double cap = Collection.Cap(s, fac);
+            string head = Collection.IsFull(s, fac) ? $"{Glyph.Warn}満杯で停止中" : "収取場所";
             return $"  /  {head} {NumFormat.Jp(Math.Floor(fac.Stock + 1e-9))}/{NumFormat.Jp(cap)} (タップで受け取る)";
         }
 

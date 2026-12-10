@@ -147,7 +147,7 @@ namespace WakuseiKojocho.UnitySide
                 {
                     if (s == null) break;
                     int cell = Board.Cell(_stage, int.Parse(parts[1], CultureInfo.InvariantCulture), int.Parse(parts[2], CultureInfo.InvariantCulture));
-                    if (s.Facilities.TryGetValue(cell, out var f)) f.Stock = Math.Min(Collection.Cap(f), double.Parse(parts[3], CultureInfo.InvariantCulture));
+                    if (s.Facilities.TryGetValue(cell, out var f)) f.Stock = Math.Min(Collection.Cap(s, f), double.Parse(parts[3], CultureInfo.InvariantCulture));
                     break;
                 }
                 case "collapse":

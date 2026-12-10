@@ -47,6 +47,11 @@ namespace WakuseiKojocho.Core.Tests
                           f.GetProperty("level").GetInt32()));
             bool belts = sc.GetProperty("belts").GetBoolean();
             TestWorld.Comb(s, list, connect: belts);
+            // 第4弾のツリーの新しいノード (路線名 -> 段)。C# は段ごとのノード "<路線名>_<段>" を持つ
+            if (sc.TryGetProperty("tree", out var tree))
+                foreach (var kv in tree.EnumerateObject())
+                    for (int lv = 1; lv <= kv.Value.GetInt32(); lv++)
+                        s.PlanetTree[$"{kv.Name}_{lv}"] = 1;
 
             double dt = sc.GetProperty("dt").GetDouble();
             int steps = sc.GetProperty("steps").GetInt32();

@@ -8,6 +8,7 @@
       "dt": 1.0,
       "steps": 3600,
       "belts": true,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -124,6 +125,7 @@
       "dt": 1.0,
       "steps": 3600,
       "belts": true,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -240,6 +242,7 @@
       "dt": 60.0,
       "steps": 60,
       "belts": true,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -356,6 +359,7 @@
       "dt": 1.0,
       "steps": 7200,
       "belts": true,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -472,6 +476,7 @@
       "dt": 1.0,
       "steps": 7200,
       "belts": true,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -637,6 +642,7 @@
       "dt": 1.0,
       "steps": 3600,
       "belts": false,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -748,6 +754,7 @@
       "dt": 600.0,
       "steps": 6,
       "belts": false,
+      "tree": {},
       "facilities": [
         {
           "kind": "Miner",
@@ -850,6 +857,121 @@
           "Aluminum": 450.0,
           "Titanium": 450.0,
           "Copper": 450.0
+        }
+      }
+    },
+    {
+      "name": "planet0_tree_miner_and_stock",
+      "planet": 0,
+      "dt": 1.0,
+      "steps": 3600,
+      "belts": false,
+      "tree": {
+        "auto_miner": 2,
+        "logi_stock": 1
+      },
+      "facilities": [
+        {
+          "kind": "Miner",
+          "recipe": "IronOre",
+          "level": 3
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Coal",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "Bauxite",
+          "level": 1
+        },
+        {
+          "kind": "Miner",
+          "recipe": "TitaniumOre",
+          "level": 2
+        },
+        {
+          "kind": "Miner",
+          "recipe": "CopperOre",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Iron",
+          "level": 2
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Steel",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Aluminum",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Titanium",
+          "level": 1
+        },
+        {
+          "kind": "Smelter",
+          "recipe": "Copper",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "IronPlate",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Bolt",
+          "level": 2
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Pipe",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Wire",
+          "level": 1
+        },
+        {
+          "kind": "Processor",
+          "recipe": "Spring",
+          "level": 1
+        },
+        {
+          "kind": "Assembler",
+          "recipe": "HullPanel",
+          "level": 2
+        }
+      ],
+      "expected": {
+        "inventory": {
+          "IronOre": 11610.000000000744,
+          "CopperOre": 3644.9999999998063,
+          "Coal": 4319.999999999711,
+          "TitaniumOre": 7289.999999999613,
+          "Bauxite": 2969.99999999995
+        },
+        "credits": 0.0,
+        "shipped_rocket": 0.0,
+        "shipped_hull": 0.0,
+        "shipped_cold_hull": 0.0,
+        "shipped_heat_rocket": 0.0,
+        "shipped_total": 0.0,
+        "parts_produced": 0.0,
+        "stock": {
+          "Iron": 1350.0,
+          "Aluminum": 675.0,
+          "Titanium": 675.0,
+          "Copper": 675.0
         }
       }
     }

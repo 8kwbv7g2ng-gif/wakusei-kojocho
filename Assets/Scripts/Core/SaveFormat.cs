@@ -37,10 +37,16 @@ namespace WakuseiKojocho.Core
     ///      ベルトの配置は設備と同じ欄 (kind = Belt) に入る。版9以前は収取場所が空・ベルト無しで読む。
     ///      ただし組立機を解放済み (部品 500 個以上) のセーブはベルト輸送を解放済みにする
     ///      (途中の惑星で、それまで自動で流れていたラインが受け取り待ちで止まるので、すぐにベルトを置けるように)
+    ///  11: アップグレードのツリー化 (第4弾): 第4弾で足したノード (採掘機の増速・ボーナス・収取場所の拡張) の段 (planetTree) を追加。
+    ///      以前からあるアップグレードは、ノードになってもこれまでの欄 (ピッケル・マルチタップ・鉱石の解放・ポート・ベルト・★) に
+    ///      段を持つので、版10以前のセーブはそのまま「対応するノードを購入済み」として読める (旧 → 新の対応は UpgradeTree)。
+    ///      前提のノードを買っていないのに以前買っていた段 (例: ピッケル無しのマルチタップ) は、購入済みのまま効果も残し、
+    ///      その先のノードも買える (UpgradeTree.PrerequisitesMet)。版10以前は planetTree が空 = 新しいノードは未購入で読む。
+    ///      念のため、段が負のもの (手で書き換えたセーブなど) は 0 にする。上限を超えた段は減らさない (効果を減らさないため)
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 10;
+        public const int CurrentVersion = 11;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
@@ -49,6 +55,7 @@ namespace WakuseiKojocho.Core
         /// 版7より前: このデータの通算 (脱出した回数・製品の出荷の通算・ゲージの発動回数) を分かる範囲で埋める。
         /// 版9より前: 盤面をステージ別・解放制に作り直す (MigrateBoardFromLegacy)。
         /// 版10より前: 組立機を解放済みならベルト輸送を解放済みにする。
+        /// 版11より前: 以前のアップグレードの負の段を 0 にする (段はそのまま対応するノードの購入済みとして読める)。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
@@ -77,6 +84,7 @@ namespace WakuseiKojocho.Core
                 if (s.MilestonesDone.Remove("grid_6")) s.MilestonesDone.Add(Milestones.OresUnlock);
             }
             if (savedVersion < 10 && s.TotalPartsProduced >= Belts.RequiredParts) s.BeltTransport = true;
+            if (savedVersion < 11) UpgradeTree.NormalizeLegacyLevels(s);
             return CurrentVersion;
         }
 

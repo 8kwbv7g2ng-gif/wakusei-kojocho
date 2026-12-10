@@ -282,7 +282,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Facilities[smelter].Stock = 123.25;
             int belt = Belt(s, Stage.Smelting, 0, 3);
             var data = SaveFormat.ToData(s);
-            Assert.Equal(10, data.version);
+            Assert.True(data.version >= 10); // 版10で追加した欄 (以降の版でも残る)
             var t = RoundTrip(s);
             Assert.True(t.BeltTransport);
             Assert.Equal(123.25, t.Facilities[smelter].Stock);

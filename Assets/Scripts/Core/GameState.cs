@@ -71,6 +71,11 @@ namespace WakuseiKojocho.Core
         public int MultiTapLevel;       // マルチタップ (段階解放)
         public Dictionary<string, int> StarUpgrades = new Dictionary<string, int>();   // 星のかけら強化
         public Dictionary<string, int> FrontierUpgrades = new Dictionary<string, int>(); // 開拓データ恒久強化
+        /// <summary>
+        /// アップグレードツリー (UpgradeTree) のうち、第4弾で足したノードの段数 (ノードの Id -> 段)。惑星ごと: 脱出で空になる。
+        /// 以前からあるアップグレード (ピッケル・マルチタップ・鉱石の解放・ポート・ベルト・★) はこれまでの欄に持つ。版11で追加。
+        /// </summary>
+        public Dictionary<string, int> PlanetTree = new Dictionary<string, int>();
 
         // 進行
         public int PlanetIndex;         // 0 = 最初の惑星
@@ -220,6 +225,7 @@ namespace WakuseiKojocho.Core
             foreach (var kv in Veins) c.Veins[kv.Key] = kv.Value;
             foreach (var kv in StarUpgrades) c.StarUpgrades[kv.Key] = kv.Value;
             foreach (var kv in FrontierUpgrades) c.FrontierUpgrades[kv.Key] = kv.Value;
+            foreach (var kv in PlanetTree) c.PlanetTree[kv.Key] = kv.Value;
             foreach (var kv in ManualCounts) c.ManualCounts[kv.Key] = kv.Value;
             foreach (var kv in CustomPlanetNames) c.CustomPlanetNames[kv.Key] = kv.Value;
             foreach (var kv in AutoSellKeep) c.AutoSellKeep[kv.Key] = kv.Value;
