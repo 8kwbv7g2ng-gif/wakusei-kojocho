@@ -205,6 +205,7 @@ namespace WakuseiKojocho.UnitySide
                     RectJson(sb, rt);
                     sb.Append(",\"hit\":");
                     Str(sb, HitName(c, kv.Value.Button.gameObject));
+                    sb.Append(",\"a\":").Append(kv.Value.WindowGroup != null ? F(kv.Value.WindowGroup.alpha) : "1");
                     sb.Append('}');
                 }
                 sb.Append("],\"buttons\":[");

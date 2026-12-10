@@ -158,6 +158,9 @@ namespace WakuseiKojocho.UnitySide
             // 収取場所のたまっている数 (精錬・加工・組立のマスだけ。GameUI.Collection.cs)
             public GameObject StockBadge;
             public TextMeshProUGUI StockText;
+            // 見える窓の外では薄くして押せなくする (GameUI.Field.cs の UpdateCellWindowMask)
+            public CanvasGroup WindowGroup;
+            public bool InsideWindow = true;
         }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
 
@@ -1010,6 +1013,7 @@ namespace WakuseiKojocho.UnitySide
                     SetupStockBadge(s, cell, view); // 収取場所のたまっている数 (GameUI.Collection.cs)
                     SetupCellFx(s, cell, view);
                     UpdateCell(s, cell, view, null, null, 0f);
+                    view.WindowGroup = btn.gameObject.AddComponent<CanvasGroup>();
                     _cells[cell] = view;
                     AttachCellPointer(btn, cell); // マウスホバー (ツールチップ・右クリック撤去の対象)
                     _cellByObject[btn.gameObject] = cell;
@@ -1017,6 +1021,7 @@ namespace WakuseiKojocho.UnitySide
             }
             FlushRingGlow();
             RefreshSelectionVisuals();
+            UpdateCellWindowMask(force: true); // 見える窓の外のマスは薄く・押せなく (GameUI.Field.cs)
         }
 
         /// <summary>マスの中身の識別子。これが変わったマスは作り直す (アイコンの差し替えが要るため)。</summary>

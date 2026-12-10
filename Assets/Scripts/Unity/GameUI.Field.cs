@@ -374,6 +374,41 @@ namespace WakuseiKojocho.UnitySide
             var rt = (RectTransform)_gridRoot;
             rt.localScale = new Vector3(_zoom, _zoom, 1f);
             rt.anchoredPosition = focus.center + _pan;
+            UpdateCellWindowMask(force: false);
+        }
+
+        /// <summary>見える窓の外のマスの濃さ。</summary>
+        private const float OutsideWindowAlpha = 0.3f;
+
+        /// <summary>
+        /// UI 修正 第3弾 (タッチのずれ): 見える窓の外 (タブの並び・左右カラム・下の操作パネルの下) に出ているマスは、
+        /// 真ん中が窓の外なら薄くして押せなくする。以前は窓の外のマスも同じ濃さで透けて見え、押すと上に重なった
+        /// タブ (ステージが切り替わる)・パレット・資源の行が反応して、「触ったマスと違う物が反応する」になっていた。
+        /// タブの隙間など上に何も無い所のマスは、薄いまま押しても反応しない (見えている濃いマスだけが押せる)。
+        /// マスの位置はレイアウトの計算を待たずに、並べ方 (GridLayoutGroup の設定) から直接求める。
+        /// </summary>
+        private void UpdateCellWindowMask(bool force)
+        {
+            var s = State;
+            if (s == null || _gridRoot == null || _cells.Count == 0) return;
+            var (x0, y0, size) = Board.Bounds(s, _stage);
+            var focus = FocusRect();
+            var origin = ((RectTransform)_gridRoot).anchoredPosition;
+            var content = FieldContentSize(size);
+            float step = FieldCellSize + GridSpacing;
+            foreach (var kv in _cells)
+            {
+                var v = kv.Value;
+                if (v.WindowGroup == null) continue;
+                var (x, y) = Board.XY(kv.Key);
+                float lx = -content.x * 0.5f + GridPad + (x - x0) * step + FieldCellSize * 0.5f;
+                float ly = content.y * 0.5f - GridPad - (y - y0) * step - FieldCellSize * 0.5f;
+                bool inside = focus.Contains(origin + new Vector2(lx, ly) * _zoom);
+                if (!force && inside == v.InsideWindow) continue;
+                v.InsideWindow = inside;
+                v.WindowGroup.alpha = inside ? 1f : OutsideWindowAlpha;
+                v.WindowGroup.blocksRaycasts = inside; // interactable は触らない (ボタンの無効色に変わらないように)
+            }
         }
 
         /// <summary>窓の中の点 (窓の中心が原点) を中心に、倍率を factor 倍する。</summary>

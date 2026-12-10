@@ -149,6 +149,9 @@ async function touchCheck(page, view, label) {
   const hittable = cells.filter((c) => c.hit === 'self');
   const blocked = cells.filter((c) => c.hit !== 'self');
   const blockedIn = blocked.filter((c) => inside(focus, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
+  // 窓の外なのに押せるマス (修正後は 0 のはず) と、薄くしたマスの数
+  const hittableOut = hittable.filter((c) => !inside(focus, (c.r[0] + c.r[2]) / 2, (c.r[1] + c.r[3]) / 2));
+  const faded = cells.filter((c) => c.a !== undefined && c.a < 0.99).length;
   const blockers = {};
   for (const c of blocked) blockers[c.hit] = (blockers[c.hit] || 0) + 1;
   const cellCss = cells.length ? cssW(rect, sc, cells[0].r[2] - cells[0].r[0]) : 0;
@@ -194,6 +197,7 @@ async function touchCheck(page, view, label) {
     view: view.name, label, zoom: f.zoom, zoomRange: f.zoomRange,
     cellCssPx: +cellCss.toFixed(1), visibleCells: cells.length, hittable: hittable.length,
     blockedInsideWindow: blockedIn.length, blockedOutsideWindow: blocked.length - blockedIn.length, blockers,
+    hittableOutsideWindow: hittableOut.length, faded,
     taps: ok + wrong + none, ok, wrong, none, wrongList, blockedTapCell,
     pointerErrMax: pointerErr.length ? Math.max(...pointerErr.map((e) => Math.hypot(e[0], e[1]))).toFixed(1) : null,
     pointerErr: pointerErr.slice(0, 8), details,
@@ -327,13 +331,13 @@ fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2
 
 // Summary (表)
 const lines = ['### 画面とタッチの確かめ (ui-probe)', ''];
-lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 | 窓の中で押せないマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
-lines.push('|---|---:|---|---|---:|---|---:|---:|---|');
+lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 | 窓の中で押せないマス | 窓の外で押せるマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
+lines.push('|---|---:|---|---|---:|---:|---|---:|---:|---|');
 for (const r of results) {
-  const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow }), { ok: 0, wrong: 0, none: 0, bin: 0 });
+  const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0 });
   const lay = r.layout['mining-tutorial'] || {};
   const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length}`).join('<br>');
-  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} | ${t.bin} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
+  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
 }
 const md = lines.join('\n') + '\n';
 log(md);
