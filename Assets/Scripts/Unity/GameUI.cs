@@ -1693,42 +1693,45 @@ namespace WakuseiKojocho.UnitySide
                     var rowBg = row.AddComponent<Image>();
                     UiSkin.StyleCard(rowBg);
                     rowBg.raycastTarget = false;
-                    row.AddComponent<LayoutElement>().minHeight = ResourceRowHeight; // 名前と所持数の2行 (変更前 36 → 56 → 72 → 86)
+                    row.AddComponent<LayoutElement>().minHeight = ResourceRowHeight; // 名前の行と、所持数・ボタンの行の2段 (変更前 36 → 56 → 72 → 86)
                     var hl = row.AddComponent<HorizontalLayoutGroup>();
                     hl.spacing = 6; hl.childForceExpandHeight = false; hl.childForceExpandWidth = false;
                     hl.childAlignment = TextAnchor.MiddleLeft;
                     var resIcon = IconLibrary.Resource(def.Id);
-                    hl.padding = resIcon != null ? new RectOffset((int)ResourceIconSize + 16, 8, 8, 8) : new RectOffset(12, 8, 8, 8);
-                    // 名前の行と所持数の行は別の文字にする (第4弾。1つの文字にまとめていたときは、文字を大きくすると
-                    // 名前が「鉄鉱 / 石」のように途中で折り返した)。どちらも1行に収め、入らなければその行だけ縮める
-                    var labelBox = new GameObject("Label", typeof(RectTransform));
-                    labelBox.transform.SetParent(row.transform, false);
-                    var lbLayout = labelBox.AddComponent<VerticalLayoutGroup>();
-                    lbLayout.spacing = -2;
-                    lbLayout.childAlignment = TextAnchor.MiddleLeft;
-                    lbLayout.childControlWidth = true;
-                    lbLayout.childControlHeight = true;
-                    lbLayout.childForceExpandWidth = true;
-                    lbLayout.childForceExpandHeight = false;
-                    var lbElement = labelBox.AddComponent<LayoutElement>();
-                    lbElement.flexibleWidth = 1;
-                    lbElement.minWidth = 0;
-                    var nameText = MakeText(labelBox.transform, def.Name, 21);
+                    // 名前の行はカードの上端に横幅いっぱいで置き (レイアウトの外)、その下の行に所持数と売却ボタンを並べる。
+                    // 第4弾: 名前と所持数を縦に並べてボタンの左に入れていたときは、スマホで名前の幅が 35 CSS px ほどしかなく、
+                    // 文字が最小まで縮んで「燃料タンク」が省略された (実行 #22 のプローブ)。名前はボタンの上も使って大きく出す
+                    const float nameTop = 6f, nameHeight = 26f;
+                    int leftPad = resIcon != null ? (int)ResourceIconSize + 16 : 12;
+                    hl.padding = new RectOffset(leftPad, 8, (int)(nameTop + nameHeight), 6);
+                    var nameText = MakeText(row.transform, def.Name, 21);
                     nameText.color = DimTextColor;
                     nameText.textWrappingMode = TextWrappingModes.NoWrap;
                     nameText.enableAutoSizing = true;
                     nameText.fontSizeMin = 12;
                     nameText.fontSizeMax = 21; // 所持数の 62% (以前の <size=62%> と同じ)
                     nameText.overflowMode = TextOverflowModes.Ellipsis;
+                    nameText.alignment = TextAlignmentOptions.BottomLeft;
                     nameText.raycastTarget = false;
+                    nameText.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                    var nrt = nameText.rectTransform;
+                    nrt.anchorMin = new Vector2(0, 1);
+                    nrt.anchorMax = new Vector2(1, 1);
+                    nrt.pivot = new Vector2(0, 1);
+                    nrt.offsetMin = new Vector2(leftPad, -(nameTop + nameHeight));
+                    nrt.offsetMax = new Vector2(-8, -nameTop);
                     _resourceNames[def.Id] = nameText;
-                    var label = MakeText(labelBox.transform, "", 34);
+                    var label = MakeText(row.transform, "", 34);
                     label.fontStyle = FontStyles.Bold;
                     label.textWrappingMode = TextWrappingModes.NoWrap;
                     label.enableAutoSizing = true; // 長い数値でも折り返さず縮める
                     label.fontSizeMin = 16;
                     label.fontSizeMax = 34; // 変更前 24 → 30
                     label.raycastTarget = false;
+                    var labelLayout = label.gameObject.AddComponent<LayoutElement>();
+                    labelLayout.flexibleWidth = 1;
+                    labelLayout.minWidth = 0;
+                    labelLayout.preferredHeight = RowButtonHeight;
                     _resourceLabels[def.Id] = label;
                     _resourceRows[def.Id] = row;
                     // ±/秒は名前の行の右に入れる (UI 修正 第2弾。以前は右端の別の欄 (幅 70)。ボタンを大きくした分の幅を空けた)
