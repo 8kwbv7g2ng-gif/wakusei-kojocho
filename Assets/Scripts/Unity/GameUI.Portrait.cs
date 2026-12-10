@@ -261,17 +261,26 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<string> _sizeLogHistory = new List<string>();
         private Vector2 _sizeLogPointer = new Vector2(-1, -1);
         private float _sizeLogPointerTime = -1f;
-        private readonly float[] _sizeLogInfo = new float[21];
+        private readonly float[] _sizeLogInfo = new float[31];
 
         /// <summary>Start から 1 回: スマホならページのずれを戻す見張りを始める。sizelog=1 なら記録を出す。</summary>
         private void StartViewportWatch()
         {
             string url = Application.absoluteURL ?? "";
             _sizeLogOn = url.IndexOf("sizelog=1", StringComparison.Ordinal) >= 0;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (Application.isMobilePlatform || _sizeLogOn) WakuseiViewportInit(Application.isMobilePlatform ? 1 : 0, _sizeLogOn ? 1 : 0);
-#endif
+            InitViewportWatch(_sizeLogOn);
             if (_sizeLogOn) BuildSizeLog();
+        }
+
+        /// <summary>
+        /// ページのずれを戻す見張り (スマホのみ) と、sizelog=1 の指の位置の記録を始める。何度呼んでも 1 回だけ動く (jslib 側で見る)。
+        /// 新核の縦切り (LineGame) は GameUI を使わないので、そちらからもこれを呼ぶ。
+        /// </summary>
+        internal static void InitViewportWatch(bool log)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (Application.isMobilePlatform || log) WakuseiViewportInit(Application.isMobilePlatform ? 1 : 0, log ? 1 : 0);
+#endif
         }
 
         /// <summary>記録の表示 (左上の文字と、Unity が受けた指の位置の十字)。どれもタップを受けない。</summary>
@@ -293,7 +302,7 @@ namespace WakuseiKojocho.UnitySide
             brt.anchorMax = new Vector2(0, 1);
             brt.pivot = new Vector2(0, 1);
             brt.anchoredPosition = new Vector2(4, -4);
-            brt.sizeDelta = new Vector2(620, 250);
+            brt.sizeDelta = new Vector2(620, 290);
             _sizeLogPanel = brt;
             _sizeLogText = MakeText(bg.transform, "", 13);
             _sizeLogText.raycastTarget = false;
@@ -326,7 +335,7 @@ namespace WakuseiKojocho.UnitySide
             if (!_sizeLogOn || _sizeLogRoot == null) return;
             float scale = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 420f);
             if (Mathf.Abs(_sizeLogScaler.scaleFactor - scale) > 0.001f) _sizeLogScaler.scaleFactor = scale;
-            _sizeLogPanel.sizeDelta = new Vector2(Mathf.Min(620f, Screen.width / scale - 8f), 250f); // 縦画面でも横にはみ出さない
+            _sizeLogPanel.sizeDelta = new Vector2(Mathf.Min(620f, Screen.width / scale - 8f), 290f); // 縦画面でも横にはみ出さない
             bool pressed = false;
 #if ENABLE_LEGACY_INPUT_MANAGER
             for (int i = 0; i < Input.touchCount; i++)
@@ -383,8 +392,13 @@ namespace WakuseiKojocho.UnitySide
                 sb.Append("キャンバス CSS ").Append(N(a[12])).Append('x').Append(N(a[13])).Append(" @").Append(N(a[10])).Append(',').Append(N(a[11]))
                   .Append("  実ピクセル ").Append(N(a[14])).Append('x').Append(N(a[15]))
                   .Append("  dpr ").Append(N(a[16])).Append("  ずれを戻した ").Append(N(a[17])).Append(" 回\n");
+                sb.Append("ホーム画面から ").Append(a[21] > 0.5f ? "はい" : "いいえ")
+                  .Append("  入れ物 上端 ").Append(N(a[29])).Append(a[30] > 0.5f ? " (fixed)" : " (absolute)")
+                  .Append(" 置き直し ").Append(N(a[22])).Append(" 回")
+                  .Append("  screen ").Append(N(a[23])).Append('x').Append(N(a[24]))
+                  .Append("  セーフエリア 上右下左 ").Append(N(a[25])).Append(',').Append(N(a[26])).Append(',').Append(N(a[27])).Append(',').Append(N(a[28])).Append('\n');
                 key = string.Join(",", N(a[1]), N(a[2]), N(a[3]), N(a[4]), N(a[5]), N(a[6]), N(a[7]), N(a[8]), N(a[9]),
-                    N(a[10]), N(a[11]), N(a[12]), N(a[13]), N(a[14]), N(a[15]), key);
+                    N(a[10]), N(a[11]), N(a[12]), N(a[13]), N(a[14]), N(a[15]), N(a[29]), key);
             }
             if (_sizeLogPointerTime >= 0f)
             {
@@ -408,7 +422,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_sizeLogHistory.Count > 6) _sizeLogHistory.RemoveAt(0);
                 Debug.Log("[sizelog] " + line);
             }
-            sb.Append("変化 (窓,vv 幅,高さ,拡大,ずれx,y,スクロールx,y,キャンバス左,上,幅,高さ,実幅,実高さ,Unity):\n");
+            sb.Append("変化 (窓,vv 幅,高さ,拡大,ずれx,y,スクロールx,y,キャンバス左,上,幅,高さ,実幅,実高さ,入れ物の上端,Unity):\n");
             foreach (var h in _sizeLogHistory) sb.Append(h).Append('\n');
             return sb.ToString();
         }

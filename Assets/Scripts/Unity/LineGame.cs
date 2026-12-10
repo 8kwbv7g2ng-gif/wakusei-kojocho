@@ -82,6 +82,8 @@ namespace WakuseiKojocho.UnitySide
             _demo = LineEntry.Demo;
             _s = _demo ? LineDemo.MidGame() : Load();
             _font = GameUI.LoadRuntimeFont();
+            // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
+            GameUI.InitViewportWatch(false);
             _audio = GameAudio.Attach(gameObject);
             BuildUI();
             Refresh();
