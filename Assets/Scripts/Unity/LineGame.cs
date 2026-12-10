@@ -283,7 +283,10 @@ namespace WakuseiKojocho.UnitySide
         {
             var sb = new StringBuilder("段位 ");
             foreach (int t in sr.Tiers) sb.Append("<color=#ffb066>[").Append(t).Append("]</color> ");
-            for (int i = sr.Units; i < sr.SlotCap; i++) sb.Append("<color=#5b6b75>[ ]</color> ");
+            int free = sr.SlotCap - sr.Units;
+            // 空き枠は 2つまで [ ] で並べ、それより多いと「空き N」にまとめる (6列・台数6 の惑星でも1行に収める)
+            if (free > 2) sb.Append("<color=#5b6b75>空き").Append(free).Append("</color>");
+            else for (int i = 0; i < free; i++) sb.Append("<color=#5b6b75>[ ]</color> ");
             return sb.ToString().TrimEnd();
         }
 
