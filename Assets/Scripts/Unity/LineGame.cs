@@ -15,26 +15,24 @@ using System.Runtime.InteropServices;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 新核の縦切り (惑星ごとの工場) の仮の画面。URL に ?core=2 のときだけ GameBootstrap が付ける (LineEntry)。
-    /// 本番の見た目は Claude Design のモックが来てから作る。ここは「遊んで感触を確かめる」ための最小限の画面。
+    /// 新核 (惑星ごとの工場) の画面。URL に ?core=2 のときだけ GameBootstrap が付ける (LineEntry)。
+    /// 画面の組み立ては工程チェーン画面 (LineGame.Chain.cs、Issue #52 のモック) にある。ここは起動・保存・操作・
+    /// スキルツリー (仮。Issue #53 で作り直す)・完成の表示・確かめ用のプローブ。
     ///
-    /// - 工程を左から右へ並べる: 採掘 → 精錬 → (鉄板 / パイプ) → 組立 → 出荷。一番遅い工程をオレンジで示す
-    /// - 各工程: 設備の段位の並び (空き枠も)、最大と実際の速さ、前の置き場の山、買う・マージのボタン
-    /// - 下の帯: スキルツリー・最初からやり直す・ひとこと。船が完成したら完成の表示
+    /// - 設備は空き枠をタップで買い、同じ工程・同じ Lv の2台をタップしてマージする (確認のパネルで「マージ」)
+    /// - 船が完成したら完成の表示
     /// - 保存は旧核と別のファイル (persistentDataPath/core2_slot1.json)。15秒ごと・操作のたび・裏に回ったとき。
     ///   閉じている間は進まない (縦切りに留守中の進行は入れない)
     /// - 確かめ用 (URL に touchprobe=1): 旧核のプローブと同じ窓口 (window.__wkProbe / __wkProbeCmd) で状態と画面の部品を出す
     /// </summary>
-    public sealed class LineGame : MonoBehaviour
+    public sealed partial class LineGame : MonoBehaviour
     {
         public const string SaveName = "core2_slot1";
         private const float AutoSaveSeconds = 15f;
         private const float RefreshSeconds = 0.2f;
-        private const float MobileUiScale = 1.15f;
 
         private static readonly Color BgColor = new Color(0.02f, 0.05f, 0.09f);
         private static readonly Color CardColor = new Color(0.031f, 0.086f, 0.141f);
-        private static readonly Color BottleneckColor = new Color(0.30f, 0.14f, 0.05f);
         private static readonly Color DimColor = new Color(0f, 0f, 0f, 0.72f);
 
         private LineState _s;
@@ -49,21 +47,9 @@ namespace WakuseiKojocho.UnitySide
         private float _messageUntil;
 
         private Transform _root;
-        private TextMeshProUGUI _creditsText, _completionText, _speedText, _messageText;
-        private RectTransform _completionFill;
-        private Button _resetButton;
         private GameObject _treePanel, _completePanel;
         private TextMeshProUGUI _treeCreditsText, _completeText;
-        private readonly Dictionary<string, StageView> _stageViews = new Dictionary<string, StageView>();
         private readonly Dictionary<string, TreeRow> _treeRows = new Dictionary<string, TreeRow>();
-
-        private sealed class StageView
-        {
-            public Image Card;
-            public TextMeshProUGUI Name, Status, Tiers, Speed, Piles;
-            public Button Buy, Merge;
-            public TextMeshProUGUI BuyLabel;
-        }
 
         private sealed class TreeRow
         {
@@ -85,7 +71,7 @@ namespace WakuseiKojocho.UnitySide
             // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
             GameUI.InitViewportWatch(false);
             _audio = GameAudio.Attach(gameObject);
-            BuildUI();
+            BuildChainScreen();
             Refresh();
             if (!_demo) Save();
         }
@@ -148,12 +134,14 @@ namespace WakuseiKojocho.UnitySide
 
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0) { _refreshTimer = RefreshSeconds; Refresh(); }
+            AnimateChain();
         }
 
         // ================= 操作 =================
 
         private void OnBuy(string id)
         {
+            ClearSelectionQuiet();
             if (LineShop.TryBuy(_s, id))
             {
                 Sound(Sfx.Purchase);
@@ -164,7 +152,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 Sound(Sfx.Fail);
                 Say(!LineShop.HasFreeSlot(_s, id)
-                    ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ段位の2台をマージすると枠が空く"
+                    ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ Lv の2台をマージすると枠が空く"
                     : $"お金が足りない (あと {NumFormat.Jp(LineShop.Price(_s, id) - _s.Credits)} Cr)");
             }
             Refresh();
@@ -220,6 +208,7 @@ namespace WakuseiKojocho.UnitySide
             }
             _resetArmedUntil = -1f;
             _s = LineState.NewGame(_s.Planet);
+            ClearSelectionQuiet();
             _completeShown = false;
             if (_completePanel != null) _completePanel.SetActive(false);
             Save();
@@ -240,34 +229,7 @@ namespace WakuseiKojocho.UnitySide
         private void Refresh()
         {
             if (_s == null || _root == null) return;
-            var r = LineAnalysis.Report(_s);
-            _creditsText.text = $"{NumFormat.Jp(_s.Credits)} Cr";
-            _completionFill.anchorMax = new Vector2((float)_s.Completion, 1f);
-            _completionText.text = $"船の完成度 {_s.Completion * 100:0}%  ({_s.Layout.ItemName(_s.Layout.Product)} {Math.Floor(_s.Shipped):0}/{_s.Layout.ShipRequirement:0})";
-            string eta = _s.ShipComplete ? "完成" : r.EtaSeconds < 0 ? "出荷が止まっている" : $"完成まで 約{Math.Ceiling(r.EtaSeconds / 60):0}分";
-            _speedText.text = $"出荷 {r.ShippedPerMin:0.0} 個/分 (最大 {r.LineProductsPerMin:0.0})  ・  {eta}";
-
-            foreach (var sr in r.Stages)
-            {
-                var v = _stageViews[sr.Id];
-                v.Card.color = sr.IsBottleneck ? BottleneckColor : CardColor;
-                v.Name.text = sr.OutputCount > 1 ? $"{sr.Name} ({sr.OutputCount:0}個ずつ)" : sr.Name;
-                v.Status.text = LineAnalysis.StatusText(sr);
-                v.Status.color = sr.IsBottleneck ? UiSkin.OrangeLight : sr.Starved > 0.5 || sr.Blocked > 0.5 ? UiSkin.SubText : UiSkin.Green;
-                v.Tiers.text = TiersText(sr);
-                v.Speed.text = $"最大 {sr.CapacityPerMin:0.#}/分  実際 {sr.FlowPerMin:0.#}/分";
-                v.Piles.text = PilesText(sr);
-                v.BuyLabel.text = sr.HasFreeSlot ? $"買う {NumFormat.Jp(sr.Price)} Cr" : "満杯";
-                UiSkin.SetTone(v.Buy, sr.CanBuy ? UiSkin.Tone.Teal : UiSkin.Tone.Disabled);
-                UiSkin.SetTone(v.Merge, sr.CanMerge ? UiSkin.Tone.Orange : UiSkin.Tone.Disabled);
-            }
-
-            bool armed = Time.unscaledTime <= _resetArmedUntil;
-            _resetButton.GetComponentInChildren<TextMeshProUGUI>().text = armed ? "本当にやり直す" : "最初からやり直す";
-            UiSkin.SetTone(_resetButton, armed ? UiSkin.Tone.Orange : UiSkin.Tone.Neutral);
-            _messageText.text = Time.unscaledTime < _messageUntil ? _message
-                : $"いちばん遅い工程 (オレンジ) に設備を足すか、同じ段位の2台をマージして速くしよう。速くなると、次に遅い工程が詰まる";
-
+            RefreshChain();
             if (_treePanel.activeSelf) RefreshTree();
             if (_s.ShipComplete && !_completeShown)
             {
@@ -277,26 +239,6 @@ namespace WakuseiKojocho.UnitySide
                                      "(縦切りはここまで。続けて遊ぶこともできる)";
                 Sound(Sfx.Fanfare);
             }
-        }
-
-        private static string TiersText(LineStageReport sr)
-        {
-            var sb = new StringBuilder("段位 ");
-            foreach (int t in sr.Tiers) sb.Append("<color=#ffb066>[").Append(t).Append("]</color> ");
-            int free = sr.SlotCap - sr.Units;
-            // 空き枠は 2つまで [ ] で並べ、それより多いと「空き N」にまとめる (6列・台数6 の惑星でも1行に収める)
-            if (free > 2) sb.Append("<color=#5b6b75>空き").Append(free).Append("</color>");
-            else for (int i = 0; i < free; i++) sb.Append("<color=#5b6b75>[ ]</color> ");
-            return sb.ToString().TrimEnd();
-        }
-
-        private string PilesText(LineStageReport sr)
-        {
-            if (sr.InputPiles.Count == 0) return "鉱脈から掘る";
-            var parts = new List<string>();
-            foreach (var (item, count) in sr.InputPiles)
-                parts.Add($"{_s.Layout.ItemName(item)} {Math.Floor(count):0}");
-            return "前の置き場: " + string.Join(" / ", parts);
         }
 
         private void RefreshTree()
@@ -317,150 +259,6 @@ namespace WakuseiKojocho.UnitySide
         }
 
         // ================= 画面を作る =================
-
-        private void BuildUI()
-        {
-            var cgo = new GameObject("LineCanvas");
-            var canvas = cgo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = cgo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            float k = Application.isMobilePlatform ? MobileUiScale : 1f;
-            scaler.referenceResolution = new Vector2(1920f / k, 1080f / k);
-            // 横長・縦長のどちらでも、基準の大きさ全体が画面に入るように (はみ出さない側に合わせる)
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            cgo.AddComponent<GraphicRaycaster>();
-            EnsureEventSystem();
-            _root = cgo.transform;
-
-            var bg = Panel(_root, "Background", BgColor);
-            Fill(bg.rectTransform, 0, 0, 1, 1);
-
-            // ---- 上の帯 ----
-            var header = Panel(_root, "Header", CardColor);
-            Anchor(header.rectTransform, 0, 1, 1, 1, new Vector2(12, -112), new Vector2(-12, -12));
-            UiSkin.StylePanel(header.gameObject, CardColor, 0.92f);
-            var title = Text(header.transform, $"新しい工場 (試作)  {_s.Layout.Name}", 30, TextAlignmentOptions.Left);
-            Anchor(title.rectTransform, 0, 0.5f, 0.3f, 1, new Vector2(24, 0), new Vector2(0, -6));
-            title.color = UiSkin.TealLight;
-            _creditsText = Text(header.transform, "", 34, TextAlignmentOptions.Left);
-            Anchor(_creditsText.rectTransform, 0, 0, 0.3f, 0.5f, new Vector2(24, 6), Vector2.zero);
-            _creditsText.color = UiSkin.OrangeLight;
-            FitOneLine(_creditsText, 20);
-
-            var barBack = Panel(header.transform, "CompletionBar", new Color(1f, 1f, 1f, 0.08f));
-            Anchor(barBack.rectTransform, 0.32f, 0.55f, 0.98f, 0.88f, Vector2.zero, Vector2.zero);
-            UiSkin.Round(barBack, 8);
-            var fill = Panel(barBack.transform, "Fill", new Color(UiSkin.Teal.r, UiSkin.Teal.g, UiSkin.Teal.b, 0.75f));
-            UiSkin.Round(fill, 8);
-            _completionFill = fill.rectTransform;
-            Anchor(_completionFill, 0, 0, 0, 1, Vector2.zero, Vector2.zero);
-            _completionText = Text(barBack.transform, "", 24, TextAlignmentOptions.Center);
-            Fill(_completionText.rectTransform, 0, 0, 1, 1);
-            FitOneLine(_completionText, 14);
-            _speedText = Text(header.transform, "", 24, TextAlignmentOptions.Left);
-            Anchor(_speedText.rectTransform, 0.32f, 0.05f, 0.98f, 0.5f, Vector2.zero, Vector2.zero);
-            _speedText.color = UiSkin.SubText;
-
-            // ---- 工程 (列と段は工場の表から自動で決まる。鉄ラインは5列で、3列目が鉄板とパイプの上下2段) ----
-            var line = new GameObject("Line", typeof(RectTransform)).GetComponent<RectTransform>();
-            line.SetParent(_root, false);
-            Anchor(line, 0, 0, 1, 1, new Vector2(12, 112), new Vector2(-12, -124));
-            int cols = _s.Layout.Columns;
-            float gap = 0.11f / Math.Max(1, cols);  // 列の間 (矢印の置き場)。5列で 0.022
-            float colW = (1f - gap * (cols - 1)) / cols;
-            float X(int col) => col * (colW + gap);
-            const float laneGap = 0.02f;          // 同じ列の段の間
-            foreach (var def in _s.Layout.Stages)
-            {
-                float h = (1f - laneGap * (def.LaneCount - 1)) / def.LaneCount;
-                float y1 = 1f - def.Lane * (h + laneGap), y0 = y1 - h;
-                BuildStage(line, def.Id, X(def.Column), y0, X(def.Column) + colW, y1, def.LaneCount > 1);
-            }
-            for (int c = 0; c < cols - 1; c++)
-            {
-                var arrow = Text(line, "→", 40, TextAlignmentOptions.Center);
-                Anchor(arrow.rectTransform, X(c) + colW, 0.45f, X(c + 1), 0.55f, Vector2.zero, Vector2.zero);
-                arrow.color = UiSkin.Teal;
-                FitOneLine(arrow, 18);
-            }
-
-            // ---- 下の帯 ----
-            var footer = Panel(_root, "Footer", CardColor);
-            Anchor(footer.rectTransform, 0, 0, 1, 0, new Vector2(12, 12), new Vector2(-12, 100));
-            UiSkin.StylePanel(footer.gameObject, CardColor, 0.92f);
-            var treeBtn = MakeButton(footer.transform, "スキルツリー", () => { _treePanel.SetActive(true); RefreshTree(); }, 26);
-            Anchor((RectTransform)treeBtn.transform, 0, 0.5f, 0, 0.5f, new Vector2(16, -32), new Vector2(276, 32));
-            UiSkin.SetTone(treeBtn, UiSkin.Tone.Gold);
-            _resetButton = MakeButton(footer.transform, "最初からやり直す", OnReset, 24);
-            Anchor((RectTransform)_resetButton.transform, 1, 0.5f, 1, 0.5f, new Vector2(-276, -32), new Vector2(-16, 32));
-            _messageText = Text(footer.transform, "", 22, TextAlignmentOptions.Left);
-            Anchor(_messageText.rectTransform, 0, 0, 1, 1, new Vector2(296, 6), new Vector2(-296, -6));
-            _messageText.textWrappingMode = TextWrappingModes.Normal;
-            _messageText.enableAutoSizing = true;
-            _messageText.fontSizeMin = 16;
-            _messageText.fontSizeMax = 22;
-
-            BuildTreePanel();
-            BuildCompletePanel();
-        }
-
-        private void BuildStage(RectTransform parent, string id, float x0, float y0, float x1, float y1, bool half)
-        {
-            var v = new StageView();
-            v.Card = Panel(parent, "Stage-" + id, CardColor);
-            Anchor(v.Card.rectTransform, x0, y0, x1, y1, Vector2.zero, Vector2.zero);
-            UiSkin.StylePanel(v.Card.gameObject, CardColor, 0.92f);
-            var t = v.Card.transform;
-            float nameSize = half ? 28 : 32, small = half ? 20 : 22;
-            // 上から: 名前と状態 / 段位 / 速さ / 置き場。下: 買う・マージ
-            v.Name = Text(t, "", nameSize, TextAlignmentOptions.TopLeft);
-            Anchor(v.Name.rectTransform, 0, 1, 1, 1, new Vector2(16, -(nameSize + 26)), new Vector2(-16, -8));
-            v.Name.color = UiSkin.Text;
-            FitOneLine(v.Name, 18);
-            float y = nameSize + 28;
-            v.Status = Line(t, small, ref y);
-            v.Tiers = Line(t, small + 2, ref y);
-            v.Speed = Line(t, small, ref y);
-            v.Speed.color = UiSkin.SubText;
-            v.Piles = Line(t, small, ref y);
-            v.Piles.color = UiSkin.SubText;
-            v.Piles.textWrappingMode = TextWrappingModes.Normal;
-            ((RectTransform)v.Piles.transform).offsetMin -= new Vector2(0, small + 6); // 2行まで
-
-            float bh = half ? 52 : 60;
-            v.Buy = MakeButton(t, "買う", () => OnBuy(id), half ? 20 : 22);
-            Anchor((RectTransform)v.Buy.transform, 0, 0, 0.6f, 0, new Vector2(12, 12), new Vector2(-4, 12 + bh));
-            v.BuyLabel = v.Buy.GetComponentInChildren<TextMeshProUGUI>();
-            v.Merge = MakeButton(t, "マージ", () => OnMerge(id), half ? 20 : 22);
-            Anchor((RectTransform)v.Merge.transform, 0.6f, 0, 1, 0, new Vector2(4, 12), new Vector2(-12, 12 + bh));
-            _stageViews[id] = v;
-        }
-
-        /// <summary>
-        /// 1行の文字を枠に収める。枠が1行の高さより低いと「…」の省略で文字が丸ごと消えるため、
-        /// 枠に合わせて縮め、それでも入らない分は枠の外に描く (消えるよりはよい)。
-        /// </summary>
-        private static void FitOneLine(TextMeshProUGUI tmp, float minSize)
-        {
-            tmp.enableAutoSizing = true;
-            tmp.fontSizeMax = tmp.fontSize;
-            tmp.fontSizeMin = Mathf.Min(minSize, tmp.fontSize);
-            tmp.overflowMode = TextOverflowModes.Overflow;
-        }
-
-        /// <summary>カードの上から順に1行ずつ置く (y は上からの位置。置いた分だけ進める)。</summary>
-        private TextMeshProUGUI Line(Transform parent, float size, ref float y)
-        {
-            var tmp = Text(parent, "", size, TextAlignmentOptions.TopLeft);
-            float h = size + 10;
-            Anchor(tmp.rectTransform, 0, 1, 1, 1, new Vector2(16, -(y + h)), new Vector2(-16, -y));
-            tmp.enableAutoSizing = true;
-            tmp.fontSizeMin = Mathf.Max(12, size - 8);
-            tmp.fontSizeMax = size;
-            y += h + 2;
-            return tmp;
-        }
 
         private void BuildTreePanel()
         {
@@ -653,6 +451,7 @@ namespace WakuseiKojocho.UnitySide
                 case "closecomplete": _completePanel.SetActive(false); break;
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
+                case "clearsel": ClearSelectionQuiet(); break;
             }
             Refresh();
         }
@@ -672,6 +471,8 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"bottleneck\":\"").Append(_s != null ? LineAnalysis.Bottleneck(_s) : "").Append('"');
             sb.Append(",\"tree\":").Append(_treePanel != null && _treePanel.activeSelf ? "true" : "false");
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
+            sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
+            sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");
             bool first = true;
             if (_s != null)
@@ -696,6 +497,7 @@ namespace WakuseiKojocho.UnitySide
                     first = false;
                     var label = b.GetComponentInChildren<TextMeshProUGUI>();
                     sb.Append("{\"n\":"); Str(sb, label != null && label.text.Length > 0 ? label.text : b.gameObject.name);
+                    sb.Append(",\"id\":"); Str(sb, b.gameObject.name);
                     sb.Append(",\"stage\":"); Str(sb, StageOf(b.transform));
                     sb.Append(",\"r\":"); RectJson(sb, rt);
                     sb.Append(",\"hit\":"); Str(sb, HitName(c, b.gameObject));

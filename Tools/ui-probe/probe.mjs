@@ -589,9 +589,10 @@ async function earlyCheck(browser, view, errors) {
 }
 
 /**
- * 新核の縦切り (?core=2) の画面。途中の状態 (core2demo=1、保存しない) で撮り、大きさを測り、
- * 「鉄板のマージ」「精錬の買う」ボタンを実際にタップして、ゲームが受けたか (段位・台数が変わったか) を見る。
- * 続けて惑星1〜3 の工場 (core2planet=1〜3) も撮り、それぞれ出荷の「買う」をタップして確かめる。
+ * 新核 (?core=2) の工程チェーン画面。途中の状態 (core2demo=1、保存しない) で撮り、大きさを測り、
+ * 鉄板の同じ Lv の設備2台を実際にタップして選び (マージの確認が出たところを撮る)、「マージ」をタップして
+ * ゲームが受けたか (マージの回数が増えたか) を見る。精錬の点線の空き枠をタップして1台買えたかも見る。
+ * 続けて惑星1〜3 の工場 (core2planet=1〜3) も撮り、それぞれ出荷の空き枠をタップして確かめる。
  */
 async function core2Check(page, view, out) {
   const t0 = Date.now();
@@ -607,7 +608,8 @@ async function core2Check(page, view, out) {
   // ボタンを押して確かめる (押した所と反応した工程が合っているか)
   const press = async (stage, label, check) => {
     const f2 = await full(page);
-    const b = f2.buttons.find((x) => x.stage === stage && x.n.startsWith(label));
+    // label はボタンの文字の頭か、部品の名前 (Tile-鉄板-0・Empty-Smelt・MergeConfirm など)
+    const b = f2.buttons.find((x) => (x.stage === stage || stage === '') && (x.id === label || x.n.startsWith(label)));
     if (!b) { r.taps.push({ stage, label, ok: false, why: 'ボタンが無い' }); return; }
     const p = toCss(rect, f2.screen, (b.r[0] + b.r[2]) / 2, (b.r[1] + b.r[3]) / 2);
     const before = await probeState(page);
@@ -616,9 +618,22 @@ async function core2Check(page, view, out) {
     const after = await probeState(page);
     r.taps.push({ stage, label, ok: check(before, after), hit: b.hit, before: before.units[stage], after: after.units[stage] });
   };
-  await press('Plate', 'マージ', (a, b) => b.merges === a.merges + 1);
+  // 鉄板の同じ Lv の2台 (タイルの並びは units と同じ、高い Lv から) をタップして選び、確認のパネルの「マージ」
+  const plate = (await probeState(page)).units.Plate || [];
+  let pair = null;
+  for (let i = 0; i < plate.length && !pair; i++) for (let j = i + 1; j < plate.length; j++) if (plate[i] === plate[j]) { pair = [i, j]; break; }
+  if (!pair) r.taps.push({ stage: 'Plate', label: '2台を選ぶ', ok: false, why: '同じ Lv の2台が無い' });
+  else {
+    await press('Plate', 'Tile-Plate-' + pair[0], (a, b) => b.selected === 1);
+    await press('Plate', 'Tile-Plate-' + pair[1], (a, b) => b.selected === 2 && b.merging);
+    await frames(page, 2);
+    await shot(page, view, 'core2-merge');
+    out.layout['core2-merge'] = measureLayout(await full(page), rect);
+    await press('', 'MergeConfirm', (a, b) => b.merges === a.merges + 1 && !b.merging);
+    r.taps[r.taps.length - 1].stage = 'Plate';
+  }
   await cmd(page, 'rich', 3);
-  await press('Smelt', '買う', (a, b) => b.units.Smelt.length === a.units.Smelt.length + 1);
+  await press('Smelt', 'Empty-Smelt', (a, b) => b.units.Smelt.length === a.units.Smelt.length + 1);
   await cmd(page, 'tree:open', 4);
   await frames(page, 2);
   await shot(page, view, 'core2-tree');
@@ -639,7 +654,7 @@ async function core2Check(page, view, out) {
     out.layout[name] = measureLayout(await full(page), rect);
     await cmd(page, 'rich', 3);
     const n0 = r.taps.length;
-    await press('Ship', '買う', (a, b) => b.units.Ship.length === a.units.Ship.length + 1);
+    await press('Ship', 'Empty-Ship', (a, b) => b.units.Ship.length === a.units.Ship.length + 1);
     if (r.taps[n0]) r.taps[n0].stage = '惑星' + planet + ' ' + r.taps[n0].stage;
     r.planets.push({ planet, tap: r.taps[n0], bottleneck: (await probeState(page)).bottleneck });
   }
