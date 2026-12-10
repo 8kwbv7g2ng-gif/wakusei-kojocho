@@ -15,20 +15,23 @@ namespace WakuseiKojocho.Core.Line
     }
 
     /// <summary>
-    /// 新核 (縦切り) のゲーム全体の状態。UnityEngine に依存しない。保存は LineSave (旧核のセーブとは別のファイル)。
+    /// 新核のゲーム全体の状態。UnityEngine に依存しない。保存は LineSave (旧核のセーブとは別のファイル)。
+    /// 工程・置き場の Id は工場の表 (Layout) の文字列。
     /// </summary>
     public sealed class LineState
     {
-        /// <summary>惑星番号 (縦切りは 0 だけ)。1工程の台数の上限が惑星ごとに増える。</summary>
+        /// <summary>惑星番号。工場の表と、1工程の台数の上限が惑星ごとに決まる。</summary>
         public int Planet;
+        /// <summary>この惑星の工場の表 (セーブしない。惑星番号から決まる。試算・テストでは見本の表も使える)。</summary>
+        [NonSerialized] public LineLayout Layout = LineLayouts.Iron;
         /// <summary>工程ごとの設備 (段位のリスト。段位1が買ったまま、マージで1つ上がる)。</summary>
-        public Dictionary<LineStageId, List<int>> Units = new Dictionary<LineStageId, List<int>>();
+        public Dictionary<string, List<int>> Units = new Dictionary<string, List<int>>();
         /// <summary>工程ごとに買った台数 (値段の伸びに使う。マージで減らない)。</summary>
-        public Dictionary<LineStageId, int> Bought = new Dictionary<LineStageId, int>();
-        /// <summary>工程の間の置き場 (物 → 個数)。</summary>
-        public Dictionary<ResourceId, double> Buffer = new Dictionary<ResourceId, double>();
+        public Dictionary<string, int> Bought = new Dictionary<string, int>();
+        /// <summary>工程の間の置き場 (物の Id → 個数)。</summary>
+        public Dictionary<string, double> Buffer = new Dictionary<string, double>();
         public double Credits;
-        /// <summary>出荷した燃料タンクの数 (船の完成度の分子)。</summary>
+        /// <summary>出荷した出荷品の数 (船の完成度の分子)。</summary>
         public double Shipped;
         /// <summary>出荷で得たクレジットの合計。</summary>
         public double Earned;
@@ -39,42 +42,45 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージした回数 (表示と確かめ用)。</summary>
         public int Merges;
 
-        [NonSerialized] public Dictionary<LineStageId, LineStageStatus> Status = new Dictionary<LineStageId, LineStageStatus>();
+        [NonSerialized] public Dictionary<string, LineStageStatus> Status = new Dictionary<string, LineStageStatus>();
 
-        /// <summary>新しいゲーム: 各工程に段位1の設備を1台ずつ (無料)。所持金 0。</summary>
-        public static LineState NewGame(int planet = 0)
+        /// <summary>新しいゲーム: 各工程に段位1の設備を1台ずつ (無料)。所持金 0。layout を省くと惑星番号の工場。</summary>
+        public static LineState NewGame(int planet = 0, LineLayout layout = null)
         {
             var s = new LineState { Planet = Math.Max(0, planet) };
+            s.Layout = layout ?? LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
-            foreach (var def in LineDefs.Stages) s.Units[def.Id].Add(1);
+            foreach (var def in s.Layout.Stages) s.Units[def.Id].Add(1);
             return s;
         }
 
         /// <summary>辞書に全工程・全置き場の入れ物があるようにする (読み込み直後にも呼ぶ)。</summary>
         public void EnsureShape()
         {
-            foreach (var def in LineDefs.Stages)
+            Layout ??= LineLayouts.ForPlanet(Planet);
+            foreach (var def in Layout.Stages)
             {
                 if (!Units.ContainsKey(def.Id)) Units[def.Id] = new List<int>();
                 if (!Bought.ContainsKey(def.Id)) Bought[def.Id] = 0;
                 if (!Status.ContainsKey(def.Id)) Status[def.Id] = new LineStageStatus();
             }
-            foreach (var r in LineDefs.BufferItems)
+            foreach (var r in Layout.BufferItems)
                 if (!Buffer.ContainsKey(r)) Buffer[r] = 0;
         }
 
-        public double Stock(ResourceId r) => Buffer.TryGetValue(r, out var v) ? v : 0;
+        public double Stock(string item) => item != null && Buffer.TryGetValue(item, out var v) ? v : 0;
+        public double Stock(ResourceId item) => Stock(item.ToString());
         public int TreeLevel(string id) => Tree.TryGetValue(id, out var v) ? v : 0;
 
         /// <summary>船の完成度 0..1。</summary>
-        public double Completion => Math.Min(1.0, Shipped / LineDefs.ShipRequirement);
-        public bool ShipComplete => Shipped >= LineDefs.ShipRequirement - 1e-9;
+        public double Completion => Math.Min(1.0, Shipped / Layout.ShipRequirement);
+        public bool ShipComplete => Shipped >= Layout.ShipRequirement - 1e-9;
 
         public LineState Clone()
         {
             var c = new LineState
             {
-                Planet = Planet, Credits = Credits, Shipped = Shipped, Earned = Earned,
+                Planet = Planet, Layout = Layout, Credits = Credits, Shipped = Shipped, Earned = Earned,
                 PlaySeconds = PlaySeconds, Merges = Merges
             };
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);

@@ -54,7 +54,7 @@ namespace WakuseiKojocho.UnitySide
         private Button _resetButton;
         private GameObject _treePanel, _completePanel;
         private TextMeshProUGUI _treeCreditsText, _completeText;
-        private readonly Dictionary<LineStageId, StageView> _stageViews = new Dictionary<LineStageId, StageView>();
+        private readonly Dictionary<string, StageView> _stageViews = new Dictionary<string, StageView>();
         private readonly Dictionary<string, TreeRow> _treeRows = new Dictionary<string, TreeRow>();
 
         private sealed class StageView
@@ -152,44 +152,46 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= 操作 =================
 
-        private void OnBuy(LineStageId id)
+        private void OnBuy(string id)
         {
             if (LineShop.TryBuy(_s, id))
             {
                 Sound(Sfx.Purchase);
-                Say($"{LineDefs.Get(id).Name}に設備を1台置いた");
+                Say($"{StageName(id)}に設備を1台置いた");
                 Save();
             }
             else
             {
                 Sound(Sfx.Fail);
                 Say(!LineShop.HasFreeSlot(_s, id)
-                    ? $"{LineDefs.Get(id).Name}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ段位の2台をマージすると枠が空く"
+                    ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ段位の2台をマージすると枠が空く"
                     : $"お金が足りない (あと {NumFormat.Jp(LineShop.Price(_s, id) - _s.Credits)} Cr)");
             }
             Refresh();
         }
 
-        private void OnMerge(LineStageId id)
+        private void OnMerge(string id)
         {
             int tier = LineShop.TryMerge(_s, id);
             if (tier > 0)
             {
                 Sound(Sfx.Boost);
-                Say($"{LineDefs.Get(id).Name}: 2台をマージして段位{tier}にした (速さ x{LineTree.MergeMultiplier(_s):0.##})");
+                Say($"{StageName(id)}: 2台をマージして段位{tier}にした (速さ x{LineTree.MergeMultiplier(_s):0.##})");
                 Save();
             }
             else
             {
                 Sound(Sfx.Fail);
-                Say($"{LineDefs.Get(id).Name}にはマージできる組が無い (同じ段位が2台要る)");
+                Say($"{StageName(id)}にはマージできる組が無い (同じ段位が2台要る)");
             }
             Refresh();
         }
 
+        private string StageName(string id) => _s.Layout.Get(id)?.Name ?? id;
+
         private void OnTreeBuy(string id)
         {
-            var n = LineTree.Find(id);
+            var n = LineTree.Find(_s.Layout, id);
             if (LineTree.TryBuy(_s, id))
             {
                 Sound(Sfx.Purchase);
@@ -217,7 +219,7 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             _resetArmedUntil = -1f;
-            _s = LineState.NewGame();
+            _s = LineState.NewGame(_s.Planet);
             _completeShown = false;
             if (_completePanel != null) _completePanel.SetActive(false);
             Save();
@@ -241,9 +243,9 @@ namespace WakuseiKojocho.UnitySide
             var r = LineAnalysis.Report(_s);
             _creditsText.text = $"{NumFormat.Jp(_s.Credits)} Cr";
             _completionFill.anchorMax = new Vector2((float)_s.Completion, 1f);
-            _completionText.text = $"船の完成度 {_s.Completion * 100:0}%  (燃料タンク {Math.Floor(_s.Shipped):0}/{LineDefs.ShipRequirement:0})";
+            _completionText.text = $"船の完成度 {_s.Completion * 100:0}%  ({_s.Layout.ItemName(_s.Layout.Product)} {Math.Floor(_s.Shipped):0}/{_s.Layout.ShipRequirement:0})";
             string eta = _s.ShipComplete ? "完成" : r.EtaSeconds < 0 ? "出荷が止まっている" : $"完成まで 約{Math.Ceiling(r.EtaSeconds / 60):0}分";
-            _speedText.text = $"出荷 {r.ShippedPerMin:0.0} 個/分 (最大 {r.LineTanksPerMin:0.0})  ・  {eta}";
+            _speedText.text = $"出荷 {r.ShippedPerMin:0.0} 個/分 (最大 {r.LineProductsPerMin:0.0})  ・  {eta}";
 
             foreach (var sr in r.Stages)
             {
@@ -285,19 +287,19 @@ namespace WakuseiKojocho.UnitySide
             return sb.ToString().TrimEnd();
         }
 
-        private static string PilesText(LineStageReport sr)
+        private string PilesText(LineStageReport sr)
         {
             if (sr.InputPiles.Count == 0) return "鉱脈から掘る";
             var parts = new List<string>();
             foreach (var (item, count) in sr.InputPiles)
-                parts.Add($"{ResourceCatalog.All[item].Name} {Math.Floor(count):0}");
+                parts.Add($"{_s.Layout.ItemName(item)} {Math.Floor(count):0}");
             return "前の置き場: " + string.Join(" / ", parts);
         }
 
         private void RefreshTree()
         {
             _treeCreditsText.text = $"所持 {NumFormat.Jp(_s.Credits)} Cr";
-            foreach (var n in LineTree.Nodes)
+            foreach (var n in LineTree.Nodes(_s))
             {
                 var row = _treeRows[n.Id];
                 int lv = LineTree.Level(_s, n.Id);
@@ -357,20 +359,22 @@ namespace WakuseiKojocho.UnitySide
             Anchor(_speedText.rectTransform, 0.32f, 0.05f, 0.98f, 0.5f, Vector2.zero, Vector2.zero);
             _speedText.color = UiSkin.SubText;
 
-            // ---- 工程 (5列。3列目は鉄板とパイプを上下に) ----
+            // ---- 工程 (列と段は工場の表から自動で決まる。鉄ラインは5列で、3列目が鉄板とパイプの上下2段) ----
             var line = new GameObject("Line", typeof(RectTransform)).GetComponent<RectTransform>();
             line.SetParent(_root, false);
             Anchor(line, 0, 0, 1, 1, new Vector2(12, 112), new Vector2(-12, -124));
-            const float gap = 0.022f;
-            float colW = (1f - gap * 4) / 5f;
+            int cols = _s.Layout.Columns;
+            float gap = 0.11f / Math.Max(1, cols);  // 列の間 (矢印の置き場)。5列で 0.022
+            float colW = (1f - gap * (cols - 1)) / cols;
             float X(int col) => col * (colW + gap);
-            BuildStage(line, LineStageId.Mine, X(0), 0, X(0) + colW, 1, false);
-            BuildStage(line, LineStageId.Smelt, X(1), 0, X(1) + colW, 1, false);
-            BuildStage(line, LineStageId.Plate, X(2), 0.51f, X(2) + colW, 1, true);
-            BuildStage(line, LineStageId.Pipe, X(2), 0, X(2) + colW, 0.49f, true);
-            BuildStage(line, LineStageId.Assemble, X(3), 0, X(3) + colW, 1, false);
-            BuildStage(line, LineStageId.Ship, X(4), 0, X(4) + colW, 1, false);
-            for (int c = 0; c < 4; c++)
+            const float laneGap = 0.02f;          // 同じ列の段の間
+            foreach (var def in _s.Layout.Stages)
+            {
+                float h = (1f - laneGap * (def.LaneCount - 1)) / def.LaneCount;
+                float y1 = 1f - def.Lane * (h + laneGap), y0 = y1 - h;
+                BuildStage(line, def.Id, X(def.Column), y0, X(def.Column) + colW, y1, def.LaneCount > 1);
+            }
+            for (int c = 0; c < cols - 1; c++)
             {
                 var arrow = Text(line, "→", 40, TextAlignmentOptions.Center);
                 Anchor(arrow.rectTransform, X(c) + colW, 0.45f, X(c + 1), 0.55f, Vector2.zero, Vector2.zero);
@@ -398,7 +402,7 @@ namespace WakuseiKojocho.UnitySide
             BuildCompletePanel();
         }
 
-        private void BuildStage(RectTransform parent, LineStageId id, float x0, float y0, float x1, float y1, bool half)
+        private void BuildStage(RectTransform parent, string id, float x0, float y0, float x1, float y1, bool half)
         {
             var v = new StageView();
             v.Card = Panel(parent, "Stage-" + id, CardColor);
@@ -478,7 +482,7 @@ namespace WakuseiKojocho.UnitySide
             Anchor(area, 0, 0, 1, 1, new Vector2(20, 16), new Vector2(-20, -80));
             var left = new List<LineTreeNode>();
             var right = new List<LineTreeNode>();
-            foreach (var n in LineTree.Nodes) (n.Group == LineTreeGroup.Speed ? left : right).Add(n);
+            foreach (var n in LineTree.Nodes(_s)) (n.Group == LineTreeGroup.Speed ? left : right).Add(n);
             int rows = Math.Max(left.Count, right.Count);
             for (int col = 0; col < 2; col++)
             {
@@ -642,10 +646,10 @@ namespace WakuseiKojocho.UnitySide
                 case "publish": _probeFull = true; break;
                 case "tree": _treePanel.SetActive(p.Length > 1 && p[1] == "open"); if (_treePanel.activeSelf) RefreshTree(); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
-                case "complete": _s.Shipped = Math.Max(_s.Shipped, LineDefs.ShipRequirement); break;
+                case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.Layout.ShipRequirement); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
-                case "buy": LineShop.TryBuy(_s, (LineStageId)Enum.Parse(typeof(LineStageId), p[1])); break;
-                case "merge": LineShop.TryMerge(_s, (LineStageId)Enum.Parse(typeof(LineStageId), p[1])); break;
+                case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
+                case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
             }
             Refresh();
         }
@@ -662,13 +666,13 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"credits\":").Append(F(_s != null ? _s.Credits : 0));
             sb.Append(",\"shipped\":").Append(F(_s != null ? _s.Shipped : 0));
             sb.Append(",\"merges\":").Append(_s != null ? _s.Merges : 0);
-            sb.Append(",\"bottleneck\":\"").Append(_s != null ? LineAnalysis.Bottleneck(_s).ToString() : "").Append('"');
+            sb.Append(",\"bottleneck\":\"").Append(_s != null ? LineAnalysis.Bottleneck(_s) : "").Append('"');
             sb.Append(",\"tree\":").Append(_treePanel != null && _treePanel.activeSelf ? "true" : "false");
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
             sb.Append(",\"units\":{");
             bool first = true;
             if (_s != null)
-                foreach (var def in LineDefs.Stages)
+                foreach (var def in _s.Layout.Stages)
                 {
                     if (!first) sb.Append(',');
                     first = false;

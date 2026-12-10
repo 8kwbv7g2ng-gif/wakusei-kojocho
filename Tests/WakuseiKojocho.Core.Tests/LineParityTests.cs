@@ -32,7 +32,10 @@ namespace WakuseiKojocho.Core.Tests
             foreach (var e in doc.RootElement.GetProperty("scenarios").EnumerateArray())
                 if (e.GetProperty("name").GetString() == name) sc = e;
 
-            var s = LineState.NewGame();
+            string layoutId = sc.TryGetProperty("layout", out var lay) ? lay.GetString() : "iron";
+            var layout = LineLayouts.Find(layoutId);
+            Assert.NotNull(layout);
+            var s = LineState.NewGame(0, layout);
             s.Credits = sc.GetProperty("credits").GetDouble();
             double dt = sc.GetProperty("dt").GetDouble();
             int steps = sc.GetProperty("steps").GetInt32();
@@ -48,8 +51,8 @@ namespace WakuseiKojocho.Core.Tests
                     if (at != i) continue;
                     ok.Add(kind switch
                     {
-                        "buy" => LineShop.TryBuy(s, Enum.Parse<LineStageId>(arg)),
-                        "merge" => LineShop.TryMerge(s, Enum.Parse<LineStageId>(arg)) > 0,
+                        "buy" => LineShop.TryBuy(s, arg),
+                        "merge" => LineShop.TryMerge(s, arg) > 0,
                         _ => LineTree.TryBuy(s, arg)
                     });
                 }
@@ -61,17 +64,17 @@ namespace WakuseiKojocho.Core.Tests
             Near(exp.GetProperty("shipped").GetDouble(), s.Shipped, "shipped");
             Near(exp.GetProperty("earned").GetDouble(), s.Earned, "earned");
             foreach (var b in exp.GetProperty("buffer").EnumerateObject())
-                Near(b.Value.GetDouble(), s.Stock(Enum.Parse<ResourceId>(b.Name)), "buffer " + b.Name);
+                Near(b.Value.GetDouble(), s.Stock(b.Name), "buffer " + b.Name);
             foreach (var u in exp.GetProperty("units").EnumerateObject())
             {
                 var want = new List<int>();
                 foreach (var t in u.Value.EnumerateArray()) want.Add(t.GetInt32());
-                Assert.Equal(want, LineShop.Tiers(s, Enum.Parse<LineStageId>(u.Name)));
+                Assert.Equal(want, LineShop.Tiers(s, u.Name));
             }
             var wantOk = new List<bool>();
             foreach (var o in exp.GetProperty("ok").EnumerateArray()) wantOk.Add(o.GetBoolean());
             Assert.Equal(wantOk, ok);
-            Assert.Equal(exp.GetProperty("bottleneck").GetString(), LineAnalysis.Bottleneck(s).ToString());
+            Assert.Equal(exp.GetProperty("bottleneck").GetString(), LineAnalysis.Bottleneck(s));
         }
 
         private static void Near(double expected, double actual, string what)
