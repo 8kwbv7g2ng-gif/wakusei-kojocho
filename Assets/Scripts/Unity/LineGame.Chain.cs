@@ -153,6 +153,7 @@ namespace WakuseiKojocho.UnitySide
             BuildMergePanel();
             BuildTreePanel();
             BuildCompletePanel();
+            BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
         }
 
         /// <summary>上から y、左右の余白 side で横いっぱい (高さ h)。</summary>

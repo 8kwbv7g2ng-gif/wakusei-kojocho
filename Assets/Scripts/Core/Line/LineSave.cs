@@ -39,6 +39,8 @@ namespace WakuseiKojocho.Core.Line
         public double earned;
         public double playSeconds;
         public int merges;
+        /// <summary>保存した時刻 (Unix 秒)。版2から。留守の長さの計算に使う (版1のセーブは 0 = 留守の分は進めない)。</summary>
+        public long savedUnix;
         public List<LineStageEntry> stages = new List<LineStageEntry>();
         public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
@@ -46,17 +48,19 @@ namespace WakuseiKojocho.Core.Line
 
     public static class LineSave
     {
-        public const int CurrentVersion = 1;
+        /// <summary>版2: 保存した時刻 (savedUnix) を足した (段3・留守中の進行)。版1のセーブはそのまま読める。</summary>
+        public const int CurrentVersion = 2;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
 
-        public static LineSaveData ToData(LineState s)
+        /// <summary>保存する形にする。savedUnix は保存する時刻 (Unix 秒。留守の長さの計算に使う)。</summary>
+        public static LineSaveData ToData(LineState s, long savedUnix = 0)
         {
             var d = new LineSaveData
             {
                 planet = s.Planet, credits = s.Credits, shipped = s.Shipped, earned = s.Earned,
-                playSeconds = s.PlaySeconds, merges = s.Merges
+                playSeconds = s.PlaySeconds, merges = s.Merges, savedUnix = Math.Max(0, savedUnix)
             };
             foreach (var def in s.Layout.Stages)
             {
@@ -84,7 +88,8 @@ namespace WakuseiKojocho.Core.Line
             {
                 Planet = Math.Max(0, d.planet),
                 Credits = Finite(d.credits), Shipped = Finite(d.shipped), Earned = Finite(d.earned),
-                PlaySeconds = Finite(d.playSeconds), Merges = Math.Max(0, d.merges)
+                PlaySeconds = Finite(d.playSeconds), Merges = Math.Max(0, d.merges),
+                SavedUnix = Math.Max(0, d.savedUnix)
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
