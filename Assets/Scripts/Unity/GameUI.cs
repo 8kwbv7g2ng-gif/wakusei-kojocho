@@ -174,6 +174,9 @@ namespace WakuseiKojocho.UnitySide
 
         private void Start()
         {
+            // 縦画面の「横画面専用」表示はタイトルより先に用意し、最初のフレームから被せる (GameUI.Portrait.cs)
+            BuildPortraitLock();
+            UpdatePortraitLock();
             if (bootstrap == null)
             {
                 ShowMissingBootstrapError(); // 何も押せない画面のまま黙って止まらないように (GameUI.Title.cs)
@@ -185,6 +188,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void Update()
         {
+            UpdatePortraitLock(); // 縦長なら操作を止めるオーバーレイを出す。時間 (工場・保存) は止めない (GameUI.Portrait.cs)
             if (bootstrap == null) return;
             SyncScreen();         // タイトル ↔ 本編の切り替え (GameUI.Title.cs)
             var s = State;
