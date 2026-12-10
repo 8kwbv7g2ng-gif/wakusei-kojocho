@@ -22,7 +22,7 @@ namespace WakuseiKojocho.UnitySide
     /// - 設備は空き枠をタップで買い、同じ工程・同じ Lv の2台をタップしてマージする (確認のパネルで「マージ」)
     /// - 船が完成したら完成の表示
     /// - 保存は旧核と別のファイル (persistentDataPath/core2_slot1.json)。15秒ごと・操作のたび・裏に回ったとき。
-    ///   閉じている間は進まない (縦切りに留守中の進行は入れない)
+    ///   閉じていた・裏に回っていた間は、半分の速さで進める (段3。LineGame.Away.cs)
     /// - 確かめ用 (URL に touchprobe=1): 旧核のプローブと同じ窓口 (window.__wkProbe / __wkProbeCmd) で状態と画面の部品を出す
     /// </summary>
     public sealed partial class LineGame : MonoBehaviour
@@ -65,6 +65,7 @@ namespace WakuseiKojocho.UnitySide
             _audio = GameAudio.Attach(gameObject);
             BuildChainScreen();
             Refresh();
+            ApplyAbsenceAtStart(); // 前の保存から今までの留守を進める (段3。LineGame.Away.cs)
             if (!_demo) Save();
         }
 
@@ -98,7 +99,7 @@ namespace WakuseiKojocho.UnitySide
             if (_demo || _s == null) return true;
             try
             {
-                SaveFile().Write(JsonUtility.ToJson(LineSave.ToData(_s)));
+                SaveFile().Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻は留守の長さの計算に使う
                 return true;
             }
             catch (Exception e)
@@ -117,9 +118,12 @@ namespace WakuseiKojocho.UnitySide
         {
             UpdateProbe();
             if (_s == null) return;
-            // 裏に回っていた間 (ブラウザが止めたフレーム) は進めない。縦切りに留守中の進行は無い
-            float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            LineSim.Tick(_s, dt);
+            // 裏に回っていた間 (ブラウザが止めたフレーム) は、留守と同じ進め方で埋める (LineGame.Away.cs)
+            if (!CatchUpBackgroundGap())
+            {
+                float dt = Mathf.Min(Time.deltaTime, 0.5f);
+                LineSim.Tick(_s, dt);
+            }
 
             _saveTimer -= Time.unscaledDeltaTime;
             if (_saveTimer <= 0) { _saveTimer = AutoSaveSeconds; Save(); }
@@ -362,6 +366,8 @@ namespace WakuseiKojocho.UnitySide
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
                 case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.Layout.ShipRequirement); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
+                case "away": if (p.Length > 1) ApplyAbsence(double.Parse(p[1], CultureInfo.InvariantCulture)); break; // 留守を真似る (秒)
+                case "closeaway": CloseAwayReport(); break;
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
                 case "clearsel": ClearSelectionQuiet(); break;
@@ -395,6 +401,7 @@ namespace WakuseiKojocho.UnitySide
                 }
             sb.Append('}');
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
+            sb.Append(",\"away\":").Append(AwayOpen ? "true" : "false");
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");
