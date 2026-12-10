@@ -132,5 +132,28 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(before * 2, after, 6);
             Assert.Single(s.Units["Assemble"]);
         }
+
+        [Fact]
+        public void OnlyChargeIsABatchStageAndItsCycleIsSixtySeconds()
+        {
+            foreach (var l in LineLayouts.PlanetOrder)
+                foreach (var def in l.Stages)
+                    Assert.Equal(l == LineLayouts.Tempest && def.Id == "Charge", LineScreen.IsBatchStage(def));
+            var s = LineState.NewGame(3);
+            Assert.Equal(60.0, LineScreen.CycleSeconds(s, "Charge", 1), 6);
+            // マージで段位が上がると、1回の秒数は倍率の分だけ短くなる
+            Assert.Equal(60.0 / LineDefs.MergeMultiplier, LineScreen.CycleSeconds(s, "Charge", 2), 6);
+        }
+
+        [Fact]
+        public void UtilizationIsFlowOverCapacity()
+        {
+            var s = LineState.NewGame(3);
+            Assert.Equal(0.0, LineScreen.Utilization(s, "Charge"));
+            s.Status["Charge"].Flow = LineSim.Capacity(s, "Charge") * 0.5;
+            Assert.Equal(0.5, LineScreen.Utilization(s, "Charge"), 6);
+            s.Status["Charge"].Flow = LineSim.Capacity(s, "Charge") * 3;
+            Assert.Equal(1.0, LineScreen.Utilization(s, "Charge"), 6);
+        }
     }
 }

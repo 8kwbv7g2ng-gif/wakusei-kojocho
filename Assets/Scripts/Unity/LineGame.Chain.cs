@@ -29,7 +29,9 @@ namespace WakuseiKojocho.UnitySide
         private const float HeaderY = 16, HeaderH = 72, BandY = 104, BandH = 136;
         private const float SideX = 24, SideW = 340, ColumnTop = 256;
         private const float ChainX = 380, BlockW = 168, BlockTop = 318, BlockH = 532;
-        private const float TileW = 148, TileH = 132, TileHCompact = 84, TileGap = 8;
+        private const float TileW = 148, TileH = 132, TileGap = 8;
+        // 半分の高さの枠 (1列に工程が2つ) は、小さいタイルを2列に並べる (3台＋空き枠まで、スクロールせずに見える)
+        private const float MiniW = (TileW - TileGap) / 2f, MiniH = 80;
         private const float BottomH = 80, MergeH = 200;
         private const float TargetW = 300;
         private const float DimAlpha = 0.32f;
@@ -81,6 +83,10 @@ namespace WakuseiKojocho.UnitySide
             public TextMeshProUGUI BadgeText, Rate, SelText;
             public int Tier;
             public bool Rainbow;
+            // まとめて出る工程 (充電) の進み具合: 1回 (60秒で4個) のうちどこまで進んだか
+            public Image Gauge;
+            public TextMeshProUGUI GaugeText;
+            public float Phase, CycleSec;
         }
 
         private sealed class BlockView
@@ -507,38 +513,39 @@ namespace WakuseiKojocho.UnitySide
             v.Tiles.Clear();
             if (v.Empty != null) Destroy(v.Empty.gameObject);
             v.Empty = null;
-            float th = v.Compact ? TileHCompact : TileH;
-            float y = 0;
+            float tw = v.Compact ? MiniW : TileW, th = v.Compact ? MiniH : TileH;
+            int cols = v.Compact ? 2 : 1;
             for (int i = 0; i < sr.Tiers.Count; i++)
             {
                 var tile = MakeTile(v.Content, $"Tile-{v.Id}-{i}", v.Def, sr.Tiers[i], v.Compact, LineScreen.UnitPerMin(_s, v.Id, sr.Tiers[i]));
-                S.Place(tile.Rect, 0, y, TileW, th);
+                S.Place(tile.Rect, (i % cols) * (tw + TileGap), (i / cols) * (th + TileGap), tw, th);
                 string id = v.Id;
                 int idx = i;
                 tile.Button.onClick.AddListener(() => OnTile(id, idx));
                 v.Tiles.Add(tile);
-                y += th + TileGap;
             }
+            int cells = sr.Tiers.Count;
             if (sr.Units < sr.SlotCap)
             {
                 // 空き枠は1つだけ見せる (タップで1台買う。いくつ空いているかは見出しの「2/3台」)
                 var img = S.Image(v.Content, "Empty-" + v.Id, S.Dashed(), S.EmptyDash);
                 img.type = Image.Type.Tiled;
                 img.raycastTarget = true;
-                S.Place(img.rectTransform, 0, y, TileW, th);
+                S.Place(img.rectTransform, (cells % cols) * (tw + TileGap), (cells / cols) * (th + TileGap), tw, th);
                 v.Empty = img.gameObject.AddComponent<Button>();
                 v.Empty.transition = Selectable.Transition.None;
                 v.Empty.navigation = new Navigation { mode = Navigation.Mode.None };
                 string id = v.Id;
                 v.Empty.onClick.AddListener(() => OnBuy(id));
                 v.EmptyGroup = img.gameObject.AddComponent<CanvasGroup>();
-                v.EmptyText = L(img.transform, "Label", "", v.Compact ? 20 : 24, S.Sub, TextAlignmentOptions.Center);
+                v.EmptyText = L(img.transform, "Label", "", v.Compact ? 17 : 24, S.Sub, TextAlignmentOptions.Center);
                 v.EmptyText.textWrappingMode = TextWrappingModes.Normal;
                 S.Stretch(v.EmptyText.rectTransform, 6, 6, 6, 6);
-                S.Fit(v.EmptyText, 13);
-                y += th + TileGap;
+                S.Fit(v.EmptyText, 11);
+                cells++;
             }
-            float contentH = Mathf.Max(0, y - TileGap);
+            int rows = (cells + cols - 1) / cols;
+            float contentH = Mathf.Max(0, rows * (th + TileGap) - TileGap);
             v.Content.sizeDelta = new Vector2(0, contentH);
             v.Scroll.enabled = true;
             v.Scroll.vertical = contentH > v.Viewport.rect.height + 1f;
@@ -565,8 +572,8 @@ namespace WakuseiKojocho.UnitySide
             t.Ring = S.Image(hit.transform, "Ring", S.CutRing(10, look.Rainbow ? 3 : 2), look.Frame);
             S.Stretch(t.Ring.rectTransform);
 
-            var icon = MachineIcon(hit.transform, def, compact ? 60 : 92);
-            if (compact) S.Place(icon, 8, 12, 60, 60);
+            var icon = MachineIcon(hit.transform, def, compact ? 44 : 92);
+            if (compact) S.Place(icon, 4, 3, 44, 44);
             else
             {
                 icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1);
@@ -577,33 +584,95 @@ namespace WakuseiKojocho.UnitySide
 
             t.Badge = S.Image(hit.transform, "Badge", S.Cut(4), look.Frame);
             var brt = t.Badge.rectTransform;
-            if (compact) S.Place(brt, 72, 8, 42, 26);
+            if (compact) { brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0); brt.anchoredPosition = new Vector2(4, 4); brt.sizeDelta = new Vector2(30, 20); }
             else { brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0); brt.anchoredPosition = new Vector2(8, 8); brt.sizeDelta = new Vector2(48, 26); }
-            t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, 19, look.BadgeText, TextAlignmentOptions.Center);
+            t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, compact ? 14 : 19, look.BadgeText, TextAlignmentOptions.Center);
             S.Stretch(t.BadgeText.rectTransform);
-            S.Fit(t.BadgeText, 12);
+            S.Fit(t.BadgeText, compact ? 10 : 12);
 
-            t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", compact ? 22 : 24, S.Text, TextAlignmentOptions.Right);
+            t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", compact ? 17 : 24, S.Text, TextAlignmentOptions.Right);
             var rrt = t.Rate.rectTransform;
             rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(1, 0);
-            rrt.anchoredPosition = new Vector2(-8, compact ? 6 : 6);
-            rrt.sizeDelta = new Vector2(compact ? 72 : 84, 30);
-            S.Fit(t.Rate, 12);
+            rrt.anchoredPosition = compact ? new Vector2(-4, 3) : new Vector2(-8, 6);
+            rrt.sizeDelta = compact ? new Vector2(MiniW - 38, 22) : new Vector2(84, 30);
+            S.Fit(t.Rate, compact ? 10 : 12);
 
             t.SelBadge = S.Image(hit.transform, "SelBadge", S.Cut(4), S.Teal);
             var srt = t.SelBadge.rectTransform;
             srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 1);
             srt.anchoredPosition = new Vector2(-6, -6);
-            srt.sizeDelta = compact ? new Vector2(26, 28) : new Vector2(28, 30);
+            srt.anchoredPosition = compact ? new Vector2(-3, -3) : new Vector2(-6, -6);
+            srt.sizeDelta = compact ? new Vector2(20, 22) : new Vector2(28, 30);
             t.SelText = L(t.SelBadge.transform, "N", "1", 20, S.Bg, TextAlignmentOptions.Center);
             S.Stretch(t.SelText.rectTransform);
             t.SelBadge.gameObject.SetActive(false);
+            if (LineScreen.IsBatchStage(def)) AddBatchGauge(t, hit.transform, def, tier, compact);
             if (look.Rainbow)
             {
                 t.Ring.gameObject.AddComponent<RainbowTint>();
                 t.Badge.gameObject.AddComponent<RainbowTint>().Phase = 0.3f;
             }
             return t;
+        }
+
+        /// <summary>
+        /// まとめて出る工程 (充電: 1回60秒で4個) のタイルに、次の1回までのゲージと残り秒数を出す。
+        /// 設備ごとに進み、満ちると4個まとめて出る (流れの計算は均した速さのままで、見せ方だけ)。
+        /// </summary>
+        private void AddBatchGauge(TileView t, Transform tile, LineStageDef def, int tier, bool compact)
+        {
+            t.CycleSec = (float)LineScreen.CycleSeconds(_s, def.Id, tier);
+            t.Phase = Mathf.Repeat(_rng01 += 0.37f, 1f); // 同じ工程の設備が揃って光らないよう、ずらして始める
+            var well = S.Image(tile, "GaugeWell", null, new Color(0, 0, 0, 0.45f));
+            var wrt = well.rectTransform;
+            wrt.anchorMin = new Vector2(0, 0);
+            wrt.anchorMax = new Vector2(1, 0);
+            wrt.pivot = new Vector2(0.5f, 0);
+            float y = compact ? 26 : 38;
+            wrt.offsetMin = new Vector2(compact ? 4 : 8, y);
+            wrt.offsetMax = new Vector2(compact ? -4 : -8, y + (compact ? 5 : 8));
+            t.Gauge = S.Image(well.transform, "Fill", null, S.Teal);
+            var frt = t.Gauge.rectTransform;
+            frt.anchorMin = Vector2.zero;
+            frt.anchorMax = new Vector2(0, 1);
+            frt.pivot = new Vector2(0, 0.5f);
+            frt.offsetMin = frt.offsetMax = Vector2.zero;
+            if (compact) return; // 小さいタイルは秒数を出さない (ゲージだけ)
+            // 残り秒数は左上の隅 (アイコンは中央なので、隅はほぼ空いている)。何個まとめて出るかは工程名の「(4個ずつ)」
+            t.GaugeText = L(tile, "GaugeText", "", 17, S.Teal, TextAlignmentOptions.Left);
+            var grt = t.GaugeText.rectTransform;
+            grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(0, 1);
+            grt.anchoredPosition = new Vector2(6, -4);
+            grt.sizeDelta = new Vector2(56, 22);
+            var sh = t.GaugeText.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.8f);
+            sh.effectDistance = new Vector2(1, -1);
+        }
+
+        private float _rng01;
+
+        /// <summary>充電のゲージを進める (毎フレーム)。材料待ち・置き場が満杯の分だけゆっくり進む。</summary>
+        private void AnimateBatchGauges(float dt)
+        {
+            foreach (var v in _blocks.Values)
+            {
+                if (!LineScreen.IsBatchStage(v.Def) || v.Tiles.Count == 0) continue;
+                float u = (float)LineScreen.Utilization(_s, v.Id);
+                foreach (var t in v.Tiles)
+                {
+                    if (t.Gauge == null || t.CycleSec <= 0 || float.IsInfinity(t.CycleSec)) continue;
+                    t.Phase += dt * u / t.CycleSec;
+                    bool done = t.Phase >= 1f;
+                    if (done) t.Phase -= Mathf.Floor(t.Phase);
+                    var frt = t.Gauge.rectTransform;
+                    frt.anchorMax = new Vector2(Mathf.Clamp01(t.Phase), 1);
+                    // 満ちる直前はオレンジ (もうすぐ4個まとめて出る)
+                    t.Gauge.color = t.Phase > 0.9f ? S.Orange : S.Teal;
+                    if (t.GaugeText == null) continue;
+                    t.GaugeText.text = u < 0.02f ? "<color=#9BB6B4>待ち</color>"
+                        : $"{Mathf.CeilToInt((1f - t.Phase) * t.CycleSec / Mathf.Max(0.02f, u))}秒";
+                }
+            }
         }
 
         // ---- 右: ステータス ----
@@ -905,9 +974,10 @@ namespace WakuseiKojocho.UnitySide
         private void ScrollTo(BlockView v, int idx)
         {
             if (!v.Scroll.vertical) return;
-            float th = (v.Compact ? TileHCompact : TileH) + TileGap;
+            float th = (v.Compact ? MiniH : TileH) + TileGap;
+            int row = v.Compact ? idx / 2 : idx;
             float max = Mathf.Max(0, v.Content.sizeDelta.y - v.Viewport.rect.height);
-            v.Content.anchoredPosition = new Vector2(0, Mathf.Clamp(idx * th, 0, max));
+            v.Content.anchoredPosition = new Vector2(0, Mathf.Clamp(row * th, 0, max));
         }
 
         private void OpenTree()
@@ -1205,6 +1275,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void AnimateChain()
         {
+            AnimateBatchGauges(Mathf.Min(Time.deltaTime, 0.5f)); // 流れの計算と同じ時間で進める
             if (_belts.Count == 0) return;
             float time = Time.unscaledTime;
             foreach (var b in _belts)

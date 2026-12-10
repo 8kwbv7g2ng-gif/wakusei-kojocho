@@ -147,6 +147,27 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>段位 tier の設備1台が1分に作る数 (個数で数える。ツリーの増速込み)。タイルの「24/分」。</summary>
+        /// <summary>まとめて出る工程か (1回で何個も出て、1回に 20 秒以上かかる。例: 充電は60秒で4個)。画面で進み具合のゲージを出す。</summary>
+        public static bool IsBatchStage(LineStageDef def)
+            => def != null && def.OutputCount > 1 && def.BaseRate > 0 && 1.0 / def.BaseRate >= 20.0;
+
+        /// <summary>段位 tier の設備1台が1回 (まとめて OutputCount 個) にかかる秒数 (ツリーの増速込み)。</summary>
+        public static double CycleSeconds(LineState s, string stage, int tier)
+        {
+            var def = s.Layout.Get(stage);
+            if (def == null || def.BaseRate <= 0) return double.PositiveInfinity;
+            double r = def.BaseRate * LineDefs.TierMultiplier(tier, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage);
+            return r > 0 ? 1.0 / r : double.PositiveInfinity;
+        }
+
+        /// <summary>工程がいま能力の何割で回っているか 0..1 (材料待ち・置き場が満杯の分だけ下がる)。</summary>
+        public static double Utilization(LineState s, string stage)
+        {
+            double cap = LineSim.Capacity(s, stage);
+            if (cap <= 1e-12 || !s.Status.TryGetValue(stage, out var st)) return 0;
+            return Math.Max(0, Math.Min(1, st.Flow / cap));
+        }
+
         public static double UnitPerMin(LineState s, string stage, int tier)
         {
             var def = s.Layout.Get(stage);
