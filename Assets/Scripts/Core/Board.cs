@@ -15,7 +15,8 @@ namespace WakuseiKojocho.Core
     /// - 採掘ステージ: 鉱脈のフィールド。最大 <see cref="FieldMax"/> x <see cref="FieldMax"/> の正方形で、中央に出荷ポートが1つ固定。
     ///   鉱石を1種類解放するごとに外側へ1周 (一辺 +2) 広がる。最初は <see cref="FirstFieldSize"/> x <see cref="FirstFieldSize"/>
     /// - 精錬・加工・組立のステージ: <see cref="StageSize"/> x <see cref="StageSize"/> の専用面。どこに置いても同じ (隣接ボーナスは廃止)
-    /// - ベルトとポートの配置は廃止。ステージ間の資源は在庫を共有して自動で流れる
+    /// - ポートの配置は廃止。ステージ間の資源は在庫を共有して流れる。ただし精錬・加工・組立の設備の成果物は、
+    ///   受け取るかベルトで運ぶまで、そのマスの収取場所に貯まる (第3弾。Collection / Belts)
     /// </summary>
     public static class Board
     {
@@ -248,9 +249,10 @@ namespace WakuseiKojocho.Core
             }
         }
 
-        /// <summary>そのマスに置くときの代金 (設計図の無料枠があれば 0)。</summary>
+        /// <summary>そのマスに置くときの代金 (設計図の無料枠があれば 0。ベルトは無料枠を使わず一律の価格)。</summary>
         public static double Cost(GameState s, int cell, FacilityKind kind)
         {
+            if (kind == FacilityKind.Belt) return Belts.BeltCost;
             var recipe = DefaultRecipe(s, cell, kind);
             return s.FreePlacements > 0 ? 0 : FactorySim.FacilityCost(kind, recipe, FactorySim.CountOwned(s, kind, recipe));
         }
@@ -258,6 +260,14 @@ namespace WakuseiKojocho.Core
         /// <summary>そのマスに置けるか (代金は見ない)。</summary>
         public static PlaceResult Check(GameState s, int cell, FacilityKind kind)
         {
+            if (kind == FacilityKind.Belt)
+            {
+                // ベルト (第3弾): 精錬・加工・組立のステージの空きマスに。ベルト輸送の解放が要る
+                if (!Belts.AllowedOn(Board.StageOf(cell)) || !Board.InBounds(s, cell)) return PlaceResult.WrongCell;
+                if (s.Facilities.ContainsKey(cell)) return PlaceResult.Occupied;
+                if (!s.BeltTransport) return PlaceResult.Locked;
+                return PlaceResult.Placed;
+            }
             var stage = Board.StageFor(kind);
             if (stage == null || Board.StageOf(cell) != stage.Value || !Board.InBounds(s, cell)) return PlaceResult.WrongCell;
             if (cell == Board.PortCell) return PlaceResult.Occupied;
@@ -273,7 +283,7 @@ namespace WakuseiKojocho.Core
             cost = 0;
             var check = Check(s, cell, kind);
             if (check != PlaceResult.Placed) return check;
-            bool useFree = s.FreePlacements > 0;
+            bool useFree = s.FreePlacements > 0 && kind != FacilityKind.Belt;
             cost = Cost(s, cell, kind);
             if (s.Credits < cost) return PlaceResult.NoCredits;
             s.Credits -= cost;

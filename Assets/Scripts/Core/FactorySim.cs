@@ -230,6 +230,18 @@ namespace WakuseiKojocho.Core
             if (dt <= 0) return 0;
             double boost = GlobalBoost(s);
             var delta = new Dictionary<ResourceId, double>(); // この tick の在庫増減 (レート表示用)
+            // 収取場所 (第3弾): ベルトで搬出口につながった設備は在庫に直接入れる。つながったときに貯まっていた分も流す
+            var connected = Belts.ConnectedFacilities(s);
+            foreach (int cell in connected)
+            {
+                var cf = s.Facilities[cell];
+                if (cf.Stock > 0 && cf.Recipe.HasValue)
+                {
+                    s.Add(cf.Recipe.Value, cf.Stock);
+                    delta[cf.Recipe.Value] = (delta.TryGetValue(cf.Recipe.Value, out var dc) ? dc : 0) + cf.Stock;
+                    cf.Stock = 0;
+                }
+            }
 
             // 稼働診断のリセット: まず全設備を「止まっている」側に倒し、動けた設備だけ回復させる
             foreach (var kv in s.Facilities)
@@ -269,6 +281,8 @@ namespace WakuseiKojocho.Core
             // 1パス目: 希望サイクル数と、資源ごとの総需要を出す
             var wants = new Dictionary<int, double>();
             var baseWants = new Dictionary<int, double>(); // 手伝い抜きの希望量 (表示用稼働率の分母)
+            var stocked = new HashSet<int>(); // 収取場所に貯める設備 (ベルトでつながっていない精錬・加工・組立)
+            var startedFull = new HashSet<int>(); // この tick の始めに収取場所が満杯だった設備
             var demand = new Dictionary<ResourceId, double>();
             double offlineBase = FrontierTree.OfflineBaseEfficiency(s);
             double offlineMaintained = FrontierTree.MaintainedEfficiency(s);
@@ -283,6 +297,14 @@ namespace WakuseiKojocho.Core
                     * eff * dt;
                 baseWants[kv.Key] = baseWant;
                 double want = baseWant * HelpMultiplier(s, f);
+                if (Collection.UsesStock(f.Kind) && !connected.Contains(kv.Key))
+                {
+                    // 収取場所の空きの分しか作らない (満杯なら止まり、材料も取らない)
+                    stocked.Add(kv.Key);
+                    double room = Math.Max(0, Collection.Cap(f) - f.Stock);
+                    if (room <= 1e-9) startedFull.Add(kv.Key);
+                    want = Math.Min(want, room / def.OutputCount);
+                }
                 wants[kv.Key] = want;
                 foreach (var input in def.Recipe)
                 {
@@ -319,6 +341,8 @@ namespace WakuseiKojocho.Core
                 double instant = baseWant > 0 ? Math.Min(1.0, cycles / baseWant) : 1.0;
                 f.Utilization = dt <= 1.0 ? f.Utilization * 0.7 + instant * 0.3 : instant;
                 if (instant >= 0.999) { f.Stall = StallReason.None; f.MissingInput = null; }
+                else if (startedFull.Contains(kv.Key) || (stocked.Contains(kv.Key) && binding == null))
+                { f.Stall = StallReason.StockFull; f.MissingInput = null; } // 収取場所が満杯 (材料は足りている)
                 else { f.Stall = StallReason.InputShortage; f.MissingInput = binding; }
                 if (cycles <= 0) continue;
                 foreach (var input in def.Recipe)
@@ -328,8 +352,15 @@ namespace WakuseiKojocho.Core
                     delta[input.Key] = (delta.TryGetValue(input.Key, out var d0) ? d0 : 0) - used;
                 }
                 double produced = def.OutputCount * cycles;
-                s.Add(def.Id, produced);
-                delta[def.Id] = (delta.TryGetValue(def.Id, out var d1) ? d1 : 0) + produced;
+                if (stocked.Contains(kv.Key))
+                {
+                    f.Stock = Math.Min(Collection.Cap(f), f.Stock + produced); // 受け取るまで在庫には入らない
+                }
+                else
+                {
+                    s.Add(def.Id, produced);
+                    delta[def.Id] = (delta.TryGetValue(def.Id, out var d1) ? d1 : 0) + produced;
+                }
                 if (producedSink != null)
                     producedSink[def.Id] = (producedSink.TryGetValue(def.Id, out var p0) ? p0 : 0) + produced;
                 if (def.Tier == ResourceTier.Part) s.TotalPartsProduced += produced;
@@ -615,6 +646,7 @@ namespace WakuseiKojocho.Core
             s.TotalShippedProducts = 0;
             s.MilestonesDone.Clear(); // 中間目標は次の惑星の目標に切り替わる
             s.PortLevel = 0;
+            s.BeltTransport = false; // ベルト輸送の解放は惑星ごと (鉱石の解放・ポートの強化と同じ)
             s.FreePlacements = FrontierTree.FreePlacements(s); // 開拓ツリー「設計図の持ち越し」
             PlanetSetup.InitNewGame(s);
             return gain;

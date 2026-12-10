@@ -35,11 +35,13 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         /// <summary>
-        /// 設備を種類ごとのステージに順に並べる (各ステージで左上から 8 列ずつ)。
-        /// フェーズ2で隣接ボーナスとベルトが無くなったので、並べ方は結果に影響しない。
-        /// 戻り値は置いた順のセル番号。
+        /// 設備を種類ごとのステージに順に並べる (各ステージで左上から 8 列ずつ)。戻り値は置いた順のセル番号。
+        /// connect = true (既定) なら、精錬・加工・組立の設備は1行おきに置き、間の行にベルトを敷いてつなぐ
+        /// (ベルトの行は左端 = 外周に届くので、全部の設備の成果物が在庫に直接入る。第3弾より前と同じ動き)。
+        /// connect = false なら詰めて並べ、成果物は各マスの収取場所に貯まる。
+        /// 置く数が多いとステージ (8×8) の外の行まで使う (Tick はマスの範囲を見ないので、テストではそのまま使える)。
         /// </summary>
-        public static List<int> Comb(GameState s, IList<(FacilityKind kind, ResourceId recipe, int level)> facilities)
+        public static List<int> Comb(GameState s, IList<(FacilityKind kind, ResourceId recipe, int level)> facilities, bool connect = true)
         {
             var next = new Dictionary<Stage, int>();
             var cells = new List<int>();
@@ -48,12 +50,32 @@ namespace WakuseiKojocho.Core.Tests
                 var stage = Board.StageFor(kind).Value;
                 next.TryGetValue(stage, out int i);
                 next[stage] = i + 1;
-                // 採掘場は中央 (ポート) を避けて左上から
                 int x = i % Board.StageSize, y = i / Board.StageSize;
+                if (connect && Collection.UsesStock(kind))
+                {
+                    y *= 2;
+                    LayBeltRow(s, stage, y + 1);
+                }
                 cells.Add(Place(s, x, y, kind, recipe, level));
             }
             return cells;
         }
+
+        /// <summary>ステージの y 行にベルトを1行敷く (左端が外周なので搬出口につながる)。</summary>
+        public static void LayBeltRow(GameState s, Stage stage, int y)
+        {
+            for (int x = 0; x < Board.StageSize; x++)
+            {
+                int cell = Board.Cell(stage, x, y);
+                if (!s.Facilities.ContainsKey(cell)) s.Facilities[cell] = new PlacedFacility { Kind = FacilityKind.Belt };
+            }
+        }
+
+        /// <summary>
+        /// (x, y) の設備をベルトでつなぐ: すぐ下の行 (y+1) にベルトを1行敷く。
+        /// その行の設備の成果物は在庫に直接入る (第3弾より前と同じ動き)。
+        /// </summary>
+        public static void ConnectRow(GameState s, Stage stage, int y) => LayBeltRow(s, stage, y + 1);
 
         /// <summary>採掘機1基だけの最小ライン (ポートは固定)。採掘機のセルを返す。</summary>
         public static int PortAndMiner(GameState s, ResourceId raw = ResourceId.IronOre)

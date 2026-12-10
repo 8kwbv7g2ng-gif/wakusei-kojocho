@@ -33,10 +33,14 @@ namespace WakuseiKojocho.Core
     ///      セル番号がステージ付きになった。版8以前は MigrateBoardFromLegacy で配置ごと移す
     ///      (採掘機は同じ鉱石の新しい鉱脈へ、ほかの設備は各ステージへ。移せない分とベルトは全額返金、2基目以降のポートはポート強化に)。
     ///      チュートリアルの「ベルトで繋ぐ」は「鉱石を解放する」に置き換える
+    ///  10: 収取場所とベルト輸送 (第3弾): 設備ごとの収取場所の在庫 (FacilityEntry.stock) とベルト輸送の解放 (beltTransport) を追加。
+    ///      ベルトの配置は設備と同じ欄 (kind = Belt) に入る。版9以前は収取場所が空・ベルト無しで読む。
+    ///      ただし組立機を解放済み (部品 500 個以上) のセーブはベルト輸送を解放済みにする
+    ///      (途中の惑星で、それまで自動で流れていたラインが受け取り待ちで止まるので、すぐにベルトを置けるように)
     /// </summary>
     public static partial class SaveFormat
     {
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
 
         /// <summary>
         /// 読み込んだ直後の GameState を現行の版に合わせる。戻り値は移行後の版 (= CurrentVersion)。
@@ -44,6 +48,7 @@ namespace WakuseiKojocho.Core
         /// 版6より前 (と、確定値の欠けたセーブ): 船の必要数を現行の式で確定する。
         /// 版7より前: このデータの通算 (脱出した回数・製品の出荷の通算・ゲージの発動回数) を分かる範囲で埋める。
         /// 版9より前: 盤面をステージ別・解放制に作り直す (MigrateBoardFromLegacy)。
+        /// 版10より前: 組立機を解放済みならベルト輸送を解放済みにする。
         /// 新しい版 (CurrentVersion より大きい) のセーブはそのまま読む (知らない項目は失われうる)。
         /// </summary>
         public static int Migrate(GameState s, int savedVersion)
@@ -71,6 +76,7 @@ namespace WakuseiKojocho.Core
                 // 旧「グリッドを6×6に拡張」は「鉱石の解放」に置き換わった。達成済みなら引き継ぐ (報酬は二重に出さない)
                 if (s.MilestonesDone.Remove("grid_6")) s.MilestonesDone.Add(Milestones.OresUnlock);
             }
+            if (savedVersion < 10 && s.TotalPartsProduced >= Belts.RequiredParts) s.BeltTransport = true;
             return CurrentVersion;
         }
 

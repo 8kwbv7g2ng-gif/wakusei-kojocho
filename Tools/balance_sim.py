@@ -114,6 +114,8 @@ class State:
         self.veins = ["IronOre"] * FIRST_VEINS  # 惑星0の初期鉱脈
         self.mined_veins = set()
         self.port_lv = 0  # 出荷ポート強化 (ポートは中央に1つ固定)
+        self.belts = False  # ベルト輸送を解放したか (惑星ごと)
+        self.belts_at = None  # 解放した時刻 (秒。集計用)
         self.tap_lv = 0
         self.multi_lv = 0
         self.total_taps = 0
@@ -196,6 +198,33 @@ def tap_power_cost(lv):
 
 ADJ_FACTOR = 1.0  # フェーズ2で隣接ボーナスは廃止 (平均の +25% は RATE に織り込み済み)
 
+# ---- 収取場所 (第3弾: Collection.cs / Belts.cs のミラー) ----
+# 精錬・加工・組立の設備は、作った物をマスの収取場所 (f["stock"]) に貯める。上限 (stock_cap) で止まる。
+# ベルト輸送を解放してベルトでつないだ設備は、従来どおり在庫に直接入る (シムでは解放後は全部つないだとみなす)。
+STOCK_ON = True             # False で第3弾より前 (全部が在庫に直接入る) と比べる
+STOCK_CAP_SECONDS = 1800.0  # 上限 = Lv1 の素の生産レート x この秒数 x Lv (Collection.CapSeconds)
+STOCK_MIN_CAP = 10.0        # 上限の最小値 (Collection.MinCap)
+BELT_UNLOCK_COST = 20000.0  # ベルト輸送の解放 (Belts.UnlockCost)
+BELT_REQUIRES_PARTS = 500.0  # 解放の条件: 部品の累計生産数 (Belts.RequiredParts。組立機の解放と同じ)
+BELT_COST = 30.0            # ベルト1マス (Belts.BeltCost)。シムでは設備1基につき1マス置くとみなす
+COLLECT_EVERY = 60.0        # セッション中に受け取る間隔 (秒)。プレイヤーが画面を見てタップする頻度
+STOCK_KINDS = ("Smelter", "Processor", "Assembler")
+
+def stock_cap(f):
+    tier, _p, _r, out = R[f["recipe"]]
+    return max(STOCK_MIN_CAP, math.ceil(out * RATE[tier] * f["level"] * STOCK_CAP_SECONDS))
+
+def uses_stock(s, f):
+    return STOCK_ON and f["kind"] in STOCK_KINDS and not s.belts
+
+def collect_all(s):
+    """全部の収取場所を受け取る (セッション中にプレイヤーがマスをタップする)。"""
+    for f in s.facilities:
+        st = f.get("stock", 0.0)
+        if st > 0:
+            s.inv[f["recipe"]] += st
+            f["stock"] = 0.0
+
 def produce(s, dt):
     """FactorySim.Tick の生産部分 (需要比例配分)。dt は効率適用済みの秒数。"""
     producers = [f for f in s.facilities if f["recipe"]]
@@ -209,6 +238,9 @@ def produce(s, dt):
         mod = PLANET_MOD.get(s.planet, {}).get(f["kind"], 1.0)
         pr = (1 + 0.25 * s.tree.get("product_rate", 0)) if tier == "Product" else 1.0
         want = RATE[tier] * f["level"] * ADJ_FACTOR * mod * pr * dt
+        if uses_stock(s, f):
+            # 収取場所の空きの分しか作らない (満杯なら止まる。材料も取らない)
+            want = min(want, max(0.0, stock_cap(f) - f.get("stock", 0.0)) / R[f["recipe"]][3])
         wants[i] = want
         for inp, n in recipe.items():
             demand[inp] = demand.get(inp, 0.0) + n * want
@@ -224,7 +256,10 @@ def produce(s, dt):
         for inp, n in recipe.items():
             s.inv[inp] -= n * cycles
         made = out * cycles
-        s.inv[f["recipe"]] += made
+        if uses_stock(s, f):
+            f["stock"] = f.get("stock", 0.0) + made
+        else:
+            s.inv[f["recipe"]] += made
         if tier == "Raw":
             s.auto_raw += made
         if tier == "Part":
@@ -349,6 +384,8 @@ def add_facility(s, rid):
     s.credits -= cost
     if cost == 0:
         s.free_left -= 1
+    if STOCK_ON and s.belts and kind in STOCK_KINDS:
+        s.credits -= BELT_COST  # 解放後に置く設備にはベルトを1マス足す
     s.facilities.append({"kind": kind, "recipe": rid, "level": start_level(s, kind)})
     s.bought[kind] = s.bought.get(kind, 0) + 1
     return True
@@ -442,6 +479,16 @@ def bot_buy(s):
         if s.credits >= unlock_cost(s.unlocked):
             unlock_next(s)
             return True
+    # 3.5) ベルト輸送の解放 (買えるようになったらすぐ。今ある設備の分のベルトも置く)
+    if STOCK_ON and not s.belts and s.parts_produced >= BELT_REQUIRES_PARTS:
+        n = sum(1 for f in s.facilities if f["kind"] in STOCK_KINDS)
+        need = BELT_UNLOCK_COST + BELT_COST * n
+        if n > 0 and s.credits >= need:
+            s.credits -= need
+            s.belts = True
+            s.belts_at = getattr(s, "clock_t", None)
+            collect_all(s)
+            return True
     # 4) ポート強化 (出荷が詰まっているとき)
     if sum(s.inv[p] for p in SHIP_PARTS) > 20 and s.credits >= port_cost(s.port_lv):
         s.credits -= port_cost(s.port_lv)
@@ -508,6 +555,8 @@ def reset_for_planet(s, planet):
     s.facilities = []
     s.mined_veins = set()
     s.port_lv = 0
+    s.belts = False
+    s.belts_at = None
     s.shipped = {p: 0.0 for p in SHIP_PARTS}
     s.shipped_total = 0.0
     s.credits = 20000.0 if s.tree.get("start_credits") else 0.0
@@ -562,6 +611,9 @@ def run_planet(s, schedule, session_minutes=20, max_days=6.0, start_clock=None):
         if eff > 0:
             produce(s, dt * eff)
             ship(s, dt * eff)
+        s.clock_t = t
+        if in_session and STOCK_ON and (t % COLLECT_EVERY) < dt:
+            collect_all(s)
         if in_session:
             taps = pickaxe_speed(s.tap_lv) * dt
             s.total_taps += taps
@@ -599,7 +651,8 @@ def planet_record(s, planet, t, gain):
             asm[f["recipe"]] = (n + 1, lv + f["level"])
     util = {r: (a[0] / a[1] if a[1] > 0 else 0.0) for r, a in s.util_acc.items() if r in asm}
     return {"planet": planet, "hours": t / 3600, "reach": s.reach_t / 3600, "assemblers": asm, "util": util,
-            "grid": s.unlocked, "facilities": len(s.facilities), "gain": gain}
+            "grid": s.unlocked, "facilities": len(s.facilities), "gain": gain,
+            "belts_h": (s.belts_at / 3600) if s.belts_at is not None else None}
 
 def frontier_gain(s):
     return math.floor(math.sqrt(s.shipped_total) * 2 * (1 + FRONTIER_PLANET_BONUS * s.planet))
@@ -769,9 +822,43 @@ def phase1():
         f = lambda hs: "未達" if None in hs else f"{sum(hs):.1f}h"
         print(f"| {name} | {a:.0f} : {m:.0f} ({a / max(m, 1):.2f}) | {sh[0]:.1f}h | {f(sh)} | {hh[0]:.1f}h | {f(hh)} |")
 
+def stock_compare(planets=4):
+    """第3弾の収取場所: なし (従来) / あり (上限・ベルトの価格の候補) で、脱出の条件を満たすまでの時間を比べる
+    (脱出はセッション単位に丸まって差が見えにくいので、条件を満たした時刻で比べる)。"""
+    global STOCK_ON, STOCK_CAP_SECONDS, BELT_UNLOCK_COST, BELT_REQUIRES_PARTS
+    base = (STOCK_ON, STOCK_CAP_SECONDS, BELT_UNLOCK_COST, BELT_REQUIRES_PARTS)
+    variants = [("従来 (収取なし)", False, STOCK_CAP_SECONDS, BELT_UNLOCK_COST, BELT_REQUIRES_PARTS)]
+    import os
+    caps = [float(x) for x in os.environ.get("CAPS", "1800").split(",")]
+    belts = [float(x) for x in os.environ.get("BELTS", "3000,10000,20000").split(",")]
+    reqs = [float(x) for x in os.environ.get("REQS", "500").split(",")]
+    for cap in caps:
+        for belt in belts:
+            for req in reqs:
+                variants.append((f"上限 {cap / 60:.0f}分・ベルト {belt:.0f} Cr・部品 {req:.0f} 個から", True, cap, belt, req))
+    print("| 案 (条件達成までの時間) | 標準 惑星0 | 標準 0〜%d 合計 | ベルト解放 (標準 惑星0) | ヘビー 惑星0 | ヘビー 0〜%d 合計 |" % (planets - 1, planets - 1))
+    print("|---|---|---|---|---|---|")
+    for name, on, cap, belt, req in variants:
+        STOCK_ON, STOCK_CAP_SECONDS, BELT_UNLOCK_COST, BELT_REQUIRES_PARTS = on, cap, belt, req
+        out = []
+        belt_h = None
+        for kind in SCHEDULES:
+            recs = []
+            hs = run_campaign(kind, planets, quiet=True, records=recs, reach=True)
+            if kind == "standard" and recs:
+                belt_h = recs[0]["belts_h"]
+            out.append(hs)
+        f = lambda hs: "未達" if None in hs else f"{sum(hs):.1f}h"
+        g = lambda hs: "未達" if not hs or hs[0] is None else f"{hs[0]:.1f}h"
+        bh = "-" if belt_h is None else f"{belt_h:.1f}h"
+        print(f"| {name} | {g(out[0])} | {f(out[0])} | {bh} | {g(out[1])} | {f(out[1])} |")
+    STOCK_ON, STOCK_CAP_SECONDS, BELT_UNLOCK_COST, BELT_REQUIRES_PARTS = base
+
 if __name__ == "__main__":
     import sys
-    if "--phase1" in sys.argv:
+    if "--stock" in sys.argv:
+        stock_compare()
+    elif "--phase1" in sys.argv:
         phase1()
     elif "--compare" in sys.argv:
         compare()

@@ -7,8 +7,10 @@ balance_sim.py の produce / ship を、決まった設備構成・決まった 
 同じ設備構成を各工程のステージに並べて
 FactorySim.Tick を同じ回数回し、在庫・出荷数・クレジットを比べる。
 
-- フェーズ2で隣接ボーナス・ベルト・ポートの配置は廃止された (並べ方は結果に影響しない)。
-  ポートは中央に固定で、港の強化 0 (0.5個/秒) で比べる。
+- フェーズ2で隣接ボーナス・ポートの配置は廃止された。ポートは中央に固定で、港の強化 0 (0.5個/秒) で比べる。
+- 第3弾の収取場所: "belts": True のシナリオは、精錬・加工・組立の設備がすべてベルトでつながった状態 (成果物は在庫に直接入る)。
+  C# 側は TestWorld.Comb(connect: true) で設備の行の間にベルトの行を敷く。
+  "belts": False のシナリオは、成果物がマスの収取場所に貯まり、上限で止まる状態 (受け取らない)。
 - 使い方: python3 Tools/parity_scenario.py > Tests/WakuseiKojocho.Core.Tests/Fixtures/parity_expected.json
   CI はテストの前にこのスクリプトで fixture を作り直すので、balance_sim.py と C# がずれると落ちる。
 """
@@ -98,17 +100,29 @@ EXCLUSIVE_LINE = [
 ]
 
 SCENARIOS = [
-    {"name": "planet0_hull_line", "planet": 0, "dt": 1.0, "steps": 3600, "facilities": LINE},
-    {"name": "planet1_modifiers", "planet": 1, "dt": 1.0, "steps": 3600, "facilities": LINE},
-    {"name": "planet0_coarse_steps", "planet": 0, "dt": 60.0, "steps": 60, "facilities": LINE},
-    {"name": "planet0_rocket_assembler_bound", "planet": 0, "dt": 1.0, "steps": 7200, "facilities": ROCKET_LINE},
-    {"name": "planet3_exclusive_parts", "planet": 3, "dt": 1.0, "steps": 7200, "facilities": EXCLUSIVE_LINE},
+    {"name": "planet0_hull_line", "planet": 0, "dt": 1.0, "steps": 3600, "facilities": LINE, "belts": True},
+    {"name": "planet1_modifiers", "planet": 1, "dt": 1.0, "steps": 3600, "facilities": LINE, "belts": True},
+    {"name": "planet0_coarse_steps", "planet": 0, "dt": 60.0, "steps": 60, "facilities": LINE, "belts": True},
+    {"name": "planet0_rocket_assembler_bound", "planet": 0, "dt": 1.0, "steps": 7200, "facilities": ROCKET_LINE, "belts": True},
+    {"name": "planet3_exclusive_parts", "planet": 3, "dt": 1.0, "steps": 7200, "facilities": EXCLUSIVE_LINE, "belts": True},
+    # 収取場所に貯まり、上限で止まる (受け取らない)。精錬炉は 30 分で満杯になり、下流は在庫の分だけ動く
+    {"name": "planet0_stock_fills_and_stops", "planet": 0, "dt": 1.0, "steps": 3600, "facilities": LINE, "belts": False},
+    {"name": "planet0_stock_coarse_steps", "planet": 0, "dt": 600.0, "steps": 6, "facilities": LINE, "belts": False},
 ]
+
+
+def stock_by_recipe(s):
+    out = {}
+    for f in s.facilities:
+        if f.get("stock", 0.0) > 0:
+            out[f["recipe"]] = out.get(f["recipe"], 0.0) + f["stock"]
+    return out
 
 
 def run(sc):
     s = bs.State()
     s.planet = sc["planet"]
+    s.belts = sc["belts"]
     for kind, recipe, level in sc["facilities"]:
         s.facilities.append({"kind": kind, "recipe": recipe, "level": level})
     for _ in range(sc["steps"]):
@@ -119,6 +133,7 @@ def run(sc):
         "planet": sc["planet"],
         "dt": sc["dt"],
         "steps": sc["steps"],
+        "belts": sc["belts"],
         "facilities": [{"kind": k, "recipe": r, "level": lv} for k, r, lv in sc["facilities"]],
         "expected": {
             "inventory": {k: v for k, v in s.inv.items() if abs(v) > 0},
@@ -129,6 +144,7 @@ def run(sc):
             "shipped_heat_rocket": s.shipped["HeatRocketPart"],
             "shipped_total": s.shipped_total,
             "parts_produced": s.parts_produced,
+            "stock": stock_by_recipe(s),
         },
     }
 

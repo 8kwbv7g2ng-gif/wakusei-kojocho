@@ -161,7 +161,9 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(PlaceResult.WrongCell, Placement.Check(s, empty, FacilityKind.Miner));
             Assert.Equal(PlaceResult.Occupied, Placement.Check(s, Board.PortCell, FacilityKind.Miner));
             Assert.Equal(PlaceResult.Locked, Placement.Check(s, Board.Cell(Stage.Assembly, 0, 0), FacilityKind.Assembler));
-            Assert.Equal(PlaceResult.WrongCell, Placement.Check(s, Board.Cell(Stage.Smelting, 0, 0), FacilityKind.Belt));
+            // ベルト (第3弾): 採掘場には置けない。精錬などのステージはベルト輸送の解放まで置けない
+            Assert.Equal(PlaceResult.WrongCell, Placement.Check(s, Board.Cell(Stage.Mining, Board.Center - 1, Board.Center), FacilityKind.Belt));
+            Assert.Equal(PlaceResult.Locked, Placement.Check(s, Board.Cell(Stage.Smelting, 0, 0), FacilityKind.Belt));
             Assert.Equal(PlaceResult.WrongCell, Placement.Check(s, Board.Cell(Stage.Smelting, 0, 0), FacilityKind.Port));
         }
 

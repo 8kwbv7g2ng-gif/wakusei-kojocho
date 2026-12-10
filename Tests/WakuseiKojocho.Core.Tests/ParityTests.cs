@@ -45,7 +45,8 @@ namespace WakuseiKojocho.Core.Tests
                 list.Add((Enum.Parse<FacilityKind>(f.GetProperty("kind").GetString()),
                           Enum.Parse<ResourceId>(f.GetProperty("recipe").GetString()),
                           f.GetProperty("level").GetInt32()));
-            TestWorld.Comb(s, list);
+            bool belts = sc.GetProperty("belts").GetBoolean();
+            TestWorld.Comb(s, list, connect: belts);
 
             double dt = sc.GetProperty("dt").GetDouble();
             int steps = sc.GetProperty("steps").GetInt32();
@@ -68,6 +69,16 @@ namespace WakuseiKojocho.Core.Tests
             AssertClose(exp.GetProperty("shipped_total").GetDouble(), s.TotalShippedProducts, $"{name}: shipped total");
             AssertClose(exp.GetProperty("credits").GetDouble(), s.Credits, $"{name}: credits");
             AssertClose(exp.GetProperty("parts_produced").GetDouble(), s.TotalPartsProduced, $"{name}: parts produced");
+            // 収取場所に貯まっている数 (レシピごとの合計)
+            var expectedStock = new Dictionary<ResourceId, double>();
+            foreach (var kv in exp.GetProperty("stock").EnumerateObject())
+                expectedStock[Enum.Parse<ResourceId>(kv.Name)] = kv.Value.GetDouble();
+            var stock = new Dictionary<ResourceId, double>();
+            foreach (var kv in s.Facilities)
+                if (kv.Value.Recipe.HasValue && kv.Value.Stock > 0)
+                    stock[kv.Value.Recipe.Value] = (stock.TryGetValue(kv.Value.Recipe.Value, out var st) ? st : 0) + kv.Value.Stock;
+            foreach (ResourceId id in Enum.GetValues(typeof(ResourceId)))
+                AssertClose(expectedStock.TryGetValue(id, out var es) ? es : 0, stock.TryGetValue(id, out var cs) ? cs : 0, $"{name}: stock {id}");
         }
 
         private static void AssertClose(double expected, double actual, string what)
