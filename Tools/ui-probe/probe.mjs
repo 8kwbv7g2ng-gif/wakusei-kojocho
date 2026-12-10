@@ -28,6 +28,8 @@ const VIEWS = [
   { name: 'pc-1280x800', width: 1280, height: 800, dpr: 1, touch: false },
   { name: 'phone-19.5x9-844x390@3', width: 844, height: 390, dpr: 3, touch: true, ua: IPHONE_UA },
   { name: 'phone-21x9-960x411@2', width: 960, height: 411, dpr: 2, touch: true, ua: ANDROID_UA },
+  // 比べる用: スマホの UI の倍率 (GameUI.UiScale) を 1 に戻した 21:9
+  { name: 'phone-21x9-960x411@2-scale1', width: 960, height: 411, dpr: 2, touch: true, ua: ANDROID_UA, query: '&uiscale=1' },
   { name: 'phone-16x9-732x412@2', width: 732, height: 412, dpr: 2, touch: true, ua: ANDROID_UA },
   { name: 'tablet-1180x820@2', width: 1180, height: 820, dpr: 2, touch: true, ua: IPAD_UA },
 ];
@@ -83,9 +85,31 @@ async function shot(page, view, label) {
   }
 }
 
+const cdpSessions = new WeakMap();
+async function cdpFor(page) {
+  if (!cdpSessions.has(page)) cdpSessions.set(page, await page.context().newCDPSession(page));
+  return cdpSessions.get(page);
+}
+
+/**
+ * 1回タップする。押してから離すまで、ゲームのフレームが 2 つ進むのを待つ (実機の指は数フレーム触れている)。
+ * CI のソフト描画では 1 フレームが 0.2〜1.5 秒かかり、押す・離すが同じフレームに入るとタップが落ちるため。
+ */
 async function tap(page, view, p) {
-  if (view.touch) await page.touchscreen.tap(p.x, p.y);
-  else await page.mouse.click(p.x, p.y);
+  const f0 = (await probeState(page)).frame;
+  const twoFrames = () => page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.frame >= n + 2, f0, { timeout: 8000, polling: 20 }).catch(() => {});
+  if (view.touch) {
+    const cdp = await cdpFor(page);
+    const pt = { x: p.x, y: p.y, id: 1, radiusX: 4, radiusY: 4, force: 1 };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
+    await twoFrames();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await twoFrames();
+    await page.mouse.up();
+  }
 }
 
 /** 1回タップして、ゲームが受けたタップ (無ければ cell: null) と、ゲームが見た指の位置・ステージを返す。 */
@@ -96,7 +120,7 @@ async function tapAndRead(page, view, p) {
     await page.waitForFunction((n) => window.__wkProbe && window.__wkProbe.taps > n, before.taps, { timeout: 4000, polling: 30 });
   } catch {
     const now = await probeState(page);
-    return { cell: null, stage: now.stage, switches: now.stageSwitches - before.stageSwitches, lastSwitch: now.lastSwitch, dt: now.dt };
+    return { cell: null, stage: now.stage, switches: now.stageSwitches - before.stageSwitches, lastSwitch: now.lastSwitch, dt: now.dt, cols: now.cols };
   }
   const after = await probeState(page);
   return { cell: after.lastTap, pointer: after.lastPointer, tapStage: after.lastTapStage, stage: after.stage,
@@ -134,6 +158,10 @@ function measureLayout(f, rect) {
     offscreenButtons: buttons.filter((b) => b.off).map((b) => b.n),
     coveredButtons: buttons.filter((b) => b.covered && !b.off).map((b) => `${b.n}<-${b.covered}`),
     minTextCssPx: +minText.toFixed(1),
+    // 小さい文字 (CSS 11px 未満) を小さい順に。何が小さいのかを見るため
+    smallTexts: texts.filter((t) => !t.off && t.px < 11).sort((x, y) => x.px - y.px).slice(0, 14).map((t) => `${t.t}(${t.px.toFixed(1)})`),
+    textsUnder11: texts.filter((t) => !t.off && t.px < 11).length,
+    texts: texts.filter((t) => !t.off).length,
     overflowingTexts: texts.filter((t) => t.over).map((t) => t.t),
     offscreenTexts: texts.filter((t) => t.off).map((t) => t.t),
   };
@@ -162,14 +190,28 @@ async function touchCheck(page, view, label) {
   for (let i = 0; i < hittable.length && pick.length < 8; i += step) pick.push(hittable[i]);
   let ok = 0, wrong = 0, none = 0;
   const wrongList = [];
+  // 外れたタップが別の部品を押して画面が変わったら (名前の入力・カラムの開閉・ステージ・タイトルに戻る)、記録して元に戻す。
+  // 戻さないと、後のタップが全部ずれた位置を押して、1回の外れが何十回にも数えられる
+  const s0 = await probeState(page);
+  const incidents = [];
+  const restore = async () => {
+    const st = await probeState(page);
+    if (!st.inGame) { incidents.push('title'); return false; }
+    if (st.namePanel) { incidents.push('name-panel'); await cmd(page, 'closename', 3); }
+    if (st.cols !== s0.cols) { incidents.push('columns ' + st.cols); await cmd(page, 'collapse:none', 4); }
+    if (st.stage !== s0.stage) { incidents.push('stage ' + st.stage); await cmd(page, 'stage:' + s0.stage, 4); }
+    return true;
+  };
   const pointerErr = []; // ゲームが見た指の位置と、押した位置の差 (Unity の画面 px)
   const details = [];
-  for (let i = 0; i < pick.length; i++) {
+  let aborted = false;
+  for (let i = 0; i < pick.length && !aborted; i++) {
     const c = pick[i];
     const cx = (c.r[0] + c.r[2]) / 2, cy = (c.r[1] + c.r[3]) / 2;
     const hw = (c.r[2] - c.r[0]) * 0.4, hh = (c.r[3] - c.r[1]) * 0.4;
+    // 端の4点は見える窓の中にある点だけ (窓の外はカラム・タブの下なので、マスでなく上の部品が反応するのが正しい)
     const pts = [[cx, cy]];
-    if (i < 3) pts.push([cx - hw, cy], [cx + hw, cy], [cx, cy - hh], [cx, cy + hh]);
+    if (i < 3) for (const q of [[cx - hw, cy], [cx + hw, cy], [cx, cy - hh], [cx, cy + hh]]) if (inside(focus, q[0], q[1])) pts.push(q);
     for (const [x, y] of pts) {
       const r = await tapAndRead(page, view, toCss(rect, sc, x, y));
       if (r.pointer) pointerErr.push([+(r.pointer[0] - x).toFixed(1), +(r.pointer[1] - y).toFixed(1)]);
@@ -183,6 +225,7 @@ async function touchCheck(page, view, label) {
           const now = g.cells.find((q) => q.c === c.c);
           details.push({ target: c.c, at: [+x.toFixed(1), +y.toFixed(1)], got: r, was: c.r, now: now ? now.r : null, nowHit: now ? now.hit : null, zoomNow: g.zoom });
         }
+        if (!(await restore())) { aborted = true; break; }
       }
     }
   }
@@ -192,13 +235,14 @@ async function touchCheck(page, view, label) {
     const cx = (c.r[0] + c.r[2]) / 2, cy = (c.r[1] + c.r[3]) / 2;
     const r = await tapAndRead(page, view, toCss(rect, sc, cx, cy));
     if (r.cell !== null) blockedTapCell++;
+    if (!(await restore())) break;
   }
   const r = {
     view: view.name, label, zoom: f.zoom, zoomRange: f.zoomRange,
     cellCssPx: +cellCss.toFixed(1), visibleCells: cells.length, hittable: hittable.length,
     blockedInsideWindow: blockedIn.length, blockedOutsideWindow: blocked.length - blockedIn.length, blockers,
     hittableOutsideWindow: hittableOut.length, faded,
-    taps: ok + wrong + none, ok, wrong, none, wrongList, blockedTapCell,
+    taps: ok + wrong + none, ok, wrong, none, wrongList, blockedTapCell, incidents,
     pointerErrMax: pointerErr.length ? Math.max(...pointerErr.map((e) => Math.hypot(e[0], e[1]))).toFixed(1) : null,
     pointerErr: pointerErr.slice(0, 8), details,
   };
@@ -250,7 +294,7 @@ async function runView(browser, view) {
   const out = { view: view.name, errors, touch: [], layout: {} };
   try {
     const t0 = Date.now();
-    await page.goto(BASE + '?touchprobe=1', { waitUntil: 'load', timeout: 180000 });
+    await page.goto(BASE + '?touchprobe=1' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     await page.waitForFunction(() => !!window.__wkProbe, null, { timeout: 240000, polling: 200 });
     out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
     await sleep(1500);
@@ -331,13 +375,13 @@ fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2
 
 // Summary (表)
 const lines = ['### 画面とタッチの確かめ (ui-probe)', ''];
-lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 | 窓の中で押せないマス | 窓の外で押せるマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
+lines.push('| 端末 | 起動 s | 名前の初期値 | タップ 正/誤/無反応 (別の部品が反応) | 窓の中で押せないマス | 窓の外で押せるマス | ピンチ後の勝手なタップ | 最小ボタン高 (CSS px) | 最小文字 (CSS px) | はみ出し/重なり |');
 lines.push('|---|---:|---|---|---:|---:|---|---:|---:|---|');
 for (const r of results) {
-  const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0 });
+  const t = r.touch.reduce((a, x) => ({ ok: a.ok + x.ok, wrong: a.wrong + x.wrong, none: a.none + x.none, bin: a.bin + x.blockedInsideWindow, hout: a.hout + (x.hittableOutsideWindow ?? 0), inc: a.inc + (x.incidents ? x.incidents.length : 0) }), { ok: 0, wrong: 0, none: 0, bin: 0, hout: 0, inc: 0 });
   const lay = r.layout['mining-tutorial'] || {};
   const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length}`).join('<br>');
-  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
+  lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} (${t.inc}) | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
 }
 const md = lines.join('\n') + '\n';
 log(md);

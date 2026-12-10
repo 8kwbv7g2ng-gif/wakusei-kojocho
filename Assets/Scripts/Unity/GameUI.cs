@@ -517,6 +517,33 @@ namespace WakuseiKojocho.UnitySide
 #endif
         }
 
+        /// <summary>
+        /// スマホ・タブレット (モバイルのブラウザ) で UI 全体を大きくする倍率 (UI 修正 第3弾)。
+        /// 横向きのスマホは CSS で幅 730〜960px しかなく、基準の 1920 幅のままだと 0.4〜0.5 倍に縮んで文字が 8px 前後になる。
+        /// 倍率を上げるほどフィールドの見える窓 (縦) が狭くなるので、文字・ボタンを読める・押せる大きさにする最小限にとどめる。
+        /// </summary>
+        private const float MobileUiScale = 1.15f;
+
+        private static float UiScale()
+        {
+            float k = Application.isMobilePlatform ? MobileUiScale : 1f;
+            // 確かめ用 (URL に touchprobe=1 があるときだけ): uiscale=1.0 などで倍率を上書きして前後を比べる
+            string url = Application.absoluteURL ?? "";
+            if (url.IndexOf("touchprobe=1", StringComparison.Ordinal) >= 0)
+            {
+                int i = url.IndexOf("uiscale=", StringComparison.Ordinal);
+                if (i >= 0)
+                {
+                    int j = i + "uiscale=".Length, e = j;
+                    while (e < url.Length && (char.IsDigit(url[e]) || url[e] == '.')) e++;
+                    if (float.TryParse(url.Substring(j, e - j), System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0.5f && v <= 2f)
+                        k = v;
+                }
+            }
+            return k;
+        }
+
         /// <summary>UI を載せる Canvas (シーンに無ければ作る)。</summary>
         private Canvas FindOrCreateCanvas()
         {
@@ -527,7 +554,9 @@ namespace WakuseiKojocho.UnitySide
                 canvas = cgo.AddComponent<Canvas>();
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 cgo.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                ((CanvasScaler)cgo.GetComponent<CanvasScaler>()).referenceResolution = new Vector2(1920, 1080);
+                // スマホ・タブレットでは基準の幅を狭めて、UI 全体を UiScale() 倍に大きくする (UI 修正 第3弾)
+                float k = UiScale();
+                ((CanvasScaler)cgo.GetComponent<CanvasScaler>()).referenceResolution = new Vector2(1920f / k, 1080f / k);
                 cgo.AddComponent<GraphicRaycaster>();
             }
             return canvas;

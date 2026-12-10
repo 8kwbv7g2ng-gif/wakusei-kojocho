@@ -180,6 +180,9 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"stageSwitches\":").Append(_probeStageSwitches);
             sb.Append(",\"lastSwitch\":\"").Append(_probeLastSwitch).Append('"');
             sb.Append(",\"dt\":").Append(F(Time.unscaledDeltaTime));
+            // カラムの開閉 (L/R = たたんでいる)。タップでカラムが閉じて窓が動いたのを見分ける
+            sb.Append(",\"cols\":");
+            Str(sb, (_leftCollapsed ? "L" : "-") + (_rightCollapsed ? "R" : "-"));
             sb.Append(",\"stage\":\"").Append(_stage).Append('"');
             sb.Append(",\"zoom\":").Append(F(_zoom));
             sb.Append(",\"namePanel\":").Append(IsNamePanelOpen() ? "true" : "false");
