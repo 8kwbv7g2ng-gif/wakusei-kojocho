@@ -508,7 +508,7 @@ namespace WakuseiKojocho.UnitySide
                 RefreshSlotPanel();
             }
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.Escape)) OnTitleBackKey();
+            if (!_portraitLocked && Input.GetKeyDown(KeyCode.Escape)) OnTitleBackKey(); // 縦画面の表示中は止める
 #endif
         }
 

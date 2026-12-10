@@ -58,7 +58,8 @@ namespace WakuseiKojocho.UnitySide
         private int _hoverCell = -1; // マウスが乗っているマス (-1 = なし)
 
         private bool IsModalOpen() =>
-            (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf)
+            _portraitLocked // 縦画面の「横画面専用」表示 (GameUI.Portrait.cs)
+            || (_upgradePanel != null && _upgradePanel.activeSelf) || (_reportPanel != null && _reportPanel.activeSelf)
             || IsQuitDialogOpen() || IsOrnamentPanelOpen() || IsSharedPanelOpen() || IsNamePanelOpen();
 
         // ---------------- キー・マウス ----------------
@@ -66,7 +67,7 @@ namespace WakuseiKojocho.UnitySide
         private void HandlePcInput(GameState s)
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.Escape)) OnEscapeKey();
+            if (!_portraitLocked && Input.GetKeyDown(KeyCode.Escape)) OnEscapeKey();
 
             // モーダル (アップグレード画面・不在中レポート) の間はほかの操作を受け付けない
             if (IsModalOpen())
