@@ -49,6 +49,20 @@ namespace WakuseiKojocho.UnitySide
         private Vector2 _dragLast;
         private bool _dragging;
         private float _pinchLast = -1f;
+        // ピンチ (2本指) の操作中か。始まったら指が全部離れるまで (+少し) マスのタップを受けない
+        // (UI 修正 第3弾: 動かさなかった方の指を離したとき、その下のマスがタップされて設置・選択が起きていた)
+        private bool _pinchGesture;
+        private float _pinchBlockUntil;
+        private const float PinchTapBlockSeconds = 0.15f;
+
+        /// <summary>いまはマスのタップを受けないか (ピンチの最中と直後)。</summary>
+        private bool CellTapBlockedByPinch()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.touchCount >= 2) return true;
+#endif
+            return _pinchGesture || Time.unscaledTime < _pinchBlockUntil;
+        }
 
         private Button _pickaxeButton;
         private Image _pickaxeIcon;
@@ -172,7 +186,8 @@ namespace WakuseiKojocho.UnitySide
             _stage = stage;
             _selectedCell = Board.StageOf(_selectedCell) == stage ? _selectedCell : -1;
             _cursorVisible = false;
-            if (_buildMode && Board.StageFor(_paletteKind) != stage)
+            bool keepBelt = _paletteKind == FacilityKind.Belt && Belts.AllowedOn(stage); // ベルトは採掘場以外ならどのステージでも置ける
+            if (_buildMode && !keepBelt && Board.StageFor(_paletteKind) != stage)
             {
                 // 別のステージの設備を選んだままなら、そのステージの設備に持ち替える
                 _paletteKind = Board.KindFor(stage);
@@ -418,6 +433,12 @@ namespace WakuseiKojocho.UnitySide
         private void HandlePinch()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.touchCount >= 2) _pinchGesture = true;
+            else if (Input.touchCount == 0 && _pinchGesture)
+            {
+                _pinchGesture = false;
+                _pinchBlockUntil = Time.unscaledTime + PinchTapBlockSeconds;
+            }
             if (_viewport == null || Input.touchCount < 2 || IsModalOpen())
             {
                 if (_pinchLast > 0f) SaveStageView();
@@ -504,7 +525,7 @@ namespace WakuseiKojocho.UnitySide
             if (cell < 0) return;
             var tap = TapSystem.TapMine(s, s.Veins[cell]);
             PopTap(cell, tap);
-            PlayTapSound(tap);
+            PlaySwingSound(tap, TapSystem.PickaxeLevel(s)); // 振るたびに掘る音 (ドリルになったらドリルの音)
             NotifyOrnamentFound(tap.FoundOrnament, cell: cell);
             PunchPickaxeButton();
         }

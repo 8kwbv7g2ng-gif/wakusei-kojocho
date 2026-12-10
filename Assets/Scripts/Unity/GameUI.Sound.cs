@@ -37,17 +37,19 @@ namespace WakuseiKojocho.UnitySide
         private void OnAnyButtonClicked() => Sound(Sfx.Click);
 
         /// <summary>
-        /// 鉱脈のタップの音。クリティカルは明るい音、それ以外は1種類のタップ音 (コンボ廃止で段の高さ変化はなくした)。
-        /// 星のかけらはキラキラを重ねる。
+        /// ピッケルの1振りの音 (UI 修正 第3弾): 段に合わせた掘る音 (ドリルの段はドリルの音) を毎回鳴らし、
+        /// クリティカルなら明るい音、星のかけらならキラキラを重ねる。連打・押しっぱなしでも割れないよう、
+        /// 同じ音の最小間隔と同時に鳴らす数の上限は SfxGate が守る。
         /// </summary>
-        private void PlayTapSound(TapResult tap)
+        private void PlaySwingSound(TapResult tap, int pickaxeLevel)
         {
-            Sound(TapSoundFor(tap.IsCritical));
+            Sound(SwingSoundFor(pickaxeLevel));
+            if (tap.IsCritical) Sound(Sfx.Critical);
             if (tap.GotStarFragment) Sound(Sfx.Star);
         }
 
-        /// <summary>タップの音の種類 (クリティカル → Critical、それ以外 → Tap)。</summary>
-        internal static Sfx TapSoundFor(bool critical) => critical ? Sfx.Critical : Sfx.Tap;
+        /// <summary>ピッケルの段 → 掘る音 (最終段階のドリルだけドリルの音)。</summary>
+        internal static Sfx SwingSoundFor(int pickaxeLevel) => pickaxeLevel >= TapSystem.PickaxeMaxLevel ? Sfx.Drill : Sfx.Dig;
 
         /// <summary>
         /// 購入ボタンを押した前後の所持 (クレジット・星のかけら・開拓データ) から、買えたか (どれかが減った) を見る。

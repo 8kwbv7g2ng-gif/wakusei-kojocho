@@ -152,6 +152,9 @@ namespace WakuseiKojocho.UnitySide
             public TextMeshProUGUI OrnamentText;
             public GameObject BoostPill;
             public TextMeshProUGUI BoostText;
+            // 収取場所のたまっている数 (精錬・加工・組立のマスだけ。GameUI.Collection.cs)
+            public GameObject StockBadge;
+            public TextMeshProUGUI StockText;
         }
         private readonly Dictionary<ResourceId, TextMeshProUGUI> _resourceLabels = new Dictionary<ResourceId, TextMeshProUGUI>();
 
@@ -187,6 +190,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (bootstrap == null) return;
             SyncScreen();         // タイトル ↔ 本編の切り替え (GameUI.Title.cs)
+            UpdateProbe();        // 確かめ用の窓口 (URL に touchprobe=1 のときだけ。GameUI.Probe.cs)
             var s = State;
             if (s == null)
             {
@@ -218,6 +222,7 @@ namespace WakuseiKojocho.UnitySide
                 else RefreshCellLabels();
                 RefreshStageTabs(s);
                 RefreshPickaxeButton(s);
+                RefreshBeltPalette(s); // ベルト輸送を解放したらパレットに「ベルト」を出す (GameUI.Collection.cs)
                 RefreshCellFxSpeeds(s);
                 CheckRecovery();
                 if (Time.time < _bannerUntil) _infoText.text = _bannerText;
@@ -660,7 +665,9 @@ namespace WakuseiKojocho.UnitySide
             AddPaletteButton(palette.transform, "精錬炉", FacilityKind.Smelter);
             AddPaletteButton(palette.transform, "加工機", FacilityKind.Processor);
             AddPaletteButton(palette.transform, "組立機", FacilityKind.Assembler);
-            // フェーズ2: ポートは中央に固定、ベルトは廃止 (パレットから外した)
+            // フェーズ2: ポートは中央に固定。UI 修正 第3弾: ベルトは「ベルト輸送」を解放してから出す (RefreshBeltPalette)
+            AddPaletteButton(palette.transform, "ベルト", FacilityKind.Belt);
+            _paletteButtons[FacilityKind.Belt].gameObject.SetActive(false);
 
             // 選択中セルの情報 + レシピ切替
             _infoText = MakeText(dock.transform, "", 20);
@@ -905,6 +912,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>パレットで設備を選ぶ (ボタン・数字キー共通)。選んだら建設モードに入る。</summary>
         private void SelectPalette(FacilityKind kind)
         {
+            if (kind == FacilityKind.Belt && (State == null || !State.BeltTransport)) return; // 解放前 (数字キーの 5)
             _paletteKind = kind;
             CancelAttach(silent: true); // 装飾品の装着モードは抜ける
             _buildMode = true; // パレットを選んだら建設モードに入る
@@ -912,6 +920,7 @@ namespace WakuseiKojocho.UnitySide
             // その設備を置くステージへ切り替える (採掘機なら採掘場、精錬炉なら精錬…)
             var stage = Board.StageFor(kind);
             if (stage.HasValue && stage.Value != _stage) SwitchStage(stage.Value, false);
+            if (kind == FacilityKind.Belt && !Belts.AllowedOn(_stage)) SwitchStage(Stage.Smelting, false); // ベルトは採掘場以外
             // 価格と置き場所の案内 (選んだときだけ短く出す。ボタン・数字キー共通)
             if (State != null) ShowBanner(PaletteHintText(State, kind), 3f);
             RefreshInfo();
@@ -988,6 +997,7 @@ namespace WakuseiKojocho.UnitySide
                     SetupCellMaterial(s, cell, view, layout.cellSize.x);
                     SetupCellIcons(s, cell, view);
                     SetupCellExtras(s, cell, view);
+                    SetupStockBadge(s, cell, view); // 収取場所のたまっている数 (GameUI.Collection.cs)
                     SetupCellFx(s, cell, view);
                     UpdateCell(s, cell, view, null, null, 0f);
                     _cells[cell] = view;
@@ -1065,6 +1075,8 @@ namespace WakuseiKojocho.UnitySide
             string label = "";
             if (hasVein && !hasFacility)
                 label = v.IconMode ? ResourceCatalog.All[veinRes].Name : ResourceCatalog.All[veinRes].Name + "\n鉱脈";
+            else if (hasFacility && fac.Kind == FacilityKind.Belt)
+                label = Belts.IsBeltConnected(s, cell) ? "ベルト\n搬出中" : $"ベルト\n{Glyph.Warn}未接続";
             else if (hasFacility)
                 label = v.IconMode ? CompactFacilityLabel(fac, v.RecipeAsIcon, SwitchHint(fac)) : FacilityLabel(s, cell, fac);
             else if (cell == Board.PortCell)
@@ -1073,7 +1085,7 @@ namespace WakuseiKojocho.UnitySide
 
             if (hasFacility)
             {
-                var tint = CellTint(fac);
+                var tint = fac.Kind == FacilityKind.Belt ? (Belts.IsBeltConnected(s, cell) ? BeltOnColor : BeltOffColor) : CellTint(fac);
                 if (bottleneckCells != null && bottleneckCells.Contains(cell)) tint = Color.Lerp(tint, AccentOrange, pulse);
                 v.Bg.color = tint;
             }
@@ -1088,6 +1100,7 @@ namespace WakuseiKojocho.UnitySide
             // 必要数に届いた船部品を作り続けている組立機: レシピ切替を促す枠
             UiSkin.SetFrame(v.Button, SwitchFrameName, SwitchFrameColor, hasFacility && SwitchSuggestion(fac).HasValue, 10, 3, inset: 7f);
 
+            UpdateCollectionCell(s, cell, v, pulse); // たまっている数・満杯の印・ベルトのつながり (GameUI.Collection.cs)
             UpdateCellExtras(s, cell, v, pulse);
         }
 
@@ -1132,6 +1145,7 @@ namespace WakuseiKojocho.UnitySide
             if (f.Stall == StallReason.InputShortage && f.MissingInput.HasValue)
                 return $"{Glyph.Warn}{ResourceCatalog.All[f.MissingInput.Value].Name}不足";
             if (f.Stall == StallReason.WrongVein) return $"{Glyph.Warn}鉱脈違い";
+            if (f.Stall == StallReason.StockFull) return $"{Glyph.Warn}満杯 タップで受取";
             if (!string.IsNullOrEmpty(hint)) return hint;
             if (includeMaintenance && f.MaintainedSecondsLeft > 0) return $"整備 {FormatDuration(f.MaintainedSecondsLeft)}";
             return "";
@@ -1230,6 +1244,9 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
+            // ピンチの最中・直後のタップは受けない (2本指の片方を離したときに、その下のマスが押されたことになる。GameUI.Field.cs)
+            if (CellTapBlockedByPinch()) return;
+            ProbeNoteTap(cell); // 確かめ用 (URL に touchprobe=1 のときだけ。GameUI.Probe.cs)
 
             // 振り分けは Core (CellTap.Resolve)。建設モードで採掘機を選んでいれば、鉱脈のタップは選択ではなく設置
             var action = CellTap.Resolve(s, cell, _attachPick.HasValue, _buildMode, _paletteKind);
@@ -1257,6 +1274,8 @@ namespace WakuseiKojocho.UnitySide
                     // 採掘機の載った鉱脈はピッケルの対象にもなる (掘るのはボタン。フェーズ1の「自動化したマスも掘れる」を残す)
                     var fac = s.Facilities[cell];
                     _selectedCell = cell;
+                    // 収取場所: たまっている物を全部受け取る (音と数字。手伝い・整備はこのあと今まで通り)
+                    CollectStockAt(s, cell);
                     if (fac.Recipe.HasValue)
                     {
                         bool helped = FactorySim.HelpFacility(s, cell);
@@ -1310,6 +1329,8 @@ namespace WakuseiKojocho.UnitySide
                     var stage = Board.StageFor(kind);
                     if (stage.HasValue && Board.StageOf(cell) != stage.Value)
                         return $"{KindName(kind)}は「{Board.StageName(stage.Value)}」のステージに置く (上のタブで切り替え)";
+                    if (kind == FacilityKind.Belt && Board.StageOf(cell) == Stage.Mining)
+                        return "ベルトは精錬・加工・組立のステージに置く (採掘場は出荷ポートへ直接届く)";
                     return kind == FacilityKind.Miner
                         ? "採掘機は鉱脈 (資源の出るマス) の上にだけ置ける"
                         : "そのマスには置けない";
@@ -1317,7 +1338,7 @@ namespace WakuseiKojocho.UnitySide
                 case PlaceResult.Occupied:
                     return cell == Board.PortCell ? "中央は出荷ポート (設備は置けない)" : "";
                 case PlaceResult.Locked:
-                    return AssemblerLockText(s);
+                    return kind == FacilityKind.Belt ? "ベルトはアップグレードの「ベルト輸送」を解放すると置ける" : AssemblerLockText(s);
                 default:
                     return "";
             }
@@ -1333,6 +1354,8 @@ namespace WakuseiKojocho.UnitySide
         internal static string PaletteHintText(GameState s, FacilityKind kind)
         {
             if (kind == FacilityKind.Assembler && !FactorySim.CanPlace(s, kind)) return AssemblerLockText(s);
+            if (kind == FacilityKind.Belt)
+                return $"ベルト {NumFormat.Jp(Belts.BeltCost)} Cr: 精錬・加工・組立のステージに置く。外周のマスまでつなぐと、隣の設備の生産物が自動で在庫に入る";
             string price;
             if (kind == FacilityKind.Miner)
             {
@@ -1400,12 +1423,18 @@ namespace WakuseiKojocho.UnitySide
                     : "設備を選ぶか、空きマスに設備を置こう (止まった設備のタップで「手伝い」ブースト)";
                 return;
             }
+            if (fac.Kind == FacilityKind.Belt)
+            {
+                _infoText.text = BeltInfoText(s, _selectedCell);
+                return;
+            }
             // 整備の残りは後ろの「整備あと …」で出すので、名前の側には入れない (二重に出ていた)
             string name = FacilityLabel(s, _selectedCell, fac, includeMaintenance: false).Replace("\n", " ");
             string status;
             if (fac.HelpSecondsLeft > 0) status = $"{Glyph.Help}手伝い中 あと{Mathf.Ceil((float)fac.HelpSecondsLeft)}秒";
             else if (fac.Recipe == null) status = "";
             else if (fac.Stall == StallReason.WrongVein) status = $"{Glyph.Warn} 鉱脈の上にない";
+            else if (fac.Stall == StallReason.StockFull) status = $"{Glyph.Warn} 収取場所が満杯で停止中";
             else if (fac.Stall == StallReason.InputShortage && fac.MissingInput.HasValue)
                 status = $"{Glyph.Warn} {ResourceCatalog.All[fac.MissingInput.Value].Name}不足 (稼働率 {fac.Utilization * 100:F0}%)";
             else status = $"稼働率 {fac.Utilization * 100:F0}%";
@@ -1421,7 +1450,7 @@ namespace WakuseiKojocho.UnitySide
             if (PlayBoost.IsActive(s) && s.BoostCell == _selectedCell) status += $"  /  ★2倍 あと {FormatMmSs(s.BoostSecondsLeft)}";
             // 強化は生産設備だけ
             string upgrade = fac.Recipe.HasValue ? $"  /  強化: {NumFormat.Jp(FactorySim.FacilityLevelUpCost(fac, s))} Cr" : "";
-            _infoText.text = $"{name}{upgrade}  {status}";
+            _infoText.text = $"{name}{upgrade}  {status}{StockInfoText(s, _selectedCell, fac)}";
         }
 
         private void RefreshInfo()
@@ -1454,7 +1483,7 @@ namespace WakuseiKojocho.UnitySide
                     if (fac.Kind == FacilityKind.Miner && (!s.Veins.TryGetValue(cell, out var vr) || vr != def.Id)) continue;
                     var captured = def.Id;
                     var chip = MakeButton(_recipeChips, def.Name, def.Id == fac.Recipe.Value ? AccentTeal : CellColor,
-                        () => SwitchRecipe(s, fac, captured), 16);
+                        () => SwitchRecipe(s, cell, fac, captured), 16);
                     var chipIcon = AttachIconTop(chip, IconLibrary.Resource(def.Id));
                     UiSkin.SetSelected(chip, def.Id == fac.Recipe.Value);
                     // 必要数に届いた船部品の組立機: 切替先のおすすめを枠で示す
@@ -1492,7 +1521,7 @@ namespace WakuseiKojocho.UnitySide
         /// (安い既定レシピで置いてから切り替える価格すり抜けを防ぐ)。払った額・足りない額をバナーで知らせる
         /// (第9弾レビュー: 以前は黙ってクレジットが減るか、足りなければ黙って何も起きなかった)。
         /// </summary>
-        private void SwitchRecipe(GameState s, PlacedFacility fac, ResourceId to)
+        private void SwitchRecipe(GameState s, int cell, PlacedFacility fac, ResourceId to)
         {
             if (to == fac.Recipe) return;
             double newPrice = FactorySim.FacilityCost(fac.Kind, to, FactorySim.CountOwned(s, fac.Kind, to));
@@ -1504,6 +1533,7 @@ namespace WakuseiKojocho.UnitySide
                 Sound(Sfx.Fail);
                 return;
             }
+            CollectStockAt(s, cell, quiet: true); // たまっていた前のレシピの物は受け取ってから切り替える (消えないように)
             s.Credits -= charge;
             fac.PaidAmount += charge;
             fac.Recipe = to;
@@ -1523,6 +1553,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null || !s.Facilities.TryGetValue(cell, out var fac)) return -1;
+            CollectStockAt(s, cell, quiet: true); // たまっていた物は受け取ってから撤去する (消えないように)
             double refund = fac.PaidAmount / 2;
             s.Credits += refund;
             s.Facilities.Remove(cell);
@@ -1768,6 +1799,7 @@ namespace WakuseiKojocho.UnitySide
 
             // フェーズ2: タップ強化はピッケルに置き換え (段で名前と絵が変わる)。鉱石の解放・出荷ポートの強化もここ (GameUI.Field.cs)
             AddFieldUpgradeRows(s);
+            AddBeltUpgradeRow(s); // ベルト輸送の解放 (GameUI.Collection.cs)
 
             int nextMulti = s.MultiTapLevel + 1;
             if (nextMulti <= 4)

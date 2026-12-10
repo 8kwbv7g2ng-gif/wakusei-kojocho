@@ -27,6 +27,12 @@ namespace WakuseiKojocho.UnitySide
         Fanfare,
         /// <summary>ごほうびゲージの発動 (力強い上昇音)。</summary>
         Boost,
+        /// <summary>ピッケルの1振り (カツッ: 金属の高い音 + 岩の低い音)。</summary>
+        Dig,
+        /// <summary>ドリル (ピッケルの最終段階) の1振り (短いギュイン: 唸る低音 + こすれる雑音)。</summary>
+        Drill,
+        /// <summary>収取場所からの受け取り (チャリン: 明るい2音。購入のコインの音とは別の高さ)。</summary>
+        Collect,
     }
 
     /// <summary>
@@ -76,7 +82,10 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Remove: return 0.22;
                 case Sfx.Purchase: return 0.36;
                 case Sfx.Fail: return 0.24;
-                case Sfx.Click: return 0.035;
+                case Sfx.Click: return 0.06;
+                case Sfx.Dig: return 0.13;
+                case Sfx.Drill: return 0.2;
+                case Sfx.Collect: return 0.32;
                 case Sfx.Fanfare: return 1.05;
                 case Sfx.Boost: return 0.8;
                 default: return 0.2;
@@ -88,7 +97,10 @@ namespace WakuseiKojocho.UnitySide
         {
             switch (id)
             {
-                case Sfx.Click: return 0.22f;
+                case Sfx.Click: return 0.36f; // UI 修正 第3弾: 0.22 → 0.36 (スマホのスピーカーで聞こえなかった)
+                case Sfx.Dig: return 0.5f;
+                case Sfx.Drill: return 0.42f;
+                case Sfx.Collect: return 0.55f;
                 case Sfx.Tap: return 0.5f;
                 case Sfx.Place: return 0.6f;
                 case Sfx.Remove: return 0.6f;
@@ -160,8 +172,34 @@ namespace WakuseiKojocho.UnitySide
                     AddNote(buf, rate, 0, 0.16, 220, 0.2, Wave.Triangle, 0.006, 0.05, hzEnd: 192);
                     break;
                 case Sfx.Click:
-                    AddNote(buf, rate, 0, 0.004, 2200, 1.0, Wave.Sine, 0.0008, 0.028, decayTau: 0.007);
+                    // コッ: 短い高めの音に、少し低い胴の音を重ねる (UI 修正 第3弾: 以前の 2200Hz・35ms は
+                    // スマホの小さなスピーカーでは聞こえなかったので、低めの成分を足して長さも少し伸ばした)
+                    AddNote(buf, rate, 0, 0.004, 1500, 1.0, Wave.Sine, 0.0008, 0.035, decayTau: 0.01, hzEnd: 1250);
+                    AddNote(buf, rate, 0, 0.006, 620, 0.55, Wave.Triangle, 0.0008, 0.045, decayTau: 0.014);
+                    AddNoise(buf, rate, 0, 0.008, 0.25, 0.003, seed: 5, smooth: 0.2);
                     break;
+                case Sfx.Dig:
+                    // カツッ: 金属が岩に当たる高い音 (倍音をずらして金属っぽく) + 岩の低い音 + 砕ける雑音
+                    AddNote(buf, rate, 0, 0.003, 1900, 0.75, Wave.Sine, 0.0005, 0.07, decayTau: 0.018);
+                    AddNote(buf, rate, 0, 0.003, 1900 * 1.58, 0.4, Wave.Sine, 0.0005, 0.05, decayTau: 0.012);
+                    AddNote(buf, rate, 0, 0.02, 160, 1.0, Wave.Sine, 0.001, 0.09, decayTau: 0.035, hzEnd: 110);
+                    AddNoise(buf, rate, 0, 0.06, 0.55, 0.018, seed: 31, smooth: 0.45);
+                    break;
+                case Sfx.Drill:
+                    // ギュイン: 唸る低い柔らかい矩形波 (少し高さが上がる) + こすれる雑音。短く切って連打でも団子にならないように
+                    AddNote(buf, rate, 0, 0.12, 120, 1.0, Wave.Soft, 0.006, 0.06, hzEnd: 150);
+                    AddNote(buf, rate, 0, 0.12, 241, 0.35, Wave.Triangle, 0.006, 0.06, hzEnd: 302);
+                    AddNoise(buf, rate, 0, 0.16, 0.5, 0.08, seed: 47, smooth: 0.7);
+                    break;
+                case Sfx.Collect:
+                {
+                    // チャリン: E6 → B6 の短い2音に、鐘のような倍音を少し
+                    double a = MidiToHz(88), b = MidiToHz(95);
+                    AddNote(buf, rate, 0, 0.03, a, 0.75, Wave.Sine, 0.002, 0.09, decayTau: 0.05);
+                    AddNote(buf, rate, 0.06, 0.03, b, 1.0, Wave.Sine, 0.002, 0.22, decayTau: 0.09);
+                    AddNote(buf, rate, 0.06, 0.03, b * 2.76, 0.18, Wave.Sine, 0.002, 0.1, decayTau: 0.03);
+                    break;
+                }
                 case Sfx.Fanfare:
                 {
                     // 小さなファンファーレ: G5 C6 E6 と短く上がり、G6 を伸ばす (下に C5 の支え)
@@ -332,7 +370,7 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 鳴らしすぎ防止 (純粋なロジック)。連打で音が割れたり、同じ音が団子にならないように:
     /// - 同じ音は最小間隔より詰めて鳴らさない
-    /// - いま鳴っている音 (長さから見積もる) が上限に達していたら、タップとクリックは鳴らさない
+    /// - いま鳴っている音 (長さから見積もる) が上限に達していたら、タップ・クリック・掘る音・受け取りの音は鳴らさない
     /// - ボタンのクリック音は、同じフレームでほかの音が鳴ったら鳴らさない (購入ボタンならコインの音だけにする)
     /// </summary>
     public sealed class SfxGate
@@ -360,6 +398,9 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Remove: return 0.08f;
                 case Sfx.Purchase: return 0.08f;
                 case Sfx.Fail: return 0.15f;
+                case Sfx.Dig: return 0.06f;   // ピッケルの最速 (毎秒 3.5 回) より十分短い
+                case Sfx.Drill: return 0.07f;
+                case Sfx.Collect: return 0.06f;
                 default: return 0.4f; // ファンファーレ・ブースト
             }
         }
@@ -378,7 +419,7 @@ namespace WakuseiKojocho.UnitySide
             if (id == Sfx.Click && _playedThisFrame) return false;
             if (_last.TryGetValue(id, out var last) && now - last < MinInterval(id)) return false;
             int active = ActiveVoices(now);
-            bool minor = id == Sfx.Tap || id == Sfx.Click;
+            bool minor = id == Sfx.Tap || id == Sfx.Click || id == Sfx.Dig || id == Sfx.Drill || id == Sfx.Collect;
             if (active >= HardMaxVoices || (minor && active >= MaxVoices)) return false;
             _last[id] = now;
             _voiceEnds.Add(now + (float)SoundSynth.SfxSeconds(id));
@@ -486,6 +527,7 @@ namespace WakuseiKojocho.UnitySide
             // よく鳴る短い音も先に作っておく (最初のタップで作る時間を待たせない)
             Clip(Sfx.Tap);
             Clip(Sfx.Click);
+            Clip(Sfx.Dig);
         }
 
         /// <summary>

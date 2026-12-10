@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using WakuseiKojocho.Core;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
+
+namespace WakuseiKojocho.UnitySide
+{
+    /// <summary>
+    /// 画面の確かめ用の窓口 (UI 修正 第3弾。GameUI の続き)。URL に <c>touchprobe=1</c> を付けて開いたときだけ動く
+    /// (普段は何もしない。URL は読むだけで、ゲームに URL は書かない)。CI のビルドだけの実行で Playwright が使う。
+    ///
+    /// - 毎フレーム: 最後にタップされたマス・タップの回数・ズームなどの軽い状態を window.__wkProbe に置く
+    /// - 命令 "publish" のあと: 見えているマスごとの画面上の位置と、その真ん中で一番上に当たる部品 (自分か、上に重なった部品か)、
+    ///   ボタンと文字の位置・大きさ・はみ出しも置く
+    /// - 命令 (window.__wkProbeCmd。";" で区切って複数): newgame / closename / stage:精錬 などの段の名前 / zoom:min|default|max /
+    ///   tutorial:off / rich / place:Smelter:x:y / stock:x:y:n / collapse:left|right|none / upgrade:open|close / publish
+    /// 判定や進行には関わらない (命令は確かめるための状態を作るだけ)。
+    /// </summary>
+    public sealed partial class GameUI
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern void WakuseiProbePublish(string json);
+        [DllImport("__Internal")] private static extern string WakuseiProbeTakeCommand();
+#endif
+        private bool? _probeOn;
+        private bool _probeFull;
+        private int _probeSeq;
+        private int _probeTapCount;
+        private int _probeLastTap = -1;
+        private int _probeLastTapFrame = -1;
+        private readonly List<RaycastResult> _probeHits = new List<RaycastResult>();
+        private readonly Vector3[] _probeCorners = new Vector3[4];
+
+        private bool ProbeOn
+        {
+            get
+            {
+                if (!_probeOn.HasValue)
+                {
+                    string url = Application.absoluteURL ?? "";
+                    _probeOn = url.IndexOf("touchprobe=1", StringComparison.Ordinal) >= 0;
+                }
+                return _probeOn.Value;
+            }
+        }
+
+        /// <summary>OnCellTapped の入口から: タップされたマスを覚える (確かめ用)。</summary>
+        private void ProbeNoteTap(int cell)
+        {
+            if (!ProbeOn) return;
+            _probeTapCount++;
+            _probeLastTap = cell;
+            _probeLastTapFrame = Time.frameCount;
+        }
+
+        /// <summary>Update の最初に毎フレーム。</summary>
+        private void UpdateProbe()
+        {
+            if (!ProbeOn) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            string cmd = WakuseiProbeTakeCommand();
+            if (!string.IsNullOrEmpty(cmd))
+            {
+                foreach (var c in cmd.Split(';'))
+                {
+                    try { RunProbeCommand(c.Trim()); }
+                    catch (Exception e) { Debug.LogWarning("probe: " + c + ": " + e.Message); }
+                }
+            }
+            WakuseiProbePublish(ProbeJson(_probeFull));
+            _probeFull = false;
+#endif
+        }
+
+        private void RunProbeCommand(string c)
+        {
+            if (c.Length == 0) return;
+            var parts = c.Split(':');
+            var s = State;
+            switch (parts[0])
+            {
+                case "publish": _probeFull = true; break;
+                case "newgame":
+                    StartSlot(parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1, newGame: true);
+                    break;
+                case "closename": if (IsNamePanelOpen()) CancelName(); break;
+                case "tutorial":
+                    if (s != null) s.TutorialStep = TutorialStep.Done;
+                    break;
+                case "rich":
+                    if (s == null) break;
+                    s.Credits = 1e7;
+                    s.TotalPartsProduced = Math.Max(s.TotalPartsProduced, Belts.RequiredParts);
+                    s.BeltTransport = true;
+                    break;
+                case "stage":
+                    foreach (var st in StageOrder)
+                        if (st.ToString() == parts[1]) SwitchStage(st, false);
+                    break;
+                case "zoom":
+                {
+                    int size = CurrentFieldSize();
+                    var (min, max) = ZoomRange(size);
+                    _zoom = parts[1] == "min" ? min : parts[1] == "max" ? max : DefaultZoom(_stage, size);
+                    _pan = Vector2.zero;
+                    _touchedStages.Add(_stage);
+                    ApplyFieldTransform(size);
+                    SaveStageView();
+                    break;
+                }
+                case "place":
+                {
+                    if (s == null) break;
+                    var kind = (FacilityKind)Enum.Parse(typeof(FacilityKind), parts[1]);
+                    var stage = Board.StageFor(kind) ?? _stage;
+                    int cell = Board.Cell(stage, int.Parse(parts[2], CultureInfo.InvariantCulture), int.Parse(parts[3], CultureInfo.InvariantCulture));
+                    Placement.Place(s, cell, kind, out _);
+                    _gridDirty = true;
+                    break;
+                }
+                case "stock":
+                {
+                    if (s == null) break;
+                    int cell = Board.Cell(_stage, int.Parse(parts[1], CultureInfo.InvariantCulture), int.Parse(parts[2], CultureInfo.InvariantCulture));
+                    if (s.Facilities.TryGetValue(cell, out var f)) f.Stock = Math.Min(Collection.Cap(f), double.Parse(parts[3], CultureInfo.InvariantCulture));
+                    break;
+                }
+                case "collapse":
+                    SetColumnCollapsed(left: true, collapsed: parts[1] == "left" || parts[1] == "both");
+                    SetColumnCollapsed(left: false, collapsed: parts[1] == "right" || parts[1] == "both");
+                    break;
+                case "upgrade":
+                    if (parts[1] == "open") OpenUpgradePanelForProbe(); else if (_upgradePanel != null) _upgradePanel.SetActive(false);
+                    break;
+            }
+        }
+
+        private void OpenUpgradePanelForProbe()
+        {
+            if (_upgradeButton != null) _upgradeButton.onClick.Invoke();
+        }
+
+        private string ProbeJson(bool full)
+        {
+            var sb = new StringBuilder(full ? 16384 : 256);
+            sb.Append("{\"seq\":").Append(++_probeSeq);
+            sb.Append(",\"frame\":").Append(Time.frameCount);
+            sb.Append(",\"screen\":[").Append(Screen.width).Append(',').Append(Screen.height).Append(']');
+            sb.Append(",\"inGame\":").Append(State != null ? "true" : "false");
+            sb.Append(",\"taps\":").Append(_probeTapCount);
+            sb.Append(",\"lastTap\":").Append(_probeLastTap);
+            sb.Append(",\"lastTapFrame\":").Append(_probeLastTapFrame);
+            sb.Append(",\"stage\":\"").Append(_stage).Append('"');
+            sb.Append(",\"zoom\":").Append(F(_zoom));
+            sb.Append(",\"namePanel\":").Append(IsNamePanelOpen() ? "true" : "false");
+            if (_nameInput != null) { sb.Append(",\"nameText\":"); Str(sb, _nameInput.text); }
+            if (_canvas != null) sb.Append(",\"scale\":").Append(F(_canvas.scaleFactor));
+            if (full && State != null)
+            {
+                var (min, max) = ZoomRange(CurrentFieldSize());
+                sb.Append(",\"zoomRange\":[").Append(F(min)).Append(',').Append(F(max)).Append(']');
+                if (_fieldFocus != null) { sb.Append(",\"focus\":"); RectJson(sb, _fieldFocus); }
+                sb.Append(",\"cells\":[");
+                bool first = true;
+                foreach (var kv in _cells)
+                {
+                    if (kv.Value.Button == null) continue;
+                    var rt = (RectTransform)kv.Value.Button.transform;
+                    rt.GetWorldCorners(_probeCorners);
+                    var c = (_probeCorners[0] + _probeCorners[2]) * 0.5f;
+                    if (c.x < 0 || c.y < 0 || c.x > Screen.width || c.y > Screen.height) continue; // 画面の外
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append("{\"c\":").Append(kv.Key).Append(",\"r\":");
+                    RectJson(sb, rt);
+                    sb.Append(",\"hit\":");
+                    Str(sb, HitName(c, kv.Value.Button.gameObject));
+                    sb.Append('}');
+                }
+                sb.Append("],\"buttons\":[");
+                first = true;
+                foreach (var b in _gameRoot != null && _gameRoot.activeInHierarchy
+                             ? _gameRoot.GetComponentsInChildren<Button>(false)
+                             : Array.Empty<Button>())
+                {
+                    if (_gridRoot != null && b.transform.IsChildOf(_gridRoot)) continue; // マスは cells に
+                    var rt = (RectTransform)b.transform;
+                    rt.GetWorldCorners(_probeCorners);
+                    var c = (_probeCorners[0] + _probeCorners[2]) * 0.5f;
+                    if (!first) sb.Append(',');
+                    first = false;
+                    var label = b.GetComponentInChildren<TextMeshProUGUI>();
+                    sb.Append("{\"n\":");
+                    Str(sb, label != null && label.text.Length > 0 ? label.text : b.gameObject.name);
+                    sb.Append(",\"r\":");
+                    RectJson(sb, rt);
+                    sb.Append(",\"hit\":");
+                    Str(sb, HitName(c, b.gameObject));
+                    sb.Append(",\"on\":").Append(b.interactable ? "true" : "false");
+                    sb.Append('}');
+                }
+                sb.Append("],\"texts\":[");
+                first = true;
+                foreach (var t in _gameRoot != null && _gameRoot.activeInHierarchy
+                             ? _gameRoot.GetComponentsInChildren<TextMeshProUGUI>(false)
+                             : Array.Empty<TextMeshProUGUI>())
+                {
+                    if (string.IsNullOrEmpty(t.text) || t.color.a < 0.05f) continue;
+                    if (_gridRoot != null && t.transform.IsChildOf(_gridRoot)) continue;
+                    if (_fxLayer != null && t.transform.IsChildOf(_fxLayer)) continue;
+                    var rt = t.rectTransform;
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append("{\"t\":");
+                    Str(sb, t.text.Length > 40 ? t.text.Substring(0, 40) : t.text);
+                    sb.Append(",\"r\":");
+                    RectJson(sb, rt);
+                    // 実際の文字の大きさ (自動縮小の後)。画面の px (= Canvas の倍率を掛けたもの)
+                    sb.Append(",\"px\":").Append(F(t.fontSize * rt.lossyScale.y));
+                    bool over = t.isTextOverflowing
+                                || (t.textWrappingMode == TextWrappingModes.NoWrap && t.preferredWidth > rt.rect.width + 2f)
+                                || t.preferredHeight > rt.rect.height + 2f;
+                    sb.Append(",\"over\":").Append(over ? "true" : "false");
+                    sb.Append('}');
+                }
+                sb.Append(']');
+            }
+            sb.Append('}');
+            return sb.ToString();
+        }
+
+        /// <summary>画面の点で一番上に当たる部品: self (自分かその子) / 部品の名前 (親の名前つき) / none。</summary>
+        private string HitName(Vector2 screen, GameObject self)
+        {
+            var es = EventSystem.current;
+            if (es == null) return "none";
+            _probeHits.Clear();
+            es.RaycastAll(new PointerEventData(es) { position = screen }, _probeHits);
+            if (_probeHits.Count == 0) return "none";
+            var top = _probeHits[0].gameObject;
+            if (top == self || top.transform.IsChildOf(self.transform)) return "self";
+            var p = top.transform.parent;
+            return (p != null ? p.name + "/" : "") + top.name;
+        }
+
+        /// <summary>RectTransform の画面上の範囲 [左, 下, 右, 上] (Unity の画面 px。下が 0)。</summary>
+        private void RectJson(StringBuilder sb, RectTransform rt)
+        {
+            rt.GetWorldCorners(_probeCorners);
+            sb.Append('[').Append(F(_probeCorners[0].x)).Append(',').Append(F(_probeCorners[0].y)).Append(',')
+              .Append(F(_probeCorners[2].x)).Append(',').Append(F(_probeCorners[2].y)).Append(']');
+        }
+
+        private static string F(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+        private static void Str(StringBuilder sb, string s)
+        {
+            sb.Append('"');
+            foreach (char ch in s ?? "")
+            {
+                if (ch == '"' || ch == '\\') sb.Append('\\').Append(ch);
+                else if (ch == '\n') sb.Append("\\n");
+                else if (ch < 0x20) sb.Append(' ');
+                else sb.Append(ch);
+            }
+            sb.Append('"');
+        }
+    }
+}
