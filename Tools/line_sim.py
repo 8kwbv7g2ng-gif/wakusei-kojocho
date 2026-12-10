@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""新核 (縦切り: 鉄ライン・燃料タンク) の試算。Assets/Scripts/Core/Line/ の鏡写し。
+"""新核の試算。Assets/Scripts/Core/Line/ の鏡写し。惑星ごとの工場の表 (LAYOUTS) を選んで回せる。
 
 使い方:
   python3 Tools/line_sim.py                 # ツリーなし / ありで、完成までの時間・詰まりの移り変わり
   python3 Tools/line_sim.py --think 20      # プレイヤーが判断する間隔 (秒)
+  python3 Tools/line_sim.py --layout sample # 見本の工場 (合流・取り合い) で回す
   python3 Tools/line_sim.py --parity        # C# との照合用の期待値 (JSON) を出す
 
-C# (LineDefs / LineTree / LineSim / LineShop) の数字を変えたら、ここも合わせること。
+C# (LineDefs / LineLayouts / LineTree / LineSim / LineShop) の数字を変えたら、ここも合わせること。
 照合テスト (LineParityTests) が CI で落ちて気づける。
 """
 import argparse
@@ -14,25 +15,73 @@ import json
 import math
 import sys
 
-# ---- LineDefs ----
+# ---- LineDefs (どの工場にも共通) ----
 MERGE_MULT = 2.5
 PRICE_GROWTH = 1.35
 BUFFER_CAP = 60.0
-SHIP_REQ = 300.0
 BASE_SLOT_CAP = 3
-TANK_PRICE = 35.0  # ResourceCatalog の燃料タンクの売値
 
-# name, output, inputs (sorted by ResourceId order), base rate, base price, cycles per tank
-STAGES = [
-    ("Mine", "IronOre", [], 1.0, 15, 4),
-    ("Smelt", "Iron", [("IronOre", 1)], 0.25, 30, 4),
-    ("Plate", "IronPlate", [("Iron", 1)], 0.125, 60, 2),
-    ("Pipe", "Pipe", [("Iron", 2)], 0.125, 60, 1),
-    ("Assemble", "FuelTank", [("IronPlate", 2), ("Pipe", 1)], 0.0625, 150, 1),
-    ("Ship", None, [("FuelTank", 1)], 0.08, 120, 1),
-]
-NAMES = {"Mine": "採掘", "Smelt": "精錬", "Plate": "鉄板", "Pipe": "パイプ", "Assemble": "組立", "Ship": "出荷"}
-BUFFER_ITEMS = ["IronOre", "Iron", "IronPlate", "Pipe", "FuelTank"]
+
+# ---- LineLayouts (惑星ごとの工場の表。C# の LineLayouts と同じ) ----
+def stage(sid, name, out, rate, price, speed, *inputs, out_count=1.0):
+    return dict(id=sid, name=name, out=out, out_count=out_count, ins=list(inputs), rate=rate, price=price, speed=speed)
+
+
+LAYOUTS = {
+    # 惑星0 プロメテウス: 採掘 → 精錬 → 鉄板・パイプ → 組立 (燃料タンク) → 出荷
+    "iron": dict(product="FuelTank", price=35.0, need=300.0, stages=[
+        stage("Mine", "採掘", "IronOre", 1.0, 15, "speed_mine"),
+        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
+        stage("Plate", "鉄板", "IronPlate", 0.125, 60, "speed_process", ("Iron", 1)),
+        stage("Pipe", "パイプ", "Pipe", 0.125, 60, "speed_process", ("Iron", 2)),
+        stage("Assemble", "組立", "FuelTank", 0.0625, 150, "speed_assemble", ("IronPlate", 2), ("Pipe", 1)),
+        stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
+    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
+    # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
+    "sample": dict(product="Bearing", price=60.0, need=200.0, stages=[
+        stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
+        stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
+        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
+        stage("Alloy", "合金炉", "Steel", 0.1, 60, "speed_smelt", ("Iron", 2), ("Coal", 1)),
+        stage("Spring", "バネ", "Spring", 0.1, 60, "speed_process", ("Steel", 1)),
+        stage("Bolt", "ボルト", "Bolt", 0.1, 50, "speed_process", ("Iron", 1), out_count=2.0),
+        stage("Assemble", "組立", "Bearing", 0.05, 150, "speed_assemble", ("Steel", 1), ("Spring", 1), ("Bolt", 2)),
+        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("Bearing", 1)),
+    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
+}
+
+
+def derive(lay):
+    """表から自動で決まるもの: 置き場の物・出荷品1個あたりに回る回数・列 (C# の LineLayout.Create と同じ)。"""
+    stages = lay["stages"]
+    producer = {st["out"]: st for st in stages if st["out"] is not None}
+    order, seen = [], set()
+
+    def visit(st):
+        if st["id"] in seen:
+            return
+        seen.add(st["id"])
+        for item, _ in st["ins"]:
+            visit(producer[item])
+        order.append(st)
+
+    for st in stages:
+        visit(st)
+    items = {}
+    for st in reversed(order):
+        c = 1.0 / st["ins"][0][1] if st["out"] is None else items.get(st["out"], 0.0) / st["out_count"]
+        st["cycles"] = c
+        for item, n in st["ins"]:
+            items[item] = items.get(item, 0.0) + n * c
+    for st in order:
+        st["col"] = 0 if not st["ins"] else max(producer[i]["col"] for i, _ in st["ins"]) + 1
+    lay["buffer_items"] = [st["out"] for st in stages if st["out"] is not None]
+    lay["by_id"] = {st["id"]: st for st in stages}
+    return lay
+
+
+for _lay in LAYOUTS.values():
+    derive(_lay)
 
 # ---- LineTree ----
 SPEED_PER = 0.25
@@ -42,20 +91,20 @@ SALE_PER = 0.20
 MERGE_TECH = 0.25
 EXTRA_SLOTS = 1
 SPEED_COSTS = [200, 700, 2000]
+# 工程の増速のノードは工場の表の speed から (tree_node が引く)。ほかはどの工場でも同じ
 TREE = {
-    "speed_mine": dict(max=3, costs=SPEED_COSTS, req=[]),
-    "speed_smelt": dict(max=3, costs=SPEED_COSTS, req=[]),
-    "speed_process": dict(max=3, costs=SPEED_COSTS, req=[]),
-    "speed_assemble": dict(max=3, costs=SPEED_COSTS, req=[]),
-    "speed_ship": dict(max=3, costs=SPEED_COSTS, req=[]),
     "buffer": dict(max=2, costs=[300, 1200], req=[]),
     "sale": dict(max=2, costs=[500, 2000], req=[]),
     "discount": dict(max=2, costs=[400, 1600], req=[]),
     "merge_tech": dict(max=1, costs=[3000], req=[("discount", 1)]),
     "extra_slot": dict(max=1, costs=[6000], req=[("merge_tech", 1)]),
 }
-SPEED_NODE = {"Mine": "speed_mine", "Smelt": "speed_smelt", "Plate": "speed_process", "Pipe": "speed_process",
-              "Assemble": "speed_assemble", "Ship": "speed_ship"}
+
+
+def tree_node(s, node):
+    if node in s.lay["speed"]:
+        return dict(max=3, costs=SPEED_COSTS, req=[])
+    return TREE.get(node)
 
 
 def csround(x):
@@ -64,11 +113,12 @@ def csround(x):
 
 
 class State:
-    def __init__(self, planet=0):
+    def __init__(self, planet=0, layout="iron"):
         self.planet = planet
-        self.units = {st[0]: [1] for st in STAGES}
-        self.bought = {st[0]: 0 for st in STAGES}
-        self.buffer = {r: 0.0 for r in BUFFER_ITEMS}
+        self.lay = LAYOUTS[layout]
+        self.units = {st["id"]: [1] for st in self.lay["stages"]}
+        self.bought = {st["id"]: 0 for st in self.lay["stages"]}
+        self.buffer = {r: 0.0 for r in self.lay["buffer_items"]}
         self.credits = 0.0
         self.shipped = 0.0
         self.earned = 0.0
@@ -85,17 +135,16 @@ def merge_mult(s):
 
 
 def capacity(s, stage):
-    st = next(x for x in STAGES if x[0] == stage)
+    st = s.lay["by_id"][stage]
     m = merge_mult(s)
     total = 0.0
     for t in s.units[stage]:
         total += m ** max(0, t - 1)
-    return st[3] * total * (1.0 + SPEED_PER * s.lv(SPEED_NODE[stage]))
+    return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"]))
 
 
-def tanks_per_sec(s, stage):
-    st = next(x for x in STAGES if x[0] == stage)
-    return capacity(s, stage) / st[5]
+def products_per_sec(s, stage):
+    return capacity(s, stage) / s.lay["by_id"][stage]["cycles"]
 
 
 def buffer_cap(s):
@@ -103,7 +152,7 @@ def buffer_cap(s):
 
 
 def sale_price(s):
-    return TANK_PRICE * (1.0 + SALE_PER * s.lv("sale"))
+    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale"))
 
 
 def slot_cap(s):
@@ -111,37 +160,39 @@ def slot_cap(s):
 
 
 def price(s, stage):
-    st = next(x for x in STAGES if x[0] == stage)
-    return csround(st[4] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")))
+    st = s.lay["by_id"][stage]
+    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")))
 
 
 def tick(s, dt):
     cap = buffer_cap(s)
-    want, demand = [], {}
-    for name, out, ins, *_ in STAGES:
-        w = capacity(s, name) * dt
-        if out is not None:
-            w = min(w, max(0.0, cap - s.buffer[out]))
+    stages = s.lay["stages"]
+    want, full, demand = [], [], {}
+    for st in stages:
+        w = capacity(s, st["id"]) * dt
+        full.append(w)
+        if st["out"] is not None:
+            w = min(w, max(0.0, cap - s.buffer[st["out"]]) / st["out_count"])
         want.append(w)
-        for item, n in ins:
+        for item, n in st["ins"]:
             demand[item] = demand.get(item, 0.0) + n * w
     ratio = {}
     for item, d in demand.items():
         ratio[item] = min(1.0, s.buffer[item] / d) if d > 1e-12 else 1.0
     cycles = []
-    for i, (name, out, ins, *_) in enumerate(STAGES):
+    for i, st in enumerate(stages):
         r = 1.0
-        for item, _ in ins:
+        for item, _ in st["ins"]:
             r = min(r, ratio[item])
         cycles.append(want[i] * r)
-    for i, (name, out, ins, *_) in enumerate(STAGES):
-        for item, n in ins:
+    for i, st in enumerate(stages):
+        for item, n in st["ins"]:
             s.buffer[item] = max(0.0, s.buffer[item] - n * cycles[i])
     earned = 0.0
     p = sale_price(s)
-    for i, (name, out, ins, *_) in enumerate(STAGES):
-        if out is not None:
-            s.buffer[out] = s.buffer[out] + cycles[i]
+    for i, st in enumerate(stages):
+        if st["out"] is not None:
+            s.buffer[st["out"]] = s.buffer[st["out"]] + cycles[i] * st["out_count"]
         else:
             s.shipped += cycles[i]
             earned += cycles[i] * p
@@ -152,11 +203,11 @@ def tick(s, dt):
 
 
 def bottleneck(s):
-    best, mn = STAGES[0][0], float("inf")
-    for st in STAGES:
-        v = tanks_per_sec(s, st[0])
+    best, mn = s.lay["stages"][0]["id"], float("inf")
+    for st in s.lay["stages"]:
+        v = products_per_sec(s, st["id"])
         if v < mn - 1e-12:
-            mn, best = v, st[0]
+            mn, best = v, st["id"]
     return best
 
 
@@ -196,14 +247,14 @@ def try_merge(s, stage, tier=0):
 
 
 def tree_cost(s, node):
-    n = TREE[node]
+    n = tree_node(s, node)
     lv = s.lv(node)
     return -1 if lv >= n["max"] else n["costs"][min(lv, len(n["costs"]) - 1)]
 
 
 def tree_available(s, node):
-    n = TREE[node]
-    return s.lv(node) < n["max"] and all(s.lv(r) >= l for r, l in n["req"])
+    n = tree_node(s, node)
+    return n is not None and s.lv(node) < n["max"] and all(s.lv(r) >= l for r, l in n["req"])
 
 
 def try_tree(s, node):
@@ -231,7 +282,7 @@ def player_step(s, use_tree):
     if try_merge(s, bn):
         return "merge", bn
     if use_tree:
-        node = SPEED_NODE[bn]
+        node = s.lay["by_id"][bn]["speed"]
         if tree_available(s, node):
             return ("tree", node) if try_tree(s, node) else ("wait_money", node)
         for node in TREE_ORDER:
@@ -240,8 +291,9 @@ def player_step(s, use_tree):
     return "stuck", bn
 
 
-def play(use_tree=True, think=10.0, dt=1.0, need=SHIP_REQ, tmax=3 * 3600):
-    s = State()
+def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0):
+    s = State(planet, layout)
+    need = s.lay["need"] if need is None else need
     t, nxt = 0.0, 0.0
     hist, last_bn = [], None
     counts = {"buy": 0, "merge": 0, "tree": 0}
@@ -270,14 +322,14 @@ def play(use_tree=True, think=10.0, dt=1.0, need=SHIP_REQ, tmax=3 * 3600):
                 gap_max=max(gaps) if gaps else 0)
 
 
-def report(use_tree, think):
-    r = play(use_tree, think)
+def report(use_tree, think, layout="iron", planet=0):
+    r = play(use_tree, think, layout=layout, planet=planet)
     s = r["s"]
     print(f"ツリー{'あり' if use_tree else 'なし'} (判断 {think:.0f}秒ごと): 完成 {r['t'] / 60:.1f}分  "
           f"買う {r['counts']['buy']} / マージ {r['counts']['merge']} / ツリー {r['counts']['tree']}  "
           f"お金待ち {r['poor'] / 60:.1f}分  手が無い {r['stuck'] / 60:.1f}分  "
           f"詰まりの移動 {len(r['hist'])}回 (最長 {r['gap_max'] / 60:.1f}分)")
-    print("   最終の設備:", "  ".join(f"{NAMES[k]}{sorted(v, reverse=True)}" for k, v in s.units.items()))
+    print("   最終の設備:", "  ".join(f"{s.lay['by_id'][k]['name']}{sorted(v, reverse=True)}" for k, v in s.units.items()))
     if use_tree:
         print("   ツリー:", ", ".join(f"{k}{v}" for k, v in s.tree.items()) or "なし")
     return r
@@ -288,8 +340,8 @@ def parity_scenarios():
     """決まった手順で進めた結果。LineParityTests が同じ手順を C# で再生して比べる。"""
     out = []
 
-    def run(name, credits, actions, dt, steps):
-        s = State()
+    def run(name, credits, actions, dt, steps, layout="iron"):
+        s = State(0, layout)
         s.credits = credits
         log = []
         for i in range(steps):
@@ -304,7 +356,7 @@ def parity_scenarios():
                     log.append(bool(ok))
             tick(s, dt)
         out.append(dict(
-            name=name, credits=credits, dt=dt, steps=steps,
+            name=name, layout=layout, credits=credits, dt=dt, steps=steps,
             actions=[dict(at=a, kind=k, arg=g) for (a, k, g) in actions],
             expected=dict(credits=s.credits, shipped=s.shipped, earned=s.earned,
                           buffer=s.buffer, units={k: sorted(v, reverse=True) for k, v in s.units.items()},
@@ -320,6 +372,13 @@ def parity_scenarios():
         (200, "tree", "merge_tech"), (210, "buy", "Ship"), (220, "merge", "Ship"),
     ], 1.0, 900)
     run("frame", 200.0, [(0, "buy", "Smelt"), (600, "buy", "Smelt"), (601, "merge", "Smelt")], 1.0 / 60.0, 3600)
+    # 見本の工場 (合流・取り合い・1回で2本)。表から作る仕組みそのものを照合する
+    run("sample_start", 0.0, [], 0.5, 1600, layout="sample")
+    run("sample_rich", 8000.0, [
+        (0, "buy", "Alloy"), (0, "buy", "Alloy"), (5, "merge", "Alloy"), (10, "buy", "Bolt"),
+        (20, "buy", "Assemble"), (30, "tree", "speed_smelt"), (40, "buy", "MineCoal"), (60, "buy", "Spring"),
+        (80, "tree", "buffer"), (100, "buy", "Ship"), (120, "merge", "Assemble"), (140, "tree", "speed_process"),
+    ], 1.0, 1200, layout="sample")
     return dict(scenarios=out)
 
 
@@ -328,16 +387,18 @@ def main():
     ap.add_argument("--think", type=float, default=10.0)
     ap.add_argument("--parity", action="store_true")
     ap.add_argument("-v", action="store_true", help="詰まりの移り変わりを表示")
+    ap.add_argument("--layout", default="iron", choices=sorted(LAYOUTS), help="工場の表 (iron = 惑星0、sample = 見本)")
+    ap.add_argument("--planet", type=int, default=0, help="惑星番号 (台数の上限 = 3 + 惑星番号)")
     a = ap.parse_args()
     if a.parity:
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
         print()
         return
     for use_tree in (False, True):
-        r = report(use_tree, a.think)
+        r = report(use_tree, a.think, a.layout, a.planet)
         if a.v:
             for t, bn in r["hist"][:40]:
-                print(f"     {t / 60:5.1f}分 {NAMES[bn]}")
+                print(f"     {t / 60:5.1f}分 {LAYOUTS[a.layout]['by_id'][bn]['name']}")
 
 
 if __name__ == "__main__":

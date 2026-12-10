@@ -2,6 +2,7 @@
  "scenarios": [
   {
    "name": "start",
+   "layout": "iron",
    "credits": 0.0,
    "dt": 0.5,
    "steps": 1200,
@@ -43,6 +44,7 @@
   },
   {
    "name": "rich",
+   "layout": "iron",
    "credits": 5000.0,
    "dt": 1.0,
    "steps": 900,
@@ -199,6 +201,7 @@
   },
   {
    "name": "frame",
+   "layout": "iron",
    "credits": 200.0,
    "dt": 0.016666666666666666,
    "steps": 3600,
@@ -257,6 +260,185 @@
      true
     ],
     "bottleneck": "Plate"
+   }
+  },
+  {
+   "name": "sample_start",
+   "layout": "sample",
+   "credits": 0.0,
+   "dt": 0.5,
+   "steps": 1600,
+   "actions": [],
+   "expected": {
+    "credits": 1415.7218337218474,
+    "shipped": 23.595363895363825,
+    "earned": 1415.7218337218474,
+    "buffer": {
+     "IronOre": 59.875,
+     "Coal": 59.95,
+     "Iron": 4.451897176897672,
+     "Steel": 0.05,
+     "Spring": 23.639808339809534,
+     "Bolt": 59.96666666666667,
+     "Bearing": 0.016666666666666666
+    },
+    "units": {
+     "Mine": [
+      1
+     ],
+     "MineCoal": [
+      1
+     ],
+     "Smelt": [
+      1
+     ],
+     "Alloy": [
+      1
+     ],
+     "Spring": [
+      1
+     ],
+     "Bolt": [
+      1
+     ],
+     "Assemble": [
+      1
+     ],
+     "Ship": [
+      1
+     ]
+    },
+    "ok": [],
+    "bottleneck": "Smelt"
+   }
+  },
+  {
+   "name": "sample_rich",
+   "layout": "sample",
+   "credits": 8000.0,
+   "dt": 1.0,
+   "steps": 1200,
+   "actions": [
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Alloy"
+    },
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Alloy"
+    },
+    {
+     "at": 5,
+     "kind": "merge",
+     "arg": "Alloy"
+    },
+    {
+     "at": 10,
+     "kind": "buy",
+     "arg": "Bolt"
+    },
+    {
+     "at": 20,
+     "kind": "buy",
+     "arg": "Assemble"
+    },
+    {
+     "at": 30,
+     "kind": "tree",
+     "arg": "speed_smelt"
+    },
+    {
+     "at": 40,
+     "kind": "buy",
+     "arg": "MineCoal"
+    },
+    {
+     "at": 60,
+     "kind": "buy",
+     "arg": "Spring"
+    },
+    {
+     "at": 80,
+     "kind": "tree",
+     "arg": "buffer"
+    },
+    {
+     "at": 100,
+     "kind": "buy",
+     "arg": "Ship"
+    },
+    {
+     "at": 120,
+     "kind": "merge",
+     "arg": "Assemble"
+    },
+    {
+     "at": 140,
+     "kind": "tree",
+     "arg": "speed_process"
+    }
+   ],
+   "expected": {
+    "credits": 9719.701498920545,
+    "shipped": 49.34502498201654,
+    "earned": 2960.701498921053,
+    "buffer": {
+     "IronOre": 89.6875,
+     "Coal": 89.87847222222223,
+     "Iron": 0.3125,
+     "Steel": 0.1215277777777778,
+     "Spring": 46.703985734872546,
+     "Bolt": 63.96760353664219,
+     "Bearing": 0.04050925925925927
+    },
+    "units": {
+     "Mine": [
+      1
+     ],
+     "MineCoal": [
+      1,
+      1
+     ],
+     "Smelt": [
+      1
+     ],
+     "Alloy": [
+      2,
+      1
+     ],
+     "Spring": [
+      1,
+      1
+     ],
+     "Bolt": [
+      1,
+      1
+     ],
+     "Assemble": [
+      2
+     ],
+     "Ship": [
+      1,
+      1
+     ]
+    },
+    "ok": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "bottleneck": "Smelt"
    }
   }
  ]

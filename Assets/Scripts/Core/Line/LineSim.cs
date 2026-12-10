@@ -11,15 +11,17 @@ namespace WakuseiKojocho.Core.Line
     /// 2パス目: 材料ごとの配分率 = min(1, 置き場にある数 / 使いたい量の合計)。足りなければ使う工程が等しく絞られる
     ///          (鉄は鉄板とパイプが使いたい量の比で分け合う)。各工程は一番足りない材料の率で回る (= 素材待ち)。
     ///          材料を引いてから、作った物を置き場に足す (この tick に作った物は次の tick から使える)。
-    /// 出荷は燃料タンクを売ってクレジットにし、船の完成度の分子に足す。
+    /// 出荷は出荷品を売ってクレジットにし、船の完成度の分子に足す。1回で何個もできる工程 (OutputCount) は、その数だけ置き場に足す。
+    /// 工程の並び・レシピは工場の表 (s.Layout)。表の順に計算する (順で結果は変わらない: 材料を引いてから作った物を足すため)。
     /// 値を変えたら Tools/line_sim.py も合わせる (照合テスト)。
     /// </summary>
     public static class LineSim
     {
         /// <summary>工程の最大の速さ (サイクル/秒): 設備の段位の倍率の合計 x 基本 x ツリーの増速。</summary>
-        public static double Capacity(LineState s, LineStageId stage)
+        public static double Capacity(LineState s, string stage)
         {
-            var def = LineDefs.Get(stage);
+            var def = s.Layout.Get(stage);
+            if (def == null) return 0;
             double mult = LineTree.MergeMultiplier(s);
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
@@ -27,20 +29,23 @@ namespace WakuseiKojocho.Core.Line
             return def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage);
         }
 
-        /// <summary>この工程が燃料タンク何個/秒ぶんの速さか (工程どうしを比べる物差し)。</summary>
-        public static double TanksPerSecond(LineState s, LineStageId stage)
-            => Capacity(s, stage) / LineDefs.Get(stage).CyclesPerTank;
+        /// <summary>この工程が出荷品何個/秒ぶんの速さか (工程どうしを比べる物差し)。</summary>
+        public static double ProductsPerSecond(LineState s, string stage)
+        {
+            var def = s.Layout.Get(stage);
+            return def == null ? 0 : Capacity(s, stage) / def.CyclesPerProduct;
+        }
 
-        /// <summary>チェーン全体の最大の速さ (燃料タンク/秒) = 一番遅い工程の速さ。</summary>
-        public static double LineTanksPerSecond(LineState s)
+        /// <summary>チェーン全体の最大の速さ (出荷品/秒) = 一番遅い工程の速さ。</summary>
+        public static double LineProductsPerSecond(LineState s)
         {
             double min = double.MaxValue;
-            foreach (var def in LineDefs.Stages) min = Math.Min(min, TanksPerSecond(s, def.Id));
+            foreach (var def in s.Layout.Stages) min = Math.Min(min, ProductsPerSecond(s, def.Id));
             return min == double.MaxValue ? 0 : min;
         }
 
-        /// <summary>燃料タンク1個の売値 (ツリーの値上げ込み)。</summary>
-        public static double SalePrice(LineState s) => LineDefs.ProductPrice * LineTree.SaleMultiplier(s);
+        /// <summary>出荷品1個の売値 (ツリーの値上げ込み)。</summary>
+        public static double SalePrice(LineState s) => s.Layout.ProductPrice * LineTree.SaleMultiplier(s);
 
         /// <summary>dt 秒進める。出荷で得たクレジットを返す。</summary>
         public static double Tick(LineState s, double dt)
@@ -48,45 +53,47 @@ namespace WakuseiKojocho.Core.Line
             if (s == null || dt <= 0) return 0;
             s.EnsureShape();
             double cap = LineTree.BufferCap(s);
-            int n = LineDefs.Stages.Count;
+            var stages = s.Layout.Stages;
+            int n = stages.Count;
             var want = new double[n];
             var full = new double[n];   // 置き場の空きで削られる前の量 (止まっていた割合の分母)
-            var demand = new Dictionary<ResourceId, double>();
+            var demand = new Dictionary<string, double>();
 
             for (int i = 0; i < n; i++)
             {
-                var def = LineDefs.Stages[i];
+                var def = stages[i];
                 double w = Capacity(s, def.Id) * dt;
                 full[i] = w;
-                if (def.Output.HasValue)
-                    w = Math.Min(w, Math.Max(0, cap - s.Stock(def.Output.Value)));
+                // 置き場の空きの分だけ回る (1回で何個もできる工程は、空きをその数で割った回数まで)
+                if (!def.IsShip)
+                    w = Math.Min(w, Math.Max(0, cap - s.Stock(def.Output)) / def.OutputCount);
                 want[i] = w;
                 foreach (var (item, count) in def.Inputs)
                     demand[item] = (demand.TryGetValue(item, out var d) ? d : 0) + count * w;
             }
 
-            var ratio = new Dictionary<ResourceId, double>();
+            var ratio = new Dictionary<string, double>();
             foreach (var kv in demand)
                 ratio[kv.Key] = kv.Value > 1e-12 ? Math.Min(1.0, s.Stock(kv.Key) / kv.Value) : 1.0;
 
             var cycles = new double[n];
             for (int i = 0; i < n; i++)
             {
-                var def = LineDefs.Stages[i];
+                var def = stages[i];
                 double r = 1.0;
                 foreach (var (item, _) in def.Inputs) r = Math.Min(r, ratio[item]);
                 cycles[i] = want[i] * r;
             }
             // 材料を引いてから作った物を足す (同じ tick の中で、作った物をすぐ次の工程が使わない)
             for (int i = 0; i < n; i++)
-                foreach (var (item, count) in LineDefs.Stages[i].Inputs)
+                foreach (var (item, count) in stages[i].Inputs)
                     s.Buffer[item] = Math.Max(0, s.Stock(item) - count * cycles[i]);
             double earned = 0;
             double price = SalePrice(s);
             for (int i = 0; i < n; i++)
             {
-                var def = LineDefs.Stages[i];
-                if (def.Output.HasValue) s.Buffer[def.Output.Value] = s.Stock(def.Output.Value) + cycles[i];
+                var def = stages[i];
+                if (!def.IsShip) s.Buffer[def.Output] = s.Stock(def.Output) + cycles[i] * def.OutputCount;
                 else
                 {
                     s.Shipped += cycles[i];
@@ -101,7 +108,7 @@ namespace WakuseiKojocho.Core.Line
             double a = dt <= 1.0 ? Math.Min(1.0, dt * 2.0) : 1.0;
             for (int i = 0; i < n; i++)
             {
-                var st = s.Status[LineDefs.Stages[i].Id];
+                var st = s.Status[stages[i].Id];
                 double flow = cycles[i] / dt;
                 double blocked = full[i] > 1e-12 ? 1.0 - want[i] / full[i] : 0;
                 double starved = full[i] > 1e-12 ? (want[i] - cycles[i]) / full[i] : 0;

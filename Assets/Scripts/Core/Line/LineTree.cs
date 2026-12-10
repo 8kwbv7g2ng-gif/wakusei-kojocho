@@ -26,7 +26,8 @@ namespace WakuseiKojocho.Core.Line
     public enum LineTreeNodeState { Locked, Available, Maxed }
 
     /// <summary>
-    /// 新核のスキルツリー (縦切りで効くノード)。クレジットで買い、惑星ごと (脱出で空になる想定。縦切りに脱出は無い)。
+    /// 新核のスキルツリー。クレジットで買い、惑星ごと (脱出で空になる想定。脱出はまだ無い)。
+    /// 工程の増速のノードは惑星の工場の表 (LineLayout.SpeedGroups) から作り、ほかのノードはどの工場でも同じ。
     /// 旧核のスキルツリー (UpgradeTree) とは別。効き目は LineSim と LineShop が参照する。
     /// 値を変えたら Tools/line_sim.py も合わせる。
     /// </summary>
@@ -52,64 +53,69 @@ namespace WakuseiKojocho.Core.Line
 
         private static readonly double[] SpeedCosts = { 200, 700, 2000 };
 
-        public static readonly IReadOnlyList<LineTreeNode> Nodes = Build();
-
-        private static IReadOnlyList<LineTreeNode> Build()
+        /// <summary>
+        /// 工場の表からノードを並べる (LineLayout.TreeNodes が1回だけ呼ぶ)。工程の増速は表の SpeedGroups の数だけ左の列から、
+        /// その右に「物流と出荷」「工房」の列。
+        /// </summary>
+        internal static IReadOnlyList<LineTreeNode> BuildNodes(LineLayout layout)
         {
-            var list = new List<LineTreeNode>
+            var list = new List<LineTreeNode>();
+            for (int i = 0; i < layout.SpeedGroups.Count; i++)
             {
-                Speed(SpeedMine, "採掘の増速", 0),
-                Speed(SpeedSmelt, "精錬の増速", 1),
-                Speed(SpeedProcess, "加工の増速", 2, "鉄板とパイプの工程"),
-                Speed(SpeedAssemble, "組立の増速", 3),
-                Speed(SpeedShip, "出荷の増速", 4),
-                new LineTreeNode
+                var g = layout.SpeedGroups[i];
+                list.Add(new LineTreeNode
                 {
-                    Id = BufferNode, Name = "置き場の拡張", Group = LineTreeGroup.Logistics, MaxLevel = 2,
-                    Costs = new[] { 300.0, 1200.0 }, Col = 5, Row = 0,
-                    EffectText = lv => $"工程の間の置き場 {LineDefs.BufferCap + BufferPerLevel * lv:0}個 → {LineDefs.BufferCap + BufferPerLevel * (lv + 1):0}個"
-                },
-                new LineTreeNode
-                {
-                    Id = SaleNode, Name = "出荷の値上げ", Group = LineTreeGroup.Logistics, MaxLevel = 2,
-                    Costs = new[] { 500.0, 2000.0 }, Col = 5, Row = 1,
-                    EffectText = lv => $"燃料タンクの売値 +{SalePerLevel * lv * 100:0}% → +{SalePerLevel * (lv + 1) * 100:0}%"
-                },
-                new LineTreeNode
-                {
-                    Id = DiscountNode, Name = "調達の交渉", Group = LineTreeGroup.Workshop, MaxLevel = 2,
-                    Costs = new[] { 400.0, 1600.0 }, Col = 6, Row = 0,
-                    EffectText = lv => $"設備の値段 −{DiscountPerLevel * lv * 100:0}% → −{DiscountPerLevel * (lv + 1) * 100:0}%"
-                },
-                new LineTreeNode
-                {
-                    Id = MergeTechNode, Name = "合成の技術", Group = LineTreeGroup.Workshop, MaxLevel = 1,
-                    Costs = new[] { 3000.0 }, Col = 6, Row = 1, Requires = new[] { (DiscountNode, 1) },
-                    EffectText = lv => $"マージで1段上がるごとの速さ x{LineDefs.MergeMultiplier:0.##} → x{LineDefs.MergeMultiplier + MergeTechBonus:0.##}"
-                },
-                new LineTreeNode
-                {
-                    Id = ExtraSlotNode, Name = "増設", Group = LineTreeGroup.Workshop, MaxLevel = 1,
-                    Costs = new[] { 6000.0 }, Col = 6, Row = 2, Requires = new[] { (MergeTechNode, 1) },
-                    EffectText = lv => $"1工程に置ける台数 +{ExtraSlots} (マージで届く段位も +{ExtraSlots})"
-                },
-            };
+                    Id = g.NodeId, Name = g.Name, Group = LineTreeGroup.Speed, MaxLevel = SpeedCosts.Length,
+                    Costs = SpeedCosts, Col = i, Row = 0,
+                    EffectText = lv => $"{g.What}の速さ +{SpeedPerLevel * lv * 100:0}% → +{SpeedPerLevel * (lv + 1) * 100:0}%"
+                });
+            }
+            int c = layout.SpeedGroups.Count;
+            string product = layout.ItemName(layout.Product);
+            list.Add(new LineTreeNode
+            {
+                Id = BufferNode, Name = "置き場の拡張", Group = LineTreeGroup.Logistics, MaxLevel = 2,
+                Costs = new[] { 300.0, 1200.0 }, Col = c, Row = 0,
+                EffectText = lv => $"工程の間の置き場 {LineDefs.BufferCap + BufferPerLevel * lv:0}個 → {LineDefs.BufferCap + BufferPerLevel * (lv + 1):0}個"
+            });
+            list.Add(new LineTreeNode
+            {
+                Id = SaleNode, Name = "出荷の値上げ", Group = LineTreeGroup.Logistics, MaxLevel = 2,
+                Costs = new[] { 500.0, 2000.0 }, Col = c, Row = 1,
+                EffectText = lv => $"{product}の売値 +{SalePerLevel * lv * 100:0}% → +{SalePerLevel * (lv + 1) * 100:0}%"
+            });
+            list.Add(new LineTreeNode
+            {
+                Id = DiscountNode, Name = "調達の交渉", Group = LineTreeGroup.Workshop, MaxLevel = 2,
+                Costs = new[] { 400.0, 1600.0 }, Col = c + 1, Row = 0,
+                EffectText = lv => $"設備の値段 −{DiscountPerLevel * lv * 100:0}% → −{DiscountPerLevel * (lv + 1) * 100:0}%"
+            });
+            list.Add(new LineTreeNode
+            {
+                Id = MergeTechNode, Name = "合成の技術", Group = LineTreeGroup.Workshop, MaxLevel = 1,
+                Costs = new[] { 3000.0 }, Col = c + 1, Row = 1, Requires = new[] { (DiscountNode, 1) },
+                EffectText = lv => $"マージで1段上がるごとの速さ x{LineDefs.MergeMultiplier:0.##} → x{LineDefs.MergeMultiplier + MergeTechBonus:0.##}"
+            });
+            list.Add(new LineTreeNode
+            {
+                Id = ExtraSlotNode, Name = "増設", Group = LineTreeGroup.Workshop, MaxLevel = 1,
+                Costs = new[] { 6000.0 }, Col = c + 1, Row = 2, Requires = new[] { (MergeTechNode, 1) },
+                EffectText = lv => $"1工程に置ける台数 +{ExtraSlots} (マージで届く段位も +{ExtraSlots})"
+            });
             return list;
         }
 
-        private static LineTreeNode Speed(string id, string name, int col, string what = null)
-            => new LineTreeNode
-            {
-                Id = id, Name = name, Group = LineTreeGroup.Speed, MaxLevel = SpeedCosts.Length,
-                Costs = SpeedCosts, Col = col, Row = 0,
-                EffectText = lv => $"{what ?? name.Replace("の増速", "の工程")}の速さ +{SpeedPerLevel * lv * 100:0}% → +{SpeedPerLevel * (lv + 1) * 100:0}%"
-            };
+        /// <summary>この状態の工場のノード一覧。</summary>
+        public static IReadOnlyList<LineTreeNode> Nodes(LineState s) => s.Layout.TreeNodes;
 
-        public static LineTreeNode Find(string id)
+        /// <summary>工場の表 layout のノードを Id で引く。無ければ null。</summary>
+        public static LineTreeNode Find(LineLayout layout, string id)
         {
-            foreach (var n in Nodes) if (n.Id == id) return n;
+            if (layout == null || id == null) return null;
+            foreach (var n in layout.TreeNodes) if (n.Id == id) return n;
             return null;
         }
+
 
         public static int Level(LineState s, string id) => s == null ? 0 : Math.Max(0, s.TreeLevel(id));
 
@@ -135,7 +141,7 @@ namespace WakuseiKojocho.Core.Line
 
         public static bool CanBuy(LineState s, string id)
         {
-            var n = Find(id);
+            var n = s == null ? null : Find(s.Layout, id);
             if (s == null || n == null || StateOf(s, n) != LineTreeNodeState.Available) return false;
             return s.Credits >= NextCost(s, n) - 1e-9;
         }
@@ -143,7 +149,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool TryBuy(LineState s, string id)
         {
             if (!CanBuy(s, id)) return false;
-            var n = Find(id);
+            var n = Find(s.Layout, id);
             s.Credits -= NextCost(s, n);
             s.Tree[id] = Level(s, id) + 1;
             return true;
@@ -155,7 +161,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var (id, level) in n.Requires)
                 if (Level(s, id) < level)
                 {
-                    var p = Find(id);
+                    var p = Find(s.Layout, id);
                     parts.Add(p == null ? id : (p.MaxLevel > 1 ? $"{p.Name} {level}段" : p.Name));
                 }
             return parts.Count == 0 ? "" : "前提: " + string.Join("・", parts);
@@ -163,18 +169,14 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 効き目 (LineSim・LineShop が使う) ----
 
-        public static string SpeedNodeOf(LineStageId stage) => stage switch
-        {
-            LineStageId.Mine => SpeedMine,
-            LineStageId.Smelt => SpeedSmelt,
-            LineStageId.Plate => SpeedProcess,
-            LineStageId.Pipe => SpeedProcess,
-            LineStageId.Assemble => SpeedAssemble,
-            _ => SpeedShip
-        };
+        /// <summary>この工程を速くするスキルの Id (工場の表に書いてある)。</summary>
+        public static string SpeedNodeOf(LineState s, string stage) => s.Layout.Get(stage)?.SpeedNode;
 
-        public static double StageSpeedMultiplier(LineState s, LineStageId stage)
-            => 1.0 + SpeedPerLevel * Level(s, SpeedNodeOf(stage));
+        public static double StageSpeedMultiplier(LineState s, string stage)
+        {
+            string node = SpeedNodeOf(s, stage);
+            return node == null ? 1.0 : 1.0 + SpeedPerLevel * Level(s, node);
+        }
 
         public static double BufferCap(LineState s) => LineDefs.BufferCap + BufferPerLevel * Level(s, BufferNode);
         public static double PriceMultiplier(LineState s) => Math.Max(0.1, 1.0 - DiscountPerLevel * Level(s, DiscountNode));
