@@ -92,7 +92,7 @@ namespace WakuseiKojocho.UnitySide
             var ble = btn.GetComponent<LayoutElement>();
             ble.minWidth = ble.preferredWidth = FooterIconWidth;
             float inset = height * 0.15f;
-            var img = MakeImage(btn.transform, "Icon", icon, UiSkin.TealLight, Vector2.zero, Vector2.one);
+            var img = MakeImage(btn.transform, "Icon", icon, UiIcons.TintFor(icon, UiSkin.TealLight), Vector2.zero, Vector2.one); // 確定版のドット絵は色つきのまま
             var rt = (RectTransform)img.transform;
             rt.offsetMin = new Vector2(inset, inset);
             rt.offsetMax = new Vector2(-inset, -inset);
