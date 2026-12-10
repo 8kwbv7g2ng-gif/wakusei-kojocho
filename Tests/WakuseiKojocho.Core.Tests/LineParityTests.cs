@@ -35,7 +35,8 @@ namespace WakuseiKojocho.Core.Tests
             string layoutId = sc.TryGetProperty("layout", out var lay) ? lay.GetString() : "iron";
             var layout = LineLayouts.Find(layoutId);
             Assert.NotNull(layout);
-            var s = LineState.NewGame(0, layout);
+            int planet = sc.TryGetProperty("planet", out var pl) ? pl.GetInt32() : 0;
+            var s = LineState.NewGame(planet, layout);
             s.Credits = sc.GetProperty("credits").GetDouble();
             double dt = sc.GetProperty("dt").GetDouble();
             int steps = sc.GetProperty("steps").GetInt32();

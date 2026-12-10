@@ -4,7 +4,9 @@ using System.Collections.Generic;
 namespace WakuseiKojocho.Core.Line
 {
     /// <summary>
-    /// 惑星ごとの工場の表。いまは惑星0 (プロメテウス) の鉄ラインだけを使う (惑星1〜3 の工場は次の段で足す)。
+    /// 惑星ごとの工場の表。惑星0〜3 に1つずつ (2周目からは同じ4つを同じ順でくり返す)。
+    /// 惑星ごとに「新しいひねり」を1つだけ足す: 合流 (グレイシア)・取り合い (ヴォルカン)・充電 (テンペスト)。
+    /// 船の必要数と売値は、試算 (Tools/line_sim.py) で目標時間 (13.5 → 17 → 21 → 25分) に合わせた。
     /// 値を変えたら Tools/line_sim.py の同じ表も合わせる (照合テストが落ちる)。
     /// </summary>
     public static class LineLayouts
@@ -34,6 +36,89 @@ namespace WakuseiKojocho.Core.Line
             });
 
         /// <summary>
+        /// 惑星1 グレイシア (冷却): 2本の流れの合流。鉄鉱石 → 鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット = パイプ1＋冷却材2) → 出荷。
+        /// 組立の前で、パイプと冷却材のどちらが足りないかを見る。
+        /// </summary>
+        public static readonly LineLayout Glacia = LineLayout.Create(
+            "glacia", "冷却ライン", "CoolingUnit", 35, 600,
+            new[]
+            {
+                Stage("Mine",     "採掘 (鉄鉱石)", "IronOre",     1.0,    15,  "speed_mine"),
+                Stage("MineIce",  "採掘 (氷結水)", "IceWater",    0.5,    20,  "speed_mine"),
+                Stage("Smelt",    "精錬",          "Iron",        0.25,   30,  "speed_smelt",    ("IronOre", 1)),
+                Stage("Cool",     "冷却",          "Coolant",     0.125,  40,  "speed_cool",     ("IceWater", 1)),
+                Stage("Pipe",     "パイプ",        "Pipe",        0.125,  60,  "speed_process",  ("Iron", 2)),
+                Stage("Assemble", "組立",          "CoolingUnit", 0.0625, 150, "speed_assemble", ("Pipe", 1), ("Coolant", 2)),
+                Stage("Ship",     "出荷",          null,          0.08,   120, "speed_ship",     ("CoolingUnit", 1)),
+            },
+            new[]
+            {
+                Speed("speed_mine", "採掘の増速", "鉄鉱石と氷結水を掘る工程"),
+                Speed("speed_smelt", "精錬の増速"),
+                Speed("speed_cool", "冷却の増速"),
+                Speed("speed_process", "加工の増速", "パイプの工程"),
+                Speed("speed_assemble", "組立の増速"),
+                Speed("speed_ship", "出荷の増速"),
+            },
+            new Dictionary<string, string> { ["Coolant"] = "冷却材", ["CoolingUnit"] = "冷却ユニット" });
+
+        /// <summary>
+        /// 惑星2 ヴォルカン (合金): 1つの素材の取り合い。鉄を合金炉 (鋼鉄 = 鉄2＋石炭1) とボルト (1回で2本) が取り合う。
+        /// 鉄鉱石・石炭 → 鉄 → 鋼鉄 → 鋼板 ／ 鉄 → ボルト → 組立 (合金フレーム = 鋼板2＋ボルト4) → 出荷。
+        /// </summary>
+        public static readonly LineLayout Volcan = LineLayout.Create(
+            "volcan", "合金ライン", "AlloyFrame", 45, 440,
+            new[]
+            {
+                Stage("Mine",       "採掘 (鉄鉱石)", "IronOre",    1.0,  15,  "speed_mine"),
+                Stage("MineCoal",   "採掘 (石炭)",   "Coal",       0.5,  20,  "speed_mine"),
+                Stage("Smelt",      "精錬",          "Iron",       0.25, 30,  "speed_smelt",    ("IronOre", 1)),
+                Stage("Alloy",      "合金炉",        "Steel",      0.1,  60,  "speed_alloy",    ("Iron", 2), ("Coal", 1)),
+                OutputTwo(Stage("Bolt", "ボルト",    "Bolt",       0.1,  50,  "speed_process",  ("Iron", 1))),
+                Stage("SteelPlate", "鋼板",          "SteelPlate", 0.1,  60,  "speed_process",  ("Steel", 1)),
+                Stage("Assemble",   "組立",          "AlloyFrame", 0.05, 150, "speed_assemble", ("SteelPlate", 2), ("Bolt", 4)),
+                Stage("Ship",       "出荷",          null,         0.06, 120, "speed_ship",     ("AlloyFrame", 1)),
+            },
+            new[]
+            {
+                Speed("speed_mine", "採掘の増速", "鉄鉱石と石炭を掘る工程"),
+                Speed("speed_smelt", "精錬の増速"),
+                Speed("speed_alloy", "合金炉の増速"),
+                Speed("speed_process", "加工の増速", "ボルトと鋼板の工程"),
+                Speed("speed_assemble", "組立の増速"),
+                Speed("speed_ship", "出荷の増速"),
+            },
+            new Dictionary<string, string> { ["SteelPlate"] = "鋼板", ["AlloyFrame"] = "合金フレーム" });
+
+        /// <summary>
+        /// 惑星3 テンペスト (充電): 時間のかかる工程。組み立てたバッテリーを、1回60秒かけて4個まとめて充電する。
+        /// 銅鉱石 → 銅 → 導線 (1回で2本) ／ 原油 → プラスチック → 組立 (バッテリー = 導線2＋プラスチック1) → 充電 → 出荷。
+        /// </summary>
+        public static readonly LineLayout Tempest = LineLayout.Create(
+            "tempest", "充電ライン", "ChargedBattery", 50, 1200,
+            new[]
+            {
+                Stage("Mine",     "採掘 (銅鉱石)", "CopperOre",      1.0,        15,  "speed_mine"),
+                Stage("MineOil",  "採掘 (原油)",   "CrudeOil",       0.5,        20,  "speed_mine"),
+                Stage("Smelt",    "精錬",          "Copper",         0.25,       30,  "speed_smelt",    ("CopperOre", 1)),
+                Stage("Plastic",  "プラスチック",  "Plastic",        0.125,      40,  "speed_smelt",    ("CrudeOil", 2)),
+                OutputTwo(Stage("Wire", "導線",    "Wire",           0.125,      50,  "speed_process",  ("Copper", 1))),
+                Stage("Assemble", "組立",          "Battery",        0.0625,     150, "speed_assemble", ("Wire", 2), ("Plastic", 1)),
+                Output(4, Stage("Charge", "充電",  "ChargedBattery", 1.0 / 60.0, 200, "speed_charge",   ("Battery", 4))),
+                Stage("Ship",     "出荷",          null,             0.06,       120, "speed_ship",     ("ChargedBattery", 1)),
+            },
+            new[]
+            {
+                Speed("speed_mine", "採掘の増速", "銅鉱石と原油を掘る工程"),
+                Speed("speed_smelt", "精錬の増速", "銅とプラスチックの工程"),
+                Speed("speed_process", "加工の増速", "導線の工程"),
+                Speed("speed_assemble", "組立の増速"),
+                Speed("speed_charge", "充電の増速"),
+                Speed("speed_ship", "出荷の増速"),
+            },
+            new Dictionary<string, string> { ["ChargedBattery"] = "充電済みバッテリー" });
+
+        /// <summary>
         /// 見本 (ゲームでは使わない。試算ツールと照合テスト用): 2本の流れの合流と、1つの素材の取り合い、1回で2個できる工程。
         /// 鉄鉱石と石炭を掘る → 鉄 → 鋼鉄 (鉄2＋石炭1) → バネ ／ 鉄 → ボルト (1回で2本) → 組立 (ベアリング = 鋼鉄1＋バネ1＋ボルト2) → 出荷。
         /// 鉄は鋼鉄とボルトが、鋼鉄はバネと組立が取り合う。
@@ -61,7 +146,10 @@ namespace WakuseiKojocho.Core.Line
             });
 
         /// <summary>Id で引く表の一覧 (セーブには惑星番号しか残さない。試算ツール・照合テストは Id で選ぶ)。</summary>
-        public static readonly IReadOnlyList<LineLayout> All = new[] { Iron, Sample };
+        public static readonly IReadOnlyList<LineLayout> All = new[] { Iron, Glacia, Volcan, Tempest, Sample };
+
+        /// <summary>惑星の順の工場 (惑星0〜3)。</summary>
+        public static readonly IReadOnlyList<LineLayout> PlanetOrder = new[] { Iron, Glacia, Volcan, Tempest };
 
         public static LineLayout Find(string id)
         {
@@ -69,8 +157,8 @@ namespace WakuseiKojocho.Core.Line
             return null;
         }
 
-        /// <summary>惑星番号の工場。いまはどの惑星も鉄ライン (惑星1〜3 の工場は次の段で足す)。</summary>
-        public static LineLayout ForPlanet(int planet) => Iron;
+        /// <summary>惑星番号の工場。4つを同じ順でくり返す (惑星4 = 2周目のプロメテウス)。負の番号は惑星0。</summary>
+        public static LineLayout ForPlanet(int planet) => PlanetOrder[Math.Max(0, planet) % PlanetOrder.Count];
 
         private static LineStageDef Stage(string id, string name, string output, double rate, double price, string speedNode,
             params (string item, double count)[] inputs)
@@ -80,7 +168,8 @@ namespace WakuseiKojocho.Core.Line
                 BaseRate = rate, BasePrice = price, SpeedNode = speedNode
             };
 
-        private static LineStageDef OutputTwo(LineStageDef d) { d.OutputCount = 2; return d; }
+        private static LineStageDef OutputTwo(LineStageDef d) => Output(2, d);
+        private static LineStageDef Output(double count, LineStageDef d) { d.OutputCount = count; return d; }
 
         private static LineSpeedGroup Speed(string id, string name, string what = null)
             => new LineSpeedGroup { NodeId = id, Name = name, What = what ?? name.Replace("の増速", "の工程") };

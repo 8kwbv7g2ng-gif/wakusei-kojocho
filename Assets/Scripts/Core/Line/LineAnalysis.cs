@@ -8,10 +8,12 @@ namespace WakuseiKojocho.Core.Line
     {
         public string Id;
         public string Name;
-        /// <summary>最大の速さ (1分あたりに作れる数。出荷は売れる数)。</summary>
+        /// <summary>最大の速さ (1分あたりに作れる数。1回で何個もできる工程は個数で数える。出荷は売れる数)。</summary>
         public double CapacityPerMin;
-        /// <summary>実際に作っている数 (1分あたり、平滑化)。</summary>
+        /// <summary>実際に作っている数 (1分あたり、平滑化。個数で数える)。</summary>
         public double FlowPerMin;
+        /// <summary>1回に作る個数 (充電は4個ずつ、ボルトや導線は2本ずつ)。</summary>
+        public double OutputCount = 1;
         /// <summary>出荷品に換算した最大の速さ (1分あたり)。工程どうしの比較用。</summary>
         public double ProductsPerMin;
         /// <summary>材料待ちの割合 0..1。</summary>
@@ -91,8 +93,9 @@ namespace WakuseiKojocho.Core.Line
                 var sr = new LineStageReport
                 {
                     Id = def.Id, Name = def.Name,
-                    CapacityPerMin = LineSim.Capacity(s, def.Id) * 60,
-                    FlowPerMin = st.Flow * 60,
+                    CapacityPerMin = LineSim.Capacity(s, def.Id) * 60 * def.OutputCount,
+                    FlowPerMin = st.Flow * 60 * def.OutputCount,
+                    OutputCount = def.OutputCount,
                     ProductsPerMin = LineSim.ProductsPerSecond(s, def.Id) * 60,
                     Starved = st.Starved, Blocked = st.Blocked,
                     IsBottleneck = def.Id == r.Bottleneck,

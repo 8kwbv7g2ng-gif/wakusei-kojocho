@@ -591,6 +591,7 @@ async function earlyCheck(browser, view, errors) {
 /**
  * 新核の縦切り (?core=2) の画面。途中の状態 (core2demo=1、保存しない) で撮り、大きさを測り、
  * 「鉄板のマージ」「精錬の買う」ボタンを実際にタップして、ゲームが受けたか (段位・台数が変わったか) を見る。
+ * 続けて惑星1〜3 の工場 (core2planet=1〜3) も撮り、それぞれ出荷の「買う」をタップして確かめる。
  */
 async function core2Check(page, view, out) {
   const t0 = Date.now();
@@ -627,6 +628,21 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-complete');
   out.layout['core2-complete'] = measureLayout(await full(page), rect);
   r.bottleneck = (await probeState(page)).bottleneck;
+  // 惑星1〜3 の工場 (列と段が表から決まる。テンペストとヴォルカンは6列・8工程) の画面と、出荷の「買う」のタップ
+  r.planets = [];
+  for (const planet of [1, 2, 3]) {
+    await page.goto(BASE + '?touchprobe=1&core=2&core2demo=1&core2planet=' + planet + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+    await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 240000, polling: 200 });
+    await frames(page, 3);
+    const name = 'core2-p' + planet;
+    await shot(page, view, name);
+    out.layout[name] = measureLayout(await full(page), rect);
+    await cmd(page, 'rich', 3);
+    const n0 = r.taps.length;
+    await press('Ship', '買う', (a, b) => b.units.Ship.length === a.units.Ship.length + 1);
+    if (r.taps[n0]) r.taps[n0].stage = '惑星' + planet + ' ' + r.taps[n0].stage;
+    r.planets.push({ planet, tap: r.taps[n0], bottleneck: (await probeState(page)).bottleneck });
+  }
   out.core2 = r;
 }
 
