@@ -52,9 +52,6 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- タイトル画面 ----------------
 
-        private RawImage _titleBackdrop;
-        private AspectRatioFitter _titleBackdropFit;
-        private int _titleBackdropPlanet = -1;
         private Button _continueButton;
         private TextMeshProUGUI _titleNote;
         private bool _startupNoteSeen; // 起動時の知らせ (引き継ぎ・実績の数え直し) は、スロットを始めるまで出しておく
@@ -117,84 +114,9 @@ namespace WakuseiKojocho.UnitySide
             _titleRoot.transform.SetParent(canvas, false);
             SetAnchors((RectTransform)_titleRoot.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            // 背景: 本編と同じ惑星の背景 (最後に遊んだデータの惑星。画像が無ければ単色のまま)
-            var bg = MakePanel(_titleRoot.transform, BgColor);
-            SetAnchors((RectTransform)bg.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var tex = IconLibrary.Background(0);
-            if (tex != null)
-            {
-                var art = new GameObject("TitleBackdrop");
-                art.transform.SetParent(bg.transform, false);
-                _titleBackdrop = art.AddComponent<RawImage>();
-                _titleBackdrop.texture = tex;
-                _titleBackdrop.raycastTarget = false;
-                // 画面の縦横比が変わっても歪ませず、はみ出す側を切る (本編の背景と同じ)
-                _titleBackdropFit = art.AddComponent<AspectRatioFitter>();
-                _titleBackdropFit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-                _titleBackdropFit.aspectRatio = (float)tex.width / tex.height;
-                _titleBackdropPlanet = 0;
-            }
-
-            // 画面下の工場のシルエット (全幅。パネルより奥)
-            var skyline = new GameObject("FactorySilhouette", typeof(RectTransform));
-            skyline.transform.SetParent(_titleRoot.transform, false);
-            var skyImg = skyline.AddComponent<RawImage>();
-            skyImg.texture = UiSkin.FactorySilhouette();
-            skyImg.raycastTarget = false;
-            SetAnchors((RectTransform)skyline.transform, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 150f));
-
-            // 左のパネル: ロゴ・キャッチコピー・縦並びのピルボタン・下にタグライン (惑星は右に大きく見せる)。
-            // ロゴの下のオレンジとティールの帯 (区切りのセグメント) は UI 修正 第2弾で外した (浮いて見えた)
-            var panel = MakePanel(_titleRoot.transform, PanelColor);
-            SetAnchors((RectTransform)panel.transform, new Vector2(0.047f, 0.074f), new Vector2(0.37f, 0.926f), Vector2.zero, Vector2.zero);
-            UiSkin.StylePanel(panel, PanelColor, OverlayPanelAlpha);
-            var layout = panel.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(44, 44, 40, 28);
-            layout.spacing = 12;
-            layout.childAlignment = TextAnchor.UpperCenter;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-
-            var title = MakeText(panel.transform, "惑星工場長", 80, TextAlignmentOptions.Center);
-            title.fontStyle = FontStyles.Bold;
-            title.color = UiSkin.Orange;
-            title.characterSpacing = 4;
-            title.raycastTarget = false;
-            title.enableAutoSizing = true; // 狭い画面でも1行に収める
-            title.fontSizeMin = 48;
-            title.fontSizeMax = 80;
-            title.textWrappingMode = TextWrappingModes.NoWrap;
-            var glow = title.gameObject.AddComponent<Shadow>(); // ロゴの下の濃い影 (モックの文字の厚み)
-            glow.effectColor = new Color(0.42f, 0.16f, 0.03f, 1f);
-            glow.effectDistance = new Vector2(0f, -4f);
-            var sub = MakeText(panel.transform, "不時着した惑星で工場を築き、帰る船を完成させよう", 19, TextAlignmentOptions.Center);
-            sub.color = DimTextColor;
-            sub.raycastTarget = false;
-            AddGap(panel.transform, 6); // 帯を外した分の間 (ロゴとボタンが詰まりすぎないように)
-            MakeButton(panel.transform, "はじめから", CellColor, () => OpenSlotPanel(resume: false), 28, 68);
-            _continueButton = MakeButton(panel.transform, "続きから", CellColor, () => OpenSlotPanel(resume: true), 28, 68);
-            MakeButton(panel.transform, "設定", CellColor, OpenSettingsPanel, 24, 58);
-            MakeButton(panel.transform, "実績", CellColor, OpenAchievementsPanel, 24, 58);
-            _titleNote = MakeText(panel.transform, "", 16, TextAlignmentOptions.Center);
-            _titleNote.color = NoteTextColor;
-            _titleNote.raycastTarget = false;
-            var spacer = new GameObject("Spacer", typeof(RectTransform));
-            spacer.transform.SetParent(panel.transform, false);
-            spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
-            // タグライン (パネルの下端)。上にあった細いティールの線は、ロゴの下の帯と一緒に外した (宙に浮いた線に見えた)
-            var tagline = MakeText(panel.transform, "惑星管理・工場建設シミュレーション", 19, TextAlignmentOptions.Center);
-            tagline.color = DimTextColor;
-            tagline.raycastTarget = false;
-
-            // バージョン (右下。本編の右カラムの表示と同じ文面)
-            var version = MakeText(_titleRoot.transform, VersionLabel(Application.version, SaveFormat.CurrentVersion), 16,
-                TextAlignmentOptions.BottomRight);
-            version.color = DimTextColor;
-            version.raycastTarget = false;
-            SetAnchors((RectTransform)version.transform, new Vector2(0.6f, 0f), new Vector2(1f, 0.1f),
-                new Vector2(0, EdgeGap), new Vector2(-EdgeGap * 2, 0));
+            // 絵 (空・惑星・街並み) と、ロゴ・ボタン (Issue #57。GameUI.TitleArt.cs)
+            BuildTitleArt(_titleRoot.transform);
+            BuildTitleHud();
 
             BuildSlotPanel(_titleRoot.transform);
             BuildSettingsPanel(canvas);
@@ -406,6 +328,7 @@ namespace WakuseiKojocho.UnitySide
             if (_titleRoot != null) _titleRoot.SetActive(true);
             CloseSlotPanel();
             RefreshTitle();
+            StartTitleIntro(); // 登場の演出を最初から (GameUI.TitleArt.cs)
         }
 
         /// <summary>本編を出す (スロットを始めたとき)。前のデータの表示を片付けて、このデータで作り直す。</summary>
@@ -431,30 +354,12 @@ namespace WakuseiKojocho.UnitySide
             if (_titleRoot == null || bootstrap == null) return;
             RefreshSlotSummaries();
             bool any = AnySlotData(_slotSummaries);
-            if (_continueButton != null)
-            {
-                // データのあるスロットが1つも無ければ押せない (グレー)
-                _continueButton.interactable = any;
-                Tint(_continueButton, any ? CellColor : DisabledButtonColor);
-                var label = _continueButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (label != null) label.color = any ? TextColor : DimTextColor;
-            }
+            RefreshTitleButtons(any); // セーブの有無で「続きから」と「はじめから」を入れ替える (GameUI.TitleArt.cs)
             if (_titleNote != null)
             {
                 _titleNote.text = _startupNoteSeen ? ""
                     : TitleNoteText(bootstrap.MigratedLegacy, ProfileStore.LastLoadOutcome, bootstrap.UnlockedAtStartup);
             }
-            SetTitleBackdrop(TitleBackdropPlanet(_slotSummaries, bootstrap.Profile.LastSlot));
-        }
-
-        private void SetTitleBackdrop(int planet)
-        {
-            if (_titleBackdrop == null || planet == _titleBackdropPlanet) return;
-            var tex = IconLibrary.Background(planet);
-            if (tex == null) return;
-            _titleBackdrop.texture = tex;
-            if (_titleBackdropFit != null) _titleBackdropFit.aspectRatio = (float)tex.width / tex.height;
-            _titleBackdropPlanet = planet;
         }
 
         /// <summary>タイトルの背景にする惑星: 最後に遊んだデータの惑星 (読めなければ最初の惑星)。</summary>
@@ -502,6 +407,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>タイトル画面の毎フレーム: 確認待ちの時間切れと Esc / 戻るボタン。</summary>
         private void UpdateTitle()
         {
+            UpdateTitleArt(); // 大きさ合わせ・登場の演出・背景の動き (GameUI.TitleArt.cs)
             if (_slotArm != SlotArm.None && Time.time > _slotArmUntil)
             {
                 DisarmSlot();

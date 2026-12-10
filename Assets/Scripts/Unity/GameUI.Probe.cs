@@ -138,6 +138,7 @@ namespace WakuseiKojocho.UnitySide
                 case "newgame":
                     StartSlot(parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1, newGame: true);
                     break;
+                case "title": if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); break; // 登場の演出を飛ばす
                 case "closename": if (IsNamePanelOpen()) CancelName(); break;
                 case "tutorial":
                     if (s != null) s.TutorialStep = TutorialStep.Done;
