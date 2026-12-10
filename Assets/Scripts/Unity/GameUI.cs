@@ -1701,7 +1701,7 @@ namespace WakuseiKojocho.UnitySide
                     // 名前の行はカードの上端に横幅いっぱいで置き (レイアウトの外)、その下の行に所持数と売却ボタンを並べる。
                     // 第4弾: 名前と所持数を縦に並べてボタンの左に入れていたときは、スマホで名前の幅が 35 CSS px ほどしかなく、
                     // 文字が最小まで縮んで「燃料タンク」が省略された (実行 #22 のプローブ)。名前はボタンの上も使って大きく出す
-                    const float nameTop = 6f, nameHeight = 26f;
+                    const float nameTop = 4f, nameHeight = 30f; // 4 + 30 + ボタン 46 + 下 6 = 行の高さ 86
                     int leftPad = resIcon != null ? (int)ResourceIconSize + 16 : 12;
                     hl.padding = new RectOffset(leftPad, 8, (int)(nameTop + nameHeight), 6);
                     var nameText = MakeText(row.transform, def.Name, 21);
@@ -1709,7 +1709,7 @@ namespace WakuseiKojocho.UnitySide
                     nameText.textWrappingMode = TextWrappingModes.NoWrap;
                     nameText.enableAutoSizing = true;
                     nameText.fontSizeMin = 12;
-                    nameText.fontSizeMax = 21; // 所持数の 62% (以前の <size=62%> と同じ)
+                    nameText.fontSizeMax = 24; // 横幅いっぱいになったので 21 → 24 (所持数の 70%)
                     nameText.overflowMode = TextOverflowModes.Ellipsis;
                     nameText.alignment = TextAlignmentOptions.BottomLeft;
                     nameText.raycastTarget = false;
