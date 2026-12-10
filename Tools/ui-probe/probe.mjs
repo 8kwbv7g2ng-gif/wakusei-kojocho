@@ -284,6 +284,130 @@ async function pinchCheck(page, view, context) {
   return r;
 }
 
+/** ゲームのフレームが n 進むまで待つ (CI のソフト描画では 1 フレームが長い)。 */
+async function frames(page, n) {
+  const f0 = (await probeState(page)).frame;
+  await page.waitForFunction((a) => window.__wkProbe && window.__wkProbe.frame >= a[0] + a[1], [f0, n], { timeout: 15000, polling: 30 }).catch(() => {});
+}
+
+/** 指 (またはマウス) で a から b へ引きずる。途中の点ごとにフレームを進める。 */
+async function drag(page, view, a, b, steps = 6) {
+  const cdp = view.touch ? await cdpFor(page) : null;
+  const pt = (x, y) => ({ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 });
+  if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(a.x, a.y)] });
+  else { await page.mouse.move(a.x, a.y); await page.mouse.down(); }
+  await frames(page, 2);
+  for (let i = 1; i <= steps; i++) {
+    const x = a.x + ((b.x - a.x) * i) / steps, y = a.y + ((b.y - a.y) * i) / steps;
+    if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(x, y)] });
+    else await page.mouse.move(x, y);
+    await frames(page, 1);
+  }
+  if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  else await page.mouse.up();
+  await frames(page, 2);
+}
+
+/**
+ * アップグレードのツリー (第4弾): 本物のタップでノードを選べるか・パン・ズーム・購入の流れ。
+ * 購入は「銅鉱石の解放」を選んで購入ボタンを押し、資源リストに銅鉱石が現れるかまで見る。
+ */
+async function treeCheck(page, view, context, out) {
+  const rect = await canvasRect(page);
+  let f = await full(page);
+  const sc = f.screen;
+  const r = { view: view.name, tab: f.tree.tab, zoom0: f.tree.zoom };
+  const visible = f.nodes.filter((n) => n.hit === 'self' && !n.clip);
+  r.nodesVisible = visible.length;
+  r.nodesTotal = f.nodes.length;
+  r.nodeCss = visible.length ? [+cssW(rect, sc, visible[0].r[2] - visible[0].r[0]).toFixed(1), +cssH(rect, sc, visible[0].r[3] - visible[0].r[1]).toFixed(1)] : null;
+  // 1) 見えているノードから最大 6 つを押して、選ばれたノードを読む
+  const pick = [];
+  const step = Math.max(1, Math.floor(visible.length / 6));
+  for (let i = 0; i < visible.length && pick.length < 6; i += step) pick.push(visible[i]);
+  let ok = 0, wrong = 0, none = 0;
+  const wrongList = [];
+  for (const n of pick) {
+    const before = (await probeState(page)).tree.sel;
+    await tap(page, view, toCss(rect, sc, (n.r[0] + n.r[2]) / 2, (n.r[1] + n.r[3]) / 2));
+    await frames(page, 2);
+    const sel = (await probeState(page)).tree.sel;
+    if (sel === n.id) ok++;
+    else if (sel === before) { none++; wrongList.push(`${n.id}->(なし)`); }
+    else { wrong++; wrongList.push(`${n.id}->${sel}`); }
+  }
+  Object.assign(r, { tapOk: ok, tapWrong: wrong, tapNone: none, wrongList });
+  await shot(page, view, 'tree-detail');
+  out.layout['tree-detail'] = measureLayout(await full(page), rect);
+
+  // 2) パン: 窓の真ん中から左上へ引きずる (ツリーは右下へ広がっているので、左上へ動かせる)
+  f = await full(page);
+  const vp = f.treeViewport;
+  const mid = toCss(rect, sc, (vp[0] + vp[2]) / 2, (vp[1] + vp[3]) / 2);
+  const p0 = (await probeState(page)).tree.pos;
+  await drag(page, view, mid, { x: mid.x - 160, y: mid.y - 90 });
+  const p1 = (await probeState(page)).tree.pos;
+  r.pan = [+(p1[0] - p0[0]).toFixed(1), +(p1[1] - p0[1]).toFixed(1)];
+
+  // 3) ズーム: PC はホイール、スマホ・タブレットは2本指のピンチ (窓の真ん中で広げる)
+  const z0 = (await probeState(page)).tree.zoom;
+  if (view.touch) {
+    const cdp = await context.newCDPSession(page);
+    const pt = (x, y, id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(mid.x - 20, mid.y, 1), pt(mid.x + 20, mid.y, 2)] });
+    await frames(page, 2);
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(mid.x - 20 - i * 10, mid.y, 1), pt(mid.x + 20 + i * 10, mid.y, 2)] });
+      await frames(page, 1);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await frames(page, 2);
+  } else {
+    await page.mouse.move(mid.x, mid.y);
+    await page.mouse.wheel(0, -300);
+    await frames(page, 3);
+  }
+  r.zoom = [z0, (await probeState(page)).tree.zoom];
+  await cmd(page, 'tree:fit', 3);
+  await sleep(300);
+  await shot(page, view, 'tree-fit');
+  out.layout['tree-fit'] = measureLayout(await full(page), rect);
+
+  // 4) 購入の流れ: 銅鉱石の解放を窓の中へ出し、本物のタップで選んで購入ボタンを押す
+  const resBefore = f.res || [];
+  await cmd(page, 'tree:reveal:grid_ore_1', 3);
+  f = await full(page);
+  const node = f.nodes.find((n) => n.id === 'grid_ore_1');
+  const oresBefore = (await probeState(page)).ores;
+  if (node && node.hit === 'self') {
+    await tap(page, view, toCss(rect, sc, (node.r[0] + node.r[2]) / 2, (node.r[1] + node.r[3]) / 2));
+    await frames(page, 2);
+    f = await full(page);
+    const buy = f.buttons.find((b) => b.n.startsWith('購入 (') && b.on);
+    r.buySelected = (await probeState(page)).tree.sel;
+    if (buy) {
+      await tap(page, view, toCss(rect, sc, (buy.r[0] + buy.r[2]) / 2, (buy.r[1] + buy.r[3]) / 2));
+      await frames(page, 3);
+    }
+    r.buyButton = buy ? buy.n : null;
+  } else r.buyButton = node ? 'ノードが押せない ' + node.hit : 'ノードが無い';
+  await sleep(600);
+  const g = await full(page);
+  r.ores = [oresBefore, (await probeState(page)).ores];
+  r.copperAppeared = !resBefore.includes('CopperOre') && (g.res || []).includes('CopperOre');
+  r.resAfter = g.res;
+  await shot(page, view, 'tree-bought');
+
+  // 5) 開拓ツリーのタブ
+  await cmd(page, 'tab:frontier', 3);
+  await sleep(400);
+  await shot(page, view, 'upgrade-frontier');
+  out.layout['upgrade-frontier'] = measureLayout(await full(page), rect);
+  await cmd(page, 'tab:tree', 3);
+  log(JSON.stringify(r));
+  return r;
+}
+
 async function runView(browser, view) {
   const context = await browser.newContext({
     viewport: { width: view.width, height: view.height },
@@ -318,6 +442,7 @@ async function runView(browser, view) {
     {
       const f = await full(page);
       out.layout['mining-tutorial'] = measureLayout(f, await canvasRect(page));
+      out.resStart = f.res; // 資源リストに出ている行 (はじめ。鉄鉱石だけのはず)
     }
 
     await cmd(page, 'tutorial:off', 3);
@@ -341,6 +466,7 @@ async function runView(browser, view) {
     {
       const f = await full(page);
       out.layout['smelting-stock'] = measureLayout(f, await canvasRect(page));
+      out.resRich = f.res;
     }
     await cmd(page, 'upgrade:open', 4);
     await sleep(800);
@@ -349,6 +475,7 @@ async function runView(browser, view) {
       const f = await full(page);
       out.layout['upgrade'] = measureLayout(f, await canvasRect(page));
     }
+    out.tree = await treeCheck(page, view, context, out);
     await cmd(page, 'upgrade:close;collapse:both', 4);
     await sleep(600);
     await shot(page, view, 'collapsed');
@@ -387,6 +514,14 @@ for (const r of results) {
   const lay = r.layout['mining-tutorial'] || {};
   const issues = Object.entries(r.layout).map(([k, v]) => `${k}: 画面外ボタン ${v.offscreenButtons.length}・重なり ${v.coveredButtons.length}・文字はみ出し ${v.overflowingTexts.length} (スクロールの外 ${v.scrolledButtons ?? 0})`).join('<br>');
   lines.push(`| ${r.view} | ${r.bootSeconds ?? '-'} | ${r.namePrompt ? (r.namePrompt.open ? r.namePrompt.text : '出ない') : '-'} | ${t.ok}/${t.wrong}/${t.none} (${t.inc}) | ${t.bin} | ${t.hout} | ${r.pinch ? (r.pinch.pinch ? r.pinch.pinch : r.pinch.ghostTap === null ? 'なし' : 'あり ' + r.pinch.ghostTap) : '-'} | ${lay.minButtonCssH ?? '-'} | ${lay.minTextCssPx ?? '-'} | ${issues || r.failure || '-'} |`);
+}
+lines.push('', '#### アップグレードのツリーと資源リスト', '');
+lines.push('| 端末 | ノード (CSS px) | ノードのタップ 正/誤/無反応 | パン (ツリーの移動) | ズーム 前→後 | 購入 (鉱石 前→後) | 銅鉱石がリストに出た | 資源リスト (はじめ) |');
+lines.push('|---|---|---|---|---|---|---|---|');
+for (const r of results) {
+  const t = r.tree;
+  if (!t) { lines.push(`| ${r.view} | - | - | - | - | - | - | ${(r.resStart || []).join(' ')} |`); continue; }
+  lines.push(`| ${r.view} | ${t.nodeCss ? t.nodeCss.join('×') : '-'} | ${t.tapOk}/${t.tapWrong}/${t.tapNone} | ${t.pan ? t.pan.join(', ') : '-'} | ${t.zoom ? t.zoom.join('→') : '-'} | ${t.buyButton ?? '-'} (${t.ores ? t.ores.join('→') : '-'}) | ${t.copperAppeared ? 'はい' : 'いいえ'} | ${(r.resStart || []).join(' ')} |`);
 }
 const md = lines.join('\n') + '\n';
 log(md);

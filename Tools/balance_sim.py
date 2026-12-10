@@ -950,7 +950,8 @@ def tree_compare(planets=4):
         ("ツリー: 新ノードを資金に余裕があるとき買う (価格の2倍)", True, "rich"),
         ("ツリー: 新ノードを買えたらすぐ買う", True, "asap"),
     ]
-    print("| 案 (条件達成までの時間) | 標準 惑星0 | 標準 0〜%d 合計 | ヘビー 惑星0 | ヘビー 0〜%d 合計 | 新ノードを買った時刻 (標準 惑星0) |" % (planets - 1, planets - 1))
+    # 条件達成 = 船が完成して脱出できるようになった時刻 (セッション待ちを除く)。脱出 = 実際に脱出した時刻 (次のセッションまで待つ)
+    print("| 案 | 標準 惑星0 条件達成 / 脱出 | 標準 0〜%d 合計 条件達成 / 脱出 | ヘビー 惑星0 条件達成 / 脱出 | ヘビー 0〜%d 合計 条件達成 / 脱出 | 新ノードを買った時刻 (標準 惑星0) |" % (planets - 1, planets - 1))
     print("|---|---|---|---|---|---|")
     early = {}
     for name, pre, pol in variants:
@@ -958,12 +959,18 @@ def tree_compare(planets=4):
         out, logs = [], None
         for kind in SCHEDULES:
             recs = []
-            hs = run_campaign(kind, planets, quiet=True, records=recs, reach=True)
+            run_campaign(kind, planets, quiet=True, records=recs, reach=True)
             if kind == "standard" and recs:
                 logs = recs[0]
-            out.append(hs)
-        f = lambda hs: "未達" if None in hs else f"{sum(hs):.1f}h"
-        g = lambda hs: "未達" if not hs or hs[0] is None else f"{hs[0]:.1f}h"
+            out.append(recs)
+        def g(recs):
+            if not recs:
+                return "未達"
+            return f"{recs[0]['reach']:.1f}h / {recs[0]['hours']:.1f}h"
+        def f(recs):
+            if len(recs) < planets:
+                return "未達"
+            return f"{sum(r['reach'] for r in recs):.1f}h / {sum(r['hours'] for r in recs):.1f}h"
         tl = "-" if not logs or not logs.get("tree_log") else "、".join(f"{n} {lv} ({tt / 3600:.1f}h)" for tt, n, lv in logs["tree_log"])
         print(f"| {name} | {g(out[0])} | {f(out[0])} | {g(out[1])} | {f(out[1])} | {tl} |")
         early[name] = logs.get("buy_log", []) if logs else []

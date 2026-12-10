@@ -673,44 +673,9 @@ namespace WakuseiKojocho.UnitySide
             _pendingRingGlow.Clear();
         }
 
-        // ---------------- アップグレードの行 ----------------
-
-        private void AddFieldUpgradeRows(GameState s)
-        {
-            int lv = TapSystem.PickaxeLevel(s);
-            if (TapSystem.CanUpgradePickaxe(s))
-            {
-                double cost = TapSystem.TapPowerCost(s.TapPowerLevel);
-                AddUpgradeRow($"ピッケル: {TapSystem.PickaxeName(lv)} → {TapSystem.PickaxeName(lv + 1)} — 1振り {NumFormat.Jp(1 + TapSystem.TapPowerPerLevel * lv)} → {NumFormat.Jp(1 + TapSystem.TapPowerPerLevel * (lv + 1))} 個、" +
-                              $"毎秒 {TapSystem.PickaxeSwingsPerSecond(lv):0.##} → {TapSystem.PickaxeSwingsPerSecond(lv + 1):0.##} 回",
-                    $"{NumFormat.Jp(cost)} Cr", s.Credits >= cost, () => TapSystem.TryUpgradePickaxe(s), TutorialTarget.PickaxeUpgradeRow);
-            }
-            else AddUpgradeRow($"ピッケル: {TapSystem.PickaxeName(lv)} (最高の段)", "MAX", false, () => { });
-
-            var next = OreUnlock.Next(s);
-            if (next.HasValue)
-            {
-                double cost = OreUnlock.NextCost(s);
-                int size = Board.FieldSize(s), nextSize = Board.FieldSize(s.OresUnlocked + 1);
-                AddUpgradeRow($"鉱石の解放: {ResourceCatalog.All[next.Value].Name} — 採掘場が {size}×{size} → {nextSize}×{nextSize} に広がり、外周に鉱脈が {OreUnlock.VeinsPerUnlock} つ出る ({s.OresUnlocked}/{OreUnlock.Order.Length} 種)",
-                    $"{NumFormat.Jp(cost)} Cr", s.Credits >= cost,
-                    () =>
-                    {
-                        if (!OreUnlock.TryUnlockNext(s)) return;
-                        ShowBanner($"{Glyph.Sparkle} {ResourceCatalog.All[next.Value].Name}を解放した！ 採掘場の外周に新しい鉱脈が出た", 3f, important: true);
-                        CheckFieldGrowth(s);
-                    }, TutorialTarget.UnlockOreRow);
-            }
-            else AddUpgradeRow($"鉱石の解放: 全 {OreUnlock.Order.Length} 種を解放済み", "MAX", false, () => { });
-
-            double portCost = FactorySim.PortUpgradeCost(s.PortLevel);
-            AddUpgradeRow($"出荷ポートの強化 Lv{s.PortLevel} — 出荷 毎秒 {FactorySim.ShipRatePerSecond(s):0.##} → {0.5 * (s.PortLevel + 2):0.##} 個",
-                $"{NumFormat.Jp(portCost)} Cr", s.Credits >= portCost, () => FactorySim.TryUpgradePort(s));
-        }
-
         /// <summary>中央のポートを選んだときの一言。</summary>
         private static string PortInfoText(GameState s)
-            => $"出荷ポート Lv{s.PortLevel}: 製品・船の部品を毎秒 {FactorySim.ShipRatePerSecond(s):0.##} 個出荷  /  強化 {NumFormat.Jp(FactorySim.PortUpgradeCost(s.PortLevel))} Cr (アップグレードから)";
+            => $"出荷ポート Lv{s.PortLevel}: 製品・船の部品を毎秒 {FactorySim.ShipRatePerSecond(s):0.##} 個出荷  /  強化 {NumFormat.Jp(FactorySim.PortUpgradeCost(s.PortLevel))} Cr (アップグレードのツリー「収集・物流」から)";
 
         /// <summary>鉱脈を選んだときの一言。</summary>
         private string VeinInfoText(GameState s, int cell)

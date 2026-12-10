@@ -78,10 +78,11 @@ namespace WakuseiKojocho.UnitySide
         private const float CenterDockHeight = 248f;
         private const int GridSpacing = 8;
         private const int GridPad = 16;
-        // 資源の行のボタンの高さ (変更前 26 → 28。UI 修正 第2弾でスマホの指で押しやすい 40 に)
-        private const float RowButtonHeight = 40f;
-        private const float RowButtonFont = 18f;   // 行のボタンの文字 (変更前 15)
-        private const float ResourceRowHeight = 72f; // 資源の行の高さ (変更前 56)
+        // 資源の行のボタンの高さ (変更前 26 → 28 → 40 (UI 修正 第2弾)。第4弾で資源リストを大きくして 46)
+        private const float RowButtonHeight = 46f;
+        private const float RowButtonFont = 20f;   // 行のボタンの文字 (変更前 15 → 18)
+        private const float ResourceRowHeight = 86f; // 資源の行の高さ (変更前 56 → 72)
+        private const float ResourceIconSize = 54f;  // 資源の行のアイコン (変更前 36 → 44)
         private const float UpgradeBuyHeight = 60f;  // アップグレード画面の購入ボタンの高さ (変更前 44)
         // 優先度の低い文字 (内訳・残量・説明・±/秒) の色。消さずに一歩引かせる
         private static readonly Color DimTextColor = UiSkin.SubText; // #93a8b4 (変更前 0.72,0.75,0.76)
@@ -206,6 +207,7 @@ namespace WakuseiKojocho.UnitySide
 
             HandlePcInput(s);     // キー・マウス (PC 向け。タッチ端末では何も起きない)
             HandlePinch();        // 2本指のピンチでズーム (GameUI.Field.cs)
+            HandleTreePinch();    // アップグレードのツリーを開いている間のピンチ (GameUI.UpgradeTree.cs)
             UpdatePickaxe(s);     // ピッケルの長押し・Space (GameUI.Field.cs)
             UpdateTutorialFocus(s); // チュートリアルの次の操作対象を光らせる (GameUI.TutorialFocus.cs)
             UpdateTooltipPosition();
@@ -800,20 +802,8 @@ namespace WakuseiKojocho.UnitySide
             // 右カラムの下端: バージョン表示と「設定」「実績」「タイトルに戻る」(GameUI.Settings.cs)
             BuildSettingsFooter(right.transform);
 
-            // アップグレードパネル (オーバーレイ)
-            _upgradePanel = MakePanel(root, PanelColor); // 本体の中 (吹き出しの下に出し、吹き出しと重ならない)
-            // 行数が多い (基本6行 + 開拓ツリー7行) ので縦はほぼ全面を使う
-            SetAnchors((RectTransform)_upgradePanel.transform, new Vector2(0.2f, 0.04f), new Vector2(0.8f, 0.96f), Vector2.zero, Vector2.zero);
-            UiSkin.StylePanel(_upgradePanel, PanelColor, OverlayPanelAlpha);
-            var upLayout = _upgradePanel.AddComponent<VerticalLayoutGroup>();
-            upLayout.padding = new RectOffset(OverlayPad, OverlayPad, OverlayPad, OverlayPad);
-            upLayout.spacing = 9; // 変更前 6
-            upLayout.childForceExpandHeight = false;
-            MakeText(_upgradePanel.transform, "アップグレード", 30);
-            MakeButton(_upgradePanel.transform, "閉じる", CellColor, () => _upgradePanel.SetActive(false), 24, 60);
-            // 行 (基本6行 + 開拓ツリー7行) はスクロールする一覧に入れる (21:9 では最後の行が画面外に出ていた)
-            _upgradeList = MakeScrollList(_upgradePanel.transform, 9, out _upgradeScroll); // 行の間 (変更前 6)
-            _upgradePanel.SetActive(false);
+            // アップグレード画面 (オーバーレイ)。第4弾でツリー画面にした (GameUI.UpgradeTree.cs)。開拓ツリーは同じ画面のタブ
+            BuildUpgradePanel(root);
 
             // チュートリアルの吹き出し: 画面の最上段 (ヘッダーより上) に全幅で固定する (UI 修正 第2弾。変更前はヘッダーの下で中央カラムの上)。
             // 出している間は本体 (ヘッダー・フィールド・3カラム) を吹き出しの高さだけ下げる (ApplyBodyInset)。
@@ -1695,27 +1685,27 @@ namespace WakuseiKojocho.UnitySide
                     var rowBg = row.AddComponent<Image>();
                     UiSkin.StyleCard(rowBg);
                     rowBg.raycastTarget = false;
-                    row.AddComponent<LayoutElement>().minHeight = ResourceRowHeight; // 名前と所持数の2行 (変更前 36 → 56 → 72)
+                    row.AddComponent<LayoutElement>().minHeight = ResourceRowHeight; // 名前と所持数の2行 (変更前 36 → 56 → 72 → 86)
                     var hl = row.AddComponent<HorizontalLayoutGroup>();
                     hl.spacing = 6; hl.childForceExpandHeight = false; hl.childForceExpandWidth = false;
                     hl.childAlignment = TextAnchor.MiddleLeft;
                     var resIcon = IconLibrary.Resource(def.Id);
-                    hl.padding = resIcon != null ? new RectOffset(60, 8, 6, 6) : new RectOffset(12, 8, 6, 6);
-                    var label = MakeText(row.transform, "", 30);
+                    hl.padding = resIcon != null ? new RectOffset((int)ResourceIconSize + 16, 8, 8, 8) : new RectOffset(12, 8, 8, 8);
+                    var label = MakeText(row.transform, "", 34);
                     label.enableAutoSizing = true; // 長い数値でも折り返さず縮める
-                    label.fontSizeMin = 14;
-                    label.fontSizeMax = 30; // 変更前 24
+                    label.fontSizeMin = 16;
+                    label.fontSizeMax = 34; // 変更前 24 → 30
                     label.lineSpacing = -8;
                     label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
                     _resourceLabels[def.Id] = label;
                     // ±/秒は名前の行の右に入れる (UI 修正 第2弾。以前は右端の別の欄 (幅 70)。ボタンを大きくした分の幅を空けた)
                     if (resIcon != null)
                     {
-                        // 資源アイコン (カードの左端・44px。変更前 36)。レイアウトの計算からは外して左の余白に置く
+                        // 資源アイコン (カードの左端・54px。変更前 36 → 44)。レイアウトの計算からは外して左の余白に置く
                         var ic = MakeImage(row.transform, "Icon", resIcon, Color.white, new Vector2(0, 0.5f), new Vector2(0, 0.5f));
                         var icrt = (RectTransform)ic.transform;
                         icrt.pivot = new Vector2(0, 0.5f);
-                        icrt.sizeDelta = new Vector2(44, 44);
+                        icrt.sizeDelta = new Vector2(ResourceIconSize, ResourceIconSize);
                         icrt.anchoredPosition = new Vector2(8, 0);
                         ic.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                     }
@@ -1723,7 +1713,7 @@ namespace WakuseiKojocho.UnitySide
                     if (def.Tier != ResourceTier.Product)
                     {
                         var captured = def.Id;
-                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { SellWithSound(s, captured, 10); }, RowButtonFont, RowButtonHeight), 54, false);
+                        SetMinWidth(MakeButton(row.transform, "x10", CellColor, () => { SellWithSound(s, captured, 10); }, RowButtonFont, RowButtonHeight), 58, false);
                         var sellAll = MakeButton(row.transform, "全部", CellColor, () =>
                         {
                             // 工場で使っている資源の全売却は確認を挟む (行の並べ替えで誤タップしやすいため)
@@ -1742,14 +1732,14 @@ namespace WakuseiKojocho.UnitySide
                             _sellAllArmed = null;
                             SellWithSound(s, captured, s.Get(captured));
                         }, RowButtonFont, RowButtonHeight);
-                        SetMinWidth(sellAll, 60, false);
+                        SetMinWidth(sellAll, 64, false);
                         _sellAllButtons[def.Id] = sellAll; // チュートリアルの強調 (売る場所) に使う
                         var autoBtn = MakeButton(row.transform, "自動", CellColor, () =>
                         {
                             if (s.AutoSellKeep.ContainsKey(captured)) s.AutoSellKeep.Remove(captured);
                             else s.AutoSellKeep[captured] = s.AutoSellKeepDefault;
                         }, RowButtonFont, RowButtonHeight);
-                        SetMinWidth(autoBtn, 74, false);
+                        SetMinWidth(autoBtn, 78, false);
                         var autoLabel = autoBtn.GetComponentInChildren<TextMeshProUGUI>();
                         autoLabel.enableAutoSizing = true; // 「自動ON」も幅に収める
                         autoLabel.fontSizeMin = 13;
@@ -1783,7 +1773,9 @@ namespace WakuseiKojocho.UnitySide
                 label.color = rate < -0.01 ? UtilBad : TextColor;
                 var rowGo = label.transform.parent.gameObject;
                 if (doSort) rowGo.transform.SetSiblingIndex(sibling++);
-                rowGo.SetActive(amount > 0 || def.Tier == ResourceTier.Raw);
+                // 第4弾: 出すのは「いま手に入るもの」だけ (解放済みの鉱石と、いま作れる物。在庫がある物も出す)。
+                // 以前は在庫が 0 でも原料は全部出ていて、まだ解放していない鉱石が並んでいた
+                rowGo.SetActive(ResourceAvailability.ShowInList(s, def.Id));
                 if (_autoSellButtons.TryGetValue(def.Id, out var ab))
                 {
                     bool on = s.AutoSellKeep.ContainsKey(def.Id);
@@ -1805,7 +1797,13 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- アップグレード ----------------
 
-        private void OpenUpgradePanel()
+        /// <summary>アップグレード画面を開く (前に見ていたタブのまま。チュートリアル中はツリーのタブ)。</summary>
+        private void OpenUpgradePanel() => OpenUpgradePanel(frontier: _frontierTabOpen && (State == null || State.TutorialStep == TutorialStep.Done));
+
+        /// <summary>開拓ツリーのタブで開く (初めての脱出の案内から)。</summary>
+        private void OpenFrontierTreePanel() => OpenUpgradePanel(frontier: true);
+
+        private void OpenUpgradePanel(bool frontier)
         {
             // パネルは同時に1枚だけ (装飾品パネルの上に重ねない)
             if (_ornamentPanel != null) _ornamentPanel.SetActive(false);
@@ -1814,8 +1812,7 @@ namespace WakuseiKojocho.UnitySide
             _upgradePanel.SetActive(true);
             _upgradePanel.transform.SetAsLastSibling();
             if (_tooltip != null) _tooltip.SetAsLastSibling();
-            RefreshUpgradePanel(force: true);
-            ScrollToTop(_upgradeScroll);
+            SetUpgradeTab(frontier);
         }
 
         /// <summary>アップグレードパネルの1行分 (見出しなら Header = true)。</summary>
@@ -1824,47 +1821,27 @@ namespace WakuseiKojocho.UnitySide
             public string Label, CostLabel;
             public bool Affordable, Header;
             public UnityEngine.Events.UnityAction OnBuy;
-            public TutorialTarget? Target; // チュートリアルで光らせる行 (ピッケル・鉱石の解放)
         }
 
         private readonly List<UpgradeRowSpec> _upgradeSpecs = new List<UpgradeRowSpec>();
         private string _upgradeSignature;
 
         /// <summary>
-        /// アップグレードパネルを更新する。パネルを開いている間は 0.25 秒ごとに呼ばれるので、
-        /// 表示内容 (文言・価格・買えるか) が変わったときだけ行を作り直す。
-        /// 毎回作り直すと、押している途中のボタンが消えて押し損じが起きる。
+        /// アップグレード画面を更新する。開いている間は 0.25 秒ごとに呼ばれるので、表示が変わったときだけ作り直す
+        /// (毎回作り直すと、押している途中のボタンが消えて押し損じが起きる)。
+        /// ツリーのタブはノードの色と詳細の欄だけを直す (GameUI.UpgradeTree.cs)。開拓ツリーのタブは従来どおりの一覧。
+        /// 以前の一覧にあった惑星の中のアップグレード (ピッケル・鉱石の解放・ポート・ベルト・マルチタップ・★) は全部ツリーのノードに移した。
         /// </summary>
         private void RefreshUpgradePanel(bool force = false)
         {
             var s = State;
             if (s == null) return;
-            _upgradeSpecs.Clear();
-
-            // フェーズ2: タップ強化はピッケルに置き換え (段で名前と絵が変わる)。鉱石の解放・出荷ポートの強化もここ (GameUI.Field.cs)
-            AddFieldUpgradeRows(s);
-            AddBeltUpgradeRow(s); // ベルト輸送の解放 (GameUI.Collection.cs)
-
-            int nextMulti = s.MultiTapLevel + 1;
-            if (nextMulti <= 4)
+            if (!_frontierTabOpen)
             {
-                long req = TapSystem.MultiTapRequirement(nextMulti);
-                double cost = TapSystem.MultiTapCost(s.MultiTapLevel);
-                AddUpgradeRow($"マルチタップ x{nextMulti + 1} — 累計タップ {s.TotalTaps}/{req}",
-                    $"{NumFormat.Jp(cost)} Cr",
-                    s.TotalTaps >= req && s.Credits >= cost,
-                    () => { if (s.TotalTaps >= req && s.Credits >= cost) { s.Credits -= cost; s.MultiTapLevel++; } });
+                RefreshTree(force);
+                return;
             }
-
-            // 効果の説明は「いま → 次」(第9弾レビュー: 名前と Lv だけで、何が変わるのか分からなかった)
-            AddStarRow(TapSystem.StarRateKey, "星のかけら率アップ", 3,
-                lv => $"鉱脈タップで星のかけらが出る確率 {TapSystem.StarChanceAt(lv) * 100:0.##}% → {TapSystem.StarChanceAt(lv + 1) * 100:0.##}%");
-            AddStarRow(TapSystem.StarCritKey, "クリティカル強化", 5,
-                lv => $"クリティカルの倍率 x{TapSystem.CritMultiplierAt(lv):0.#} → x{TapSystem.CritMultiplierAt(lv + 1):0.#}");
-            AddStarRow(TapSystem.StarProductionKey, "全体生産アップ", 8,
-                lv => $"全設備の生産 +{TapSystem.StarProductionPerLevel * lv * 100:0}% → +{TapSystem.StarProductionPerLevel * (lv + 1) * 100:0}%");
-
-            _upgradeSpecs.Add(new UpgradeRowSpec { Label = "開拓ツリー", Header = true });
+            _upgradeSpecs.Clear();
             foreach (var node in FrontierTree.Nodes) AddTreeRow(node);
 
             var sig = new System.Text.StringBuilder();
@@ -1878,7 +1855,6 @@ namespace WakuseiKojocho.UnitySide
             var toRemove = new List<GameObject>();
             for (int i = 0; i < _upgradeList.childCount; i++) toRemove.Add(_upgradeList.GetChild(i).gameObject);
             foreach (var go in toRemove) Destroy(go);
-            _upgradeTargetButtons.Clear();
             foreach (var r in _upgradeSpecs)
             {
                 if (r.Header) MakeText(_upgradeList, r.Label, 24);
@@ -1898,19 +1874,8 @@ namespace WakuseiKojocho.UnitySide
                 () => { FrontierTree.TryBuy(s, node.Id); });
         }
 
-        private void AddStarRow(string key, string name, double baseCost, Func<int, string> effect)
-        {
-            var s = State;
-            int lv = TapSystem.StarLevel(s, key);
-            double cost = baseCost * Mathf.Pow(2, lv);
-            AddUpgradeRow($"{name} Lv{lv} — {effect(lv)}", $"★{NumFormat.Jp(cost)}",
-                s.StarFragments >= cost,
-                () => { if (s.StarFragments >= cost) { s.StarFragments -= cost; s.StarUpgrades[key] = lv + 1; } });
-        }
-
-        private void AddUpgradeRow(string label, string costLabel, bool affordable, UnityEngine.Events.UnityAction onBuy,
-            TutorialTarget? target = null)
-            => _upgradeSpecs.Add(new UpgradeRowSpec { Label = label, CostLabel = costLabel, Affordable = affordable, OnBuy = onBuy, Target = target });
+        private void AddUpgradeRow(string label, string costLabel, bool affordable, UnityEngine.Events.UnityAction onBuy)
+            => _upgradeSpecs.Add(new UpgradeRowSpec { Label = label, CostLabel = costLabel, Affordable = affordable, OnBuy = onBuy });
 
         private void BuildUpgradeRow(UpgradeRowSpec spec)
         {
@@ -1934,7 +1899,6 @@ namespace WakuseiKojocho.UnitySide
                 }, 22, UpgradeBuyHeight);
             SetMinWidth(btn, 260, flexible: false); // 変更前 220 x 44 / 文字 18
             btn.interactable = spec.Affordable;
-            if (spec.Target.HasValue) _upgradeTargetButtons[spec.Target.Value] = btn;
         }
 
         // ---------------- その他 ----------------

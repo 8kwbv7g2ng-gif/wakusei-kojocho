@@ -135,25 +135,5 @@ namespace WakuseiKojocho.UnitySide
                 RefreshSelectionVisuals();
             }
         }
-
-        /// <summary>アップグレードの行: 「ベルト輸送」の解放 (部品の累計生産が条件。解放後は1行の説明だけ)。</summary>
-        private void AddBeltUpgradeRow(GameState s)
-        {
-            if (s.BeltTransport)
-            {
-                AddUpgradeRow("ベルト輸送: 解放済み — パレットの「ベルト」を精錬・加工・組立のステージに置き、外周までつなぐ", "済", false, () => { });
-                return;
-            }
-            bool partsOk = s.TotalPartsProduced >= Belts.RequiredParts;
-            string cond = partsOk ? "" : $" (部品の累計生産 {NumFormat.Jp(s.TotalPartsProduced)}/{NumFormat.Jp(Belts.RequiredParts)} で解放できる)";
-            AddUpgradeRow($"ベルト輸送 — 外周につないだベルトの隣の設備は、作った物が自動で在庫に入る (タップで受け取らなくてよい){cond}",
-                $"{NumFormat.Jp(Belts.UnlockCost)} Cr", partsOk && s.Credits >= Belts.UnlockCost,
-                () =>
-                {
-                    if (!Belts.TryUnlock(s)) return;
-                    ShowBanner($"{Glyph.Sparkle} ベルト輸送を解放した！ パレットの「ベルト」を外周までつなごう", 3f, important: true);
-                    RefreshBeltPalette(s);
-                });
-        }
     }
 }
