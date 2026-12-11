@@ -181,6 +181,18 @@ namespace WakuseiKojocho.UnitySide
             EnsureFontAsset();
         }
 
+        /// <summary>
+        /// 新核の画面から「タイトルへ戻る」(Issue #60。GameBootstrap.ResumeFromLineGame から)。起動時に ?core=2 で止めていたので、
+        /// Awake でしなかった準備をして動かす (Start がここで初めて呼ばれ、タイトル画面を作る)。
+        /// </summary>
+        public void ResumeAfterLineGame(GameBootstrap boot)
+        {
+            if (enabled) return;
+            if (bootstrap == null) bootstrap = boot != null ? boot : FindBootstrap();
+            EnsureFontAsset();
+            enabled = true;
+        }
+
         private static GameBootstrap FindBootstrap()
         {
 #if UNITY_2023_1_OR_NEWER
@@ -2003,6 +2015,7 @@ namespace WakuseiKojocho.UnitySide
             double gained = FactorySim.Escape(s);
             if (gained > 0)
             {
+                if (_audio != null) _audio.PlayEscape(); // 脱出の曲 (10) を1回だけ。終わったら本編の曲へ (Issue #60)
                 _selectedCell = -1;
                 CancelAttach(silent: true); // 装飾品は Core が手持ちに戻している
                 _stageViews.Clear();        // 新しい惑星の採掘場は小さく始まるので、ズームと位置を取り直す

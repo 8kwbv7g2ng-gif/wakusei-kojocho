@@ -70,11 +70,35 @@ namespace WakuseiKojocho.UnitySide
                 enabled = false;
                 return;
             }
+            StartTitleSide();
+        }
+
+        /// <summary>旧核とタイトルの側を始める (起動時。新核の画面から「タイトルへ戻る」ときも)。</summary>
+        private void StartTitleSide()
+        {
             // スロット化する前の save.json をスロット1へ (一度だけ)。調査用の写しだけを移したときは知らせない
             MigratedLegacy = SaveSystem.MigrateLegacySave() && SaveSystem.HasData(1);
             Profile = ProfileStore.Load();
             UnlockedAtStartup = TallyAllSlots();
             ShowTitle();
+        }
+
+        /// <summary>
+        /// 新核の画面 (?core=2) の設定から「タイトルへ戻る」(Issue #60)。新核の画面は自分で保存して片付けてから呼ぶ。
+        /// ここで旧核の側を始め、止めてあった GameUI (タイトル画面) を動かす。新核にはまだ専用のタイトルが無いので、いまのタイトル画面を使う。
+        /// </summary>
+        public void ResumeFromLineGame()
+        {
+            if (enabled) return;
+            StartTitleSide();
+            _lastSeenUtc = DateTimeOffset.UtcNow;
+            enabled = true;
+#if UNITY_2023_1_OR_NEWER
+            var ui = FindFirstObjectByType<GameUI>();
+#else
+            var ui = FindObjectOfType<GameUI>();
+#endif
+            if (ui != null) ui.ResumeAfterLineGame(this);
         }
 
         /// <summary>

@@ -88,17 +88,17 @@ namespace WakuseiKojocho.Core.Line
             switch (n.Id)
             {
                 case LineTree.BufferNode:
-                    rows.Add(new LineTreeEffectRow { Label = "置き場の上限", Now = $"{LineTree.BufferCap(s):0}", After = A($"{LineTree.BufferCap(after):0}"), Unit = "個" });
+                    rows.Add(new LineTreeEffectRow { Label = "置き場の上限", Now = $"{LineNumbers.Format(LineTree.BufferCap(s))}", After = A($"{LineNumbers.Format(LineTree.BufferCap(after))}"), Unit = "個" });
                     break;
                 case LineTree.SaleNode:
                     rows.Add(new LineTreeEffectRow { Label = "売値", Now = Pct(LineTree.SaleMultiplier(s) - 1), After = A(Pct(LineTree.SaleMultiplier(after) - 1)) });
-                    rows.Add(new LineTreeEffectRow { Label = $"{s.Layout.ItemName(s.Layout.Product)}1個", Now = $"{LineSim.SalePrice(s):0}", After = A($"{LineSim.SalePrice(after):0}"), Unit = "Cr" });
+                    rows.Add(new LineTreeEffectRow { Label = $"{s.Layout.ItemName(s.Layout.Product)}1個", Now = $"{LineNumbers.Format(LineSim.SalePrice(s))}", After = A($"{LineNumbers.Format(LineSim.SalePrice(after))}"), Unit = "Cr" });
                     break;
                 case LineTree.DiscountNode:
                 {
                     rows.Add(new LineTreeEffectRow { Label = "設備の値段", Now = Pct(LineTree.PriceMultiplier(s) - 1), After = A(Pct(LineTree.PriceMultiplier(after) - 1)) });
                     string bn = LineAnalysis.Bottleneck(s);
-                    rows.Add(new LineTreeEffectRow { Label = $"次の{s.Layout.Get(bn).Name}の設備", Now = $"{LineShop.Price(s, bn):0}", After = A($"{LineShop.Price(after, bn):0}"), Unit = "Cr" });
+                    rows.Add(new LineTreeEffectRow { Label = $"次の{s.Layout.Get(bn).Name}の設備", Now = $"{LineNumbers.Format(LineShop.Price(s, bn))}", After = A($"{LineNumbers.Format(LineShop.Price(after, bn))}"), Unit = "Cr" });
                     break;
                 }
                 case LineTree.MergeTechNode:
@@ -138,7 +138,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var def = s.Layout.Get(stage);
             double v = LineSim.Capacity(s, stage) * 60 * (def?.OutputCount ?? 1);
-            return v >= 10 ? $"{v:0}" : $"{v:0.#}";
+            return LineNumbers.Format(v);
         }
     }
 }

@@ -659,6 +659,40 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-away');
   out.layout['core2-away'] = measureLayout(await full(page), rect);
   await press('', 'AwayOk', (x, y) => !y.away);
+  // 設定 (#60): 歯車のボタンで開き、サウンド・試聴・システム・確認・画面の各ページ。最後に「タイトルへ戻る」
+  await press('', 'OpenSettings', (a, b) => !!b.settings);
+  await cmd(page, 'settings:cat:sound', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-settings-sound');
+  out.layout['core2-settings-sound'] = measureLayout(await full(page), rect);
+  await cmd(page, 'settings:preview:04', 3);
+  await frames(page, 30);
+  await shot(page, view, 'core2-settings-preview');
+  await cmd(page, 'settings:choose:06', 3);
+  await cmd(page, 'settings:cat:system', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-settings-system');
+  out.layout['core2-settings-system'] = measureLayout(await full(page), rect);
+  await cmd(page, 'settings:confirm:title', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-settings-confirm');
+  await cmd(page, 'settings:cancel;settings:cat:video;settings:numbers:comma', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-settings-video');
+  out.layout['core2-settings-video'] = measureLayout(await full(page), rect);
+  const st = await probeState(page);
+  r.settings = { open: !!st.settings, cat: st.settingsCat, bgm: st.bgm, bgmPlaying: st.bgmPlaying, preview: st.bgmPreview, numbers: st.numbers, motion: st.motion };
+  await cmd(page, 'settings:numbers:man;settings:cat:system;settings:confirm:title', 4);
+  // 「タイトルへ戻る」は新核の画面を消すので、命令が受け取られるのだけ待つ (フレームの数は数えない)
+  try {
+    await page.evaluate(() => { window.__wkProbeCmd = 'settings:yes'; });
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+    await sleep(4000);
+    await shot(page, view, 'core2-to-title');
+    r.settings.afterTitle = { ok: true };
+  } catch (e) {
+    r.settings.afterTitle = { ok: false, why: String(e).slice(0, 200) };
+  }
   // 惑星1〜3 の工場 (列と段が表から決まる。テンペストとヴォルカンは6列・8工程) の画面と、出荷の「買う」のタップ
   r.planets = [];
   for (const planet of [1, 2, 3]) {

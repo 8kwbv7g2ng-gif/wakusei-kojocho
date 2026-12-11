@@ -329,6 +329,7 @@ namespace WakuseiKojocho.UnitySide
             CloseSlotPanel();
             RefreshTitle();
             StartTitleIntro(); // 登場の演出を最初から (GameUI.TitleArt.cs)
+            if (_audio != null) _audio.SetScene(GameAudio.BgmScene.Title); // タイトルの曲 (05。Issue #60)
         }
 
         /// <summary>本編を出す (スロットを始めたとき)。前のデータの表示を片付けて、このデータで作り直す。</summary>
@@ -342,6 +343,7 @@ namespace WakuseiKojocho.UnitySide
             if (_titleRoot != null) _titleRoot.SetActive(false);
             if (_gameRoot != null) _gameRoot.SetActive(true);
             _saveFailing = false;
+            if (_audio != null) _audio.SetScene(GameAudio.BgmScene.Game); // 設定で選んだ曲 (Issue #60)
             _pendingAchievements.Clear();
             ResetUiForNewGame(); // 資源の行・グリッドを、このデータで作り直す (前のデータのボタンを残さない)
             _refreshTimer = 0f;  // 次のフレームですぐ表示を更新する
