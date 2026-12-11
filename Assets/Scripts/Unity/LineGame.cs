@@ -176,6 +176,9 @@ namespace WakuseiKojocho.UnitySide
             try
             {
                 SlotFile(_slot).Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻は留守の長さの計算に使う
+                // WebGL ではファイルはメモリ上にあり、PlayerPrefs.Save() が IndexedDB への書き出しの引き金になる (SaveSystem と同じ)。
+                // 呼ばないと、買った直後に開き直したとき直前の保存が消える (Issue #77 のプローブで見つけた)
+                PlayerPrefs.Save();
                 return true;
             }
             catch (Exception e)
