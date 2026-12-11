@@ -65,8 +65,8 @@ namespace WakuseiKojocho.Core.Tests
             s.OxygenLeft = 0;
             var rows = LineOxygen.Breakdown(s, false);
             Assert.Equal(new[] { "船の完成度", "最高のマージ" }, rows.Select(r => r.Label));
-            Assert.Equal(1, rows[0].Points); // 64% → floor(3 × 0.64)
-            Assert.Equal(1, rows[1].Points); // Lv4 → (4 − 1) ÷ 2 の切り捨て
+            Assert.Equal(1, rows[0].Points); // 64% → floor(2 × 0.64)
+            Assert.Equal(1, rows[1].Points); // Lv4 → (4 − 1) ÷ 3 の切り捨て
             double total = LineOxygen.Total(s, false);
             Assert.True(total > 0);
 
@@ -91,10 +91,10 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame(0);
             s.Shipped = s.Layout.ShipRequirement;
-            s.OxygenLeft = 130;
+            s.OxygenLeft = 190;
             var rows = LineOxygen.Breakdown(s, true);
-            Assert.Contains(rows, r => r.Label == "残りの酸素ボーナス" && r.Value == "2:10");
-            Assert.Equal(1, rows.First(r => r.Label == "残りの酸素ボーナス").Points); // 2分ごとに 1
+            Assert.Contains(rows, r => r.Label == "残りの酸素ボーナス" && r.Value == "3:10");
+            Assert.Equal(1, rows.First(r => r.Label == "残りの酸素ボーナス").Points); // 3分ごとに 1
             Assert.Equal(LineEscape.Reward(s) + 1, LineEscape.EscapeTotal(s));
         }
 
@@ -108,7 +108,7 @@ namespace WakuseiKojocho.Core.Tests
             var w = LineState.NewGame(0);
             w.Shipped = w.Layout.ShipRequirement;
             w.OxygenLeft = 0;
-            Assert.True(LineOxygen.Total(w, true) >= 3 * fail);
+            Assert.True(LineOxygen.Total(w, true) >= 4 * fail);
         }
 
         [Fact]
@@ -161,8 +161,8 @@ namespace WakuseiKojocho.Core.Tests
             var d = LineSave.ToData(s);
             d.version = 4;
             var back = LineSave.FromData(d);
-            Assert.Equal(8, back.Frontier);   // 312 ÷ 39
-            Assert.Equal(23, back.FrontierEarned);
+            Assert.Equal(4, back.Frontier);   // 312 ÷ 78
+            Assert.Equal(12, back.FrontierEarned);
             d.version = LineSave.CurrentVersion;
             Assert.Equal(312, LineSave.FromData(d).Frontier);
         }

@@ -173,13 +173,13 @@ class State:
 # ---- 開拓ツリー (C# の LineFrontier と同じ値。Issue #77) ----
 FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
     "fr_credits": [1, 3, 6],
-    "fr_discount": [3, 6, 12],
-    "fr_away_rate": [3, 6, 12],
-    "fr_away_cap": [3, 8],
-    "fr_speed": [1, 3, 6, 10, 16],
-    "fr_sale": [1, 3, 6],
+    "fr_discount": [3, 6, 10],
+    "fr_away_rate": [3, 6, 10],
+    "fr_away_cap": [3, 7],
+    "fr_speed": [3, 5, 8, 12, 18],
+    "fr_sale": [2, 4, 7],
     "fr_hull": (5, 1.5, 10),
-    "fr_slot": [60],
+    "fr_slot": [40],
 }
 FR_CREDITS, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL, FR_SLOT = 50.0, 0.05, 0.05, 0.05, 0.96, 1
 LAP_STEP = 0.5
@@ -498,13 +498,13 @@ def parity_scenarios():
 
 
 # ---- 脱出の開拓データ (C# の LineEscape.Reward と同じ式。小さな整数。Issue #80) ----
-# 惑星クリア 5 + 2×惑星番号、船の完成度 3、多く出荷した分 0..2 (最高のマージ・残りの酸素は入れない)
-ESC_CLEAR_BASE, ESC_CLEAR_PER_PLANET, ESC_SHIP_POINTS = 5.0, 2.0, 3.0
-ESC_OVER_STEP, ESC_OVER_CAP, ESC_OVER_POINTS = 0.5, 1.0, 2.0
+# 惑星クリア 2 + floor(惑星番号÷2)、船の完成度 2、多く出荷した分 0..1 (最高のマージ・残りの酸素は入れない)
+ESC_CLEAR_BASE, ESC_CLEAR_PER_PLANET, ESC_SHIP_POINTS = 2.0, 0.5, 2.0
+ESC_OVER_STEP, ESC_OVER_CAP, ESC_OVER_POINTS = 0.5, 1.0, 1.0
 
 
 def frontier_reward(need, shipped, planet):
-    clear = ESC_CLEAR_BASE + ESC_CLEAR_PER_PLANET * max(0, planet)
+    clear = ESC_CLEAR_BASE + math.floor(ESC_CLEAR_PER_PLANET * max(0, planet) + 1e-9)
     ship = math.floor(ESC_SHIP_POINTS * min(1.0, shipped / need) + 1e-9)
     over = 0.0 if shipped <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(shipped / need))
     return float(clear + ship + math.floor(ESC_OVER_POINTS * over + 1e-9))

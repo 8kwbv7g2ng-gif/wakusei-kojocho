@@ -20,12 +20,12 @@ namespace WakuseiKojocho.Core.Line
     /// - 尽きたら「酸素切れ」: 工場は止まり、集めた分の開拓データだけ持って同じ惑星をやり直す (<see cref="Retry"/>)。
     ///   負けても開拓データは増えるので、挑むほど強くなる。
     ///
-    /// 開拓データの内訳 (<see cref="Breakdown"/>。小さな整数。最初は 1〜3 で開拓ツリーを買える):
-    ///   惑星クリア = <see cref="LineEscape.ClearPoints"/> (惑星0 で 5。脱出のときだけ)。
-    ///   船の完成度 = floor(<see cref="ShipPoints"/> × 完成度) (100% で 3、67% で 2、34% で 1)。
-    ///   多く出荷した分 = <see cref="LineEscape.OverPointsOf"/> (0..2。脱出のときだけ)。
-    ///   最高のマージ = (この惑星で作った最高の段位 − 1) ÷ 2 の切り捨て (Lv3 で 1、Lv5 で 2)。
-    ///   残りの酸素ボーナス = 残り ÷ <see cref="OxygenSecondsPerPoint"/> 秒の切り捨て (2分ごとに 1。脱出のときだけ)。
+    /// 開拓データの内訳 (<see cref="Breakdown"/>。小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度):
+    ///   惑星クリア = <see cref="LineEscape.ClearPoints"/> (惑星0 で 2。脱出のときだけ)。
+    ///   船の完成度 = floor(<see cref="ShipPoints"/> × 完成度) (100% で 2、50% で 1)。
+    ///   多く出荷した分 = <see cref="LineEscape.OverPointsOf"/> (0..1。脱出のときだけ)。
+    ///   最高のマージ = (この惑星で作った最高の段位 − 1) ÷ <see cref="MergeTiersPerPoint"/> の切り捨て (Lv4 で 1、Lv7 で 2)。
+    ///   残りの酸素ボーナス = 残り ÷ <see cref="OxygenSecondsPerPoint"/> 秒の切り捨て (3分ごとに 1。脱出のときだけ)。
     /// 数はたたき台 (PR の相談事項)。
     /// </summary>
     public static class LineOxygen
@@ -36,9 +36,11 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>ラスト10秒: 大きな数字で数える。</summary>
         public const double CountdownSeconds = 10;
         /// <summary>船の完成度 100% の開拓データ。</summary>
-        public const double ShipPoints = 3;
+        public const double ShipPoints = 2;
+        /// <summary>最高のマージ: 段位がこれだけ上がるごとに 1。</summary>
+        public const double MergeTiersPerPoint = 3;
         /// <summary>残りの酸素ボーナス: この秒数ごとに 1。</summary>
-        public const double OxygenSecondsPerPoint = 120;
+        public const double OxygenSecondsPerPoint = 180;
 
         /// <summary>酸素切れ (船が完成しないまま尽きた)。</summary>
         public static bool Out(LineState s) => s != null && !s.ShipComplete && s.OxygenLeft <= 0;
@@ -80,7 +82,7 @@ namespace WakuseiKojocho.Core.Line
                 double over = LineEscape.OverPointsOf(s);
                 if (over > 0) rows.Add(new LineFrontierRow { Label = "多く出荷した分", Value = $"{Math.Floor(s.Shipped):0} 個", Points = over });
             }
-            double merge = Math.Floor(Math.Max(0, s.BestTier - 1) / 2.0);
+            double merge = Math.Floor(Math.Max(0, s.BestTier - 1) / MergeTiersPerPoint + 1e-9);
             if (merge > 0) rows.Add(new LineFrontierRow { Label = "最高のマージ", Value = $"Lv{s.BestTier}", Points = merge });
             if (escaped)
             {
@@ -90,7 +92,7 @@ namespace WakuseiKojocho.Core.Line
             return rows;
         }
 
-        /// <summary>「船の完成度」の開拓データ (整数 0..3)。</summary>
+        /// <summary>「船の完成度」の開拓データ (整数 0..2)。</summary>
         public static double ShipPointsOf(LineState s) => s == null ? 0 : Math.Floor(ShipPoints * s.Completion + 1e-9);
 
         /// <summary>内訳の合計。</summary>

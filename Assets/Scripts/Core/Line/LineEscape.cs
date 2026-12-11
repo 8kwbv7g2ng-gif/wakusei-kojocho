@@ -14,14 +14,15 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineEscape
     {
-        // ---- 開拓データの量 (小さな整数。最初は 1〜3 で開拓ツリーを買える。Issue #80 のコメント) ----
-        // 惑星クリア = ClearBase + ClearPerPlanet × 惑星番号 (惑星0 で 5)。船の完成度は LineOxygen.ShipPoints (100% で 3)。
-        // 100% を超えて出荷した分: floor(OverPoints × OverStep × log2(出荷数 ÷ 必要数)) (2倍で +1、4倍で上限 +2)。
-        public const double ClearBase = 5;
-        public const double ClearPerPlanet = 2;
+        // ---- 開拓データの量 (小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度。Issue #80 のコメント) ----
+        // 惑星クリア = ClearBase + floor(ClearPerPlanet × 惑星番号) (惑星0・1 で 2、2・3 で 3、4 で 4)。
+        // 船の完成度は LineOxygen.ShipPoints (100% で 2)。
+        // 100% を超えて出荷した分: floor(OverPoints × min(OverCap, OverStep × log2(出荷数 ÷ 必要数))) (4倍で +1)。
+        public const double ClearBase = 2;
+        public const double ClearPerPlanet = 0.5;
         public const double OverStep = 0.5;
         public const double OverCap = 1;
-        public const double OverPoints = 2;
+        public const double OverPoints = 1;
 
         /// <summary>確認の画面に並べる「引き継ぐもの」。</summary>
         public static readonly IReadOnlyList<string> Kept = new[]
@@ -38,9 +39,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>脱出できるか (船が完成している)。</summary>
         public static bool CanEscape(LineState s) => s != null && s.ShipComplete;
 
-        /// <summary>「惑星クリア」の開拓データ (惑星番号で決まる。惑星0 で 5)。</summary>
+        /// <summary>「惑星クリア」の開拓データ (惑星番号で決まる。惑星0 で 2)。</summary>
         public static double ClearPoints(LineState s)
-            => s == null ? 0 : ClearBase + ClearPerPlanet * Math.Max(0, s.Planet);
+            => s == null ? 0 : ClearBase + Math.Floor(ClearPerPlanet * Math.Max(0, s.Planet) + 1e-9);
 
         /// <summary>100% を超えて出荷した分の割増し (0..OverCap)。開拓データは <see cref="OverPointsOf"/>。</summary>
         public static double OverBonus(LineState s)
@@ -49,7 +50,7 @@ namespace WakuseiKojocho.Core.Line
             return Math.Min(OverCap, OverStep * Math.Log(s.Shipped / s.ShipNeed, 2));
         }
 
-        /// <summary>「多く出荷した分」の開拓データ (整数 0..2)。</summary>
+        /// <summary>「多く出荷した分」の開拓データ (整数 0..1)。</summary>
         public static double OverPointsOf(LineState s) => Math.Floor(OverPoints * OverBonus(s) + 1e-9);
 
         /// <summary>100% で脱出したときの開拓データのうち、惑星クリア + 船の完成度 + 多く出荷した分 (整数)。</summary>

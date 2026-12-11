@@ -156,8 +156,8 @@ namespace WakuseiKojocho.Core.Line
             return s;
         }
 
-        /// <summary>版4までの開拓データ (惑星0 の脱出で 312) を、版5 の尺度 (同じく 8) に直す割る数。</summary>
-        public const double OldFrontierScale = 39;
+        /// <summary>版4までの開拓データ (惑星0 の脱出で 312) を、版5 の尺度 (同じく 4) に直す割る数。</summary>
+        public const double OldFrontierScale = 78;
 
         private static double OldFrontier(LineSaveData d, double v)
             => d.version < 5 ? Math.Ceiling(Finite(v) / OldFrontierScale - 1e-9) : Finite(v);

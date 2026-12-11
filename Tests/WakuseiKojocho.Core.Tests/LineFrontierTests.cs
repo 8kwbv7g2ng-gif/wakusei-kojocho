@@ -29,19 +29,21 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void FirstNodesCostOneOrThree_AndAFirstClearBuysSeveral()
+        public void AClearBuysOneOrTwoNodes()
         {
-            // Issue #80 のコメント: 開拓データは小さな整数。最初は 1 や 3 で買える
+            // Issue #80 のコメント: 5惑星クリアが前提。1惑星クリアで 1〜2 個買える程度
             var cheapest = new List<double>();
             foreach (var n in LineFrontier.Nodes) cheapest.Add(LineFrontier.NextCost(LineState.NewGame(), n));
             cheapest.Sort();
             Assert.Equal(1, cheapest[0]);
-            Assert.All(LineFrontier.Nodes, n => Assert.True(n.BuyOnce || LineFrontier.NextCost(LineState.NewGame(), n) <= 5));
             var s = LineState.NewGame(0);
             s.Shipped = s.Layout.ShipRequirement;
-            double first = LineEscape.Reward(s); // 惑星0 を 100% で脱出したとき (8)
-            Assert.Equal(8, first);
-            Assert.True(cheapest[0] + cheapest[1] + cheapest[2] <= first);
+            s.OxygenLeft = 90;
+            s.BestTier = 3;
+            double first = LineEscape.EscapeTotal(s); // 惑星0 をふつうに脱出したとき (4)
+            Assert.Equal(4, first);
+            Assert.True(cheapest[0] + cheapest[1] <= first);           // 2 個は買える
+            Assert.True(cheapest[0] + cheapest[1] + cheapest[2] > first); // 3 個は買えない
         }
 
         [Fact]
@@ -53,10 +55,10 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(10000 - 3, s.Frontier);
             Assert.Equal(1, LineFrontier.Level(s, n.Id));
             Assert.True(LineFrontier.TryBuy(s, n.Id));
-            Assert.Equal(10000 - 3 - 8, s.Frontier);
+            Assert.Equal(10000 - 3 - 7, s.Frontier);
             Assert.False(LineFrontier.TryBuy(s, n.Id)); // 上げきった
             Assert.Equal(-1, LineFrontier.NextCost(s, n));
-            Assert.Equal(10000 - 11, s.Frontier);
+            Assert.Equal(10000 - 10, s.Frontier);
         }
 
         [Fact]
@@ -89,7 +91,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var n = LineFrontier.Find(LineFrontier.Slot);
             Assert.True(n.BuyOnce);
-            double lap1 = 8 + 10 + 12 + 14; // 1周目の開拓データ (100% で脱出)
+            double lap1 = 4 + 4 + 5 + 5 + 6; // 5惑星の開拓データ (100% で脱出)
             Assert.True(LineFrontier.NextCost(LineState.NewGame(), n) > lap1);
             foreach (var o in LineFrontier.Nodes)
                 if (o != n) Assert.True(LineFrontier.NextCost(LineState.NewGame(), o) < LineFrontier.NextCost(LineState.NewGame(), n));
@@ -179,7 +181,7 @@ namespace WakuseiKojocho.Core.Tests
 
             var old = LineSave.FromData(new LineSaveData { version = 3, planet = 1, escapes = 1, frontier = 300, frontierTree = null });
             Assert.Empty(old.FrontierTree);
-            Assert.Equal(8, old.Frontier); // 版4までの開拓データは 1/39 に (Issue #80)
+            Assert.Equal(4, old.Frontier); // 版4までの開拓データは 1/78 に (Issue #80)
         }
 
         [Fact]
