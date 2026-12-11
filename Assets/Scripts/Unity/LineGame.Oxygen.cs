@@ -143,7 +143,7 @@ namespace WakuseiKojocho.UnitySide
             Color tone = _s.ShipComplete ? S.Teal : warn || outNow ? S.SlowRed : S.Text;
             _oxValue.color = new Color(tone.r, tone.g, tone.b, warn ? pulse : 1f);
             _oxBadge.text = _s.ShipComplete ? "<color=#46D6C8>完成で停止</color>"
-                : paused ? "<color=#9BB6B4>❚❚ 停止中</color>"
+                : paused ? "<color=#9BB6B4>停止中</color>"
                 : warn ? "<color=#FF8F84>♪ 速く</color>" : "";
             int lit = LineOxygen.Ticks(left);
             for (int i = 0; i < 10; i++)
