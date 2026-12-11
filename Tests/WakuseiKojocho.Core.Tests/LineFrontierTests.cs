@@ -179,7 +179,7 @@ namespace WakuseiKojocho.Core.Tests
 
             var old = LineSave.FromData(new LineSaveData { version = 3, planet = 1, escapes = 1, frontier = 300, frontierTree = null });
             Assert.Empty(old.FrontierTree);
-            Assert.Equal(300, old.Frontier);
+            Assert.Equal(8, old.Frontier); // 版4までの開拓データは 1/39 に (Issue #80)
         }
 
         [Fact]

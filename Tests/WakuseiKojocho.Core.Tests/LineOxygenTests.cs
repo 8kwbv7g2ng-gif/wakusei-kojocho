@@ -151,5 +151,20 @@ namespace WakuseiKojocho.Core.Tests
             old.oxygenLeft = 0;
             Assert.Equal(LineOxygen.Full, LineSave.FromData(old).OxygenLeft);
         }
+
+        [Fact]
+        public void Version4FrontierDataIsRescaled()
+        {
+            var s = LineState.NewGame(1);
+            s.Frontier = 312;
+            s.FrontierEarned = 863;
+            var d = LineSave.ToData(s);
+            d.version = 4;
+            var back = LineSave.FromData(d);
+            Assert.Equal(8, back.Frontier);   // 312 ÷ 39
+            Assert.Equal(23, back.FrontierEarned);
+            d.version = LineSave.CurrentVersion;
+            Assert.Equal(312, LineSave.FromData(d).Frontier);
+        }
     }
 }

@@ -64,6 +64,7 @@ namespace WakuseiKojocho.Core.Line
         /// 版3: 脱出で引き継ぐもの (開拓データ・脱出回数・記録) を足した (Issue #76)。版1・2のセーブはそのまま読める (足した項目は 0)。
         /// 版4: 開拓ツリー (frontierTree) を足した (Issue #77)。版3以前のセーブはそのまま読める (開拓ツリーは空)。
         /// 版5: 酸素 (残り・最高の段位・やり直した回数) を足した (Issue #80)。版4までのセーブは、酸素を満タン (10分) から始める。
+        /// 版5 で開拓データを小さな整数にした (前の 1/<see cref="OldFrontierScale"/>)。版4までの開拓データは割って切り上げる。
         /// </summary>
         public const int CurrentVersion = 5;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
@@ -114,7 +115,7 @@ namespace WakuseiKojocho.Core.Line
                 Credits = Finite(d.credits), Shipped = Finite(d.shipped), Earned = Finite(d.earned),
                 PlaySeconds = Finite(d.playSeconds), Merges = Math.Max(0, d.merges),
                 SavedUnix = Math.Max(0, d.savedUnix),
-                Frontier = Finite(d.frontier), FrontierEarned = Finite(d.frontierEarned), Escapes = Math.Max(0, d.escapes),
+                Frontier = OldFrontier(d, d.frontier), FrontierEarned = OldFrontier(d, d.frontierEarned), Escapes = Math.Max(0, d.escapes),
                 PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped),
                 OxygenLeft = d.version < 5 ? LineOxygen.Full : Math.Min(LineOxygen.Full, Finite(d.oxygenLeft)),
                 BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries)
@@ -154,6 +155,12 @@ namespace WakuseiKojocho.Core.Line
                 }
             return s;
         }
+
+        /// <summary>版4までの開拓データ (惑星0 の脱出で 312) を、版5 の尺度 (同じく 8) に直す割る数。</summary>
+        public const double OldFrontierScale = 39;
+
+        private static double OldFrontier(LineSaveData d, double v)
+            => d.version < 5 ? Math.Ceiling(Finite(v) / OldFrontierScale - 1e-9) : Finite(v);
 
         private static double Finite(double v) => double.IsNaN(v) || double.IsInfinity(v) || v < 0 ? 0 : v;
     }
