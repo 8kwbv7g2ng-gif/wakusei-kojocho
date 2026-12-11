@@ -592,6 +592,7 @@ async function earlyCheck(browser, view, errors) {
  * 新核 (?core=2) の工程チェーン画面。途中の状態 (core2demo=1、保存しない) で撮り、大きさを測り、
  * 鉄板の同じ Lv の設備2台を実際にタップして選び (マージの確認が出たところを撮る)、「マージ」をタップして
  * ゲームが受けたか (マージの回数が増えたか) を見る。精錬の点線の空き枠をタップして1台買えたかも見る。
+ * スキルツリーではノードをタップして選び、「購入」をタップして段が上がるかと、路線の一覧のタップを見る。
  * 続けて惑星1〜3 の工場 (core2planet=1〜3) も撮り、それぞれ出荷の空き枠をタップして確かめる。
  */
 async function core2Check(page, view, out) {
@@ -636,8 +637,16 @@ async function core2Check(page, view, out) {
   await press('Smelt', 'Empty-Smelt', (a, b) => b.units.Smelt.length === a.units.Smelt.length + 1);
   await cmd(page, 'tree:open', 4);
   await frames(page, 2);
+  // スキルツリー: ノードをタップして選び、「購入」をタップして段が上がるか。路線の一覧のタップで選択が移るか
+  await press('', 'Node-speed_smelt', (a, b) => b.treeSel === 'speed_smelt');
+  await frames(page, 2);
   await shot(page, view, 'core2-tree');
   out.layout['core2-tree'] = measureLayout(await full(page), rect);
+  await press('', 'TreeBuy', (a, b) => (b.treeLv.speed_smelt || 0) === (a.treeLv.speed_smelt || 0) + 1);
+  await press('', 'Route-Workshop', (a, b) => b.treeSel === 'discount');
+  await frames(page, 2);
+  await shot(page, view, 'core2-tree-workshop');
+  for (const x of r.taps.slice(-3)) x.stage = 'ツリー';
   await cmd(page, 'tree:close;complete', 4);
   await frames(page, 2);
   await shot(page, view, 'core2-complete');
