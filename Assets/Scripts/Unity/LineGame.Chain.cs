@@ -28,7 +28,8 @@ namespace WakuseiKojocho.UnitySide
     {
         private const float HeaderY = 16, HeaderH = 72;
         private const float SideX = 24, SideW = 300, RailW = 64, ColumnTop = 104;
-        private const float BlockTop = 120, BlockH = 836, TileGap = 10;
+        // 枠は上 y120 から、下の帯の上 (下から124) まで伸ばす (16:9 で高さ836。16:10 などの縦に長い画面ではもっと高い)
+        private const float BlockTop = 120, BlockBottom = 124, TileGap = 10;
         private const float BottomH = 80, MergeH = 200;
         private const float DimAlpha = 0.32f;
         private const string SidesPref = "line.sides.collapsed";
@@ -49,7 +50,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly Dictionary<string, BlockView> _blocks = new Dictionary<string, BlockView>();
         private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
-        private RectTransform _chain, _tagRow;
+        private RectTransform _chain, _chainArea, _tagRow;
         private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complValue, _etaValue, _etaAfter, _feverNote;
         private RectTransform _effFill, _complFill;
         private Image _bnCard, _bnChip;
@@ -270,7 +271,7 @@ namespace WakuseiKojocho.UnitySide
             var title = L(p.transform, "Title", "資源", 32, S.Teal);
             S.Place(title.rectTransform, 20, 18, 160, 44);
             var head = L(p.transform, "Head", "在庫 / 増減", 18, S.Dim, TextAlignmentOptions.Right);
-            S.Place(head.rectTransform, 150, 28, 170, 28);
+            S.Place(head.rectTransform, 130, 28, SideW - 150, 28);
             float y = 76;
             const float rowH = 72;
             foreach (var item in _s.Layout.BufferItems)
@@ -307,11 +308,14 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildChain()
         {
-            _chain = S.Rect(_root, "Chain");
-            _chain.anchorMin = new Vector2(0, 0);
-            _chain.anchorMax = new Vector2(1, 1);
-            _chain.offsetMin = new Vector2(ChainX, 0);
-            _chain.offsetMax = new Vector2(-ChainX, 0);
+            // _chainArea が枠の並ぶ範囲 (左右は LayoutChain)。_chain はその中いっぱいで、演出の揺れだけ動かす
+            _chainArea = S.Rect(_root, "ChainArea");
+            _chainArea.anchorMin = new Vector2(0, 0);
+            _chainArea.anchorMax = new Vector2(1, 1);
+            _chainArea.offsetMin = new Vector2(ChainX, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainX, -BlockTop);
+            _chain = S.Rect(_chainArea, "Chain");
+            S.Stretch(_chain);
             int cols = Math.Max(1, _s.Layout.Columns);
 
             // 枠の間のベルト (枠より先に作って、枠の後ろに置く)
@@ -320,12 +324,11 @@ namespace WakuseiKojocho.UnitySide
                 float a0 = ColAnchor(c, cols), a1 = ColAnchor(c + 1, cols);
                 var b = new BeltView { Column = c };
                 var rt = S.Rect(_chain, "Belt-" + c);
-                rt.anchorMin = new Vector2(a0, 1);
-                rt.anchorMax = new Vector2(a1, 1);
+                rt.anchorMin = new Vector2(a0, 0.5f);
+                rt.anchorMax = new Vector2(a1, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                float y = BlockTop + BlockH / 2;
-                rt.offsetMin = new Vector2(0, -(y + 16));
-                rt.offsetMax = new Vector2(0, -(y - 16)); // 横は LayoutChain (枠の幅で変わる)
+                rt.offsetMin = new Vector2(0, -16);
+                rt.offsetMax = new Vector2(0, 16); // 横は LayoutChain (枠の幅で変わる)
                 var stripes = S.Image(rt, "Stripes", S.BeltStripes(), Color.white);
                 stripes.type = Image.Type.Tiled;
                 S.Stretch(stripes.rectTransform);
@@ -407,8 +410,8 @@ namespace WakuseiKojocho.UnitySide
             TileH = Mathf.Clamp(TileW * 0.8f, 132, 172);
             MiniW = (TileW - TileGap) / 2f;
             MiniH = 96;
-            _chain.offsetMin = new Vector2(ChainX, 0);
-            _chain.offsetMax = new Vector2(-ChainX, 0);
+            _chainArea.offsetMin = new Vector2(ChainX, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainX, -BlockTop);
             foreach (var v in _blocks.Values)
             {
                 v.Root.sizeDelta = new Vector2(BlockW, v.Root.sizeDelta.y);
@@ -542,15 +545,16 @@ namespace WakuseiKojocho.UnitySide
         {
             var v = new BlockView { Id = def.Id, Def = def, Compact = def.LaneCount > 1 };
             float a = ColAnchor(def.Column, cols);
+            // 1列に工程が n 個なら、高さを n 等分 (間に 12)
             const float laneGap = 12;
-            float h = (BlockH - laneGap * (def.LaneCount - 1)) / def.LaneCount;
-            float y = BlockTop + def.Lane * (h + laneGap);
+            int n = Math.Max(1, def.LaneCount);
             var fill = S.Image(_chain, "Stage-" + def.Id, S.Cut(12), S.PanelFill);
             var rt = fill.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(a, 1);
-            rt.pivot = new Vector2(a, 1);
-            rt.anchoredPosition = new Vector2(0, -y);
-            rt.sizeDelta = new Vector2(BlockW, h);
+            rt.anchorMin = new Vector2(a, (float)(n - 1 - def.Lane) / n);
+            rt.anchorMax = new Vector2(a, (float)(n - def.Lane) / n);
+            rt.pivot = new Vector2(a, 0.5f);
+            rt.anchoredPosition = new Vector2(0, n > 1 ? ((n - 1) / 2f - def.Lane) * laneGap / (n - 1) : 0);
+            rt.sizeDelta = new Vector2(BlockW, n > 1 ? -laneGap : 0);
             v.Root = rt;
             v.Fill = fill;
             v.Edge = S.Image(fill.transform, "Edge", S.CutRing(12, 2), S.Line);
@@ -614,7 +618,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(v.PillEdge.rectTransform);
             v.Pill = L(pill.transform, "Label", "", v.Compact ? 16 : 20, S.Sub, TextAlignmentOptions.Center);
             S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
-            S.Fit(v.Pill, 11);
+            if (!v.Compact) S.Fit(v.Pill, 11); // 小さい札は縮めない (縮めると「ー」が欠けた)
             _blocks[def.Id] = v;
         }
 
@@ -815,14 +819,14 @@ namespace WakuseiKojocho.UnitySide
             S.Place(_bnCard.rectTransform, 16, 158, SideW - 32, 270);
             var c = _bnCard.transform;
             _bnChip = S.Image(c, "Chip", S.Cut(4), new Color(0, 0, 0, 0.2f));
-            S.Place(_bnChip.rectTransform, 16, 16, 190, 34);
+            S.Place(_bnChip.rectTransform, 16, 16, 160, 34);
             var chipEdge = S.Image(_bnChip.transform, "Edge", S.CutRing(4, 2), S.Orange);
             S.Stretch(chipEdge.rectTransform);
             _bnTitle = L(_bnChip.transform, "Label", "", 21, S.Orange, TextAlignmentOptions.Center);
             S.Stretch(_bnTitle.rectTransform, 6, 0, 6, 0);
             S.Fit(_bnTitle, 13);
             _bnRate = L(c, "Rate", "", 19, S.Sub, TextAlignmentOptions.Right);
-            S.Place(_bnRate.rectTransform, 200, 20, SideW - 32 - 216, 28);
+            S.Place(_bnRate.rectTransform, 180, 20, SideW - 32 - 196, 28);
             S.Fit(_bnRate, 12);
             _bnGain = L(c, "Gain", "", 54, S.Teal);
             S.Place(_bnGain.rectTransform, 16, 56, SideW - 64, 60);
