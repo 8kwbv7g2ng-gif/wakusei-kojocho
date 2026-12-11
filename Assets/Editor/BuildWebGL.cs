@@ -365,8 +365,9 @@ namespace WakuseiKojocho.EditorTools
             PlayerSettings.SetIl2CppCodeGeneration(target, Il2CppCodeGeneration.OptimizeSize);
             SetWasmCodeOptimizationForSize();
 
-            // デバッグシンボルを wasm に入れない・開発ビルドにしない (BuildPlayer の options も None)
-            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
+            // デバッグシンボルは wasm に入れず、別ファイル (Build/*.symbols.json) に出す。wasm の大きさは変わらない。
+            // 実機のエラーの「wasm-function[番号]」を関数名に引くため (Issue #68)。開発ビルドにはしない (BuildPlayer の options も None)
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.External;
             EditorUserBuildSettings.development = false;
 
             // 2回目以降の起動: .data をブラウザ (IndexedDB) に取っておき、変わっていなければ落とし直さない

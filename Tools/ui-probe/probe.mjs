@@ -749,6 +749,28 @@ async function runCore2(browser, view, errors, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   // Safari は JS のスタックが小さい。スタックを小さくした Chromium でも開いて、深い呼び出しで止まらないか (Issue #68)
   if (view.name.startsWith('pc')) {
+    // 関数名の対応表 (BuildWebGL の debugSymbolMode External) から、実機のエラーに出た番号の名前を引く (Issue #68)
+    try {
+      const { context: c3, page: p3 } = await openPage(browser, view, []);
+      await p3.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      out.symbols = await p3.evaluate(async (ids) => {
+        const names = ['Build/WebGL.symbols.json', 'Build/WebGL.symbols.json.gz'];
+        for (const n of names) {
+          const res = await fetch(n);
+          if (!res.ok) continue;
+          let text;
+          try { text = await res.text(); JSON.parse(text); } catch { continue; }
+          const j = JSON.parse(text);
+          const map = j.symbols || j;
+          const o = { file: n, count: Object.keys(map).length };
+          for (const id of ids) o[id] = map[id] ?? map[String(id)] ?? null;
+          return o;
+        }
+        return { file: null };
+      }, [501, 743, 18143]);
+      log('SYMBOLS ' + JSON.stringify(out.symbols));
+      await c3.close();
+    } catch (e) { out.symbols = { failure: String(e).slice(0, 200) }; }
     out.core2Stack = [];
     for (const kb of [400, 200, 120]) {
       const { chromium } = await import('playwright');
