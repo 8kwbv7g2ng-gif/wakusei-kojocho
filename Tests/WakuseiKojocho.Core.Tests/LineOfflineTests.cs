@@ -98,7 +98,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Running();
             var d = LineSave.ToData(s, 1_800_000_000);
-            Assert.Equal(2, d.version);
+            Assert.Equal(LineSave.CurrentVersion, d.version);
             Assert.Equal(1_800_000_000, LineSave.FromData(d).SavedUnix);
             d.savedUnix = 0; d.version = 1; // 版1のセーブには時刻が無い
             Assert.Equal(0, LineSave.FromData(d).SavedUnix);

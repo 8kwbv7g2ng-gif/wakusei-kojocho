@@ -41,6 +41,12 @@ namespace WakuseiKojocho.Core.Line
         public int merges;
         /// <summary>保存した時刻 (Unix 秒)。版2から。留守の長さの計算に使う (版1のセーブは 0 = 留守の分は進めない)。</summary>
         public long savedUnix;
+        /// <summary>版3から (脱出。Issue #76): 持っている開拓データ・その合計・脱出回数・前の惑星までの遊んだ秒数と出荷数。版2以前は 0。</summary>
+        public double frontier;
+        public double frontierEarned;
+        public int escapes;
+        public double pastPlaySeconds;
+        public double pastShipped;
         public List<LineStageEntry> stages = new List<LineStageEntry>();
         public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
@@ -48,8 +54,11 @@ namespace WakuseiKojocho.Core.Line
 
     public static class LineSave
     {
-        /// <summary>版2: 保存した時刻 (savedUnix) を足した (段3・留守中の進行)。版1のセーブはそのまま読める。</summary>
-        public const int CurrentVersion = 2;
+        /// <summary>
+        /// 版2: 保存した時刻 (savedUnix) を足した (段3・留守中の進行)。
+        /// 版3: 脱出で引き継ぐもの (開拓データ・脱出回数・記録) を足した (Issue #76)。版1・2のセーブはそのまま読める (足した項目は 0)。
+        /// </summary>
+        public const int CurrentVersion = 3;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
@@ -60,7 +69,9 @@ namespace WakuseiKojocho.Core.Line
             var d = new LineSaveData
             {
                 planet = s.Planet, credits = s.Credits, shipped = s.Shipped, earned = s.Earned,
-                playSeconds = s.PlaySeconds, merges = s.Merges, savedUnix = Math.Max(0, savedUnix)
+                playSeconds = s.PlaySeconds, merges = s.Merges, savedUnix = Math.Max(0, savedUnix),
+                frontier = s.Frontier, frontierEarned = s.FrontierEarned, escapes = s.Escapes,
+                pastPlaySeconds = s.PastPlaySeconds, pastShipped = s.PastShipped
             };
             foreach (var def in s.Layout.Stages)
             {
@@ -89,7 +100,9 @@ namespace WakuseiKojocho.Core.Line
                 Planet = Math.Max(0, d.planet),
                 Credits = Finite(d.credits), Shipped = Finite(d.shipped), Earned = Finite(d.earned),
                 PlaySeconds = Finite(d.playSeconds), Merges = Math.Max(0, d.merges),
-                SavedUnix = Math.Max(0, d.savedUnix)
+                SavedUnix = Math.Max(0, d.savedUnix),
+                Frontier = Finite(d.frontier), FrontierEarned = Finite(d.frontierEarned), Escapes = Math.Max(0, d.escapes),
+                PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped)
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();

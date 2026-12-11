@@ -816,6 +816,72 @@ async function core2SafeCheck(browser, view, out) {
 }
 
 /**
+ * 脱出 (Issue #76): 新しいデータで船を完成させ、確認 → 演出 (BGM 10) → 次の惑星の紹介 → 着陸 まで進める。
+ * 開き直しても次の惑星・開拓データが残っていることを見る。
+ */
+async function core2EscapeCheck(browser, view, out) {
+  const errs = [];
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
+    isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errs.push(String(e).slice(0, 500)));
+  const res = {};
+  const send = async (c) => {
+    await page.evaluate((x) => { window.__wkProbeCmd = x; }, c);
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+  };
+  const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
+  const st = () => page.evaluate(() => {
+    const p = window.__wkProbe;
+    return p && p.core2 ? { planet: p.planet, frontier: p.frontier, escapes: p.escapes, escape: p.escape, canEscape: p.canEscape,
+      credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying } : null;
+  });
+  const enter = async () => {
+    if (!await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000)) return false;
+    await send('title:skip');
+    await send('core2:continue');
+    return until(() => window.__wkProbe && window.__wkProbe.core2, null, 30000);
+  };
+  try {
+    await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+    res.entered = await enter();
+    await send('tut:skip;complete;closecomplete');
+    res.canEscape = await until(() => window.__wkProbe && window.__wkProbe.canEscape);
+    await frames(page, 5);
+    await shot(page, view, 'core2-escape-button');
+    await send('escape:open');
+    res.confirm = await until(() => window.__wkProbe && window.__wkProbe.escape === 'confirm');
+    await frames(page, 5);
+    await shot(page, view, 'core2-escape-confirm');
+    await send('escape:go');
+    res.show = await until(() => window.__wkProbe && window.__wkProbe.escape === 'show');
+    await sleep(1500);
+    await shot(page, view, 'core2-escape-show');
+    res.intro = await until(() => window.__wkProbe && window.__wkProbe.escape === 'intro', null, 30000);
+    res.atIntro = await st();
+    await frames(page, 5);
+    await shot(page, view, 'core2-escape-intro');
+    await send('escape:land');
+    res.landed = await until(() => window.__wkProbe && window.__wkProbe.core2 && window.__wkProbe.planet === 1 && window.__wkProbe.escape === '', null, 30000);
+    await frames(page, 10);
+    res.afterLand = await st();
+    await shot(page, view, 'core2-escape-planet1');
+    await page.reload({ waitUntil: 'load', timeout: 180000 });
+    res.reEntered = await enter();
+    await frames(page, 10);
+    res.afterReload = await st();
+  } catch (e) {
+    res.failure = String(e).slice(0, 300);
+  }
+  res.errors = errs.slice(0, 4);
+  out.core2Escape = res;
+  log('CORE2ESC ' + JSON.stringify(res));
+  await context.close();
+}
+
+/**
  * 最初の案内 (Issue #72): 新しいデータ (まっさらなページ) で ?core=2 を始め、5つの手順を順に進める。
  * 開き直して「続きから」では出ないこと、別のスロットの「はじめから」ではまた出ることも見る (Issue #75)。
  */
@@ -899,6 +965,7 @@ async function runCore2(browser, view, errors, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   if (view.touch) { try { await core2TutorialCheck(browser, view, out); } catch (e) { out.core2Tutorial = { failure: String(e).slice(0, 300) }; } }
+  if (view.touch) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
