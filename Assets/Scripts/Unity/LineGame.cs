@@ -451,6 +451,7 @@ namespace WakuseiKojocho.UnitySide
             switch (p[0])
             {
                 case "publish": _probeFull = true; break;
+                case "disk": _probeDisk = ProbeDisk(); break;
                 case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
                 case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.ShipNeed); break;
@@ -477,6 +478,19 @@ namespace WakuseiKojocho.UnitySide
         /// 旧核のプローブと同じ形: 軽い状態 (毎フレーム) と、publish のあとは画面の部品 (ボタン・文字の位置・はみ出し)。
         /// "cells" は旧核の窓口に合わせた印 (空。これがあると確かめる側が「重い中身」として取っておく)。
         /// </summary>
+        private string _probeDisk;
+
+        /// <summary>プローブ用: いまディスク (WebGL ではメモリ上のファイル) にある保存の中身 (開拓データ・開拓ツリーの段)。</summary>
+        private string ProbeDisk()
+        {
+            try
+            {
+                if (!SlotFile(_slot).Peek(ParseSave, out LineState d) || d == null) return "{\"none\":true}";
+                return "{\"frontier\":" + F(d.Frontier) + ",\"fr_credits\":" + LineFrontier.Level(d, "fr_credits") + "}";
+            }
+            catch (Exception e) { return "{\"error\":\"" + e.GetType().Name + "\"}"; }
+        }
+
         internal string ProbeJson(bool full)
         {
             var sb = new StringBuilder(256);
@@ -531,6 +545,7 @@ namespace WakuseiKojocho.UnitySide
                 sb.Append('"').Append(fn.Id).Append("\":").Append(_s != null ? LineFrontier.Level(_s, fn.Id) : 0);
             }
             sb.Append('}');
+            if (_probeDisk != null) sb.Append(",\"disk\":").Append(_probeDisk);
             sb.Append(",\"canEscape\":").Append(_s != null && LineEscape.CanEscape(_s) ? "true" : "false");
             sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);

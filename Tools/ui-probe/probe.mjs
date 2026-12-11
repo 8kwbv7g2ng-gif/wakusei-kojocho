@@ -837,7 +837,7 @@ async function core2EscapeCheck(browser, view, out) {
     const p = window.__wkProbe;
     return p && p.core2 ? { planet: p.planet, frontier: p.frontier, escapes: p.escapes, escape: p.escape, canEscape: p.canEscape,
       credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying, shipNeed: p.shipNeed,
-      frontierUnlocked: p.frontierUnlocked, frontierDot: p.frontierDot, frontierOpen: p.frontierOpen, frontierLv: p.frontierLv } : null;
+      frontierUnlocked: p.frontierUnlocked, frontierDot: p.frontierDot, frontierOpen: p.frontierOpen, frontierLv: p.frontierLv, disk: p.disk } : null;
   });
   const enter = async (c) => {
     if (!await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000)) return false;
@@ -886,10 +886,18 @@ async function core2EscapeCheck(browser, view, out) {
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-poor');
     await send('frontier:close');
+    // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
+    await send('disk');
+    await frames(page, 3);
+    res.diskBeforeReload = (await st()).disk || null;
+    await sleep(3000);
     await page.reload({ waitUntil: 'load', timeout: 180000 });
     res.reEntered = await enter('core2:continue');
     await frames(page, 10);
     res.afterReload = await st();
+    await send('disk');
+    await frames(page, 3);
+    res.diskAfterReload = (await st()).disk || null;
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }
