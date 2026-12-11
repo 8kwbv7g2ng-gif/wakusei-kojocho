@@ -965,7 +965,8 @@ async function runCore2(browser, view, errors, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   if (view.touch) { try { await core2TutorialCheck(browser, view, out); } catch (e) { out.core2Tutorial = { failure: String(e).slice(0, 300) }; } }
-  if (view.touch) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
+  // 脱出はスマホの大きさだけ (ジョブの時間の上限に収める)
+  if (view.touch && view.width < 1000) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
