@@ -61,7 +61,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var l = LineLayouts.ForPlanet(planet);
             string twist = TwistOf(planet);
-            return $"{l.Name}。{twist}\n船の完成に {l.ItemName(l.Product)} が {l.ShipRequirement:0} 個要る。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet)} 台";
+            return $"{l.Name}。{twist}\n船の完成に{l.ItemName(l.Product)}が {l.ShipRequirement:0} 個要る。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet)} 台";
         }
 
         /// <summary>惑星ごとのひねり (docs/core2-slice.md の表)。</summary>

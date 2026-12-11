@@ -116,7 +116,7 @@ namespace WakuseiKojocho.UnitySide
             _introTitle = L(ib, "Title", "", 64, S.Text);
             S.Place(_introTitle.rectTransform, 48, 84, 1084, 84);
             S.Fit(_introTitle, 30);
-            _introBody = L(ib, "Body", "", 28, S.Sub);
+            _introBody = L(ib, "Body", "", 28, S.Sub, TextAlignmentOptions.TopLeft);
             _introBody.textWrappingMode = TextWrappingModes.Normal;
             S.Place(_introBody.rectTransform, 48, 190, 1084, 220);
             S.Fit(_introBody, 16);
@@ -151,7 +151,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(h.rectTransform, x, 176, 520, 38);
             var line = S.Image(box, name + "Line", null, color);
             S.Place(line.rectTransform, x, 216, 520, 2);
-            var list = L(box, name + "List", "・" + string.Join("\n・", items), 24, S.Text);
+            var list = L(box, name + "List", "・" + string.Join("\n・", items), 24, S.Text, TextAlignmentOptions.TopLeft);
             list.textWrappingMode = TextWrappingModes.Normal;
             S.Place(list.rectTransform, x, 228, 520, 350);
             S.Fit(list, 14);
