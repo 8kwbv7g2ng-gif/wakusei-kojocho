@@ -62,13 +62,14 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void FirstUnitIsAffordableSoon_WithoutChangingBalance()
+        public void StartCreditsBuyTwoOfTheTargetStageWithoutWaiting()
         {
-            // 始めはお金 0。採掘の1台目が買えるまでの時間 (案内は「たまるまで待つ」と出す)。長すぎないこと
+            // 始めのお金で、案内の工程 (一番安い工程) を待たずに2台買える (Issue #72 の判断)
             var s = LineState.NewGame();
-            double t = 0;
-            while (!LineShop.CanBuy(s, "Mine") && t < 120) { LineSim.Tick(s, 0.5); t += 0.5; }
-            Assert.True(t < 60, $"採掘の1台目まで {t} 秒");
+            string stage = LineTutorial.TargetStage(s);
+            Assert.True(LineShop.TryBuy(s, stage));
+            Assert.True(LineShop.TryBuy(s, stage));
+            Assert.True(s.Credits >= -1e-9);
         }
 
         [Fact]
@@ -82,6 +83,8 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.DoesNotContain("\n", t);
                 Assert.True(t.Length <= 40, $"{step}: {t}");
             }
+            Assert.DoesNotContain("たまるまで", LineTutorial.Text(LineTutorial.Buy, s)); // 始めのお金で買える
+            s.Credits = 0; // 買えないときだけ「たまるまで待つ」
             Assert.Contains("たまるまで", LineTutorial.Text(LineTutorial.Buy, s));
             s.Credits = 1000;
             Assert.DoesNotContain("たまるまで", LineTutorial.Text(LineTutorial.Buy, s));

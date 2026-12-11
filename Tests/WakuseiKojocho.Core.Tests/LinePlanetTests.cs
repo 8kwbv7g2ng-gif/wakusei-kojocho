@@ -28,9 +28,9 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame(planet);
             Assert.Equal(cap, LineShop.SlotCap(s));
-            // 新しい惑星は各工程に段位1が1台ずつ・所持金0から
+            // 新しい惑星は各工程に段位1が1台ずつ・始めのお金から
             Assert.All(s.Layout.Stages, d => Assert.Equal(new List<int> { 1 }, s.Units[d.Id]));
-            Assert.Equal(0, s.Credits);
+            Assert.Equal(LineDefs.StartCredits, s.Credits);
         }
 
         [Fact]

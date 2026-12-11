@@ -145,6 +145,9 @@ def csround(x):
     return float(round(x))
 
 
+START_CREDITS = 35.0
+
+
 class State:
     def __init__(self, planet=0, layout="iron"):
         self.planet = planet
@@ -152,7 +155,7 @@ class State:
         self.units = {st["id"]: [1] for st in self.lay["stages"]}
         self.bought = {st["id"]: 0 for st in self.lay["stages"]}
         self.buffer = {r: 0.0 for r in self.lay["buffer_items"]}
-        self.credits = 0.0
+        self.credits = START_CREDITS  # 始めたときのお金 (C# の LineDefs.StartCredits。Issue #72)
         self.shipped = 0.0
         self.earned = 0.0
         self.play = 0.0
