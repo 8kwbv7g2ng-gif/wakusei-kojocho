@@ -418,20 +418,24 @@ namespace WakuseiKojocho.EditorTools
 
         // ---------------- テクスチャ ----------------
 
-        /// <summary>Resources の下のテクスチャの取り込み設定 (フォルダ → 最大サイズ・ミップマップ)。</summary>
-        private static readonly (string folder, int maxSize, bool mipmaps)[] TextureRules =
+        /// <summary>Resources の下のテクスチャの取り込み設定 (フォルダ → 最大サイズ・ミップマップ・ドット絵か)。</summary>
+        private static readonly (string folder, int maxSize, bool mipmaps, bool pixelArt)[] TextureRules =
         {
             // アイコン (元は 512x512): 画面で一番大きく出るのは、いちばん寄せたマス (見える窓に4マス) の中のアイコンで
             // スマホでも 150px 前後。256 あれば見た目は変わらない。小さく出す所 (パレット・資源の行) が粗くならないようミップマップは残す
-            ("Assets/Resources/Icons", 256, true),
+            ("Assets/Resources/Icons", 256, true, false),
             // 背景 (元は 2048x1024): 画面いっぱいに出すので解像度は下げない。UI として等倍前後でしか出さないのでミップマップは不要
-            ("Assets/Resources/Backgrounds", 2048, false),
+            ("Assets/Resources/Backgrounds", 2048, false, false),
+            // タイトルのロゴ (ドット絵 1818x276): 圧縮するとドットの縁がにじむので圧縮しない。拡大縮小でぼけないよう Point
+            ("Assets/Resources/Title", 2048, false, true),
+            // 設定・実績・ドアのドット絵 (144x144): ロゴと同じく圧縮しない・Point
+            ("Assets/Resources/UiIcons", 256, false, true),
         };
 
         private static void ApplyTextureImportSettings()
         {
             int changed = 0, total = 0;
-            foreach (var (folder, maxSize, mipmaps) in TextureRules)
+            foreach (var (folder, maxSize, mipmaps, pixelArt) in TextureRules)
             {
                 if (!AssetDatabase.IsValidFolder(folder)) continue;
                 foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { folder }))
@@ -439,11 +443,16 @@ namespace WakuseiKojocho.EditorTools
                     var path = AssetDatabase.GUIDToAssetPath(guid);
                     if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) continue;
                     total++;
+                    var compression = pixelArt ? TextureImporterCompression.Uncompressed : TextureImporterCompression.Compressed;
+                    var filter = pixelArt ? FilterMode.Point : FilterMode.Bilinear;
                     if (importer.maxTextureSize == maxSize && importer.mipmapEnabled == mipmaps
-                        && importer.textureCompression == TextureImporterCompression.Compressed) continue;
+                        && importer.textureCompression == compression && importer.filterMode == filter
+                        && (!pixelArt || importer.npotScale == TextureImporterNPOTScale.None)) continue;
                     importer.maxTextureSize = maxSize;
                     importer.mipmapEnabled = mipmaps;
-                    importer.textureCompression = TextureImporterCompression.Compressed;
+                    importer.textureCompression = compression;
+                    importer.filterMode = filter;
+                    if (pixelArt) importer.npotScale = TextureImporterNPOTScale.None; // 2 の累乗に引き伸ばさない (ドットがずれる)
                     importer.SaveAndReimport();
                     changed++;
                 }

@@ -42,6 +42,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージした回数 (表示と確かめ用)。</summary>
         public int Merges;
 
+        /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。留守の長さの計算に使う (LineOffline)。</summary>
+        [NonSerialized] public long SavedUnix;
+
         [NonSerialized] public Dictionary<string, LineStageStatus> Status = new Dictionary<string, LineStageStatus>();
 
         /// <summary>新しいゲーム: 各工程に段位1の設備を1台ずつ (無料)。所持金 0。layout を省くと惑星番号の工場。</summary>
@@ -81,7 +84,7 @@ namespace WakuseiKojocho.Core.Line
             var c = new LineState
             {
                 Planet = Planet, Layout = Layout, Credits = Credits, Shipped = Shipped, Earned = Earned,
-                PlaySeconds = PlaySeconds, Merges = Merges
+                PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix
             };
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;

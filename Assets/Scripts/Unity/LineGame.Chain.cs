@@ -153,6 +153,8 @@ namespace WakuseiKojocho.UnitySide
             BuildMergePanel();
             BuildTreePanel();
             BuildCompletePanel();
+            BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
+            BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
         }
 
         /// <summary>上から y、左右の余白 side で横いっぱい (高さ h)。</summary>
@@ -192,7 +194,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(line.rectTransform, 520, 22, 300, 32);
             S.Fit(line, 16);
 
-            // 右から: やり直す・スキルツリー・所持金
+            // 右から: やり直す・スキルツリー・設定・所持金
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
@@ -202,8 +204,12 @@ namespace WakuseiKojocho.UnitySide
             S.Place((RectTransform)_resetButton.transform, 600, 2, 160, 52);
             var tree = S.Button(right, "OpenTree", "スキルツリー", S.ButtonKind.Normal, 24, OpenTree, _font);
             S.Place((RectTransform)tree.transform, 412, 2, 180, 52);
+            var settings = S.Button(right, "OpenSettings", "", S.ButtonKind.Normal, 24, OpenSettings, _font);
+            S.Place((RectTransform)settings.transform, 340, 2, 64, 52);
+            var gear = S.Image(settings.transform, "Icon", MaskSprite("hdr-gear", IconGear), S.Text, false);
+            S.Place(gear.rectTransform, 16, 10, 32, 32);
             var credits = S.Image(right, "Credits", S.Cut(8), S.Cell);
-            S.Place(credits.rectTransform, 0, 0, 400, 56);
+            S.Place(credits.rectTransform, 0, 0, 332, 56);
             var cedge = S.Image(credits.transform, "Edge", S.CutRing(8, 1), S.Line);
             S.Stretch(cedge.rectTransform);
             _hdrCredits = L(credits.transform, "Value", "", 38, S.Text, TextAlignmentOptions.Right);
@@ -988,13 +994,8 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= 表示の更新 =================
 
-        private static string Num(double v)
-        {
-            if (v >= 1e7) return NumFormat.Jp(v);
-            if (v >= 100) return Math.Floor(v).ToString("N0", CultureInfo.InvariantCulture);
-            if (v >= 10) return v.ToString("0", CultureInfo.InvariantCulture);
-            return v.ToString("0.#", CultureInfo.InvariantCulture);
-        }
+        /// <summary>画面の数はすべてここ (設定の「数値の表記」: 1.2万 / 12,000。Core の LineNumbers)。</summary>
+        private static string Num(double v) => LineNumbers.Format(v);
 
         private void RefreshChain()
         {
@@ -1037,7 +1038,7 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
             bool done = _s.ShipComplete;
-            _targetValue.text = $"{Math.Floor(_s.Shipped):0}<size=52%><color=#9BB6B4> / {_s.Layout.ShipRequirement:0} 個</color></size>";
+            _targetValue.text = $"{Num(Math.Floor(_s.Shipped))}<size=52%><color=#9BB6B4> / {Num(_s.Layout.ShipRequirement)} 個</color></size>";
             _targetTag.text = done ? "達成" : "";
 
             // ---- 資源 ----
@@ -1290,7 +1291,8 @@ namespace WakuseiKojocho.UnitySide
                     bool on = k < n && w >= 28;
                     if (it.gameObject.activeSelf != on) it.gameObject.SetActive(on);
                     if (!on) continue;
-                    float f = Mathf.Repeat(time / period + (float)k / n, 1f);
+                    // 演出の動き「控えめ」(Issue #60): 流れずに等間隔で止めて置く
+                    float f = MotionPrefs.Reduced ? ((float)k + 0.5f) / n : Mathf.Repeat(time / period + (float)k / n, 1f);
                     it.anchoredPosition = new Vector2(Mathf.Lerp(-4, w + 4, f), 0);
                 }
             }
@@ -1307,7 +1309,8 @@ namespace WakuseiKojocho.UnitySide
 
         private void Update()
         {
-            if (_g != null) _g.color = ConsoleSkin.RainbowAt(Time.unscaledTime, Phase);
+            // 控えめ (Issue #60) では色を巡らせない (その札の色で止める)
+            if (_g != null) _g.color = ConsoleSkin.RainbowAt(MotionPrefs.Reduced ? 0f : Time.unscaledTime, Phase);
         }
     }
 }

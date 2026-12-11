@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using WakuseiKojocho.Core.Bgm;
 
 namespace WakuseiKojocho.UnitySide
 {
@@ -44,26 +45,8 @@ namespace WakuseiKojocho.UnitySide
     {
         /// <summary>効果音のサンプリング周波数。</summary>
         public const int SfxRate = 44100;
-        /// <summary>BGM のサンプリング周波数 (柔らかい音だけなので低めにして、作る時間とメモリを抑える)。</summary>
-        public const int BgmRate = 22050;
         /// <summary>タップの音の高さ (MIDI。E5。フェーズ1でコンボの段による高さの変化はなくし、1種類にした)。</summary>
         public const int TapMidi = 76;
-
-        /// <summary>BGM のコード進行 (Am – F – C – G)。1つのコードの長さ (秒) とコードの数でループの長さが決まる。</summary>
-        public const double BgmChordSeconds = 6.0;
-        /// <summary>コードの構成音 (MIDI ノート番号。ルート音を最後に低く足す)。声部が大きく跳ばないように並べてある。</summary>
-        private static readonly int[][] BgmChords =
-        {
-            new[] { 57, 60, 64, 45 }, // Am: A3 C4 E4 / A2
-            new[] { 57, 60, 65, 41 }, // F : A3 C4 F4 / F2
-            new[] { 55, 60, 64, 48 }, // C : G3 C4 E4 / C3
-            new[] { 55, 59, 62, 43 }, // G : G3 B3 D4 / G2
-        };
-        /// <summary>アルペジオで鳴らす構成音の順番 (1コードに8音。0..2 = 上の3音)。</summary>
-        private static readonly int[] ArpPattern = { 0, 1, 2, 1, 0, 2, 1, 2 };
-
-        /// <summary>BGM のループの長さ (秒)。</summary>
-        public static double BgmLoopSeconds => BgmChordSeconds * BgmChords.Length;
 
         public enum Wave { Sine, Triangle, Soft }
 
@@ -224,41 +207,6 @@ namespace WakuseiKojocho.UnitySide
                     break;
             }
             Normalize(buf, SfxPeak(id));
-            return buf;
-        }
-
-        /// <summary>
-        /// BGM 1ループ分 (モノラル、rate Hz)。Am–F–C–G のパッド (少しずらした2本のサインで揺らす) と、
-        /// ごく薄いアルペジオ。音の終わりはループの頭へ折り返して書くので、ループの継ぎ目でも音が途切れない。
-        /// transpose は半音単位の移調 (いまは 0 だけを使う)。
-        /// </summary>
-        public static float[] RenderBgm(int rate = BgmRate, int transpose = 0)
-        {
-            int n = (int)Math.Round(BgmLoopSeconds * rate);
-            var buf = new float[n];
-            for (int c = 0; c < BgmChords.Length; c++)
-            {
-                double start = c * BgmChordSeconds;
-                var chord = BgmChords[c];
-                // パッド: ゆっくり立ち上がり、次のコードへ重なりながら消える
-                for (int v = 0; v < chord.Length; v++)
-                {
-                    bool bass = v == chord.Length - 1;
-                    double hz = MidiToHz(chord[v] + transpose);
-                    double amp = bass ? 0.5 : 0.32;
-                    AddNote(buf, rate, start, BgmChordSeconds - 0.6, hz * 0.9988, amp, Wave.Sine, 1.4, 2.2, wrap: true);
-                    AddNote(buf, rate, start, BgmChordSeconds - 0.6, hz * 1.0012, amp, Wave.Sine, 1.4, 2.2, wrap: true);
-                    if (!bass) AddNote(buf, rate, start, BgmChordSeconds - 0.6, hz * 2, 0.04, Wave.Triangle, 1.6, 2.0, wrap: true);
-                }
-                // アルペジオ: 上の3音を1オクターブ上で、0.75 秒おきに小さく
-                double step = BgmChordSeconds / ArpPattern.Length;
-                for (int k = 0; k < ArpPattern.Length; k++)
-                {
-                    double hz = MidiToHz(chord[ArpPattern[k]] + 12 + transpose);
-                    AddNote(buf, rate, start + k * step + 0.05, 0.02, hz, 0.13, Wave.Sine, 0.01, 1.2, decayTau: 0.45, wrap: true);
-                }
-            }
-            Normalize(buf, 0.6f);
             return buf;
         }
 
@@ -435,7 +383,13 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// - 効果音は PlayOneShot で重ねて鳴らす。鳴らしすぎは SfxGate で止める
     /// - BGM は最初の操作 (ボタン・マスのタップ) で鳴り始める (WebGL はユーザーの操作の前に音を出せないため)。
-    ///   タイトルと本編で同じ曲を流し続ける。鳴り始めは 1.5 秒でふわっと大きくする
+    ///   曲は Core の BgmCatalog・BgmSynth (Issue #60。Tools/bgm-proto の試作10曲を移したもの)。場面 (<see cref="BgmScene"/>) で曲を変える:
+    ///   タイトルは 05、本編は設定で選んだ曲 (<see cref="BgmTrackKey"/>)、脱出の演出は 10 を1回だけ (終わったら本編の曲へ)。
+    ///   波形は曲が要るときに、毎フレーム少しずつ作る (<see cref="RenderBudgetMs"/>)。出来るまでは前の曲がそのまま鳴る。
+    ///   鳴り始めは 1.5 秒でふわっと大きくする
+    /// - 試聴 (設定→サウンド): 別の AudioSource で 30 秒。その間は本編の曲を一時停止し、終わるか止めると続きから再開する。
+    ///   試聴の音量も BGM の音量に従う
+    /// - 効果音の ON/OFF (<see cref="SeOnKey"/>)。OFF でも音量の値は残す
     /// - 音量は PlayerPrefs (全スロット共通): BGM <see cref="BgmVolumeKey"/>・効果音 <see cref="SeVolumeKey"/> (0..1)。
     ///   スライダーの値は耳の感じ方に合わせて2乗して掛ける (50% で聞こえ方がおおよそ半分)。0% は無音
     /// - 演出の ON/OFF (wk_fx_enabled) とは連動しない
@@ -448,6 +402,16 @@ namespace WakuseiKojocho.UnitySide
         public const float DefaultSeVolume = 0.8f;
         /// <summary>BGM の鳴り始めをふわっと大きくする時間 (秒)。</summary>
         public const float BgmFadeInSeconds = 1.5f;
+        public const string BgmTrackKey = "wk_bgm_track";
+        public const string SeOnKey = "wk_se_on";
+        /// <summary>曲の波形を作るのに、1フレームで使ってよい時間 (ミリ秒)。</summary>
+        public const double RenderBudgetMs = 5;
+        /// <summary>
+        /// 曲の音の大きさ (試作の曲は最大 0.82 にそろえてあり、前の BGM より大きいので、BGM 50% で前と同じくらいに聞こえるよう下げる)。
+        /// </summary>
+        public const float MusicLevel = 0.6f;
+        /// <summary>作った曲を覚えておく数 (1曲 13MB 前後なので、使っている曲・試聴・タイトルくらいに絞る)。</summary>
+        private const int ClipCacheSize = 3;
 
         private AudioSource _bgmSource;
         private AudioSource _seSource;
@@ -460,6 +424,38 @@ namespace WakuseiKojocho.UnitySide
         public const float VolumeSaveDelay = 0.5f;
         private bool _bgmStarted;
         private float _fade;
+
+        private AudioSource _previewSource;
+        private readonly Dictionary<string, AudioClip> _songClips = new Dictionary<string, AudioClip>();
+        private readonly List<string> _songOrder = new List<string>(); // 古い順 (覚えておく数を超えたら古いものから捨てる)
+        private BgmRender _render;
+        private readonly List<string> _renderWanted = new List<string>(); // 先頭から作る
+        private BgmScene _scene = BgmScene.Game;
+        private string _mainId;            // 本編の AudioSource に今入っている曲
+        private string _previewId;         // 試聴中 (または準備中) の曲
+        private bool _previewPlaying;
+        private float _previewStartedAt;
+        private bool _mainPausedForPreview;
+
+        /// <summary>BGM を鳴らす場面。</summary>
+        public enum BgmScene { Title, Game, Escape }
+
+        /// <summary>設定で選んでいる曲 (本編の曲)。</summary>
+        public string SelectedBgm { get; private set; } = BgmCatalog.DefaultId;
+        /// <summary>効果音を鳴らすか。</summary>
+        public bool SeEnabled { get; private set; } = true;
+        /// <summary>今の場面。</summary>
+        public BgmScene Scene => _scene;
+        /// <summary>本編の AudioSource で今流している曲 (まだ無ければ null)。</summary>
+        public string PlayingBgm => _bgmStarted && _bgmSource != null && _bgmSource.isPlaying ? _mainId : null;
+        /// <summary>試聴している曲 (準備中も含む。していなければ null)。</summary>
+        public string PreviewBgm => _previewId;
+        /// <summary>試聴の波形を作っている途中か。</summary>
+        public bool PreviewLoading => _previewId != null && !_previewPlaying;
+        /// <summary>試聴の経過 (秒)。</summary>
+        public float PreviewElapsed => _previewPlaying ? Mathf.Min((float)BgmCatalog.PreviewSeconds, Time.unscaledTime - _previewStartedAt) : 0f;
+        /// <summary>本編の曲を試聴のために止めているか。</summary>
+        public bool MainPausedForPreview => _mainPausedForPreview;
 
         /// <summary>BGM の音量 (スライダーの値 0..1)。</summary>
         public float BgmVolume { get; private set; } = DefaultBgmVolume;
@@ -506,8 +502,18 @@ namespace WakuseiKojocho.UnitySide
             _ready = true;
             BgmVolume = LoadVolume(BgmVolumeKey, DefaultBgmVolume);
             SeVolume = LoadVolume(SeVolumeKey, DefaultSeVolume);
+            SelectedBgm = WakuseiKojocho.Core.GameSettings.Bgm(PlayerPrefs.GetString(BgmTrackKey, BgmCatalog.DefaultId));
+            SeEnabled = PlayerPrefs.GetInt(SeOnKey, 1) != 0;
             _bgmSource = gameObject.AddComponent<AudioSource>();
             _seSource = gameObject.AddComponent<AudioSource>();
+            _previewSource = gameObject.AddComponent<AudioSource>();
+            if (_previewSource != null)
+            {
+                _previewSource.playOnAwake = false;
+                _previewSource.loop = true;
+                _previewSource.spatialBlend = 0f;
+                _previewSource.volume = 0f;
+            }
             if (_bgmSource != null)
             {
                 _bgmSource.playOnAwake = false;
@@ -523,7 +529,7 @@ namespace WakuseiKojocho.UnitySide
                 _seSource.volume = Gain(SeVolume);
             }
             EnsureListener();
-            PrepareBgm();
+            Want(SceneTrack()); // 最初の操作までに作り終えておく
             // よく鳴る短い音も先に作っておく (最初のタップで作る時間を待たせない)
             Clip(Sfx.Tap);
             Clip(Sfx.Click);
@@ -549,7 +555,7 @@ namespace WakuseiKojocho.UnitySide
         {
             Setup();
             StartBgm(); // 音を鳴らす = ユーザーの操作のあと
-            if (_seSource == null || SeVolume <= 0f) return;
+            if (_seSource == null || SeVolume <= 0f || !SeEnabled) return;
             if (!_gate.Allow(id, Time.unscaledTime, Time.frameCount)) return;
             var clip = Clip(id);
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
@@ -569,35 +575,222 @@ namespace WakuseiKojocho.UnitySide
             return clip;
         }
 
-        /// <summary>BGM の波形を作っておく (起動時。最初の操作のときに作ると、その瞬間に画面が引っかかるため)。</summary>
-        private void PrepareBgm()
+        // ================= 曲 (Issue #60) =================
+
+        /// <summary>今の場面で流す曲。</summary>
+        private string SceneTrack() => _scene switch
         {
-            if (_bgmSource == null || _bgmSource.clip != null) return;
-            var data = SoundSynth.RenderBgm(SoundSynth.BgmRate);
-            var clip = AudioClip.Create("bgm_frontier", data.Length, 1, SoundSynth.BgmRate, false);
+            BgmScene.Title => BgmCatalog.TitleId,
+            BgmScene.Escape => BgmCatalog.EscapeId,
+            _ => SelectedBgm,
+        };
+
+        /// <summary>場面を変える (タイトル・本編・脱出)。曲が変わるなら頭から流し直す。</summary>
+        public void SetScene(BgmScene scene)
+        {
+            Setup();
+            if (_scene == scene) return;
+            _scene = scene;
+            Want(SceneTrack());
+            SwitchMainIfReady();
+        }
+
+        /// <summary>脱出の演出の曲 (10) を1回だけ流す。終わったら本編の曲へ戻る。</summary>
+        public void PlayEscape()
+        {
+            StopPreview();
+            _scene = BgmScene.Game; // 同じ場面でも頭から流し直すため、いったん外す
+            SetScene(BgmScene.Escape);
+            StartBgm();
+        }
+
+        /// <summary>設定で曲を選ぶ (「これにする」)。保存して、本編ならすぐ頭から流す (試聴中ならやめる)。</summary>
+        public void SelectBgm(string id)
+        {
+            Setup();
+            id = WakuseiKojocho.Core.GameSettings.Bgm(id);
+            StopPreview();
+            SelectedBgm = id;
+            PlayerPrefs.SetString(BgmTrackKey, id);
+            MarkVolumeChanged(); // 書き出しは音量と同じく少しあとにまとめて
+            if (_scene == BgmScene.Game)
+            {
+                _mainId = null; // 同じ曲を選び直しても頭から
+                Want(id);
+                SwitchMainIfReady();
+            }
+            StartBgm();
+        }
+
+        /// <summary>効果音の ON/OFF。</summary>
+        public void SetSeEnabled(bool on)
+        {
+            Setup();
+            SeEnabled = on;
+            PlayerPrefs.SetInt(SeOnKey, on ? 1 : 0);
+            MarkVolumeChanged();
+        }
+
+        /// <summary>試聴を始める (30 秒。本編の曲は一時停止)。同じ曲をもう一度なら止める。</summary>
+        public void TogglePreview(string id)
+        {
+            if (_previewId == id) { StopPreview(); return; }
+            StartPreview(id);
+        }
+
+        public void StartPreview(string id)
+        {
+            Setup();
+            var t = BgmCatalog.Find(id);
+            if (t == null || _previewSource == null) return;
+            StopPreview();
+            _previewId = id;
+            _bgmStarted = _bgmStarted || _bgmSource != null; // 試聴はユーザーの操作なので、本編の曲もこのあと鳴らしてよい
+            if (_bgmSource != null && _bgmSource.isPlaying) { _bgmSource.Pause(); _mainPausedForPreview = true; }
+            Want(id, front: true);
+            TryStartPreview();
+        }
+
+        /// <summary>試聴をやめて、本編の曲を続きから再開する (設定を閉じた・カテゴリを変えたときも)。</summary>
+        public void StopPreview()
+        {
+            if (_previewId == null) return;
+            _previewId = null;
+            _previewPlaying = false;
+            if (_previewSource != null) { _previewSource.Stop(); _previewSource.clip = null; }
+            if (_mainPausedForPreview && _bgmSource != null)
+            {
+                _mainPausedForPreview = false;
+                if (_bgmSource.clip != null) _bgmSource.UnPause();
+            }
+            _mainPausedForPreview = false;
+            SwitchMainIfReady();
+            // 試聴が最初の音だった (本編の曲がまだ鳴っていなかった) ときは、ここから鳴らし始める
+            if (_bgmStarted && _bgmSource != null && _bgmSource.clip != null && !_bgmSource.isPlaying && _bgmSource.loop)
+            {
+                _fade = 0f;
+                _bgmSource.volume = 0f;
+                _bgmSource.Play();
+            }
+        }
+
+        private void TryStartPreview()
+        {
+            if (_previewId == null || _previewPlaying) return;
+            if (!_songClips.TryGetValue(_previewId, out var clip) || clip == null) return;
+            var t = BgmCatalog.Find(_previewId);
+            _previewSource.clip = clip;
+            _previewSource.loop = true; // 曲が 30 秒より短ければ頭へ戻って続ける
+            _previewSource.time = Mathf.Clamp((float)t.PreviewStart, 0f, Mathf.Max(0f, clip.length - 0.05f));
+            _previewSource.volume = Gain(BgmVolume) * MusicLevel;
+            _previewSource.Play();
+            _previewPlaying = true;
+            _previewStartedAt = Time.unscaledTime;
+        }
+
+        /// <summary>曲の波形を作る順番に入れる (front なら先頭)。作ってあれば何もしない。</summary>
+        private void Want(string id)
+            => Want(id, front: false);
+
+        private void Want(string id, bool front)
+        {
+            if (string.IsNullOrEmpty(id) || _songClips.ContainsKey(id)) return;
+            if (_render != null && _render.Track.Id == id) return;
+            _renderWanted.Remove(id);
+            if (front) _renderWanted.Insert(0, id); else _renderWanted.Add(id);
+        }
+
+        /// <summary>毎フレーム: 曲の波形を少しずつ作る。出来たら AudioClip にして、待っていた場所で鳴らす。</summary>
+        private void PumpRender()
+        {
+            if (_render == null)
+            {
+                while (_renderWanted.Count > 0 && _songClips.ContainsKey(_renderWanted[0])) _renderWanted.RemoveAt(0);
+                if (_renderWanted.Count == 0) return;
+                var t = BgmCatalog.Find(_renderWanted[0]);
+                _renderWanted.RemoveAt(0);
+                if (t == null) return;
+                _render = BgmSynth.Begin(t);
+            }
+            if (!_render.StepFor(RenderBudgetMs)) return;
+            var done = _render;
+            _render = null;
+            var data = done.Result;
+            var clip = AudioClip.Create("bgm_" + done.Track.Id, data.Length / 2, 2, BgmSynth.Rate, false);
             if (clip == null) return;
             clip.SetData(data, 0);
+            Remember(done.Track.Id, clip);
+            TryStartPreview();
+            SwitchMainIfReady();
+        }
+
+        private void Remember(string id, AudioClip clip)
+        {
+            _songClips[id] = clip;
+            _songOrder.Remove(id);
+            _songOrder.Add(id);
+            for (int i = 0; _songOrder.Count > ClipCacheSize && i < _songOrder.Count; )
+            {
+                string old = _songOrder[i];
+                // 鳴らしている曲・試聴中・今の場面の曲は捨てない
+                if (old == _mainId || old == _previewId || old == SceneTrack()) { i++; continue; }
+                _songOrder.RemoveAt(i);
+                if (_songClips.TryGetValue(old, out var c) && c != null) Destroy(c);
+                _songClips.Remove(old);
+            }
+        }
+
+        /// <summary>今の場面の曲が出来ていて、本編の AudioSource に入っている曲と違えば、入れ替えて頭から流す。</summary>
+        private void SwitchMainIfReady()
+        {
+            if (_bgmSource == null || _previewId != null) return; // 試聴中は入れ替えない (止めたあとで)
+            string want = SceneTrack();
+            if (want == _mainId && _bgmSource.clip != null) return;
+            if (!_songClips.TryGetValue(want, out var clip) || clip == null) { Want(want); return; }
+            var t = BgmCatalog.Find(want);
+            _mainId = want;
+            _bgmSource.Stop();
             _bgmSource.clip = clip;
+            _bgmSource.loop = t == null || t.Loop;
+            if (_bgmStarted)
+            {
+                _fade = 0f;
+                _bgmSource.volume = 0f;
+                _bgmSource.Play();
+            }
         }
 
         private void StartBgm()
         {
-            if (_bgmStarted || _bgmSource == null) return;
-            PrepareBgm();
-            if (_bgmSource.clip == null) return;
+            if (_bgmSource == null) return;
+            bool first = !_bgmStarted;
             _bgmStarted = true;
-            _fade = 0f;
-            _bgmSource.volume = 0f;
-            _bgmSource.Play();
+            if (_previewId != null) return;
+            if (_bgmSource.clip == null || _mainId != SceneTrack()) { SwitchMainIfReady(); return; }
+            if (first || !_bgmSource.isPlaying && _bgmSource.loop)
+            {
+                _fade = 0f;
+                _bgmSource.volume = 0f;
+                _bgmSource.Play();
+            }
         }
 
         private void Update()
         {
             // 音量の保存: スライダーを動かし終えて少ししてから1回だけ書き出す (WebGL では書き出しのたびに IndexedDB へ同期するため)
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
+            PumpRender();
+            if (_previewId != null)
+            {
+                if (_previewPlaying && _previewSource != null) _previewSource.volume = Gain(BgmVolume) * MusicLevel;
+                if (_previewPlaying && Time.unscaledTime - _previewStartedAt >= BgmCatalog.PreviewSeconds) StopPreview(); // 30 秒で終わり
+            }
             if (!_bgmStarted || _bgmSource == null) return;
+            // 脱出の曲は1回だけ。鳴り終わったら本編の曲へ
+            if (_scene == BgmScene.Escape && _mainId == BgmCatalog.EscapeId && _bgmSource.clip != null && !_bgmSource.isPlaying && _previewId == null)
+                SetScene(BgmScene.Game);
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            _bgmSource.volume = Gain(BgmVolume) * _fade;
+            _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade;
         }
 
         /// <summary>変えた音量をまだ書き出していなければ書き出す (アプリの中断・終了のときも)。</summary>
@@ -624,7 +817,8 @@ namespace WakuseiKojocho.UnitySide
             BgmVolume = ClampVolume(v, DefaultBgmVolume);
             PlayerPrefs.SetFloat(BgmVolumeKey, BgmVolume);
             MarkVolumeChanged();
-            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * _fade;
+            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade;
+            if (_previewSource != null && _previewPlaying) _previewSource.volume = Gain(BgmVolume) * MusicLevel; // 試聴中もすぐ効く
         }
 
         /// <summary>効果音の音量を変える (すぐ反映。保存は動かし終えてから)。</summary>
