@@ -25,6 +25,7 @@ namespace WakuseiKojocho.UnitySide
         private bool _tutTreeOpened;
         private Button _treeButton, _mergeConfirm;
         private readonly Vector3[] _tutCorners = new Vector3[4];
+        private const float TutTreeRight = 520; // スキルツリーの右の列の幅 + 余白
 
         /// <summary>案内を始める (画面を作ったあと。見本では出さない)。</summary>
         private void StartTutorial()
@@ -121,8 +122,10 @@ namespace WakuseiKojocho.UnitySide
 
             // 帯の高さ: マージの確認が出ている間はその上へ
             float bottom = SideX + (_mergePanel != null && _mergePanel.activeSelf ? MergeH : BottomH) + 8;
+            // スキルツリーを開いている間は、右の列 (説明と「購入」) に重ならないよう短くする
+            bool treeOpen = _treePanel != null && _treePanel.activeSelf;
             _tutBar.offsetMin = new Vector2(ChainX, bottom);
-            _tutBar.offsetMax = new Vector2(-ChainX, bottom + 64);
+            _tutBar.offsetMax = new Vector2(treeOpen ? -TutTreeRight : -ChainX, bottom + 64);
             _tutBar.SetAsLastSibling();
 
             var target = TutorialTarget(mergeReady);
