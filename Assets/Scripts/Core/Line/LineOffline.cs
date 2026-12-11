@@ -11,6 +11,8 @@ namespace WakuseiKojocho.Core.Line
         public double AppliedSeconds;
         /// <summary>留守中の速さ (0..1)。</summary>
         public double Efficiency;
+        /// <summary>留守中に進める時間の上限 (秒)。</summary>
+        public double CapSeconds;
         public double Earned;
         /// <summary>留守の間に売った出荷品の数 (クレジットになる。船の完成度には数えない)。</summary>
         public double Sold;
@@ -28,14 +30,19 @@ namespace WakuseiKojocho.Core.Line
     /// - 船の完成度は上げない。出荷品は売れてクレジットになり、途中の置き場には在庫が貯まる。
     ///   寝ている間に船ができてしまうと「律速を直して速くする」遊びを飛ばせるので、戻ってから使って進める形にする
     /// - 遊んだ秒数 (PlaySeconds) には足さない
-    /// 留守中の速さと上限を上げるスキル (「留守中」の路線) は、仕組みと一緒に後の段で足す。
+    /// 留守中の速さと上限は、開拓ツリーの「留守のあいだ」で上がる (LineFrontier)。
     /// </summary>
     public static class LineOffline
     {
-        /// <summary>留守中の速さ (遊んでいるときに対する割合)。</summary>
-        public const double Efficiency = 0.5;
-        /// <summary>留守中に進める時間の上限 (秒)。</summary>
-        public const double CapSeconds = 11 * 3600;
+        /// <summary>留守中の速さの基本 (遊んでいるときに対する割合)。開拓ツリー「自律制御」で上がる。</summary>
+        public const double BaseEfficiency = 0.5;
+        /// <summary>留守中に進める時間の上限の基本 (秒)。開拓ツリー「留守番」で延びる。</summary>
+        public const double BaseCapSeconds = 11 * 3600;
+
+        /// <summary>この状態の留守中の速さ (開拓ツリー込み)。</summary>
+        public static double Efficiency(LineState s) => LineFrontier.AwayEfficiency(s);
+        /// <summary>この状態の留守中に進める時間の上限 (秒。開拓ツリー込み)。</summary>
+        public static double CapSeconds(LineState s) => LineFrontier.AwayCapSeconds(s);
         /// <summary>これより短い留守 (秒) は、知らせを出さずに黙って進める (タブを少し切り替えた程度)。</summary>
         public const double ReportThresholdSeconds = 5 * 60;
         /// <summary>1回の計算で進める時間 (秒)。遊んでいるときのフレームより粗いが、置き場の上限に対して十分細かい。</summary>
@@ -46,16 +53,16 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static LineOfflineReport Run(LineState s, double awaySeconds)
         {
-            var r = new LineOfflineReport { Efficiency = Efficiency };
+            var r = new LineOfflineReport { Efficiency = s == null ? BaseEfficiency : Efficiency(s), CapSeconds = s == null ? BaseCapSeconds : CapSeconds(s) };
             if (s == null || double.IsNaN(awaySeconds) || double.IsInfinity(awaySeconds) || awaySeconds <= 0) return r;
             s.EnsureShape();
             r.AwaySeconds = awaySeconds;
-            r.AppliedSeconds = Math.Min(awaySeconds, CapSeconds);
+            r.AppliedSeconds = Math.Min(awaySeconds, r.CapSeconds);
             r.Completion = s.Completion;
             double shipped0 = s.Shipped, earned0 = s.Earned, play0 = s.PlaySeconds;
 
             // 速さを半分にする = 時間を半分に縮めて回す (置き場の満杯・材料待ちも遊んでいるときと同じ決まりで効く)
-            double sim = r.AppliedSeconds * Efficiency;
+            double sim = r.AppliedSeconds * r.Efficiency;
             while (sim > 1e-9)
             {
                 double dt = Math.Min(Step, sim);

@@ -109,7 +109,7 @@ namespace WakuseiKojocho.Core.Line
                 r.Stages.Add(sr);
                 if (def.IsShip) r.ShippedPerMin = st.Flow * 60;
             }
-            double left = Math.Max(0, s.Layout.ShipRequirement - s.Shipped);
+            double left = Math.Max(0, s.ShipNeed - s.Shipped);
             r.EtaSeconds = left <= 0 ? 0 : (r.ShippedPerMin > 1e-6 ? left / (r.ShippedPerMin / 60) : -1);
             return r;
         }

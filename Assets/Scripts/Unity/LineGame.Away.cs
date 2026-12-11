@@ -104,9 +104,9 @@ namespace WakuseiKojocho.UnitySide
         {
             string time = LineOffline.DurationText(r.AwaySeconds);
             string capped = r.Capped
-                ? $"<color=#9BB6B4> (進むのは {LineOffline.DurationText(LineOffline.CapSeconds)}まで)</color>" : "";
+                ? $"<color=#9BB6B4> (進むのは {LineOffline.DurationText(r.CapSeconds)}まで)</color>" : "";
             return $"留守にしていた時間　{time}{capped}\n" +
-                   $"<color=#9BB6B4>工場は、いつもの半分の速さで動いていた</color>\n" +
+                   (r.Efficiency >= 0.5 - 1e-9 && r.Efficiency <= 0.5 + 1e-9 ? "<color=#9BB6B4>工場は、いつもの半分の速さで動いていた</color>\n" : $"<color=#9BB6B4>工場は、いつもの {r.Efficiency * 100:0}% の速さで動いていた</color>\n") +
                    (sells ? $"売れた数　<color=#46D6C8>{Num(Math.Floor(r.Sold))}個</color>　クレジット　<color=#FF8A3D>+{Num(Math.Floor(r.Earned))} Cr</color>\n" : "") +
                    $"途中の置き場に在庫が貯まっている\n" +
                    $"<color=#9BB6B4>船の完成度は留守の間は進まない（いま {r.Completion * 100:0}%）</color>";

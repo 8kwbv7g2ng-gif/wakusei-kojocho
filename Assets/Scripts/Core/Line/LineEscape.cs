@@ -32,7 +32,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>確認の画面に並べる「リセットされるもの」。</summary>
         public static readonly IReadOnlyList<string> Reset = new[]
         {
-            "設備", "在庫", $"クレジット (始めの {LineDefs.StartCredits:0} Cr に)", "惑星のスキルツリー", "出荷数",
+            "設備", "在庫", "クレジット (始めのお金に)", "惑星のスキルツリー", "出荷数",
         };
 
         /// <summary>脱出できるか (船が完成している)。</summary>
@@ -40,13 +40,13 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>100% ちょうどで脱出したときの開拓データ (惑星と船の必要数で決まる)。</summary>
         public static double BaseReward(LineState s)
-            => s == null ? 0 : PerSqrt * Math.Sqrt(Math.Max(1, s.Layout.ShipRequirement)) * (1 + PlanetStep * Math.Max(0, s.Planet));
+            => s == null ? 0 : PerSqrt * Math.Sqrt(Math.Max(1, s.ShipNeed)) * (1 + PlanetStep * Math.Max(0, s.Planet));
 
         /// <summary>100% を超えて出荷した分の割増し (0..OverCap)。</summary>
         public static double OverBonus(LineState s)
         {
-            if (s == null || s.Layout.ShipRequirement <= 0 || s.Shipped <= s.Layout.ShipRequirement) return 0;
-            return Math.Min(OverCap, OverStep * Math.Log(s.Shipped / s.Layout.ShipRequirement, 2));
+            if (s == null || s.ShipNeed <= 0 || s.Shipped <= s.ShipNeed) return 0;
+            return Math.Min(OverCap, OverStep * Math.Log(s.Shipped / s.ShipNeed, 2));
         }
 
         /// <summary>いまの惑星から脱出したときにもらえる開拓データ (整数)。</summary>
@@ -66,6 +66,8 @@ namespace WakuseiKojocho.Core.Line
             n.Escapes = s.Escapes + 1;
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
+            foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
+            n.Credits = LineFrontier.StartCredits(n); // 開拓ツリー「着陸資金」で増える
             return n;
         }
 
@@ -74,11 +76,15 @@ namespace WakuseiKojocho.Core.Line
             => $"惑星{Math.Max(0, planet)} {PlanetSetup.PlanetNames[Math.Max(0, planet) % PlanetSetup.PlanetNames.Length]}";
 
         /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の必要数・置ける台数)。</summary>
-        public static string IntroBody(int planet)
+        public static string IntroBody(int planet) => IntroBody(planet, 0, 0);
+
+        /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」と「増設の設計図」の段を入れて数を出す。</summary>
+        public static string IntroBody(int planet, int hullLevel, int slotBonus)
         {
             var l = LineLayouts.ForPlanet(planet);
+            double need = LineFrontier.ShipNeedAt(l.ShipRequirement, planet, hullLevel);
             string twist = TwistOf(planet);
-            return $"{l.Name}。{twist}\n船の完成に{l.ItemName(l.Product)}が {l.ShipRequirement:0} 個要る。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet)} 台";
+            return $"{l.Name}。{twist}\n船の完成に{l.ItemName(l.Product)}が {need:0} 個要る。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }
 
         /// <summary>惑星ごとのひねり (docs/core2-slice.md の表)。</summary>

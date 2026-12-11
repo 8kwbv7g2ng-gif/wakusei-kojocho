@@ -836,7 +836,8 @@ async function core2EscapeCheck(browser, view, out) {
   const st = () => page.evaluate(() => {
     const p = window.__wkProbe;
     return p && p.core2 ? { planet: p.planet, frontier: p.frontier, escapes: p.escapes, escape: p.escape, canEscape: p.canEscape,
-      credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying } : null;
+      credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying, shipNeed: p.shipNeed,
+      frontierUnlocked: p.frontierUnlocked, frontierDot: p.frontierDot, frontierOpen: p.frontierOpen, frontierLv: p.frontierLv, disk: p.disk } : null;
   });
   const enter = async (c) => {
     if (!await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000)) return false;
@@ -847,7 +848,11 @@ async function core2EscapeCheck(browser, view, out) {
   try {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     res.entered = await enter('core2:new:1');
-    await send('tut:skip;complete;closecomplete');
+    await send('tut:skip');
+    res.beforeEscape = await st(); // 開拓ツリーは鍵付き (Issue #77)
+    await frames(page, 5);
+    await shot(page, view, 'core2-frontier-locked');
+    await send('complete;closecomplete');
     res.canEscape = await until(() => window.__wkProbe && window.__wkProbe.canEscape);
     await frames(page, 5);
     await shot(page, view, 'core2-escape-button');
@@ -868,10 +873,31 @@ async function core2EscapeCheck(browser, view, out) {
     await frames(page, 10);
     res.afterLand = await st();
     await shot(page, view, 'core2-escape-planet1');
+    // 開拓ツリー (Issue #77): 開く → 着陸資金を買う → 閉じる。開き直しても段が残ること
+    await send('frontier:open');
+    res.frontierOpened = await until(() => window.__wkProbe && window.__wkProbe.frontierOpen);
+    await frames(page, 5);
+    await shot(page, view, 'core2-frontier-tree');
+    await send('frontier:buy:fr_credits');
+    await frames(page, 5);
+    res.afterBuy = await st();
+    await shot(page, view, 'core2-frontier-bought');
+    await send('frontier:sel:fr_slot');
+    await frames(page, 5);
+    await shot(page, view, 'core2-frontier-poor');
+    await send('frontier:close');
+    // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
+    await send('disk');
+    await frames(page, 3);
+    res.diskBeforeReload = (await st()).disk || null;
+    await sleep(3000);
     await page.reload({ waitUntil: 'load', timeout: 180000 });
     res.reEntered = await enter('core2:continue');
     await frames(page, 10);
     res.afterReload = await st();
+    await send('disk');
+    await frames(page, 3);
+    res.diskAfterReload = (await st()).disk || null;
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }

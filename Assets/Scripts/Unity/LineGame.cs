@@ -176,6 +176,9 @@ namespace WakuseiKojocho.UnitySide
             try
             {
                 SlotFile(_slot).Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻は留守の長さの計算に使う
+                // WebGL ではファイルはメモリ上にあり、PlayerPrefs.Save() が IndexedDB への書き出しの引き金になる (SaveSystem と同じ)。
+                // 呼ばないと、買った直後に開き直したとき直前の保存が消える (Issue #77 のプローブで見つけた)
+                PlayerPrefs.Save();
                 return true;
             }
             catch (Exception e)
@@ -300,6 +303,7 @@ namespace WakuseiKojocho.UnitySide
             if (_s == null || _root == null) return;
             RefreshChain();
             if (_treePanel.activeSelf) RefreshTree();
+            RefreshFrontier();
             if (_s.ShipComplete && !_completeShown)
             {
                 _completeShown = true;
@@ -447,9 +451,12 @@ namespace WakuseiKojocho.UnitySide
             switch (p[0])
             {
                 case "publish": _probeFull = true; break;
+                case "disk": _probeDisk = ProbeDisk(); break;
                 case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
-                case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.Layout.ShipRequirement); break;
+                case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.ShipNeed); break;
+                // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
+                case "frontier": RunFrontierProbe(p); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
                 case "away": if (p.Length > 1) ApplyAbsence(double.Parse(p[1], CultureInfo.InvariantCulture)); break; // 留守を真似る (秒)
                 case "closeaway": CloseAwayReport(); break;
@@ -471,6 +478,19 @@ namespace WakuseiKojocho.UnitySide
         /// 旧核のプローブと同じ形: 軽い状態 (毎フレーム) と、publish のあとは画面の部品 (ボタン・文字の位置・はみ出し)。
         /// "cells" は旧核の窓口に合わせた印 (空。これがあると確かめる側が「重い中身」として取っておく)。
         /// </summary>
+        private string _probeDisk;
+
+        /// <summary>プローブ用: いまディスク (WebGL ではメモリ上のファイル) にある保存の中身 (開拓データ・開拓ツリーの段)。</summary>
+        private string ProbeDisk()
+        {
+            try
+            {
+                if (!SlotFile(_slot).Peek(ParseSave, out LineState d) || d == null) return "{\"none\":true}";
+                return "{\"frontier\":" + F(d.Frontier) + ",\"fr_credits\":" + LineFrontier.Level(d, "fr_credits") + "}";
+            }
+            catch (Exception e) { return "{\"error\":\"" + e.GetType().Name + "\"}"; }
+        }
+
         internal string ProbeJson(bool full)
         {
             var sb = new StringBuilder(256);
@@ -511,6 +531,21 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"escapes\":").Append(_s != null ? _s.Escapes : _escaped != null ? _escaped.Escapes : 0);
             sb.Append(",\"escape\":\"").Append(_escapeConfirm != null && _escapeConfirm.activeSelf ? "confirm"
                 : _escapeShow != null && _escapeShow.activeSelf ? "show" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
+            sb.Append(",\"frontierOpen\":").Append(FrontierOpen ? "true" : "false");
+            sb.Append(",\"frontierUnlocked\":").Append(_s != null && LineFrontier.Unlocked(_s) ? "true" : "false");
+            sb.Append(",\"frontierDot\":").Append(_frBtnDot != null && _frBtnDot.enabled ? "true" : "false");
+            sb.Append(",\"frontierSel\":\"").Append(_frSel ?? "").Append('"');
+            sb.Append(",\"shipNeed\":").Append(F(_s != null ? _s.ShipNeed : 0));
+            sb.Append(",\"frontierLv\":{");
+            bool firstFr = true;
+            foreach (var fn in LineFrontier.Nodes)
+            {
+                if (!firstFr) sb.Append(',');
+                firstFr = false;
+                sb.Append('"').Append(fn.Id).Append("\":").Append(_s != null ? LineFrontier.Level(_s, fn.Id) : 0);
+            }
+            sb.Append('}');
+            if (_probeDisk != null) sb.Append(",\"disk\":").Append(_probeDisk);
             sb.Append(",\"canEscape\":").Append(_s != null && LineEscape.CanEscape(_s) ? "true" : "false");
             sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);

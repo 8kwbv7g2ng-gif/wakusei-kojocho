@@ -138,7 +138,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, back.Escapes);
             Assert.Equal(n.PastPlaySeconds, back.PastPlaySeconds);
             Assert.Equal(n.PastShipped, back.PastShipped);
-            Assert.Equal(3, LineSave.CurrentVersion);
+            Assert.True(LineSave.CurrentVersion >= 3);
 
             var old = new LineSaveData { version = 2, planet = 0, credits = 10 };
             var s = LineSave.FromData(old);

@@ -148,7 +148,7 @@ namespace WakuseiKojocho.UnitySide
             _tutBar.SetAsLastSibling();
 
             var target = TutorialTarget(mergeReady);
-            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || AwayOpen
+            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || AwayOpen || FrontierOpen
                            || (_completePanel != null && _completePanel.activeSelf)
                            || (_treePanel != null && _treePanel.activeSelf && _tutStep != LineTutorial.Tree);
             bool show = target != null && target.gameObject.activeInHierarchy && !overlay;

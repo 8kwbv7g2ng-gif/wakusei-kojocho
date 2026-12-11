@@ -161,9 +161,39 @@ class State:
         self.play = 0.0
         self.merges = 0
         self.tree = {}
+        self.frontier = {}  # 開拓ツリー (C# の LineState.FrontierTree。Issue #77)
 
     def lv(self, node):
         return self.tree.get(node, 0)
+
+    def fr(self, node):
+        return self.frontier.get(node, 0)
+
+
+# ---- 開拓ツリー (C# の LineFrontier と同じ値。Issue #77) ----
+FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
+    "fr_credits": [100, 250, 600],
+    "fr_discount": [120, 300, 700],
+    "fr_away_rate": [100, 250, 600],
+    "fr_away_cap": [100, 300],
+    "fr_speed": [120, 250, 450, 750, 1200],
+    "fr_sale": [100, 250, 600],
+    "fr_hull": (300, 1.6, 10),
+    "fr_slot": [5000],
+}
+FR_CREDITS, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL, FR_SLOT = 50.0, 0.05, 0.05, 0.05, 0.96, 1
+LAP_STEP = 0.5
+
+
+def fr_cost(levels, node):
+    c, lv = FR_NODES[node], levels.get(node, 0)
+    if isinstance(c, tuple):
+        return None if lv >= c[2] else float(round(c[0] * c[1] ** lv))
+    return None if lv >= len(c) else float(c[lv])
+
+
+def ship_need(lay_need, planet, hull_lv):
+    return max(1.0, float(round(lay_need * (1 + LAP_STEP * (max(0, planet) // 4)) * FR_HULL ** hull_lv)))
 
 
 def merge_mult(s):
@@ -176,7 +206,7 @@ def capacity(s, stage):
     total = 0.0
     for t in s.units[stage]:
         total += m ** max(0, t - 1)
-    return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"]))
+    return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * s.fr("fr_speed"))
 
 
 def products_per_sec(s, stage):
@@ -188,16 +218,16 @@ def buffer_cap(s):
 
 
 def sale_price(s):
-    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale"))
+    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * s.fr("fr_sale"))
 
 
 def slot_cap(s):
-    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0)
+    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0) + FR_SLOT * s.fr("fr_slot")
 
 
 def price(s, stage):
     st = s.lay["by_id"][stage]
-    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")))
+    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")) * max(0.1, 1.0 - FR_DISCOUNT * s.fr("fr_discount")))
 
 
 def tick(s, dt):
@@ -355,9 +385,12 @@ def player_step_smart(s, use_tree):
     return "stuck", bn
 
 
-def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False):
+def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None):
     s = State(planet, layout)
-    need = s.lay["need"] if need is None else need
+    if frontier:
+        s.frontier = dict(frontier)
+        s.credits = START_CREDITS + FR_CREDITS * s.fr("fr_credits")
+    need = ship_need(s.lay["need"], planet, s.fr("fr_hull")) if need is None else need
     t, nxt = 0.0, 0.0
     hist, last_bn = [], None
     counts = {"buy": 0, "merge": 0, "tree": 0}
@@ -492,6 +525,41 @@ def escape_report(think=10.0, extras=(0, 5, 10, 20)):
         print(f"{planet}     {r['t'] / 60:5.1f}分  " + "      ".join(cells))
 
 
+# ---- 開拓ツリー: 周回の試算 (Issue #77) ----
+# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)。留守のノードは遊んでいる間の時間に効かないので後回し
+FR_ORDER = ["fr_speed", "fr_hull", "fr_sale", "fr_credits", "fr_discount", "fr_slot", "fr_away_rate", "fr_away_cap"]
+
+
+def frontier_shop(levels, data):
+    """持っているデータで、FR_ORDER の順に一番安い手を買えるだけ買う。"""
+    while True:
+        opts = [(fr_cost(levels, n), i, n) for i, n in enumerate(FR_ORDER) if fr_cost(levels, n) is not None]
+        opts = [o for o in opts if o[0] <= data]
+        if not opts:
+            return data
+        cost, _, node = min(opts)
+        data -= cost
+        levels[node] = levels.get(node, 0) + 1
+
+
+def frontier_report(laps=3, think=10.0):
+    """惑星0 から laps 周、100% で脱出し続けたときの完成時間 (開拓ツリーを買う / 買わない)。"""
+    print("惑星  工場      必要数(買わない/買う)  完成(買わない)  完成(買う)  もらうデータ  持ち越し  買った段")
+    levels, data = {}, 0.0
+    for planet in range(4 * laps):
+        lay, _ = PLANETS[planet % 4]
+        base = play(True, think, layout=lay, planet=planet, smart=True)
+        r = play(True, think, layout=lay, planet=planet, smart=True, frontier=levels)
+        need0 = ship_need(LAYOUTS[lay]["need"], planet, 0)
+        need1 = ship_need(LAYOUTS[lay]["need"], planet, levels.get("fr_hull", 0))
+        reward = frontier_reward(need1, need1, planet)
+        data += reward
+        data = frontier_shop(levels, data)
+        bought = " ".join(f"{k[3:]}{v}" for k, v in levels.items())
+        print(f"{planet:<5} {lay:8s}  {need0:6.0f} / {need1:6.0f}       {base['t'] / 60:6.1f}分       {r['t'] / 60:6.1f}分   "
+              f"{reward:6.0f}      {data:5.0f}    {bought}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--think", type=float, default=10.0)
@@ -501,11 +569,15 @@ def main():
     ap.add_argument("--planet", type=int, default=None, help="惑星番号 (台数の上限 = 3 + 惑星番号)。省くと工場の表の惑星")
     ap.add_argument("--smart", action="store_true", help="値段の割に一番速くなる手を選ぶプレイヤー (目標時間はこちらで合わせた)")
     ap.add_argument("--escape", action="store_true", help="脱出の開拓データ: 惑星0〜3 を完成させ、そのまま遊び続けたときの量 (Issue #76)")
+    ap.add_argument("--frontier", type=int, default=0, metavar="LAPS", help="開拓ツリー: 惑星0 から LAPS 周、買う/買わないの完成時間 (Issue #77)")
     ap.add_argument("--all", action="store_true", help="惑星0〜3 をまとめて試算 (目標時間との比較)")
     a = ap.parse_args()
     if a.parity:
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
         print()
+        return
+    if a.frontier:
+        frontier_report(a.frontier, a.think)
         return
     if a.escape:
         escape_report(a.think)
