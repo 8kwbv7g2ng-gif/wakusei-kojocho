@@ -54,6 +54,7 @@ namespace WakuseiKojocho.Core.Line
             s.Layout = layout ?? LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
             foreach (var def in s.Layout.Stages) s.Units[def.Id].Add(1);
+            s.Credits = LineDefs.StartCredits; // 最初の案内で待たずに2台買える (Issue #72)
             return s;
         }
 

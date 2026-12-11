@@ -18,6 +18,11 @@ namespace WakuseiKojocho.Core.Line
         public const double BufferCap = 60;
         /// <summary>惑星0の1工程あたりの台数の上限。惑星が1つ進むごとに +1。置ける台数 N で、マージで届く段位も N まで。</summary>
         public const int BaseSlotCap = 3;
+        /// <summary>
+        /// 始めたときのお金 (Cr)。最初の案内 (Issue #72) の手順1〜2で、一番安い工程 (惑星0 の採掘: 15 と 20 Cr) を
+        /// 待たずに2台買える額。
+        /// </summary>
+        public const double StartCredits = 35;
 
         /// <summary>段位 tier の設備1台の速さの倍率 (段位1 = 1)。</summary>
         public static double TierMultiplier(int tier, double mergeMultiplier = MergeMultiplier)

@@ -16,11 +16,11 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void NewGame_HasOneTierOneUnitPerStage_AndNoMoney()
+        public void NewGame_HasOneTierOneUnitPerStage_AndStartCredits()
         {
             var s = LineState.NewGame();
             foreach (var def in LineLayouts.Iron.Stages) Assert.Equal(new List<int> { 1 }, s.Units[def.Id]);
-            Assert.Equal(0, s.Credits);
+            Assert.Equal(LineDefs.StartCredits, s.Credits);
             Assert.Equal(0, s.Shipped);
         }
 
@@ -40,8 +40,8 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Run(LineState.NewGame(), 600);
             Assert.True(s.Shipped > 5, $"shipped {s.Shipped}");
-            Assert.Equal(s.Shipped * 35, s.Credits, 6);
-            Assert.Equal(s.Credits, s.Earned, 9);
+            Assert.Equal(LineDefs.StartCredits + s.Shipped * 35, s.Credits, 6);
+            Assert.Equal(s.Shipped * 35, s.Earned, 6);
         }
 
         [Fact]
