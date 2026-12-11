@@ -751,35 +751,19 @@ async function runCore2(browser, view, errors, out) {
   if (view.name.startsWith('pc')) {
     // 関数名の対応表 (BuildWebGL の debugSymbolMode External) から、実機のエラーに出た番号の名前を引く (Issue #68)
     try {
-      const { context: c3, page: p3 } = await openPage(browser, view, []);
-      await p3.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 60000 });
-      out.symbols = await p3.evaluate(async (ids) => {
-        const names = ['Build/WebGL.symbols.json', 'Build/WebGL.symbols.json.gz'];
-        for (const n of names) {
-          const res = await fetch(n);
-          if (!res.ok) continue;
-          let text;
-          try { text = await res.text(); JSON.parse(text); } catch { continue; }
-          const j = JSON.parse(text);
-          const map = j.symbols || j;
-          const o = { file: n, count: Object.keys(map).length };
-          for (const id of ids) o[id] = map[id] ?? map[String(id)] ?? null;
-          return o;
-        }
-        return { file: null };
-      }, [501, 743, 18143]);
-      log('SYMBOLS ' + JSON.stringify(out.symbols));
-      await c3.close();
+      const zlib = await import('node:zlib');
+      const res = await fetch(new URL('Build/WebGL.symbols.json.gz', BASE));
+      if (!res.ok) out.symbols = { status: res.status };
+      else {
+        let buf = Buffer.from(await res.arrayBuffer());
+        try { buf = zlib.gunzipSync(buf); } catch { /* 展開済みで届いた */ }
+        const j = JSON.parse(buf.toString('utf8'));
+        const map = j.symbols || j;
+        out.symbols = { count: Object.keys(map).length };
+        for (const id of [501, 743, 18143]) out.symbols[id] = map[id] ?? null;
+      }
     } catch (e) { out.symbols = { failure: String(e).slice(0, 200) }; }
-    out.core2Stack = [];
-    for (const kb of [400, 200, 120]) {
-      const { chromium } = await import('playwright');
-      const b2 = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--js-flags=--stack-size=${kb}`] });
-      const o = {};
-      try { await core2RealStart(b2, view, o, true); } catch (e) { o.core2Real = { failure: String(e).slice(0, 300) }; }
-      await b2.close();
-      out.core2Stack.push({ kb, ...o.core2Real });
-    }
+    log('SYMBOLS ' + JSON.stringify(out.symbols));
   }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
