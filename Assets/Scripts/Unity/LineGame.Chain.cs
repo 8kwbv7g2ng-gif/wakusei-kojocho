@@ -143,6 +143,12 @@ namespace WakuseiKojocho.UnitySide
                 fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
                 fit.aspectRatio = (float)tex.width / Mathf.Max(1, tex.height);
             }
+            // 背景は画面の端まで、ボタンや文字はノッチ・ホームバーで隠れない範囲に (Issue #71)
+            _canvasRoot = _root;
+            _safe = S.Rect(_canvasRoot, "SafeArea");
+            S.Stretch(_safe);
+            _root = _safe;
+            ApplySafeArea();
 
             BuildHeader();
             BuildFlowBand();

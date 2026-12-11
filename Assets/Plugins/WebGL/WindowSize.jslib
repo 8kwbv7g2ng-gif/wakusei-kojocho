@@ -26,6 +26,28 @@ mergeInto(LibraryManager.library, {
     return c ? Math.round(c.getBoundingClientRect().height) | 0 : 0;
   },
 
+  // 画面の端の、ノッチやホームバーで隠れる幅 (CSS px)。side: 0=左 1=上 2=右 3=下 (Issue #71)。
+  // ページを画面の端まで広げているとき (viewport-fit=cover) だけ 0 でなくなる。
+  // URL に safetest=左,上,右,下 があれば、確かめ (UI プローブ) のためにその値を返す
+  WakuseiSafeInset: function (side) {
+    try {
+      var m = /[?&]safetest=([0-9.]+),([0-9.]+),([0-9.]+),([0-9.]+)/.exec(location.search || '');
+      if (m) return parseFloat(m[side + 1]) || 0;
+      var d = window.__wkSafeProbe;
+      if (!d) {
+        d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'
+          + 'padding-left:env(safe-area-inset-left);padding-top:env(safe-area-inset-top);'
+          + 'padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom);';
+        document.body.appendChild(d);
+        window.__wkSafeProbe = d;
+      }
+      var cs = window.getComputedStyle(d);
+      var v = [cs.paddingLeft, cs.paddingTop, cs.paddingRight, cs.paddingBottom][side];
+      return parseFloat(v) || 0;
+    } catch (e) { return 0; }
+  },
+
   // 起動時に 1 回だけ呼ぶ。settle はスマホ (モバイルのブラウザ) のときだけ 1、log は URL に sizelog=1 があるときだけ 1。
   // スマホのページはキャンバス 1 枚で、本来スクロールしない。それでも iOS の Safari では、起動直後のバーの出入りや回転・キーボードのあとに
   // ページがずれたまま (scrollY や visualViewport.offsetTop が 0 でない) になり、見えている絵と指の位置が食い違うことがある。

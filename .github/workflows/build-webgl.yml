@@ -129,6 +129,17 @@ jobs:
             echo "::error::index.html に .gz の参照が残っています"
             exit 1
           fi
+          # ?core=2 だけ画面の端まで描く (viewport-fit=cover。Issue #71)。viewport の meta より後ろ (</head> の直前) に入れる
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('public/index.html')
+          s = p.read_text(encoding='utf-8')
+          snip = pathlib.Path('Tools/webgl/head-core2.html').read_text(encoding='utf-8')
+          if '</head>' not in s:
+              raise SystemExit('index.html に </head> がありません')
+          p.write_text(s.replace('</head>', snip + '</head>', 1), encoding='utf-8')
+          PY
+          grep -q 'viewport-fit=cover' public/index.html || { echo "::error::viewport-fit を入れられなかった"; exit 1; }
           ls -la public public/Build
 
       # ダウンロード量の記録 (起動の速さの目安)。.gz はビルドの出力、展開後は配信するファイル

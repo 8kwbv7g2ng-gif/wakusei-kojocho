@@ -67,6 +67,9 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<Graphic> _logoShines = new List<Graphic>(); // ロゴの1文字ずつの白い重ね (時々光る)
         private Image _continueGlow;
         private Button _titleNewButton, _titleSlotsButton;
+        private RectTransform _titleCorner;   // 右上の設定・実績 (ノッチで隠れないよう寄せる。Issue #71)
+        private float _titleSafeCheckAt;
+        private Vector2 _titleSafeMax = Vector2.one;
         private TextMeshProUGUI _continueSub;
         private float _titleShownAt = -100f;
         private Vector2 _titleStageSize;
@@ -272,6 +275,7 @@ namespace WakuseiKojocho.UnitySide
 
             // ---- 右上: 設定・実績 ----
             var corner = ConsoleSkin.Rect(_titleStage, "TitleCorner");
+            _titleCorner = corner;
             corner.anchorMin = corner.anchorMax = new Vector2(1f, 1f);
             corner.pivot = new Vector2(1f, 1f);
             corner.anchoredPosition = new Vector2(-32f, -28f);
@@ -551,11 +555,20 @@ namespace WakuseiKojocho.UnitySide
         {
             var root = (RectTransform)_titleRoot.transform;
             var size = root.rect.size;
+            if (Time.unscaledTime >= _titleSafeCheckAt) // ノッチ・角の丸みで隠れる幅 (?core=2 は画面の端まで描く。Issue #71)
+            {
+                _titleSafeCheckAt = Time.unscaledTime + 0.5f;
+                SafeArea.Anchors(out _, out var smax);
+                if (smax != _titleSafeMax) { _titleSafeMax = smax; _titleStageSize = Vector2.zero; }
+            }
             if (size == _titleStageSize || size.x < 1f || size.y < 1f) return;
             _titleStageSize = size;
             float s = TitleStageScale(size.x, size.y);
             _titleStage.localScale = new Vector3(s, s, 1f);
             _titleStage.sizeDelta = new Vector2(Mathf.Max(TitleW, size.x / s), TitleH);
+            if (_titleCorner != null) // 右上のボタンを、右と上の隠れる幅だけ内側へ
+                _titleCorner.anchoredPosition = new Vector2(-32f - (1f - _titleSafeMax.x) * size.x / s,
+                                                            -28f - (1f - _titleSafeMax.y) * size.y / s);
         }
 
         private static void ApplyReveal(Reveal r, float t)

@@ -776,9 +776,48 @@ async function core2RealStart(browser, view, out, quiet = false) {
   await context.close();
 }
 
+/**
+ * ノッチ・ホームバーのある端末を真似る (Issue #71): safetest=左,上,右,下 (CSS px) で開き、
+ * ボタンと文字がその内側に収まっているか (背景は端まで) を測る。スマホの大きさのときだけ。
+ */
+async function core2SafeCheck(browser, view, out) {
+  const ins = [47, 0, 47, 21];
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
+    isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua,
+  });
+  const page = await context.newPage();
+  const res = {};
+  try {
+    await page.goto(BASE + '?touchprobe=1&core=2&core2demo=1&safetest=' + ins.join(',') + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+    await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 120000, polling: 200 });
+    await frames(page, 30); // 0.5 秒ごとの見直しを待つ
+    await sleep(1200);
+    const f = await full(page);
+    const rect = await canvasRect(page);
+    const sx = f.screen[0] / rect.width, sy = f.screen[1] / rect.height;
+    const L = ins[0] * sx, R = f.screen[0] - ins[2] * sx, B = ins[3] * sy, T = f.screen[1] - ins[1] * sy;
+    const outside = [];
+    for (const b of f.buttons || []) {
+      const [x0, y0, x1, y1] = b.r;
+      if (x0 < L - 1 || x1 > R + 1 || y0 < B - 1 || y1 > T + 1) outside.push(b.id);
+    }
+    res.safe = { L: +L.toFixed(1), R: +R.toFixed(1), B: +B.toFixed(1), T: +T.toFixed(1) };
+    res.buttons = (f.buttons || []).length;
+    res.outside = outside.slice(0, 10);
+    await shot(page, view, 'core2-safe');
+  } catch (e) {
+    res.failure = String(e).slice(0, 300);
+  }
+  out.core2Safe = res;
+  log('CORE2SAFE ' + JSON.stringify(res));
+  await context.close();
+}
+
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
+  if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
