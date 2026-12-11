@@ -355,7 +355,8 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_titleRoot == null || bootstrap == null) return;
             RefreshSlotSummaries();
-            bool any = AnySlotData(_slotSummaries);
+            // ?core=2 のタイトルは新核のセーブ (1つだけ) を見る (Issue #68)
+            bool any = LineEntry.Requested ? LineGame.HasSave() : AnySlotData(_slotSummaries);
             RefreshTitleButtons(any); // セーブの有無で「続きから」と「はじめから」を入れ替える (GameUI.TitleArt.cs)
             if (_titleNote != null)
             {
@@ -410,6 +411,7 @@ namespace WakuseiKojocho.UnitySide
         private void UpdateTitle()
         {
             UpdateTitleArt(); // 大きさ合わせ・登場の演出・背景の動き (GameUI.TitleArt.cs)
+            if (_lineNewArmUntil > 0f && Time.time > _lineNewArmUntil) DisarmLineNew(); // ?core=2 の「はじめから」の確認の時間切れ
             if (_slotArm != SlotArm.None && Time.time > _slotArmUntil)
             {
                 DisarmSlot();

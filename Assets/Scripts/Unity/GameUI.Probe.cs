@@ -138,6 +138,10 @@ namespace WakuseiKojocho.UnitySide
                 case "newgame":
                     StartSlot(parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1, newGame: true);
                     break;
+                case "core2": // ?core=2 のタイトルのボタン (Issue #68): core2:continue / core2:new (確認つきなので2回)
+                    if (parts.Length > 1 && parts[1] == "continue") OnTitleContinuePressed();
+                    else if (parts.Length > 1 && parts[1] == "new") OnTitleNewPressed();
+                    break;
                 case "title": if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); break; // 登場の演出を飛ばす
                 case "closename": if (IsNamePanelOpen()) CancelName(); break;
                 case "tutorial":
@@ -211,6 +215,9 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"frame\":").Append(Time.frameCount);
             sb.Append(",\"screen\":[").Append(Screen.width).Append(',').Append(Screen.height).Append(']');
             sb.Append(",\"inGame\":").Append(State != null ? "true" : "false");
+            // タイトルを出しているか・「続きから」で続けられるデータがあるか (?core=2 のタイトルの確かめ。Issue #68)
+            sb.Append(",\"onTitle\":").Append(State == null && _titleRoot != null && _titleRoot.activeInHierarchy ? "true" : "false");
+            sb.Append(",\"titleHasSave\":").Append(_titleHasSave ? "true" : "false");
             sb.Append(",\"taps\":").Append(_probeTapCount);
             sb.Append(",\"lastTap\":").Append(_probeLastTap);
             sb.Append(",\"lastTapFrame\":").Append(_probeLastTapFrame);
