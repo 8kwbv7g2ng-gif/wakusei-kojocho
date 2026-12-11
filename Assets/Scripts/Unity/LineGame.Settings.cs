@@ -218,7 +218,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var page = Page(t, "Page-Sound");
             int count = BgmCatalog.Selectable.Count;
-            SubHeading(page, "BgmHead", 0, "BGM", $"全 {count} 曲　▶ で試聴（{BgmCatalog.PreviewSeconds:0} 秒）　選んだ曲が流れます");
+            SubHeading(page, "BgmHead", 0, "BGM", $"全 {count} 曲　再生ボタンで試聴（{BgmCatalog.PreviewSeconds:0} 秒）　選んだ曲が流れます");
 
             // 曲リスト (高さ固定・縦スクロール。右にスクロールバー、下端は薄くフェード)
             var list = S.Rect(page, "SongList");
