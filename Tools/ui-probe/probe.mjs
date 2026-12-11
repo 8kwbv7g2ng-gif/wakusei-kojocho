@@ -647,7 +647,19 @@ async function core2Check(page, view, out) {
   await frames(page, 2);
   await shot(page, view, 'core2-tree-workshop');
   for (const x of r.taps.slice(-3)) x.stage = 'ツリー';
-  await cmd(page, 'tree:close;complete', 4);
+  // 酸素 (Issue #80): ラスト1分の警告・ラスト10秒・酸素切れの結果。最後に満タンへ戻す
+  await cmd(page, 'tree:close;oxygen:58', 4);
+  await frames(page, 3);
+  await shot(page, view, 'core2-oxygen-warn');
+  await cmd(page, 'oxygen:6.5', 3);
+  await shot(page, view, 'core2-oxygen-count');
+  await cmd(page, 'oxygen:0', 4);
+  await frames(page, 2);
+  r.oxygen = (await probeState(page)).oxygen;
+  await shot(page, view, 'core2-oxygen-out');
+  out.layout['core2-oxygen-out'] = measureLayout(await full(page), rect);
+  await cmd(page, 'oxygen:600', 4);
+  await cmd(page, 'complete', 4);
   await frames(page, 2);
   await shot(page, view, 'core2-complete');
   out.layout['core2-complete'] = measureLayout(await full(page), rect);

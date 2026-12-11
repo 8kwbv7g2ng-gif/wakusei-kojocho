@@ -67,6 +67,7 @@ namespace WakuseiKojocho.Core.Line
             units.Add(tier + 1);
             units.Sort((a, b) => b.CompareTo(a)); // 高い段位から並べる (表示の順)
             s.Merges++;
+            s.BestTier = Math.Max(s.BestTier, tier + 1);
             return tier + 1;
         }
 

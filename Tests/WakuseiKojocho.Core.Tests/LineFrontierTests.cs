@@ -162,7 +162,7 @@ namespace WakuseiKojocho.Core.Tests
             LineFrontier.TryBuy(s, LineFrontier.Speed);
             LineFrontier.TryBuy(s, LineFrontier.Slot);
             var d = LineSave.ToData(s);
-            Assert.Equal(4, d.version);
+            Assert.Equal(LineSave.CurrentVersion, d.version);
             var back = LineSave.FromData(d);
             Assert.Equal(2, LineFrontier.Level(back, LineFrontier.Speed));
             Assert.Equal(1, LineFrontier.Level(back, LineFrontier.Slot));

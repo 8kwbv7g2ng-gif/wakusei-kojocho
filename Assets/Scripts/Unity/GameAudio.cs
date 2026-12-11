@@ -595,6 +595,15 @@ namespace WakuseiKojocho.UnitySide
             SwitchMainIfReady();
         }
 
+        /// <summary>
+        /// 本編の曲の速さ (再生の速さ。1 = そのまま)。酸素のラスト1分で 1.25 倍にする (Issue #80)。
+        /// 再生の速さを変えるので、音の高さも少し上がる。
+        /// </summary>
+        public void SetBgmPitch(float pitch)
+        {
+            if (_bgmSource != null) _bgmSource.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+        }
+
         /// <summary>脱出の演出の曲 (10) を1回だけ流す。終わったら本編の曲へ戻る。</summary>
         public void PlayEscape()
         {

@@ -56,7 +56,7 @@ namespace WakuseiKojocho.UnitySide
             var title = L(b, "Title", "脱出しますか？", 44, S.Text);
             S.Place(title.rectTransform, 48, 36, 1084, 60);
             _escapeReward = L(b, "Reward", "", 30, S.Orange);
-            S.Place(_escapeReward.rectTransform, 48, 108, 1084, 44);
+            S.Place(_escapeReward.rectTransform, 48, 98, 1084, 76);
             S.Fit(_escapeReward, 18);
             Column(b, "Kept", "引き継ぐ", S.Teal, LineEscape.Kept, 48);
             Column(b, "Reset", "リセットされる", S.Orange, LineEscape.Reset, 610);
@@ -166,7 +166,11 @@ namespace WakuseiKojocho.UnitySide
             if (_treePanel != null) _treePanel.SetActive(false);
             CloseFrontier();
             ClearSelectionQuiet();
-            _escapeReward.text = $"開拓データ +{LineEscape.Reward(_s):0} を獲得　→　{LineEscape.IntroTitle(_s.Planet + 1)} へ";
+            // 内訳 (Issue #80): 船の完成度・多く出荷した分・最高のマージ・残りの酸素ボーナス
+            var parts = new System.Text.StringBuilder();
+            foreach (var r in LineOxygen.Breakdown(_s, true))
+                parts.Append(parts.Length > 0 ? "・" : "").Append(r.Label).Append(" +").Append(Num(r.Points));
+            _escapeReward.text = $"開拓データ +{LineEscape.EscapeTotal(_s):0} を獲得　→　{LineEscape.IntroTitle(_s.Planet + 1)} へ\n<size=70%><color=#9BB6B4>{parts}</color></size>";
             _escapeConfirm.SetActive(true);
             _escapeConfirm.transform.SetAsLastSibling();
         }
@@ -193,7 +197,7 @@ namespace WakuseiKojocho.UnitySide
             _escapeShow.transform.SetAsLastSibling();
             _escapeShow.SetActive(true);
             _escapeShowAt = Time.unscaledTime;
-            if (_audio != null) _audio.PlayEscape(); // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
+            if (_audio != null) { _audio.SetBgmPitch(1f); _audio.PlayEscape(); } // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
             else Sound(Sfx.Fanfare);
         }
 

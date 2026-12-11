@@ -59,7 +59,8 @@ namespace WakuseiKojocho.Core.Tests
             s.Frontier = 3;
             s.FrontierEarned = 3;
             var n = LineEscape.Escape(s);
-            double r = LineEscape.Reward(s);
+            double r = LineEscape.EscapeTotal(s); // 酸素の残りと最高のマージも足す (Issue #80)
+            Assert.True(r > LineEscape.Reward(s));
             Assert.Equal(3 + r, n.Frontier);
             Assert.Equal(3 + r, n.FrontierEarned);
             Assert.Equal(1, n.Escapes);

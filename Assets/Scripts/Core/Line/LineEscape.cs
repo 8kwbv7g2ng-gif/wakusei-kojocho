@@ -53,17 +53,24 @@ namespace WakuseiKojocho.Core.Line
         public static double Reward(LineState s) => s == null ? 0 : Math.Round(BaseReward(s) * (1 + OverBonus(s)));
 
         /// <summary>
+        /// 脱出でもらう開拓データの合計 (Issue #80): 上の <see cref="Reward"/> (船の完成度 + 多く出荷した分) に、
+        /// 最高のマージと残りの酸素ボーナスを足したもの。内訳は <see cref="LineOxygen.Breakdown"/>。
+        /// </summary>
+        public static double EscapeTotal(LineState s) => s == null ? 0 : LineOxygen.Total(s, true);
+
+        /// <summary>
         /// 脱出した後の状態 (次の惑星の新しいゲーム + 引き継ぐもの)。脱出できないときは null。
         /// 元の状態は変えない。
         /// </summary>
         public static LineState Escape(LineState s)
         {
             if (!CanEscape(s)) return null;
-            double reward = Reward(s);
+            double reward = EscapeTotal(s);
             var n = LineState.NewGame(s.Planet + 1);
             n.Frontier = s.Frontier + reward;
             n.FrontierEarned = s.FrontierEarned + reward;
             n.Escapes = s.Escapes + 1;
+            n.Retries = s.Retries;
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;

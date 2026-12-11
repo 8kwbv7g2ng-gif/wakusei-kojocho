@@ -212,11 +212,15 @@ namespace WakuseiKojocho.UnitySide
             UpdateEscapeShow(); // 脱出の演出 (工場を止めている間も。LineGame.Escape.cs)
             if (_s == null) return;
             // 裏に回っていた間 (ブラウザが止めたフレーム) は、留守と同じ進め方で埋める (LineGame.Away.cs)
-            if (!CatchUpBackgroundGap())
+            // 酸素切れ (Issue #80) の間は工場を止める (結果の画面で「もう一度挑む」まで)
+            bool playing = false;
+            float dt = Mathf.Min(Time.deltaTime, 0.5f);
+            if (!CatchUpBackgroundGap() && !LineOxygen.Out(_s))
             {
-                float dt = Mathf.Min(Time.deltaTime, 0.5f);
                 LineSim.Tick(_s, dt);
+                playing = true; // 裏に回っていた間 (留守と同じ扱い) は酸素を減らさない
             }
+            UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
 
             _saveTimer -= Time.unscaledDeltaTime;
             if (_saveTimer <= 0) { _saveTimer = AutoSaveSeconds; Save(); }
@@ -309,7 +313,7 @@ namespace WakuseiKojocho.UnitySide
                 _completeShown = true;
                 _completePanel.SetActive(true);
                 _completeText.text = $"船が完成した！\n\n遊んだ時間 {Math.Floor(_s.PlaySeconds / 60):0}分{Math.Floor(_s.PlaySeconds % 60):00}秒  ・  マージ {_s.Merges}回\n" +
-                                     $"脱出すると開拓データ +{LineEscape.Reward(_s):0}。続けて遊ぶこともできる";
+                                     $"脱出すると開拓データ +{LineEscape.EscapeTotal(_s):0}。続けて遊ぶこともできる";
                 Sound(Sfx.Fanfare);
             }
         }
@@ -463,6 +467,11 @@ namespace WakuseiKojocho.UnitySide
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
                 case "clearsel": ClearSelectionQuiet(); break;
+                // 酸素 (Issue #80): oxygen:<残り秒> / oxygen:retry
+                case "oxygen":
+                    if (p.Length > 1 && p[1] == "retry") RetryPlanet(false);
+                    else if (p.Length > 1) _s.OxygenLeft = Math.Max(0, double.Parse(p[1], CultureInfo.InvariantCulture));
+                    break;
                 // 設定 (Issue #60): settings:open / settings:close / settings:cat:sound|system|video / settings:preview:<曲> /
                 // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
                 case "settings": RunSettingsProbe(p); break;
@@ -500,6 +509,12 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"shipped\":").Append(F(_s != null ? _s.Shipped : 0));
             sb.Append(",\"merges\":").Append(_s != null ? _s.Merges : 0);
             sb.Append(",\"bottleneck\":\"").Append(_s != null ? LineAnalysis.Bottleneck(_s) : "").Append('"');
+            // 酸素 (Issue #80): 残り秒・止まっているか・酸素切れの結果が出ているか・やり直した回数
+            if (_s != null)
+                sb.Append(",\"oxygen\":{\"left\":").Append(_s.OxygenLeft.ToString("0.##", CultureInfo.InvariantCulture))
+                  .Append(",\"paused\":").Append(OxygenPaused ? "true" : "false")
+                  .Append(",\"result\":").Append(_oxResult != null && _oxResult.activeSelf ? "true" : "false")
+                  .Append(",\"retries\":").Append(_s.Retries).Append('}');
             sb.Append(",\"tree\":").Append(_treePanel != null && _treePanel.activeSelf ? "true" : "false");
             sb.Append(",\"treeSel\":\"").Append(_treeSel ?? "").Append('"');
             sb.Append(",\"treeLv\":{");

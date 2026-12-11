@@ -47,6 +47,9 @@ namespace WakuseiKojocho.Core.Line
         public int escapes;
         public double pastPlaySeconds;
         public double pastShipped;
+        public double oxygenLeft;
+        public int bestTier;
+        public int retries;
         public List<LineStageEntry> stages = new List<LineStageEntry>();
         public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
@@ -60,8 +63,9 @@ namespace WakuseiKojocho.Core.Line
         /// 版2: 保存した時刻 (savedUnix) を足した (段3・留守中の進行)。
         /// 版3: 脱出で引き継ぐもの (開拓データ・脱出回数・記録) を足した (Issue #76)。版1・2のセーブはそのまま読める (足した項目は 0)。
         /// 版4: 開拓ツリー (frontierTree) を足した (Issue #77)。版3以前のセーブはそのまま読める (開拓ツリーは空)。
+        /// 版5: 酸素 (残り・最高の段位・やり直した回数) を足した (Issue #80)。版4までのセーブは、酸素を満タン (10分) から始める。
         /// </summary>
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
@@ -74,7 +78,8 @@ namespace WakuseiKojocho.Core.Line
                 planet = s.Planet, credits = s.Credits, shipped = s.Shipped, earned = s.Earned,
                 playSeconds = s.PlaySeconds, merges = s.Merges, savedUnix = Math.Max(0, savedUnix),
                 frontier = s.Frontier, frontierEarned = s.FrontierEarned, escapes = s.Escapes,
-                pastPlaySeconds = s.PastPlaySeconds, pastShipped = s.PastShipped
+                pastPlaySeconds = s.PastPlaySeconds, pastShipped = s.PastShipped,
+                oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries
             };
             foreach (var def in s.Layout.Stages)
             {
@@ -110,7 +115,9 @@ namespace WakuseiKojocho.Core.Line
                 PlaySeconds = Finite(d.playSeconds), Merges = Math.Max(0, d.merges),
                 SavedUnix = Math.Max(0, d.savedUnix),
                 Frontier = Finite(d.frontier), FrontierEarned = Finite(d.frontierEarned), Escapes = Math.Max(0, d.escapes),
-                PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped)
+                PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped),
+                OxygenLeft = d.version < 5 ? LineOxygen.Full : Math.Min(LineOxygen.Full, Finite(d.oxygenLeft)),
+                BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries)
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
@@ -127,6 +134,8 @@ namespace WakuseiKojocho.Core.Line
                     list.Sort((a, b) => b.CompareTo(a));
                     s.Bought[id] = Math.Max(0, e.bought);
                 }
+            foreach (var list in s.Units.Values)
+                foreach (int t in list) s.BestTier = Math.Max(s.BestTier, t);
             if (d.buffer != null)
                 foreach (var e in d.buffer)
                     if (e != null && e.id != null && s.Buffer.ContainsKey(e.id))

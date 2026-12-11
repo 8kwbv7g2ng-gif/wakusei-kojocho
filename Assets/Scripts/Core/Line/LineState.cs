@@ -55,6 +55,12 @@ namespace WakuseiKojocho.Core.Line
         public double PastShipped;
         /// <summary>開拓ツリー (ノードの Id → 段。Issue #77。LineFrontier)。</summary>
         public Dictionary<string, int> FrontierTree = new Dictionary<string, int>();
+        /// <summary>残りの酸素 (秒。Issue #80)。惑星に着くたびに LineOxygen.Full。</summary>
+        public double OxygenLeft = LineOxygen.Full;
+        /// <summary>この惑星で作った最高の段位 (開拓データの「最高のマージ」)。</summary>
+        public int BestTier = 1;
+        /// <summary>酸素切れでやり直した回数 (記録)。</summary>
+        public int Retries;
 
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。留守の長さの計算に使う (LineOffline)。</summary>
         [NonSerialized] public long SavedUnix;
@@ -103,7 +109,8 @@ namespace WakuseiKojocho.Core.Line
                 Planet = Planet, Layout = Layout, Credits = Credits, Shipped = Shipped, Earned = Earned,
                 PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix,
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
-                PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped
+                PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
+                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries
             };
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;
