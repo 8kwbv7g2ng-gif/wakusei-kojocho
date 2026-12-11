@@ -67,7 +67,7 @@ namespace WakuseiKojocho.UnitySide
             wrt.anchorMin = wrt.anchorMax = wrt.pivot = new Vector2(0.5f, 1);
             wrt.anchoredPosition = new Vector2(0, -110);
             wrt.sizeDelta = new Vector2(860, 120);
-            var wt = L(warn.transform, "Title", "⚠ 酸素が残りわずか！", 40, S.SlowRed, TextAlignmentOptions.Center);
+            var wt = L(warn.transform, "Title", "酸素が残りわずか！", 40, S.SlowRed, TextAlignmentOptions.Center);
             S.Place(wt.rectTransform, 20, 12, 820, 52);
             S.Fit(wt, 20);
             var wb = L(warn.transform, "Body", "あと 1 分。船の完成を急ごう（音楽のテンポが上がる）", 24, S.Text, TextAlignmentOptions.Center);
