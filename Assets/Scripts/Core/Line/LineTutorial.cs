@@ -49,6 +49,17 @@ namespace WakuseiKojocho.Core.Line
             return IsFresh(s) ? Buy : Done;
         }
 
+        /// <summary>
+        /// タイトルから入ったときの手順 (Issue #75)。
+        /// 「はじめから」(newGame) は、案内を終えた・スキップしたことがあっても毎回手順1から出す。
+        /// 「続きから」は、そのデータで途中だった案内だけ続きから出す。まだ決めていない・終えた・スキップしたなら出さない。
+        /// </summary>
+        public static int OnStart(bool newGame, int saved, LineState s)
+        {
+            if (newGame) return IsFresh(s) ? Buy : Done;
+            return Active(saved) ? Advance(saved, s) : (saved == Skipped ? Skipped : Done);
+        }
+
         /// <summary>ゲームの状態で済んだ手順を進める (手順1: 2台そろった、手順2: マージした)。</summary>
         public static int Advance(int step, LineState s)
         {

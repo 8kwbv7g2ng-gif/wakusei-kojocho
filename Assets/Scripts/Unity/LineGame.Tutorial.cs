@@ -14,8 +14,27 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class LineGame
     {
-        /// <summary>案内の手順を覚えておく鍵 (端末ごと。新核のセーブの形は変えない)。</summary>
+        /// <summary>
+        /// 案内の手順を覚えておく鍵 (端末に。スロットごとに wk_core2_tutorial_s1〜3。新核のセーブの形は変えない)。
+        /// スロットを分ける前 (Issue #72) の鍵 wk_core2_tutorial はスロット1のものとして読む。
+        /// </summary>
         public const string TutorialKey = "wk_core2_tutorial";
+
+        private static string TutorialSlotKey(int slot) => TutorialKey + "_s" + slot;
+
+        private static int SavedTutorial(int slot)
+        {
+            string key = TutorialSlotKey(slot);
+            if (PlayerPrefs.HasKey(key)) return PlayerPrefs.GetInt(key);
+            return slot == 1 ? PlayerPrefs.GetInt(TutorialKey, LineTutorial.Undecided) : LineTutorial.Undecided;
+        }
+
+        /// <summary>スロットのセーブを消したとき: そのスロットの案内の進み具合も消す。</summary>
+        private static void ForgetTutorial(int slot)
+        {
+            PlayerPrefs.SetInt(TutorialSlotKey(slot), LineTutorial.Undecided);
+            PlayerPrefs.Save();
+        }
 
         private int _tutStep = LineTutorial.Undecided;
         private RectTransform _tutBar, _tutRing;
@@ -31,8 +50,8 @@ namespace WakuseiKojocho.UnitySide
         private void StartTutorial()
         {
             if (_demo || _s == null) return;
-            int saved = PlayerPrefs.GetInt(TutorialKey, LineTutorial.Undecided);
-            SetTutorialStep(LineTutorial.Initial(saved, _s));
+            // 「はじめから」は毎回手順1から、「続きから」は途中だった案内だけ (Issue #75)
+            SetTutorialStep(LineTutorial.OnStart(_newGame, SavedTutorial(_slot), _s));
         }
 
         private void SetTutorialStep(int step)
@@ -40,7 +59,7 @@ namespace WakuseiKojocho.UnitySide
             if (step == _tutStep) return;
             _tutStep = step;
             _tutTreeOpened = false;
-            PlayerPrefs.SetInt(TutorialKey, step);
+            PlayerPrefs.SetInt(TutorialSlotKey(_slot), step);
             PlayerPrefs.Save();
             bool on = LineTutorial.Active(step);
             if (on && _tutBar == null) BuildTutorial();

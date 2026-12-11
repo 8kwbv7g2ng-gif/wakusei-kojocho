@@ -30,7 +30,7 @@ namespace WakuseiKojocho.UnitySide
         private const float SetRightW = SetPanelW - SetRightX - SetPad;
         private const float SongListH = 440, SongRowH = 76, SongGap = 8, SongBarW = 8, SongBarGap = 24;
         private const float VolRowH = 80;
-        private const int CoreSlotCount = 3;
+        private const int CoreSlotCount = SlotCount;
 
         private static readonly Color SetFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.97f);
         private static readonly Color RowFill = S.Hex(0x0F2A33);
@@ -648,15 +648,14 @@ namespace WakuseiKojocho.UnitySide
 
         private void AskDelete(int slot)
         {
-            if (slot == 1) return; // プレイ中のスロットは消せない
+            if (slot == _slot) return; // プレイ中のスロットは消せない
             var s = PeekSlot(slot);
             if (s == null) return;
             string planet = PlanetSetup.PlanetNames[Math.Max(0, s.Planet) % PlanetSetup.PlanetNames.Length];
             ShowConfirm($"スロット{slot} を削除しますか？", $"{planet}（船 {s.Completion * 100:0}%・プレイ時間 {PlayClock(s.PlaySeconds)}）",
                 "削除すると元に戻せません。", "削除する", true, () =>
                 {
-                    try { SlotFile(slot).DeleteAll(); }
-                    catch (Exception e) { Debug.LogWarning("新核のセーブを消せなかった: " + e.Message); }
+                    DeleteSave(slot);
                     RefreshSystem();
                 });
         }
@@ -823,9 +822,9 @@ namespace WakuseiKojocho.UnitySide
         {
             foreach (var r in _slotRows)
             {
-                LineState s = r.Slot == 1 ? _s : PeekSlot(r.Slot);
-                bool current = r.Slot == 1 && !_demo;
-                bool has = s != null && (current || r.Slot != 1);
+                bool current = r.Slot == _slot && !_demo;
+                LineState s = current ? _s : PeekSlot(r.Slot);
+                bool has = s != null;
                 r.Filled.SetActive(has);
                 r.Empty.SetActive(!has);
                 r.Dashed.gameObject.SetActive(!has);
@@ -851,23 +850,6 @@ namespace WakuseiKojocho.UnitySide
         {
             int m = (int)Math.Floor(Math.Max(0, seconds) / 60);
             return $"{m / 60}:{m % 60:00}";
-        }
-
-        private static SafeJsonFile SlotFile(int slot) => new SafeJsonFile(Application.persistentDataPath, "core2_slot" + slot);
-
-        private static LineState PeekSlot(int slot)
-        {
-            try
-            {
-                var f = SlotFile(slot);
-                if (!f.AnyExists) return null;
-                return f.Peek(ParseSave, out LineState s) ? s : null;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"新核のスロット{slot}を読めなかった: " + e.Message);
-                return null;
-            }
         }
 
         // ================= 確かめ用 (プローブ) =================

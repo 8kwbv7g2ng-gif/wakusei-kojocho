@@ -84,17 +84,17 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// 新核 (?core=2) のタイトルで「はじめから」「続きから」(Issue #68)。newGame なら新核のセーブを消してから始める。
-        /// 新核は旧核のスロットとは別のファイル1つに保存する。旧核のセーブ・プロフィールには触らない。
+        /// 新核 (?core=2) のタイトルでスロットを選んで「はじめから」「続きから」(Issue #68・#75)。
+        /// newGame ならそのスロットの新核のセーブを消してから始める。
+        /// 新核は旧核のスロットとは別のファイル (core2_slot1〜3) に保存する。旧核のセーブ・プロフィールには触らない。
         /// </summary>
-        public void EnterLineGame(bool newGame)
+        public void EnterLineGame(int slot, bool newGame)
         {
-            if (!LineEntry.Requested || !enabled) return;
+            if (!LineEntry.Requested || !enabled || !LineGame.ValidSlot(slot)) return;
             if (State != null) SaveNow();
             ShowTitle();
-            if (newGame) LineGame.DeleteSave();
             enabled = false;
-            LineGame.Attach(gameObject);
+            LineGame.Attach(gameObject, slot, newGame);
         }
 
         /// <summary>

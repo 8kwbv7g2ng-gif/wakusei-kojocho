@@ -27,7 +27,10 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class LineGame : MonoBehaviour
     {
-        public const string SaveName = "core2_slot1";
+        /// <summary>新核のセーブのスロットの数 (旧核と同じ3つ。Issue #75)。ファイルは core2_slot1〜3.json。</summary>
+        public const int SlotCount = 3;
+        /// <summary>最後に遊んだスロットを覚えておく鍵 (タイトルの「続きから」で入るスロット)。</summary>
+        public const string LastSlotKey = "wk_core2_last_slot";
         private const float AutoSaveSeconds = 15f;
         private const float RefreshSeconds = 0.2f;
 
@@ -41,7 +44,8 @@ namespace WakuseiKojocho.UnitySide
         private GameAudio _audio;
         private float _saveTimer = AutoSaveSeconds;
         private float _refreshTimer;
-        private float _resetArmedUntil = -1f;
+        private int _slot = 1;      // 遊んでいるスロット (1〜3)
+        private bool _newGame;      // タイトルの「はじめから」で入った (案内を手順1から出す。Issue #75)
         private bool _completeShown;
         private string _message = "";
         private float _messageUntil;
@@ -54,14 +58,39 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _completeText;
 
         /// <summary>GameBootstrap から: 縦切りの画面を付ける。</summary>
-        public static LineGame Attach(GameObject host) => host.AddComponent<LineGame>();
+        public static LineGame Attach(GameObject host) => Attach(host, 1, false);
+
+        /// <summary>
+        /// タイトルから: slot のスロットで新しい工場の画面を付ける (Issue #75)。newGame ならそのスロットのセーブを消して始める
+        /// (案内も手順1から)。
+        /// </summary>
+        public static LineGame Attach(GameObject host, int slot, bool newGame)
+        {
+            slot = ValidSlot(slot) ? slot : 1;
+            if (newGame) DeleteSave(slot);
+            PlayerPrefs.SetInt(LastSlotKey, slot);
+            PlayerPrefs.Save();
+            var g = host.AddComponent<LineGame>(); // Start は次のフレーム。ここで決めた値を使う
+            g._slot = slot;
+            g._newGame = newGame;
+            return g;
+        }
+
+        public static bool ValidSlot(int slot) => slot >= 1 && slot <= SlotCount;
+
+        /// <summary>最後に遊んだスロット (覚えていなければ 0)。</summary>
+        public static int LastSlot()
+        {
+            int s = PlayerPrefs.GetInt(LastSlotKey, 0);
+            return ValidSlot(s) ? s : 0;
+        }
 
         // ================= 起動・保存 =================
 
         private void Start()
         {
             _demo = LineEntry.Demo;
-            _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load();
+            _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load(_slot);
             _font = GameUI.LoadRuntimeFont();
             _ = MotionPrefs.Numbers; // 設定の「数値の表記」を読み込む (最初の表示から効かせる)
             // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
@@ -75,27 +104,53 @@ namespace WakuseiKojocho.UnitySide
             StartTutorial(); // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)
         }
 
-        private static SafeJsonFile SaveFile() => new SafeJsonFile(Application.persistentDataPath, SaveName);
+        private static SafeJsonFile SlotFile(int slot) => new SafeJsonFile(Application.persistentDataPath, "core2_slot" + slot);
 
-        /// <summary>新核のセーブがあるか (タイトルの「続きから」を押せるか。Issue #68)。</summary>
-        public static bool HasSave()
+        /// <summary>そのスロットに新核のセーブがあるか (Issue #75)。</summary>
+        public static bool HasSave(int slot)
         {
-            try { return SaveFile().AnyExists; }
+            if (!ValidSlot(slot)) return false;
+            try { return SlotFile(slot).AnyExists; }
             catch (Exception) { return false; }
         }
 
-        /// <summary>新核のセーブを消す (タイトルの「はじめから」。Issue #68)。</summary>
-        public static void DeleteSave()
+        /// <summary>どれかのスロットに新核のセーブがあるか (タイトルの「続きから」を押せるか)。</summary>
+        public static bool HasSave()
         {
-            try { SaveFile().DeleteAll(); }
-            catch (Exception e) { Debug.LogWarning("新核のセーブを消せなかった: " + e.Message); }
+            for (int i = 1; i <= SlotCount; i++) if (HasSave(i)) return true;
+            return false;
         }
 
-        private static LineState Load()
+        /// <summary>そのスロットの新核のセーブを消す (タイトルの「はじめから」「消す」・設定の削除)。案内の進み具合も消す。</summary>
+        public static bool DeleteSave(int slot)
+        {
+            if (!ValidSlot(slot)) return false;
+            ForgetTutorial(slot);
+            try { return SlotFile(slot).DeleteAll(); }
+            catch (Exception e) { Debug.LogWarning("新核のセーブを消せなかった: " + e.Message); return false; }
+        }
+
+        /// <summary>スロットのセーブを覗く (タイトルの一覧・設定のセーブデータ。何も変えない)。無い・読めなければ null。</summary>
+        public static LineState PeekSlot(int slot)
         {
             try
             {
-                SaveFile().Read(ParseSave, out LineState s);
+                var f = SlotFile(slot);
+                if (!ValidSlot(slot) || !f.AnyExists) return null;
+                return f.Peek(ParseSave, out LineState s) ? s : null;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"新核のスロット{slot}を読めなかった: " + e.Message);
+                return null;
+            }
+        }
+
+        private static LineState Load(int slot)
+        {
+            try
+            {
+                SlotFile(slot).Read(ParseSave, out LineState s);
                 if (s != null) return s;
             }
             catch (Exception e)
@@ -119,7 +174,7 @@ namespace WakuseiKojocho.UnitySide
             if (_demo || _s == null) return true;
             try
             {
-                SaveFile().Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻は留守の長さの計算に使う
+                SlotFile(_slot).Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻は留守の長さの計算に使う
                 return true;
             }
             catch (Exception e)
@@ -228,16 +283,9 @@ namespace WakuseiKojocho.UnitySide
             Refresh();
         }
 
-        private void OnReset()
+        /// <summary>完成の表示の「最初から」: この惑星を最初からやり直す (上の「やり直す」は無くした。Issue #75)。</summary>
+        private void RestartPlanet()
         {
-            if (Time.unscaledTime > _resetArmedUntil)
-            {
-                _resetArmedUntil = Time.unscaledTime + 3f;
-                Say("もう一度押すと、最初からやり直す (お金・設備・スキルが消える)");
-                Refresh();
-                return;
-            }
-            _resetArmedUntil = -1f;
             _s = LineState.NewGame(_s.Planet);
             ClearSelectionQuiet();
             _completeShown = false;
@@ -286,7 +334,7 @@ namespace WakuseiKojocho.UnitySide
             var keep = MakeButton(panel.transform, "続けて遊ぶ", () => _completePanel.SetActive(false), 24);
             Anchor((RectTransform)keep.transform, 0.08f, 0.08f, 0.46f, 0.08f, Vector2.zero, new Vector2(0, 64));
             UiSkin.SetTone(keep, UiSkin.Tone.Teal);
-            var again = MakeButton(panel.transform, "最初から", () => { _resetArmedUntil = Time.unscaledTime + 3f; OnReset(); }, 24);
+            var again = MakeButton(panel.transform, "最初から", RestartPlanet, 24);
             Anchor((RectTransform)again.transform, 0.54f, 0.08f, 0.92f, 0.08f, Vector2.zero, new Vector2(0, 64));
             _completePanel.SetActive(false);
         }
@@ -455,6 +503,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"motion\":\"").Append(MotionPrefs.Motion.ToString()).Append('"');
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
             sb.Append(",\"tut\":").Append(_tutStep);
+            sb.Append(",\"slot\":").Append(_slot);
             sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");

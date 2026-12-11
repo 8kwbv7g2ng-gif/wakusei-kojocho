@@ -435,44 +435,15 @@ namespace WakuseiKojocho.UnitySide
         {
             // セーブが無いときは真ん中の大きいボタンが「はじめから」で、左は押せない「続きから」
             if (!_titleHasSave) return;
-            if (LineEntry.Requested) { OnLineNewPressed(); return; }
             OpenSlotPanel(resume: false);
         }
 
         private void OnTitleContinuePressed()
         {
-            if (LineEntry.Requested) { DisarmLineNew(); EnterLineGameFromTitle(newGame: !_titleHasSave); return; } // Issue #68
             if (!_titleHasSave) { OpenSlotPanel(resume: false); return; }
-            int slot = ContinueSlot(_slotSummaries, bootstrap != null ? bootstrap.Profile.LastSlot : 0);
+            int slot = ContinueSlot(_slotSummaries, TitleLastSlot());
             if (slot > 0) StartSlot(slot, newGame: false);
             else OpenSlotPanel(resume: true);
-        }
-
-        // ---- ?core=2 (新核) のタイトル (Issue #68) ----
-        private float _lineNewArmUntil = -1f;
-
-        /// <summary>
-        /// ?core=2 の「はじめから」: 新核のセーブは1つだけなので、スロットは選ばない。
-        /// 1回目は上書きの確認を出し、確認中にもう一度でセーブを消して新しく始める。
-        /// </summary>
-        private void OnLineNewPressed()
-        {
-            if (_lineNewArmUntil > 0f && Time.time <= _lineNewArmUntil)
-            {
-                DisarmLineNew();
-                EnterLineGameFromTitle(newGame: true);
-                return;
-            }
-            _lineNewArmUntil = Time.time + SlotConfirmSeconds;
-            if (_titleNote != null)
-                _titleNote.text = $"いまの新しい工場のデータを消して はじめから？ {SlotConfirmSeconds:0}秒以内にもう一度「はじめから」を押すと始める";
-        }
-
-        private void DisarmLineNew()
-        {
-            if (_lineNewArmUntil < 0f) return;
-            _lineNewArmUntil = -1f;
-            if (_titleNote != null) _titleNote.text = "";
         }
 
         /// <summary>セーブの有無でボタンの並びを変える (RefreshTitle から)。</summary>
@@ -480,19 +451,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _titleHasSave = any;
             if (_continueButton == null) return;
-            if (LineEntry.Requested) // 新核: セーブは1つ。スロットのボタンは出さない (Issue #68)
-            {
-                ConsoleSkin.SetLabel(_continueButton, any ? "続きから" : "はじめから");
-                if (_continueSub != null) _continueSub.text = any ? "新しい工場の続きから" : "新しい工場を始める";
-                ConsoleSkin.SetLabel(_titleNewButton, any ? "はじめから" : "続きから");
-                ConsoleSkin.SetEnabled(_titleNewButton, any);
-                if (_titleNewButton != null) _titleNewButton.interactable = any;
-                if (_titleSlotsButton != null) _titleSlotsButton.gameObject.SetActive(false);
-                // 右の「スロットを選ぶ」が無いぶん、残りの2つ (幅 0〜700) を真ん中に寄せる
-                if (_continueButton.transform.parent is RectTransform row) row.anchoredPosition = new Vector2(150f, row.anchoredPosition.y);
-                return;
-            }
-            int slot = any ? ContinueSlot(_slotSummaries, bootstrap != null ? bootstrap.Profile.LastSlot : 0) : 0;
+            int slot = any ? ContinueSlot(_slotSummaries, TitleLastSlot()) : 0;
             ConsoleSkin.SetLabel(_continueButton, any ? "続きから" : "はじめから");
             if (_continueSub != null)
                 _continueSub.text = !any ? "新しいデータで始める"

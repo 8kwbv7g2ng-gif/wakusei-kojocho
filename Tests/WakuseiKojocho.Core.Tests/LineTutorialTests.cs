@@ -1,3 +1,4 @@
+using WakuseiKojocho.Core;
 using WakuseiKojocho.Core.Line;
 using Xunit;
 
@@ -88,6 +89,36 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("たまるまで", LineTutorial.Text(LineTutorial.Buy, s));
             s.Credits = 1000;
             Assert.DoesNotContain("たまるまで", LineTutorial.Text(LineTutorial.Buy, s));
+        }
+
+        [Fact]
+        public void NewGameFromTitleAlwaysStartsAtStep1_EvenAfterDoneOrSkipped()
+        {
+            // 「はじめから」は案内を終えた・スキップしたことがあっても毎回手順1から (Issue #75)
+            foreach (int saved in new[] { LineTutorial.Undecided, LineTutorial.Done, LineTutorial.Skipped, LineTutorial.Tree })
+                Assert.Equal(LineTutorial.Buy, LineTutorial.OnStart(true, saved, LineState.NewGame()));
+        }
+
+        [Fact]
+        public void ContinueShowsOnlyAnUnfinishedTutorial()
+        {
+            // 「続きから」は出さない。そのデータで途中だった案内だけ続きから
+            var fresh = LineState.NewGame();
+            Assert.Equal(LineTutorial.Done, LineTutorial.OnStart(false, LineTutorial.Undecided, fresh));
+            Assert.Equal(LineTutorial.Done, LineTutorial.OnStart(false, LineTutorial.Done, fresh));
+            Assert.Equal(LineTutorial.Skipped, LineTutorial.OnStart(false, LineTutorial.Skipped, fresh));
+            Assert.Equal(LineTutorial.Tree, LineTutorial.OnStart(false, LineTutorial.Tree, fresh));
+        }
+
+        [Fact]
+        public void SlotSummaryOfLine_ShowsPlanetAndShipCompletion()
+        {
+            var s = LineState.NewGame();
+            s.Shipped = s.Layout.ShipRequirement * 0.45;
+            var sum = SlotSummary.OfLine(2, s, 0);
+            Assert.True(sum.HasData && sum.Readable);
+            Assert.Equal("スロット2　惑星0 プロメテウス　船の完成度 45%", sum.Headline());
+            Assert.False(SlotSummary.OfLine(1, null, 0).Readable);
         }
     }
 }
