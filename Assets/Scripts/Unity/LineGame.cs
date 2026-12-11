@@ -72,6 +72,7 @@ namespace WakuseiKojocho.UnitySide
             Refresh();
             ApplyAbsenceAtStart(); // 前の保存から今までの留守を進める (段3。LineGame.Away.cs)
             if (!_demo) Save();
+            StartTutorial(); // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)
         }
 
         private static SafeJsonFile SaveFile() => new SafeJsonFile(Application.persistentDataPath, SaveName);
@@ -164,6 +165,7 @@ namespace WakuseiKojocho.UnitySide
             if (_refreshTimer <= 0) { _refreshTimer = RefreshSeconds; Refresh(); }
             AnimateChain();
             UpdateSettings(); // 設定が開いていれば試聴の進みとイコライザー (LineGame.Settings.cs)
+            UpdateTutorial(); // 最初の案内の帯と光る枠 (LineGame.Tutorial.cs)
         }
 
         // ================= 操作 =================
@@ -407,6 +409,10 @@ namespace WakuseiKojocho.UnitySide
                 // 設定 (Issue #60): settings:open / settings:close / settings:cat:sound|system|video / settings:preview:<曲> /
                 // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
                 case "settings": RunSettingsProbe(p); break;
+                case "tut": // 案内 (Issue #72): tut:next / tut:skip
+                    if (p.Length > 1 && p[1] == "next") OnTutorialNext();
+                    else if (p.Length > 1 && p[1] == "skip") OnTutorialSkip();
+                    break;
             }
             Refresh();
         }
@@ -448,6 +454,8 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"numbers\":\"").Append(LineNumbers.Current.ToString()).Append('"');
             sb.Append(",\"motion\":\"").Append(MotionPrefs.Motion.ToString()).Append('"');
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
+            sb.Append(",\"tut\":").Append(_tutStep);
+            sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");
             bool first = true;

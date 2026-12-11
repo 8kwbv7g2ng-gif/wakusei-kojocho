@@ -209,6 +209,7 @@ namespace WakuseiKojocho.UnitySide
             _resetButton = S.Button(right, "Reset", "やり直す", S.ButtonKind.Chip, 22, OnReset, _font);
             S.Place((RectTransform)_resetButton.transform, 600, 2, 160, 52);
             var tree = S.Button(right, "OpenTree", "スキルツリー", S.ButtonKind.Normal, 24, OpenTree, _font);
+            _treeButton = tree; // 案内で光らせる (LineGame.Tutorial.cs)
             S.Place((RectTransform)tree.transform, 412, 2, 180, 52);
             var settings = S.Button(right, "OpenSettings", "", S.ButtonKind.Normal, 24, OpenSettings, _font);
             S.Place((RectTransform)settings.transform, 340, 2, 64, 52);
@@ -865,6 +866,7 @@ namespace WakuseiKojocho.UnitySide
             _mpNext = _mpGain; // 改善率と次の律速は1行にまとめる
 
             var merge = S.Button(t, "MergeConfirm", "マージ", S.ButtonKind.Primary, 32, ConfirmMerge, _font);
+            _mergeConfirm = merge;
             var mrt = (RectTransform)merge.transform;
             mrt.anchorMin = mrt.anchorMax = mrt.pivot = new Vector2(1, 1);
             mrt.anchoredPosition = new Vector2(-24, -24);
