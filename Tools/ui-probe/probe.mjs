@@ -745,7 +745,8 @@ async function core2RealStart(browser, view, out, quiet = false) {
         await frames(page, 3);
         o.hasSave = await hasSave();
         if (!quiet) await shot(page, view, 'core2-title-' + (i + 1));
-        await send('core2:continue');
+        // 1回目はセーブが無いので、スロット1で「はじめから」。開き直しは「続きから」(前回のスロット。Issue #75)
+        await send(i === 0 ? 'core2:new:1' : 'core2:continue');
         o.core2 = await inCore2();
       }
       if (o.core2) { await frames(page, 20); await sleep(20000); } // 曲の波形づくりが終わるまで
@@ -816,7 +817,7 @@ async function core2SafeCheck(browser, view, out) {
 
 /**
  * 最初の案内 (Issue #72): 新しいデータ (まっさらなページ) で ?core=2 を始め、5つの手順を順に進める。
- * 開き直すと二度と出ないことも見る。
+ * 開き直して「続きから」では出ないこと、別のスロットの「はじめから」ではまた出ることも見る (Issue #75)。
  */
 async function core2TutorialCheck(browser, view, out) {
   const errs = [];
@@ -834,15 +835,15 @@ async function core2TutorialCheck(browser, view, out) {
   const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
   const tut = () => page.evaluate(() => (window.__wkProbe && window.__wkProbe.core2) ? { step: window.__wkProbe.tut, ring: window.__wkProbe.tutRing } : null);
   const waitStep = (n) => until((k) => window.__wkProbe && window.__wkProbe.core2 && window.__wkProbe.tut === k, n);
-  const enter = async () => {
+  const enter = async (c) => {
     if (!await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000)) return false;
     await send('title:skip');
-    await send('core2:continue');
+    await send(c);
     return until(() => window.__wkProbe && window.__wkProbe.core2, null, 30000);
   };
   try {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
-    res.entered = await enter();
+    res.entered = await enter('core2:new:1');
     await frames(page, 10);
     const note = async (label) => { res.steps.push({ label, ...(await tut()) }); await shot(page, view, 'core2-tut-' + label); };
     await note('1-buy');
@@ -865,11 +866,25 @@ async function core2TutorialCheck(browser, view, out) {
     await note('5-ship');
     await send('tut:next');
     res.done = await waitStep(6);
-    // 開き直し: もう出さない
+    // 開き直して「続きから」: もう出さない
     await page.reload({ waitUntil: 'load', timeout: 180000 });
-    res.reEntered = await enter();
+    res.reEntered = await enter('core2:continue');
     await frames(page, 10);
     res.afterReload = await tut();
+    // タイトルへ戻り、スロット2で「はじめから」: 案内を終えていても手順1から出す (Issue #75)
+    await send('settings:open;settings:cat:system;settings:confirm:title');
+    await frames(page, 4);
+    await send('settings:yes');
+    res.slotsOnTitle = await until(() => window.__wkProbe && window.__wkProbe.onTitle && !window.__wkProbe.core2, null, 60000)
+      ? await page.evaluate(() => window.__wkProbe.titleSlots) : null;
+    await send('title:skip;core2:slots');
+    await frames(page, 5);
+    await shot(page, view, 'core2-slots');
+    await send('core2:closeslots');
+    res.newSlot2 = await enter('core2:new:2');
+    await frames(page, 10);
+    res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, ring: window.__wkProbe.tutRing } : null);
+    await shot(page, view, 'core2-tut-slot2');
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }

@@ -37,7 +37,6 @@ namespace WakuseiKojocho.UnitySide
         private const float DimAlpha = 0.32f;
 
         private TextMeshProUGUI _hdrCredits;
-        private Button _resetButton;
         private readonly Dictionary<string, FlowCell> _cells = new Dictionary<string, FlowCell>();
         private TextMeshProUGUI _targetValue, _targetTag;
         private readonly Dictionary<string, ResRow> _resRows = new Dictionary<string, ResRow>();
@@ -200,14 +199,12 @@ namespace WakuseiKojocho.UnitySide
             S.Place(line.rectTransform, 520, 22, 300, 32);
             S.Fit(line, 16);
 
-            // 右から: やり直す・スキルツリー・設定・所持金
+            // 右から: スキルツリー・設定・所持金 (「やり直す」は無くした。Issue #75)
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
             right.anchoredPosition = new Vector2(-12, 0);
-            right.sizeDelta = new Vector2(760, 56);
-            _resetButton = S.Button(right, "Reset", "やり直す", S.ButtonKind.Chip, 22, OnReset, _font);
-            S.Place((RectTransform)_resetButton.transform, 600, 2, 160, 52);
+            right.sizeDelta = new Vector2(592, 56);
             var tree = S.Button(right, "OpenTree", "スキルツリー", S.ButtonKind.Normal, 24, OpenTree, _font);
             _treeButton = tree; // 案内で光らせる (LineGame.Tutorial.cs)
             S.Place((RectTransform)tree.transform, 412, 2, 180, 52);
@@ -1239,8 +1236,6 @@ namespace WakuseiKojocho.UnitySide
             bool merging = _preview != null;
             _mergePanel.SetActive(merging);
             _hintBar.SetActive(!merging);
-            bool armed = Time.unscaledTime <= _resetArmedUntil;
-            S.SetLabel(_resetButton, armed ? "本当に？" : "やり直す");
             _hintText.text = Time.unscaledTime < _messageUntil ? _message
                 : _jam ? "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
                 : "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。点線の空き枠をタップで1台買う";

@@ -355,8 +355,8 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_titleRoot == null || bootstrap == null) return;
             RefreshSlotSummaries();
-            // ?core=2 のタイトルは新核のセーブ (1つだけ) を見る (Issue #68)
-            bool any = LineEntry.Requested ? LineGame.HasSave() : AnySlotData(_slotSummaries);
+            // ?core=2 のタイトルは新核のスロットを見る (SummarizeSlot。Issue #75)
+            bool any = AnySlotData(_slotSummaries);
             RefreshTitleButtons(any); // セーブの有無で「続きから」と「はじめから」を入れ替える (GameUI.TitleArt.cs)
             if (_titleNote != null)
             {
@@ -411,7 +411,6 @@ namespace WakuseiKojocho.UnitySide
         private void UpdateTitle()
         {
             UpdateTitleArt(); // 大きさ合わせ・登場の演出・背景の動き (GameUI.TitleArt.cs)
-            if (_lineNewArmUntil > 0f && Time.time > _lineNewArmUntil) DisarmLineNew(); // ?core=2 の「はじめから」の確認の時間切れ
             if (_slotArm != SlotArm.None && Time.time > _slotArmUntil)
             {
                 DisarmSlot();
@@ -474,10 +473,20 @@ namespace WakuseiKojocho.UnitySide
 
         private static SlotSummary SummarizeSlot(int slot)
         {
+            if (LineEntry.Requested) // ?core=2: 新核のスロット (core2_slot1〜3。Issue #75)
+            {
+                if (!LineGame.HasSave(slot)) return SlotSummary.Empty(slot);
+                var ls = LineGame.PeekSlot(slot);
+                return ls == null ? SlotSummary.Unreadable(slot, 0) : SlotSummary.OfLine(slot, ls, ls.SavedUnix);
+            }
             if (!SaveSystem.HasData(slot)) return SlotSummary.Empty(slot);
             long last = SaveSystem.LastSavedUnix(slot);
             return SaveSystem.TryPeek(slot, out var s) ? SlotSummary.Of(slot, s, last) : SlotSummary.Unreadable(slot, last);
         }
+
+        /// <summary>前回遊んだスロット (?core=2 なら新核のもの)。覚えていなければ 0。</summary>
+        private int TitleLastSlot()
+            => LineEntry.Requested ? LineGame.LastSlot() : bootstrap != null ? bootstrap.Profile.LastSlot : 0;
 
         private static TimeSpan LocalUtcOffset()
         {
@@ -553,7 +562,7 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             DisarmSlot();
-            bool ok = bootstrap.DeleteSlot(slot);
+            bool ok = LineEntry.Requested ? LineGame.DeleteSave(slot) : bootstrap.DeleteSlot(slot);
             RefreshSlotSummaries();
             _slotMessage = SlotDeletedText(slot, ok, _slotResumeMode && !AnySlotData(_slotSummaries));
             RefreshSlotPanel();
@@ -565,6 +574,11 @@ namespace WakuseiKojocho.UnitySide
         {
             DisarmSlot();
             if (bootstrap == null) return;
+            if (LineEntry.Requested) // ?core=2: 新しい工場をこのスロットで (Issue #75。名前はまだ聞かない)
+            {
+                EnterLineGameFromTitle(slot, newGame);
+                return;
+            }
             if (!bootstrap.BeginSlot(slot, newGame))
             {
                 _slotMessage = $"スロット{slot}を始められなかった";
@@ -584,7 +598,7 @@ namespace WakuseiKojocho.UnitySide
                 ? "続きを遊ぶデータを選ぶ。留守の間に工場が動いた分も進む"
                 : "空きスロットを選ぶと、すぐ新しく始める。データのあるスロットは上書きの確認が出る";
             var offset = LocalUtcOffset();
-            int lastSlot = bootstrap != null ? bootstrap.Profile.LastSlot : 0;
+            int lastSlot = TitleLastSlot();
             for (int i = 0; i < _slotRows.Length; i++)
             {
                 var row = _slotRows[i];

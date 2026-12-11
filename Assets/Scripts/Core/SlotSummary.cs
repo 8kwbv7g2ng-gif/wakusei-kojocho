@@ -53,6 +53,12 @@ namespace WakuseiKojocho.Core
                 : new SlotSummary(slot, true, true, s.PlanetIndex, FactorySim.DevelopmentRate(s),
                     FrontierTree.DataEarned(s), lastSavedUnix, PlanetSetup.DisplayName(s, Math.Max(0, s.PlanetIndex)));
 
+        /// <summary>新しい工場 (?core=2) の読めたスロット (Issue #75。s が null なら読めないスロット扱い)。開拓データはまだ無い。</summary>
+        public static SlotSummary OfLine(int slot, Line.LineState s, long lastSavedUnix)
+            => s == null
+                ? Unreadable(slot, lastSavedUnix)
+                : new SlotSummary(slot, true, true, s.Planet, s.Completion, 0, lastSavedUnix);
+
         /// <summary>確認の文面に入れる短い概要: 「惑星2 ヴォルカン・船の完成度 45%」(空き・読めないときはそう言う)。</summary>
         public string Brief()
         {

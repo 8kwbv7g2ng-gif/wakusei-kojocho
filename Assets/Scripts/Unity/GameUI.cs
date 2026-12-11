@@ -203,7 +203,7 @@ namespace WakuseiKojocho.UnitySide
         /// ?core=2 のタイトルから新核の画面へ (Issue #68)。この画面 (タイトル・本編・縦画面の覆い) を隠して止め、
         /// GameBootstrap に新核を始めてもらう。戻るときは ResumeAfterLineGame。
         /// </summary>
-        private void EnterLineGameFromTitle(bool newGame)
+        private void EnterLineGameFromTitle(int slot, bool newGame)
         {
             if (bootstrap == null) return;
             CloseSlotPanel();
@@ -212,7 +212,7 @@ namespace WakuseiKojocho.UnitySide
             if (_gameRoot != null) _gameRoot.SetActive(false);
             ShowOwnCanvas(false);
             enabled = false;
-            bootstrap.EnterLineGame(newGame);
+            bootstrap.EnterLineGame(slot, newGame);
         }
 
         /// <summary>この画面の Canvas を出す・隠す (新核の画面と重ねない)。縦画面の覆いは新核の画面が自分で持たないので、出すときだけ戻す。</summary>

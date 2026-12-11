@@ -138,9 +138,11 @@ namespace WakuseiKojocho.UnitySide
                 case "newgame":
                     StartSlot(parts.Length > 1 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 1, newGame: true);
                     break;
-                case "core2": // ?core=2 のタイトルのボタン (Issue #68): core2:continue / core2:new (確認つきなので2回)
+                case "core2": // ?core=2 のタイトル (Issue #68・#75): core2:continue (「続きから」) / core2:new:N (スロットNで はじめから)
                     if (parts.Length > 1 && parts[1] == "continue") OnTitleContinuePressed();
-                    else if (parts.Length > 1 && parts[1] == "new") OnTitleNewPressed();
+                    else if (parts.Length > 2 && parts[1] == "new") StartSlot(int.Parse(parts[2], CultureInfo.InvariantCulture), newGame: true);
+                    else if (parts.Length > 1 && parts[1] == "slots") OpenSlotPanel(resume: false); // スロットの一覧 (撮影用)
+                    else if (parts.Length > 1 && parts[1] == "closeslots") CloseSlotPanel();
                     break;
                 case "title": if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); break; // 登場の演出を飛ばす
                 case "closename": if (IsNamePanelOpen()) CancelName(); break;
@@ -218,6 +220,10 @@ namespace WakuseiKojocho.UnitySide
             // タイトルを出しているか・「続きから」で続けられるデータがあるか (?core=2 のタイトルの確かめ。Issue #68)
             sb.Append(",\"onTitle\":").Append(State == null && _titleRoot != null && _titleRoot.activeInHierarchy ? "true" : "false");
             sb.Append(",\"titleHasSave\":").Append(_titleHasSave ? "true" : "false");
+            sb.Append(",\"titleSlots\":[");
+            for (int i = 0; i < _slotSummaries.Length; i++)
+                sb.Append(i > 0 ? "," : "").Append(_slotSummaries[i] != null && _slotSummaries[i].HasData ? "true" : "false");
+            sb.Append(']');
             sb.Append(",\"taps\":").Append(_probeTapCount);
             sb.Append(",\"lastTap\":").Append(_probeLastTap);
             sb.Append(",\"lastTapFrame\":").Append(_probeLastTapFrame);
