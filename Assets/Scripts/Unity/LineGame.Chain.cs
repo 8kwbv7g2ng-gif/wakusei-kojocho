@@ -162,6 +162,7 @@ namespace WakuseiKojocho.UnitySide
             BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
+            BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
         }
 
         /// <summary>上から y、左右の余白 side で横いっぱい (高さ h)。</summary>
@@ -747,6 +748,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(_etaAfter.rectTransform, 20, 554, w, 30);
             S.Fit(_etaAfter, 13);
             BuildEscapeButton(t, w); // 完成したら「脱出する」(Issue #76)
+            BuildOxygenBlock(t, w); // 残り酸素 (Issue #80。LineGame.Oxygen.cs)
 
             // FEVER (まだ無い仕組み。先の惑星で使えるようになる場所だけ見せる)
             var fever = S.Rect(t, "Fever");

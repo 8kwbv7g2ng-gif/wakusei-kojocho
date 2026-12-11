@@ -17,7 +17,7 @@ namespace WakuseiKojocho.UnitySide
     ///   (線は分類の目印。買う順番の縛りはない)。下に凡例
     /// - 右 (w440): 選んだノードの詳細。段 (今 → 買った後)・説明・効き目 (今 → 後)・「惑星をまたいで残る」・値段・購入後の所持・購入
     ///
-    /// 入口はヘッダーの「開拓データ」ボタン。初脱出の前は鍵付きの「開拓ツリー 初脱出で解放」(押すと説明だけ出す)。
+    /// 入口はヘッダーの「開拓データ」ボタン。初めて開拓データを得るまでは鍵付きの「開拓ツリー 1回挑むと解放」(押すと説明だけ出す)。
     /// 買えるノードがあれば右上にオレンジの点。ノードはモックの旧7項目ではなく、新核向けに作り直したもの (LineFrontier)。
     /// </summary>
     public sealed partial class LineGame
@@ -90,7 +90,7 @@ namespace WakuseiKojocho.UnitySide
                 _frBtnIcon.sprite = MaskSprite("fr-lock", IconLock);
                 _frBtnIcon.color = S.Dim;
                 _frBtnEdge.color = S.Line;
-                _frBtnLabel.text = "<color=#5D7A7B>開拓ツリー <size=70%>初脱出で解放</size></color>";
+                _frBtnLabel.text = "<color=#5D7A7B>開拓ツリー <size=70%>1回挑むと解放</size></color>";
             }
             _frBtnDot.enabled = open && LineFrontier.AnyAffordable(_s);
         }
@@ -101,7 +101,7 @@ namespace WakuseiKojocho.UnitySide
             if (_s == null) return;
             if (!LineFrontier.Unlocked(_s))
             {
-                Say("開拓ツリー (初脱出で解放): 船を完成させて脱出すると開拓データが手に入り、惑星をまたいで残る強化を買えるようになる");
+                Say("開拓ツリー (1回挑むと解放): 脱出するか酸素が切れると開拓データが手に入り、惑星をまたいで残る強化を買えるようになる");
                 return;
             }
             ShowFrontier();

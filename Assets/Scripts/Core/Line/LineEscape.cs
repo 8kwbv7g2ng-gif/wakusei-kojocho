@@ -14,14 +14,15 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineEscape
     {
-        // ---- 開拓データの量 (Issue #76 のコメント。試算は Tools/line_sim.py --escape) ----
-        // 基本 = PerSqrt × √(船の必要数) × (1 + PlanetStep × 惑星番号)。惑星0 (必要数 300) で 312。
-        // 100% を超えて出荷した分: 基本 × OverStep × log2(出荷数 ÷ 必要数) を足す (上限は基本の OverCap 倍)。
-        // 完成のあと出荷は速く増える (惑星0 で +5分に 2倍、+20分に 9倍) ので、倍々で少しずつ増える形にして上限を付けた。
-        public const double PerSqrt = 18;
-        public const double PlanetStep = 0.25;
-        public const double OverStep = 0.25;
-        public const double OverCap = 0.5;
+        // ---- 開拓データの量 (小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度。Issue #80 のコメント) ----
+        // 惑星クリア = ClearBase + floor(ClearPerPlanet × 惑星番号) (惑星0・1 で 2、2・3 で 3、4 で 4)。
+        // 船の完成度は LineOxygen.ShipPoints (100% で 2)。
+        // 100% を超えて出荷した分: floor(OverPoints × min(OverCap, OverStep × log2(出荷数 ÷ 必要数))) (4倍で +1)。
+        public const double ClearBase = 2;
+        public const double ClearPerPlanet = 0.5;
+        public const double OverStep = 0.5;
+        public const double OverCap = 1;
+        public const double OverPoints = 1;
 
         /// <summary>確認の画面に並べる「引き継ぐもの」。</summary>
         public static readonly IReadOnlyList<string> Kept = new[]
@@ -38,19 +39,29 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>脱出できるか (船が完成している)。</summary>
         public static bool CanEscape(LineState s) => s != null && s.ShipComplete;
 
-        /// <summary>100% ちょうどで脱出したときの開拓データ (惑星と船の必要数で決まる)。</summary>
-        public static double BaseReward(LineState s)
-            => s == null ? 0 : PerSqrt * Math.Sqrt(Math.Max(1, s.ShipNeed)) * (1 + PlanetStep * Math.Max(0, s.Planet));
+        /// <summary>「惑星クリア」の開拓データ (惑星番号で決まる。惑星0 で 2)。</summary>
+        public static double ClearPoints(LineState s)
+            => s == null ? 0 : ClearBase + Math.Floor(ClearPerPlanet * Math.Max(0, s.Planet) + 1e-9);
 
-        /// <summary>100% を超えて出荷した分の割増し (0..OverCap)。</summary>
+        /// <summary>100% を超えて出荷した分の割増し (0..OverCap)。開拓データは <see cref="OverPointsOf"/>。</summary>
         public static double OverBonus(LineState s)
         {
             if (s == null || s.ShipNeed <= 0 || s.Shipped <= s.ShipNeed) return 0;
             return Math.Min(OverCap, OverStep * Math.Log(s.Shipped / s.ShipNeed, 2));
         }
 
-        /// <summary>いまの惑星から脱出したときにもらえる開拓データ (整数)。</summary>
-        public static double Reward(LineState s) => s == null ? 0 : Math.Round(BaseReward(s) * (1 + OverBonus(s)));
+        /// <summary>「多く出荷した分」の開拓データ (整数 0..1)。</summary>
+        public static double OverPointsOf(LineState s) => Math.Floor(OverPoints * OverBonus(s) + 1e-9);
+
+        /// <summary>100% で脱出したときの開拓データのうち、惑星クリア + 船の完成度 + 多く出荷した分 (整数)。</summary>
+        public static double Reward(LineState s)
+            => s == null ? 0 : ClearPoints(s) + LineOxygen.ShipPointsOf(s) + OverPointsOf(s);
+
+        /// <summary>
+        /// 脱出でもらう開拓データの合計 (Issue #80): 上の <see cref="Reward"/> (船の完成度 + 多く出荷した分) に、
+        /// 最高のマージと残りの酸素ボーナスを足したもの。内訳は <see cref="LineOxygen.Breakdown"/>。
+        /// </summary>
+        public static double EscapeTotal(LineState s) => s == null ? 0 : LineOxygen.Total(s, true);
 
         /// <summary>
         /// 脱出した後の状態 (次の惑星の新しいゲーム + 引き継ぐもの)。脱出できないときは null。
@@ -59,11 +70,12 @@ namespace WakuseiKojocho.Core.Line
         public static LineState Escape(LineState s)
         {
             if (!CanEscape(s)) return null;
-            double reward = Reward(s);
+            double reward = EscapeTotal(s);
             var n = LineState.NewGame(s.Planet + 1);
             n.Frontier = s.Frontier + reward;
             n.FrontierEarned = s.FrontierEarned + reward;
             n.Escapes = s.Escapes + 1;
+            n.Retries = s.Retries;
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;

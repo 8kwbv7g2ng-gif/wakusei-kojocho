@@ -59,7 +59,8 @@ namespace WakuseiKojocho.Core.Tests
             s.Frontier = 3;
             s.FrontierEarned = 3;
             var n = LineEscape.Escape(s);
-            double r = LineEscape.Reward(s);
+            double r = LineEscape.EscapeTotal(s); // 酸素の残りと最高のマージも足す (Issue #80)
+            Assert.True(r > LineEscape.Reward(s));
             Assert.Equal(3 + r, n.Frontier);
             Assert.Equal(3 + r, n.FrontierEarned);
             Assert.Equal(1, n.Escapes);
@@ -76,11 +77,11 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Theory]
-        // 惑星: 100% ちょうどの量 (Issue #76 のコメント: 惑星0 で 300 前後)
-        [InlineData(0, 312)]
-        [InlineData(1, 551)]
-        [InlineData(2, 566)]
-        [InlineData(3, 1091)]
+        // 惑星: 100% ちょうどの量 (惑星クリア 2 + 惑星番号÷2、船の完成度 2)
+        [InlineData(0, 4)]
+        [InlineData(1, 4)]
+        [InlineData(2, 5)]
+        [InlineData(3, 5)]
         public void RewardAtExactly100Percent(int planet, double expected)
         {
             var s = LineState.NewGame(planet);
@@ -95,17 +96,17 @@ namespace WakuseiKojocho.Core.Tests
             double need = s.Layout.ShipRequirement;
             s.Shipped = need;
             double at100 = LineEscape.Reward(s);
-            s.Shipped = need * 2;   // 2倍: +25%
-            Assert.Equal(Math.Round(LineEscape.BaseReward(s) * 1.25), LineEscape.Reward(s));
-            s.Shipped = need * 4;   // 4倍: 上限 +50%
+            s.Shipped = need * 2;   // 2倍: まだ 0
+            Assert.Equal(at100, LineEscape.Reward(s));
+            s.Shipped = need * 4;   // 4倍: 上限 +1
             double at4 = LineEscape.Reward(s);
             s.Shipped = need * 100; // それ以上は増えない
             Assert.Equal(at4, LineEscape.Reward(s));
-            Assert.Equal(Math.Round(at100 * 1.5), at4, 0);
+            Assert.Equal(at100 + 1, at4);
         }
 
         [Fact]
-        public void RewardGrowsPlanetByPlanetOnTheFirstLap()
+        public void RewardNeverShrinksPlanetByPlanetOnTheFirstLap()
         {
             // 1周目 (惑星0〜3)。2周目からは必要数の伸ばし方を決めてから (PR で相談)
             double prev = 0;
@@ -114,7 +115,7 @@ namespace WakuseiKojocho.Core.Tests
                 var s = LineState.NewGame(p);
                 s.Shipped = s.Layout.ShipRequirement;
                 double r = LineEscape.Reward(s);
-                Assert.True(r > prev, $"惑星{p}: {r} <= {prev}");
+                Assert.True(r >= prev, $"惑星{p}: {r} < {prev}"); // 2惑星ごとに 1 ずつ増える
                 prev = r;
             }
         }
