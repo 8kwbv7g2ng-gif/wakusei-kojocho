@@ -6,6 +6,7 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// 右下のアイコンボタン (設定 = 歯車・実績 = トロフィー・タイトルに戻る = ドア) の絵。
+    /// 設定・実績・ドアは確定版のドット絵 (Resources/UiIcons) があればそれを使う。ピッケルとドリルは段ごとに色を付けるので手続きのまま。
     /// UiSkin の惑星アイコンと同じく、起動時に 64px の白いシルエットを手続きで描く (色はボタン側で付ける)。
     /// 縁は 4x4 のサンプリングでなめらかにする。
     /// </summary>
@@ -15,9 +16,37 @@ namespace WakuseiKojocho.UnitySide
         private const int SS = 4;
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
-        public static Sprite Gear() => Get("gear", IsGear);
-        public static Sprite Trophy() => Get("trophy", IsTrophy);
-        public static Sprite Door() => Get("door", IsDoor);
+        public static Sprite Gear() => Art("ui_settings") ?? Get("gear", IsGear);
+        public static Sprite Trophy() => Art("ui_achievements") ?? Get("trophy", IsTrophy);
+        public static Sprite Door() => Art("ui_exit") ?? Get("door", IsDoor);
+
+        /// <summary>
+        /// Issue #58 の確定版のドット絵 (Resources/UiIcons/ui_*.png。納品の @8x = 144px、色つき)。
+        /// 無ければ null (手続きの白いシルエットに戻る)。色つきなので、使う側は IsArt なら白で塗る (色を掛けない)。
+        /// </summary>
+        private static Sprite Art(string name)
+        {
+            if (Cache.TryGetValue(name, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>("UiIcons/" + name);
+            Sprite sprite = null;
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Point; // ドットをにじませない
+                sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+                sprite.name = "UiArt-" + name;
+                ArtSprites.Add(sprite);
+            }
+            Cache[name] = sprite;
+            return sprite;
+        }
+
+        private static readonly HashSet<Sprite> ArtSprites = new HashSet<Sprite>();
+
+        /// <summary>色つきのドット絵か (ボタン側で色を掛けない)。</summary>
+        public static bool IsArt(Sprite s) => s != null && ArtSprites.Contains(s);
+
+        /// <summary>アイコンに掛ける色: ドット絵なら白 (そのままの色)、シルエットなら tint。</summary>
+        public static Color TintFor(Sprite s, Color tint) => IsArt(s) ? Color.white : tint;
         /// <summary>ピッケル (フェーズ2: 掘るボタン。段ごとの色はボタン側で付ける)。</summary>
         public static Sprite Pickaxe() => Get("pickaxe", IsPickaxe);
         /// <summary>ドリル (ピッケルの最終段)。</summary>

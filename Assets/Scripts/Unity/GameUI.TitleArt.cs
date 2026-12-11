@@ -308,7 +308,7 @@ namespace WakuseiKojocho.UnitySide
             var b = ConsoleSkin.Button(parent, name, "", ConsoleSkin.ButtonKind.Ghost, 20, onClick, fontAsset);
             ConsoleSkin.Place((RectTransform)b.transform, x, 0f, 72f, 64f);
             if (icon == null) return;
-            var img = ConsoleSkin.Image(b.transform, "Icon", icon, ConsoleSkin.Sub, sliced: false);
+            var img = ConsoleSkin.Image(b.transform, "Icon", icon, UiIcons.TintFor(icon, ConsoleSkin.Sub), sliced: false);
             img.preserveAspect = true;
             var rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
