@@ -53,6 +53,8 @@ namespace WakuseiKojocho.Core.Line
         public double PastPlaySeconds;
         /// <summary>前の惑星までに出荷した数の合計 (記録。今の惑星の分は Shipped)。</summary>
         public double PastShipped;
+        /// <summary>開拓ツリー (ノードの Id → 段。Issue #77。LineFrontier)。</summary>
+        public Dictionary<string, int> FrontierTree = new Dictionary<string, int>();
 
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。留守の長さの計算に使う (LineOffline)。</summary>
         [NonSerialized] public long SavedUnix;
@@ -88,9 +90,11 @@ namespace WakuseiKojocho.Core.Line
         public double Stock(ResourceId item) => Stock(item.ToString());
         public int TreeLevel(string id) => Tree.TryGetValue(id, out var v) ? v : 0;
 
+        /// <summary>船の必要数 (工場の表 × 2周目からの倍率 × 開拓ツリー。LineFrontier.ShipNeed)。</summary>
+        public double ShipNeed => LineFrontier.ShipNeed(this);
         /// <summary>船の完成度 0..1。</summary>
-        public double Completion => Math.Min(1.0, Shipped / Layout.ShipRequirement);
-        public bool ShipComplete => Shipped >= Layout.ShipRequirement - 1e-9;
+        public double Completion => Math.Min(1.0, Shipped / ShipNeed);
+        public bool ShipComplete => Shipped >= ShipNeed - 1e-9;
 
         public LineState Clone()
         {
@@ -105,6 +109,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;
             foreach (var kv in Buffer) c.Buffer[kv.Key] = kv.Value;
             foreach (var kv in Tree) c.Tree[kv.Key] = kv.Value;
+            foreach (var kv in FrontierTree) c.FrontierTree[kv.Key] = kv.Value;
             foreach (var kv in Status)
                 c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked };
             c.EnsureShape();

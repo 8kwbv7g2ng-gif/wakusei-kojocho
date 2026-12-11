@@ -50,6 +50,8 @@ namespace WakuseiKojocho.Core.Line
         public List<LineStageEntry> stages = new List<LineStageEntry>();
         public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
+        /// <summary>版4から (開拓ツリー。Issue #77): ノードの Id と段。版3以前は空。</summary>
+        public List<LineTreeEntry> frontierTree = new List<LineTreeEntry>();
     }
 
     public static class LineSave
@@ -57,8 +59,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>
         /// 版2: 保存した時刻 (savedUnix) を足した (段3・留守中の進行)。
         /// 版3: 脱出で引き継ぐもの (開拓データ・脱出回数・記録) を足した (Issue #76)。版1・2のセーブはそのまま読める (足した項目は 0)。
+        /// 版4: 開拓ツリー (frontierTree) を足した (Issue #77)。版3以前のセーブはそのまま読める (開拓ツリーは空)。
         /// </summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
@@ -84,6 +87,11 @@ namespace WakuseiKojocho.Core.Line
             }
             foreach (var r in s.Layout.BufferItems) d.buffer.Add(new LineAmountEntry { id = r, amount = s.Stock(r) });
             foreach (var kv in s.Tree) if (kv.Value > 0) d.tree.Add(new LineTreeEntry { id = kv.Key, level = kv.Value });
+            foreach (var n in LineFrontier.Nodes)
+            {
+                int lv = LineFrontier.Level(s, n.Id);
+                if (lv > 0) d.frontierTree.Add(new LineTreeEntry { id = n.Id, level = lv });
+            }
             return d;
         }
 
@@ -128,6 +136,12 @@ namespace WakuseiKojocho.Core.Line
                 {
                     var n = e == null ? null : LineTree.Find(s.Layout, e.id);
                     if (n != null && e.level > 0) s.Tree[n.Id] = Math.Min(e.level, n.MaxLevel);
+                }
+            if (d.frontierTree != null)
+                foreach (var e in d.frontierTree)
+                {
+                    var n = e == null ? null : LineFrontier.Find(e.id);
+                    if (n != null && e.level > 0) s.FrontierTree[n.Id] = Math.Min(e.level, n.MaxLevel);
                 }
             return s;
         }

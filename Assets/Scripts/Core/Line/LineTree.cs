@@ -175,14 +175,15 @@ namespace WakuseiKojocho.Core.Line
         public static double StageSpeedMultiplier(LineState s, string stage)
         {
             string node = SpeedNodeOf(s, stage);
-            return node == null ? 1.0 : 1.0 + SpeedPerLevel * Level(s, node);
+            double tree = node == null ? 1.0 : 1.0 + SpeedPerLevel * Level(s, node);
+            return tree * LineFrontier.SpeedMultiplier(s); // 開拓ツリー「生産ライン高速化」は全工程に効く
         }
 
         public static double BufferCap(LineState s) => LineDefs.BufferCap + BufferPerLevel * Level(s, BufferNode);
-        public static double PriceMultiplier(LineState s) => Math.Max(0.1, 1.0 - DiscountPerLevel * Level(s, DiscountNode));
-        public static double SaleMultiplier(LineState s) => 1.0 + SalePerLevel * Level(s, SaleNode);
+        public static double PriceMultiplier(LineState s) => Math.Max(0.1, 1.0 - DiscountPerLevel * Level(s, DiscountNode)) * LineFrontier.PriceMultiplier(s);
+        public static double SaleMultiplier(LineState s) => (1.0 + SalePerLevel * Level(s, SaleNode)) * LineFrontier.SaleMultiplier(s);
         public static double MergeMultiplier(LineState s) => LineDefs.MergeMultiplier + (Level(s, MergeTechNode) > 0 ? MergeTechBonus : 0);
-        public static int SlotBonus(LineState s) => Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0;
+        public static int SlotBonus(LineState s) => (Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0) + LineFrontier.SlotBonus(s);
 
         public static string GroupName(LineTreeGroup g) => g switch
         {

@@ -157,6 +157,7 @@ namespace WakuseiKojocho.UnitySide
             BuildBottom();
             BuildMergePanel();
             BuildTreePanel();
+            BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
             BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
@@ -200,12 +201,12 @@ namespace WakuseiKojocho.UnitySide
             S.Place(line.rectTransform, 520, 22, 300, 32);
             S.Fit(line, 16);
 
-            // 右から: スキルツリー・設定・所持金 (「やり直す」は無くした。Issue #75)
+            // 右から: 開拓データ (Issue #77)・スキルツリー・設定・所持金 (「やり直す」は無くした。Issue #75)
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
             right.anchoredPosition = new Vector2(-12, 0);
-            right.sizeDelta = new Vector2(592, 56);
+            right.sizeDelta = new Vector2(876, 56);
             var tree = S.Button(right, "OpenTree", "スキルツリー", S.ButtonKind.Normal, 24, OpenTree, _font);
             _treeButton = tree; // 案内で光らせる (LineGame.Tutorial.cs)
             S.Place((RectTransform)tree.transform, 412, 2, 180, 52);
@@ -220,6 +221,7 @@ namespace WakuseiKojocho.UnitySide
             _hdrCredits = L(credits.transform, "Value", "", 38, S.Text, TextAlignmentOptions.Right);
             S.Stretch(_hdrCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_hdrCredits, 22);
+            BuildFrontierButton(right, 604, 272); // LineGame.Frontier.cs
         }
 
         private static Color PlanetColor(int planet) => (Math.Max(0, planet) % 4) switch
@@ -1045,7 +1047,7 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
             bool done = _s.ShipComplete;
-            _targetValue.text = $"{Num(Math.Floor(_s.Shipped))}<size=52%><color=#9BB6B4> / {Num(_s.Layout.ShipRequirement)} 個</color></size>";
+            _targetValue.text = $"{Num(Math.Floor(_s.Shipped))}<size=52%><color=#9BB6B4> / {Num(_s.ShipNeed)} 個</color></size>";
             _targetTag.text = done ? "達成" : "";
 
             // ---- 資源 ----

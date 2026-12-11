@@ -164,6 +164,7 @@ namespace WakuseiKojocho.UnitySide
             if (!LineEscape.CanEscape(_s) || _escapeConfirm == null) return;
             if (_completePanel != null) _completePanel.SetActive(false);
             if (_treePanel != null) _treePanel.SetActive(false);
+            CloseFrontier();
             ClearSelectionQuiet();
             _escapeReward.text = $"開拓データ +{LineEscape.Reward(_s):0} を獲得　→　{LineEscape.IntroTitle(_s.Planet + 1)} へ";
             _escapeConfirm.SetActive(true);
@@ -231,8 +232,8 @@ namespace WakuseiKojocho.UnitySide
             var n = _escaped;
             if (n == null) return;
             _introTitle.text = LineEscape.IntroTitle(n.Planet);
-            _introBody.text = LineEscape.IntroBody(n.Planet);
-            _introFrontier.text = $"開拓データ {n.Frontier:0}（脱出 {n.Escapes} 回目）　クレジットは {LineDefs.StartCredits:0} Cr から";
+            _introBody.text = LineEscape.IntroBody(n.Planet, LineFrontier.Level(n, LineFrontier.Hull), LineFrontier.SlotBonus(n));
+            _introFrontier.text = $"開拓データ {n.Frontier:0}（脱出 {n.Escapes} 回目）　クレジットは {n.Credits:0} Cr から";
             _escapeIntro.SetActive(true);
             _escapeIntro.transform.SetAsLastSibling();
         }

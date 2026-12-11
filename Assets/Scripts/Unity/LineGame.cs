@@ -300,6 +300,7 @@ namespace WakuseiKojocho.UnitySide
             if (_s == null || _root == null) return;
             RefreshChain();
             if (_treePanel.activeSelf) RefreshTree();
+            RefreshFrontier();
             if (_s.ShipComplete && !_completeShown)
             {
                 _completeShown = true;
@@ -449,7 +450,9 @@ namespace WakuseiKojocho.UnitySide
                 case "publish": _probeFull = true; break;
                 case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
-                case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.Layout.ShipRequirement); break;
+                case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.ShipNeed); break;
+                // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
+                case "frontier": RunFrontierProbe(p); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
                 case "away": if (p.Length > 1) ApplyAbsence(double.Parse(p[1], CultureInfo.InvariantCulture)); break; // 留守を真似る (秒)
                 case "closeaway": CloseAwayReport(); break;
@@ -511,6 +514,20 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"escapes\":").Append(_s != null ? _s.Escapes : _escaped != null ? _escaped.Escapes : 0);
             sb.Append(",\"escape\":\"").Append(_escapeConfirm != null && _escapeConfirm.activeSelf ? "confirm"
                 : _escapeShow != null && _escapeShow.activeSelf ? "show" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
+            sb.Append(",\"frontierOpen\":").Append(FrontierOpen ? "true" : "false");
+            sb.Append(",\"frontierUnlocked\":").Append(_s != null && LineFrontier.Unlocked(_s) ? "true" : "false");
+            sb.Append(",\"frontierDot\":").Append(_frBtnDot != null && _frBtnDot.enabled ? "true" : "false");
+            sb.Append(",\"frontierSel\":\"").Append(_frSel ?? "").Append('"');
+            sb.Append(",\"shipNeed\":").Append(F(_s != null ? _s.ShipNeed : 0));
+            sb.Append(",\"frontierLv\":{");
+            bool firstFr = true;
+            foreach (var fn in LineFrontier.Nodes)
+            {
+                if (!firstFr) sb.Append(',');
+                firstFr = false;
+                sb.Append('"').Append(fn.Id).Append("\":").Append(_s != null ? LineFrontier.Level(_s, fn.Id) : 0);
+            }
+            sb.Append('}');
             sb.Append(",\"canEscape\":").Append(_s != null && LineEscape.CanEscape(_s) ? "true" : "false");
             sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
