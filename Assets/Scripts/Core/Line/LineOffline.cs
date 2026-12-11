@@ -12,10 +12,10 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>留守中の速さ (0..1)。</summary>
         public double Efficiency;
         public double Earned;
-        public double Shipped;
-        public double CompletionBefore, CompletionAfter;
-        /// <summary>留守の間に船が完成したか (留守の前は未完成)。</summary>
-        public bool CompletedWhileAway;
+        /// <summary>留守の間に売った出荷品の数 (クレジットになる。船の完成度には数えない)。</summary>
+        public double Sold;
+        /// <summary>船の完成度 (留守の間は変わらない)。</summary>
+        public double Completion;
 
         /// <summary>上限で切ったか (上限より長く留守にしていた)。</summary>
         public bool Capped => AwaySeconds > AppliedSeconds + 0.5;
@@ -25,6 +25,8 @@ namespace WakuseiKojocho.Core.Line
     /// 新核の留守中の進行 (段3)。閉じていた・裏に回っていた間も、設備は今の組み方のまま、ゆっくり動く。
     /// - 速さは遊んでいるときの半分 (旧核の留守中と同じ)。上限は 11 時間 (旧核の基本の上限と同じ)
     /// - 中身は遊んでいるときと同じ流れの計算 (LineSim.Tick) を、時間を縮めて回すだけ。買う・マージする・スキルは起きない
+    /// - 船の完成度は上げない。出荷品は売れてクレジットになり、途中の置き場には在庫が貯まる。
+    ///   寝ている間に船ができてしまうと「律速を直して速くする」遊びを飛ばせるので、戻ってから使って進める形にする
     /// - 遊んだ秒数 (PlaySeconds) には足さない
     /// 留守中の速さと上限を上げるスキル (「留守中」の路線) は、仕組みと一緒に後の段で足す。
     /// </summary>
@@ -49,8 +51,7 @@ namespace WakuseiKojocho.Core.Line
             s.EnsureShape();
             r.AwaySeconds = awaySeconds;
             r.AppliedSeconds = Math.Min(awaySeconds, CapSeconds);
-            r.CompletionBefore = s.Completion;
-            bool completeBefore = s.ShipComplete;
+            r.Completion = s.Completion;
             double shipped0 = s.Shipped, earned0 = s.Earned, play0 = s.PlaySeconds;
 
             // 速さを半分にする = 時間を半分に縮めて回す (置き場の満杯・材料待ちも遊んでいるときと同じ決まりで効く)
@@ -64,9 +65,8 @@ namespace WakuseiKojocho.Core.Line
             s.PlaySeconds = play0;
 
             r.Earned = s.Earned - earned0;
-            r.Shipped = s.Shipped - shipped0;
-            r.CompletionAfter = s.Completion;
-            r.CompletedWhileAway = !completeBefore && s.ShipComplete;
+            r.Sold = s.Shipped - shipped0;
+            s.Shipped = shipped0; // 売れた分は船の完成度に数えない
             return r;
         }
 

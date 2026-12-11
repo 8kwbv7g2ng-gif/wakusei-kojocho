@@ -99,17 +99,17 @@ namespace WakuseiKojocho.UnitySide
 
         private bool AwayOpen => _awayPanel != null && _awayPanel.activeSelf;
 
-        /// <summary>知らせの本文 (留守の長さ・速さ・出荷・完成度・クレジット)。</summary>
+        /// <summary>知らせの本文 (留守の長さ・速さ・売れた数・クレジット・完成度は進まないこと)。</summary>
         internal static string AwayText(LineOfflineReport r, bool sells)
         {
             string time = LineOffline.DurationText(r.AwaySeconds);
             string capped = r.Capped
                 ? $"<color=#9BB6B4> (進むのは {LineOffline.DurationText(LineOffline.CapSeconds)}まで)</color>" : "";
-            string done = r.CompletedWhileAway ? "\n<color=#FFD36B>留守の間に船が完成した！</color>" : "";
             return $"留守にしていた時間　{time}{capped}\n" +
                    $"<color=#9BB6B4>工場は、いつもの半分の速さで動いていた</color>\n" +
-                   $"出荷　<color=#46D6C8>+{Num(Math.Floor(r.Shipped))}個</color>　船の完成度 {r.CompletionBefore * 100:0}% → <color=#46D6C8>{r.CompletionAfter * 100:0}%</color>\n" +
-                   (sells ? $"クレジット　<color=#FF8A3D>+{Num(Math.Floor(r.Earned))} Cr</color>" : "") + done;
+                   (sells ? $"売れた数　<color=#46D6C8>{Num(Math.Floor(r.Sold))}個</color>　クレジット　<color=#FF8A3D>+{Num(Math.Floor(r.Earned))} Cr</color>\n" : "") +
+                   $"途中の置き場に在庫が貯まっている\n" +
+                   $"<color=#9BB6B4>船の完成度は留守の間は進まない（いま {r.Completion * 100:0}%）</color>";
         }
     }
 }
