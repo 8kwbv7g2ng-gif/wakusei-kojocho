@@ -6,6 +6,10 @@
 //   置き直し、大きさが変わるたびに置き直す (WakuseiViewportInit の pin)
 // - URL に sizelog=1 を付けたときの、大きさとタッチの位置の記録 (WakuseiViewportInfo)
 mergeInto(LibraryManager.library, {
+  // 端末の「視差効果を減らす」(prefers-reduced-motion) が有効なら 1 (設定の「演出の動き」の初期値。Issue #60)
+  WakuseiPrefersReducedMotion: function () {
+    try { return (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 1 : 0; } catch (e) { return 0; }
+  },
   WakuseiWindowWidth: function () {
     return (window.innerWidth || document.documentElement.clientWidth || 0) | 0;
   },

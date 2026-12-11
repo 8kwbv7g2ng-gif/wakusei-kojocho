@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WakuseiKojocho.Core.Bgm;
+using Xunit;
+
+namespace WakuseiKojocho.Core.Tests
+{
+    /// <summary>
+    /// BGM (Issue #60)。曲の一覧と、Tools/bgm-proto の試作 (numpy) と同じ波形になるか。
+    /// 試作の値: ノイズを 0 にして試作のスクリプトを走らせた WAV (16bit) から、曲ごとに7か所を抜き出したもの。
+    /// </summary>
+    public class BgmTests
+    {
+        public static IEnumerable<object[]> Reference => Rows().Select(r => new object[] { r.id, r.n, r.samples });
+
+        private static IEnumerable<(string id, int n, (int, int, int)[] samples)> Rows()
+        {
+            var t = new List<(string, int, (int, int, int)[])>
+            {
+                ("01", 846720, new[] { (123, 417, 422), (121083, 10745, 9935), (242043, -9520, -9802), (363003, 6105, 6630), (483963, 8473, 9209), (604923, 3234, 3225), (725883, -4838, -4428) }),
+                ("02", 1176000, new[] { (123, 48, 35), (168123, -8285, -10276), (336123, -4510, -5190), (504123, 10154, 9943), (672123, -6601, -6443), (840123, 4702, 4366), (1008123, -507, -1897) }),
+                ("03", 756000, new[] { (123, 430, 437), (108123, 3662, 4173), (216123, -3498, -3754), (324123, -4913, -4714), (432123, 2754, 3296), (540123, 3811, 3072), (648123, -2390, -1611) }),
+                ("04", 661500, new[] { (123, 283, 280), (94623, -5010, -6090), (189123, 774, 535), (283623, -1242, -885), (378123, 4140, 4218), (472623, 3051, 2610), (567123, -3421, -3811) }),
+                ("05", 1512000, new[] { (123, 686, 689), (216123, 8231, 8468), (432123, 13696, 12443), (648123, 7301, 7433), (864123, -12870, -14222), (1080123, 1827, 1496), (1296123, 6387, 6261) }),
+                ("06", 1671157, new[] { (123, 391, 389), (238859, -2183, -2109), (477596, 3184, 3458), (716333, 2426, 2680), (955069, -4106, -4530), (1193806, 1871, 1786), (1432543, 7182, 6887) }),
+                ("07", 1470000, new[] { (123, 53, 42), (210123, -732, -669), (420123, -4721, -4406), (630123, 9931, 9612), (840123, 8031, 8059), (1050123, -739, -996), (1260123, -4332, -4178) }),
+                ("08", 1693440, new[] { (123, 101, 116), (242043, -4447, -4318), (483963, 2490, 2974), (725883, 11101, 11318), (967803, 5335, 5351), (1209723, 5667, 5971), (1451643, 2164, 2081) }),
+                ("09", 1512000, new[] { (123, -76, -61), (216123, -2910, -3059), (432123, -9868, -9478), (648123, 5210, 4893), (864123, 4542, 4050), (1080123, 1887, 1471), (1296123, 8397, 7922) }),
+                ("10", 1603636, new[] { (123, 339, 338), (229213, -5855, -5385), (458304, 867, 608), (687395, 153, 75), (916486, -623, -693), (1145577, -1958, -1669), (1374668, -2716, -2116) }),
+            };
+            return t;
+        }
+
+        [Theory]
+        [MemberData(nameof(Reference))]
+        public void WithoutNoiseTheWaveMatchesThePrototype(string id, int frames, (int, int, int)[] samples)
+        {
+            var track = BgmCatalog.Find(id);
+            var wave = BgmSynth.RenderAll(track, wrapForLoop: false, noise: false);
+            Assert.Equal(frames, wave.Length / 2);
+            foreach (var (i, l, r) in samples)
+            {
+                Assert.InRange((int)(wave[2 * i] * 32767) - l, -1, 1);
+                Assert.InRange((int)(wave[2 * i + 1] * 32767) - r, -1, 1);
+            }
+        }
+
+        [Fact]
+        public void EightSongsAreSelectableAndTitleAndEscapeAreNot()
+        {
+            Assert.Equal(new[] { "01", "02", "03", "04", "06", "07", "08", "09" }, BgmCatalog.Selectable.Select(t => t.Id));
+            Assert.Equal(BgmUse.Title, BgmCatalog.Find(BgmCatalog.TitleId).Use);
+            Assert.Equal(BgmUse.Escape, BgmCatalog.Find(BgmCatalog.EscapeId).Use);
+            Assert.False(BgmCatalog.Find(BgmCatalog.EscapeId).Loop);
+            Assert.All(BgmCatalog.All.Where(t => t.Id != BgmCatalog.EscapeId), t => Assert.True(t.Loop));
+            Assert.Equal("01 MERGELINE Main（プロメテウス）", BgmCatalog.Find("01").Label);
+        }
+
+        [Fact]
+        public void CatalogLengthIsTheRenderedLength()
+        {
+            foreach (var t in BgmCatalog.All)
+            {
+                var r = BgmSynth.Begin(t);
+                while (!r.StepFor(50)) { }
+                Assert.InRange(r.Result.Length / 2 / (double)BgmSynth.Rate - t.Seconds, -0.001, 0.001);
+                Assert.InRange(t.PreviewStart, 0, t.Seconds - 1);
+            }
+        }
+
+        [Fact]
+        public void SameSeedSameSongAndPeakIsNormalized()
+        {
+            var t = BgmCatalog.Find("04");
+            var a = BgmSynth.RenderAll(t);
+            var b = BgmSynth.RenderAll(t);
+            Assert.Equal(a, b);
+            Assert.InRange(a.Max(Math.Abs), 0.819f, 0.821f);
+        }
+
+        [Fact]
+        public void LoopSeamHasNoClick()
+        {
+            // ループする曲: 最後→最初のつなぎ目の段差が、曲の中のふつうの段差より大きくない
+            foreach (var id in new[] { "01", "06", "08" })
+            {
+                var w = BgmSynth.RenderAll(BgmCatalog.Find(id));
+                int n = w.Length / 2;
+                float seam = Math.Max(Math.Abs(w[0] - w[2 * (n - 1)]), Math.Abs(w[1] - w[2 * (n - 1) + 1]));
+                var steps = new List<float>();
+                for (int i = 1; i < n; i += 7) steps.Add(Math.Abs(w[2 * i] - w[2 * (i - 1)]));
+                steps.Sort();
+                Assert.True(seam <= steps[(int)(steps.Count * 0.999)], $"{id}: つなぎ目 {seam}");
+            }
+        }
+
+        [Fact]
+        public void UnknownOrUnselectableSelectionFallsBackToDefault()
+        {
+            Assert.Equal("08", BgmCatalog.SanitizeSelection("08"));
+            Assert.Equal(BgmCatalog.DefaultId, BgmCatalog.SanitizeSelection("05"));
+            Assert.Equal(BgmCatalog.DefaultId, BgmCatalog.SanitizeSelection("10"));
+            Assert.Equal(BgmCatalog.DefaultId, BgmCatalog.SanitizeSelection(null));
+            Assert.Equal(BgmCatalog.DefaultId, BgmCatalog.SanitizeSelection("99"));
+        }
+
+        [Fact]
+        public void ClockText()
+        {
+            Assert.Equal("0:00", BgmCatalog.Clock(0));
+            Assert.Equal("0:12", BgmCatalog.Clock(12.9));
+            Assert.Equal("1:05", BgmCatalog.Clock(65));
+            Assert.Equal("0:19", BgmCatalog.Find("01").LengthText);
+        }
+    }
+}
