@@ -682,10 +682,17 @@ async function core2Check(page, view, out) {
   out.layout['core2-settings-video'] = measureLayout(await full(page), rect);
   const st = await probeState(page);
   r.settings = { open: !!st.settings, cat: st.settingsCat, bgm: st.bgm, bgmPlaying: st.bgmPlaying, preview: st.bgmPreview, numbers: st.numbers, motion: st.motion };
-  await cmd(page, 'settings:numbers:man;settings:cat:system;settings:confirm:title;settings:yes', 6);
-  await frames(page, 20);
-  await shot(page, view, 'core2-to-title');
-  r.settings.afterTitle = { core2: !!(await page.evaluate(() => window.__wkProbe && window.__wkProbe.core2)) };
+  await cmd(page, 'settings:numbers:man;settings:cat:system;settings:confirm:title', 4);
+  // 「タイトルへ戻る」は新核の画面を消すので、命令が受け取られるのだけ待つ (フレームの数は数えない)
+  try {
+    await page.evaluate(() => { window.__wkProbeCmd = 'settings:yes'; });
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+    await sleep(4000);
+    await shot(page, view, 'core2-to-title');
+    r.settings.afterTitle = { ok: true };
+  } catch (e) {
+    r.settings.afterTitle = { ok: false, why: String(e).slice(0, 200) };
+  }
   // 惑星1〜3 の工場 (列と段が表から決まる。テンペストとヴォルカンは6列・8工程) の画面と、出荷の「買う」のタップ
   r.planets = [];
   for (const planet of [1, 2, 3]) {
