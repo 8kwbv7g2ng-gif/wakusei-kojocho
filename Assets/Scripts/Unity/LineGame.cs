@@ -46,7 +46,10 @@ namespace WakuseiKojocho.UnitySide
         private string _message = "";
         private float _messageUntil;
 
-        private Transform _root;
+        private Transform _root;          // 画面の部品を載せる場所 (ノッチなどで隠れない範囲。Issue #71)
+        private Transform _canvasRoot;    // 画面全体 (背景はここ)
+        private RectTransform _safe;
+        private float _safeCheckAt;
         private GameObject _treePanel, _completePanel;
         private TextMeshProUGUI _completeText;
 
@@ -125,6 +128,18 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
+        /// <summary>隠れない範囲に画面の部品を合わせる (0.5秒ごとに見直す。変わっていなければ何もしない)。</summary>
+        private void ApplySafeArea()
+        {
+            _safeCheckAt = Time.unscaledTime + 0.5f;
+            if (_safe == null) return;
+            SafeArea.Anchors(out var min, out var max);
+            if (_safe.anchorMin == min && _safe.anchorMax == max) return;
+            _safe.anchorMin = min;
+            _safe.anchorMax = max;
+            _safe.offsetMin = _safe.offsetMax = Vector2.zero;
+        }
+
         private void OnApplicationPause(bool paused) { if (paused) Save(); }
         private void OnApplicationFocus(bool focused) { if (!focused) Save(); }
 
@@ -132,6 +147,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void Update()
         {
+            if (_safe != null && Time.unscaledTime >= _safeCheckAt) ApplySafeArea(); // 回転・バーの出入りで変わる
             UpdateProbe();
             if (_s == null) return;
             // 裏に回っていた間 (ブラウザが止めたフレーム) は、留守と同じ進め方で埋める (LineGame.Away.cs)

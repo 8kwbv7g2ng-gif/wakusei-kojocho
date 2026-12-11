@@ -680,7 +680,8 @@ namespace WakuseiKojocho.UnitySide
 #endif
             }
             if (boot == null) { Say("タイトル画面が見つからなかった"); return; }
-            if (_root != null) Destroy(_root.gameObject);
+            if (_canvasRoot != null) Destroy(_canvasRoot.gameObject);
+            else if (_root != null) Destroy(_root.gameObject);
             _s = null;
             enabled = false;
             boot.ResumeFromLineGame();

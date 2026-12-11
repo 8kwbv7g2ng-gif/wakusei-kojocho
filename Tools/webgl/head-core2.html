@@ -1,0 +1,11 @@
+<script>
+// ?core=2 (新核) だけ、ページを画面の端まで広げる (viewport-fit=cover。iPhone のノッチ・ホームバーの横も使う。Issue #71)。
+// ボタンや文字はゲームの中で env(safe-area-inset-*) の内側に収める (SafeArea.cs)。旧版 (?core=1・URL なし) は今のまま
+(function () {
+  if (!/[?&]core=2(&|#|$)/.test(location.search || '')) return;
+  var m = document.querySelector('meta[name="viewport"]');
+  if (!m) { m = document.createElement('meta'); m.name = 'viewport'; m.content = 'width=device-width, initial-scale=1.0'; document.head.appendChild(m); }
+  if (String(m.content).indexOf('viewport-fit') < 0) m.content = m.content + ', viewport-fit=cover';
+  document.documentElement.style.background = '#000';
+})();
+</script>
