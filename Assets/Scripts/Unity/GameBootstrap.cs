@@ -62,9 +62,9 @@ namespace WakuseiKojocho.UnitySide
 
         private void Awake()
         {
-            // 新核の縦切り (試作): URL に ?core=2 のときだけ、旧核の代わりに縦切りの画面を出す (LineEntry)。
-            // 旧核のセーブ・プロフィールには触らない (縦切りは別のファイルに保存する)
-            if (LineEntry.Requested)
+            // 新核 (?core=2) はタイトルから始め、「はじめから」「続きから」で新核の画面へ入る (Issue #68。EnterLineGame)。
+            // 確かめ用の見本 (core2demo=1) だけは、タイトルを通らずに新核の画面を出す (プローブの撮影用)
+            if (LineEntry.Requested && LineEntry.Demo)
             {
                 LineGame.Attach(gameObject);
                 enabled = false;
@@ -84,8 +84,22 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
+        /// 新核 (?core=2) のタイトルで「はじめから」「続きから」(Issue #68)。newGame なら新核のセーブを消してから始める。
+        /// 新核は旧核のスロットとは別のファイル1つに保存する。旧核のセーブ・プロフィールには触らない。
+        /// </summary>
+        public void EnterLineGame(bool newGame)
+        {
+            if (!LineEntry.Requested || !enabled) return;
+            if (State != null) SaveNow();
+            ShowTitle();
+            if (newGame) LineGame.DeleteSave();
+            enabled = false;
+            LineGame.Attach(gameObject);
+        }
+
+        /// <summary>
         /// 新核の画面 (?core=2) の設定から「タイトルへ戻る」(Issue #60)。新核の画面は自分で保存して片付けてから呼ぶ。
-        /// ここで旧核の側を始め、止めてあった GameUI (タイトル画面) を動かす。新核にはまだ専用のタイトルが無いので、いまのタイトル画面を使う。
+        /// ここでタイトルの側を始め直し、止めてあった GameUI (タイトル画面) を動かす。?core=2 のタイトルからは、また新核へ入る。
         /// </summary>
         public void ResumeFromLineGame()
         {

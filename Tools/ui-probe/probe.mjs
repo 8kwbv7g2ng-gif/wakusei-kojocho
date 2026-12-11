@@ -725,46 +725,60 @@ async function core2RealStart(browser, view, out, quiet = false) {
   page.on('pageerror', (e) => errs.push((String(e) + ' | ' + String(e.stack || '')).slice(0, 1500)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 1500)); });
   const res = { opens: [] };
+  // 画面が入れ替わると窓口 (__wkProbe) の数え直しが起きるので、命令は受け取られるのだけ待ち、あとは状態で待つ
+  const send = async (c) => {
+    await page.evaluate((x) => { window.__wkProbeCmd = x; }, c);
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+  };
+  const until = (fn, ms = 60000) => page.waitForFunction(fn, null, { timeout: ms, polling: 200 }).then(() => true, () => false);
+  const onTitle = () => until(() => window.__wkProbe && window.__wkProbe.onTitle && !window.__wkProbe.core2, quiet ? 60000 : 120000);
+  const inCore2 = () => until(() => window.__wkProbe && window.__wkProbe.core2, 30000);
+  const hasSave = () => page.evaluate(() => !!(window.__wkProbe && window.__wkProbe.titleHasSave)).catch(() => null);
   try {
     for (let i = 0; i < 2; i++) {
+      // ?core=2 は新しいタイトルから始まり、「続きから」(セーブが無ければ「はじめから」) で新核へ入る (Issue #68)
       if (i === 0) await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
       else await page.reload({ waitUntil: 'load', timeout: 180000 });
-      let ok = true;
-      try { await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: quiet ? 60000 : 120000, polling: 200 }); }
-      catch { ok = false; }
-      if (ok) { await frames(page, 20); await sleep(20000); } // 曲の波形づくりが終わるまで
+      const o = { title: await onTitle(), hasSave: null, core2: false };
+      if (o.title) {
+        await send('title:skip');
+        await frames(page, 3);
+        o.hasSave = await hasSave();
+        if (!quiet) await shot(page, view, 'core2-title-' + (i + 1));
+        await send('core2:continue');
+        o.core2 = await inCore2();
+      }
+      if (o.core2) { await frames(page, 20); await sleep(20000); } // 曲の波形づくりが終わるまで
       if (!quiet) await shot(page, view, 'core2-real-' + (i + 1));
-      res.opens.push({ ok, errors: errs.length, frame: await page.evaluate(() => window.__wkProbe ? window.__wkProbe.frame : -1).catch(() => -2) });
+      if (o.core2 && i === 0) {
+        // 設定 →「タイトルへ戻る」→ タイトル (セーブありの並び) →「続きから」でまた新核へ
+        await send('settings:open;settings:cat:system;settings:confirm:title');
+        await frames(page, 4);
+        await send('settings:yes');
+        o.backTitle = await onTitle();
+        if (o.backTitle) {
+          await frames(page, 3);
+          o.backHasSave = await hasSave();
+          await send('core2:continue');
+          o.backCore2 = await inCore2();
+        }
+      }
+      o.errors = errs.length;
+      o.frame = await page.evaluate(() => window.__wkProbe ? window.__wkProbe.frame : -1).catch(() => -2);
+      res.opens.push(o);
     }
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }
   res.errors = errs.slice(0, 6);
   out.core2Real = res;
+  log('CORE2REAL ' + JSON.stringify(res).slice(0, 1500));
   await context.close();
 }
 
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
-  // Safari は JS のスタックが小さい。スタックを小さくした Chromium でも開いて、深い呼び出しで止まらないか (Issue #68)
-  if (view.name.startsWith('pc')) {
-    // 関数名の対応表 (BuildWebGL の debugSymbolMode External) から、実機のエラーに出た番号の名前を引く (Issue #68)
-    try {
-      const zlib = await import('node:zlib');
-      const res = await fetch(new URL('Build/WebGL.symbols.json.gz', BASE));
-      if (!res.ok) out.symbols = { status: res.status };
-      else {
-        let buf = Buffer.from(await res.arrayBuffer());
-        try { buf = zlib.gunzipSync(buf); } catch { /* 展開済みで届いた */ }
-        const j = JSON.parse(buf.toString('utf8'));
-        const map = j.symbols || j;
-        out.symbols = { count: Object.keys(map).length };
-        for (const id of [501, 743, 18143]) out.symbols[id] = map[id] ?? null;
-      }
-    } catch (e) { out.symbols = { failure: String(e).slice(0, 200) }; }
-    log('SYMBOLS ' + JSON.stringify(out.symbols));
-  }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {

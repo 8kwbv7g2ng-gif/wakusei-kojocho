@@ -169,8 +169,9 @@ namespace WakuseiKojocho.UnitySide
 
         private void Awake()
         {
-            // 新核の縦切り (?core=2) では旧核の画面を作らない (Start・Update も呼ばれない)。画面は LineGame が出す
-            if (LineEntry.Requested)
+            // 新核の見本 (?core=2&core2demo=1) では旧核の画面を作らない (Start・Update も呼ばれない)。画面は LineGame が出す。
+            // ?core=2 だけなら、タイトルはこの画面で出し、「はじめから」「続きから」で LineGame へ渡す (Issue #68)
+            if (LineEntry.Requested && LineEntry.Demo)
             {
                 enabled = false;
                 return;
@@ -190,7 +191,35 @@ namespace WakuseiKojocho.UnitySide
             if (enabled) return;
             if (bootstrap == null) bootstrap = boot != null ? boot : FindBootstrap();
             EnsureFontAsset();
+            if (_titleRoot != null) // タイトルから新核へ入っていた: 隠した画面を戻し、次のフレームでタイトルを出し直す
+            {
+                ShowOwnCanvas(true);
+                _shownSession = ScreenNone;
+            }
             enabled = true;
+        }
+
+        /// <summary>
+        /// ?core=2 のタイトルから新核の画面へ (Issue #68)。この画面 (タイトル・本編・縦画面の覆い) を隠して止め、
+        /// GameBootstrap に新核を始めてもらう。戻るときは ResumeAfterLineGame。
+        /// </summary>
+        private void EnterLineGameFromTitle(bool newGame)
+        {
+            if (bootstrap == null) return;
+            CloseSlotPanel();
+            CloseSharedPanels();
+            if (_titleRoot != null) _titleRoot.SetActive(false);
+            if (_gameRoot != null) _gameRoot.SetActive(false);
+            ShowOwnCanvas(false);
+            enabled = false;
+            bootstrap.EnterLineGame(newGame);
+        }
+
+        /// <summary>この画面の Canvas を出す・隠す (新核の画面と重ねない)。縦画面の覆いは新核の画面が自分で持たないので、出すときだけ戻す。</summary>
+        private void ShowOwnCanvas(bool show)
+        {
+            if (_canvas != null) _canvas.enabled = show;
+            if (!show && _portraitLock != null) _portraitLock.SetActive(false);
         }
 
         private static GameBootstrap FindBootstrap()

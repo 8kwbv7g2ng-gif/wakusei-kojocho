@@ -73,6 +73,20 @@ namespace WakuseiKojocho.UnitySide
 
         private static SafeJsonFile SaveFile() => new SafeJsonFile(Application.persistentDataPath, SaveName);
 
+        /// <summary>新核のセーブがあるか (タイトルの「続きから」を押せるか。Issue #68)。</summary>
+        public static bool HasSave()
+        {
+            try { return SaveFile().AnyExists; }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>新核のセーブを消す (タイトルの「はじめから」。Issue #68)。</summary>
+        public static void DeleteSave()
+        {
+            try { SaveFile().DeleteAll(); }
+            catch (Exception e) { Debug.LogWarning("新核のセーブを消せなかった: " + e.Message); }
+        }
+
         private static LineState Load()
         {
             try
