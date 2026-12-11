@@ -46,6 +46,23 @@ namespace WakuseiKojocho.UnitySide
                 File.Delete(MainPath);
             }
             File.Move(TempPath, MainPath);
+            SyncToStorage();
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] private static extern void WakuseiSyncFiles();
+#endif
+
+        /// <summary>
+        /// WebGL: 書いたファイルをすぐに IndexedDB へ書き出す (SaveSync.jslib)。ほかの環境では何もしない。
+        /// 書き出しは裏で進む (終わるのを待たない)。
+        /// </summary>
+        public static void SyncToStorage()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try { WakuseiSyncFiles(); }
+            catch (Exception e) { Debug.LogWarning("WakuseiSyncFiles: " + e.Message); }
+#endif
         }
 
         /// <summary>
