@@ -60,9 +60,11 @@ namespace WakuseiKojocho.UnitySide
             _demo = LineEntry.Demo;
             _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load();
             _font = GameUI.LoadRuntimeFont();
+            _ = MotionPrefs.Numbers; // 設定の「数値の表記」を読み込む (最初の表示から効かせる)
             // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
             GameUI.InitViewportWatch(false);
             _audio = GameAudio.Attach(gameObject);
+            if (_audio != null) _audio.SetScene(GameAudio.BgmScene.Game); // 設定で選んだ曲 (Issue #60)
             BuildChainScreen();
             Refresh();
             ApplyAbsenceAtStart(); // 前の保存から今までの留守を進める (段3。LineGame.Away.cs)
@@ -131,6 +133,7 @@ namespace WakuseiKojocho.UnitySide
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0) { _refreshTimer = RefreshSeconds; Refresh(); }
             AnimateChain();
+            UpdateSettings(); // 設定が開いていれば試聴の進みとイコライザー (LineGame.Settings.cs)
         }
 
         // ================= 操作 =================
@@ -149,7 +152,7 @@ namespace WakuseiKojocho.UnitySide
                 Sound(Sfx.Fail);
                 Say(!LineShop.HasFreeSlot(_s, id)
                     ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ Lv の2台をマージすると枠が空く"
-                    : $"お金が足りない (あと {NumFormat.Jp(LineShop.Price(_s, id) - _s.Credits)} Cr)");
+                    : $"お金が足りない (あと {Num(LineShop.Price(_s, id) - _s.Credits)} Cr)");
             }
             Refresh();
         }
@@ -188,7 +191,7 @@ namespace WakuseiKojocho.UnitySide
                 var st = LineTree.StateOf(_s, n);
                 Say(st == LineTreeNodeState.Locked ? LineTree.MissingRequirementsText(_s, n)
                     : st == LineTreeNodeState.Maxed ? "これ以上は上げられない"
-                    : $"お金が足りない (あと {NumFormat.Jp(LineTree.NextCost(_s, n) - _s.Credits)} Cr)");
+                    : $"お金が足りない (あと {Num(LineTree.NextCost(_s, n) - _s.Credits)} Cr)");
             }
             Refresh();
         }
@@ -371,6 +374,9 @@ namespace WakuseiKojocho.UnitySide
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
                 case "clearsel": ClearSelectionQuiet(); break;
+                // 設定 (Issue #60): settings:open / settings:close / settings:cat:sound|system|video / settings:preview:<曲> /
+                // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
+                case "settings": RunSettingsProbe(p); break;
             }
             Refresh();
         }
@@ -402,6 +408,15 @@ namespace WakuseiKojocho.UnitySide
             sb.Append('}');
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
             sb.Append(",\"away\":").Append(AwayOpen ? "true" : "false");
+            sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
+            sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
+            sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");
+            sb.Append(",\"bgm\":\"").Append(_audio != null ? _audio.SelectedBgm : "").Append('"');
+            sb.Append(",\"bgmPlaying\":\"").Append(_audio != null ? _audio.PlayingBgm ?? "" : "").Append('"');
+            sb.Append(",\"bgmPreview\":\"").Append(_audio != null ? _audio.PreviewBgm ?? "" : "").Append('"');
+            sb.Append(",\"bgmPreviewSec\":").Append(F(_audio != null ? _audio.PreviewElapsed : 0));
+            sb.Append(",\"numbers\":\"").Append(LineNumbers.Current.ToString()).Append('"');
+            sb.Append(",\"motion\":\"").Append(MotionPrefs.Motion.ToString()).Append('"');
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");

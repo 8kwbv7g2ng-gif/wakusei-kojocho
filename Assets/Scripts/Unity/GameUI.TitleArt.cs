@@ -486,7 +486,7 @@ namespace WakuseiKojocho.UnitySide
             float t = now - _titleShownAt;
             foreach (var r in _titleReveals) ApplyReveal(r, t);
 
-            bool fx = FxOn;
+            bool fx = FxOn && !MotionPrefs.Reduced; // 設定の「演出の動き：控えめ」(Issue #60) でも止める
             // ロゴの文字が時々光る (6 秒ごと、1文字ずつずれて)
             for (int i = 0; i < _logoShines.Count; i++)
             {

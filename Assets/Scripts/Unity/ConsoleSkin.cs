@@ -200,7 +200,7 @@ namespace WakuseiKojocho.UnitySide
             return s;
         }
 
-        private static Sprite Make(Color32[] px, int w, int h, Vector4 border, FilterMode filter,
+        internal static Sprite Make(Color32[] px, int w, int h, Vector4 border, FilterMode filter,
             TextureWrapMode wrap = TextureWrapMode.Clamp)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = filter, wrapMode = wrap };
