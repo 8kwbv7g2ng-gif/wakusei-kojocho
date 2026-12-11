@@ -714,7 +714,11 @@ async function runMain(browser, view, errors, out, t0) {
     await boot(page, view);
     out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
     await frames(page, 3);
-    if (PARTS.has('screens')) await shot(page, view, 'title');
+    if (PARTS.has('screens')) {
+      await shot(page, view, 'title-intro'); // 登場の演出の途中
+      await cmd(page, 'title:skip', 3);
+      await shot(page, view, 'title');
+    }
 
     // はじめから → 惑星の名前を聞く
     await cmd(page, 'newgame:1', 5);
