@@ -14,8 +14,14 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineEscape
     {
-        /// <summary>開拓データの基本の量。惑星 n (0 始まり) から脱出すると Base × (n+1)。</summary>
-        public const double FrontierBase = 10;
+        // ---- 開拓データの量 (Issue #76 のコメント。試算は Tools/line_sim.py --escape) ----
+        // 基本 = PerSqrt × √(船の必要数) × (1 + PlanetStep × 惑星番号)。惑星0 (必要数 300) で 312。
+        // 100% を超えて出荷した分: 基本 × OverStep × log2(出荷数 ÷ 必要数) を足す (上限は基本の OverCap 倍)。
+        // 完成のあと出荷は速く増える (惑星0 で +5分に 2倍、+20分に 9倍) ので、倍々で少しずつ増える形にして上限を付けた。
+        public const double PerSqrt = 18;
+        public const double PlanetStep = 0.25;
+        public const double OverStep = 0.25;
+        public const double OverCap = 0.5;
 
         /// <summary>確認の画面に並べる「引き継ぐもの」。</summary>
         public static readonly IReadOnlyList<string> Kept = new[]
@@ -32,8 +38,19 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>脱出できるか (船が完成している)。</summary>
         public static bool CanEscape(LineState s) => s != null && s.ShipComplete;
 
-        /// <summary>いまの惑星から脱出したときにもらえる開拓データ。</summary>
-        public static double Reward(LineState s) => s == null ? 0 : FrontierBase * (Math.Max(0, s.Planet) + 1);
+        /// <summary>100% ちょうどで脱出したときの開拓データ (惑星と船の必要数で決まる)。</summary>
+        public static double BaseReward(LineState s)
+            => s == null ? 0 : PerSqrt * Math.Sqrt(Math.Max(1, s.Layout.ShipRequirement)) * (1 + PlanetStep * Math.Max(0, s.Planet));
+
+        /// <summary>100% を超えて出荷した分の割増し (0..OverCap)。</summary>
+        public static double OverBonus(LineState s)
+        {
+            if (s == null || s.Layout.ShipRequirement <= 0 || s.Shipped <= s.Layout.ShipRequirement) return 0;
+            return Math.Min(OverCap, OverStep * Math.Log(s.Shipped / s.Layout.ShipRequirement, 2));
+        }
+
+        /// <summary>いまの惑星から脱出したときにもらえる開拓データ (整数)。</summary>
+        public static double Reward(LineState s) => s == null ? 0 : Math.Round(BaseReward(s) * (1 + OverBonus(s)));
 
         /// <summary>
         /// 脱出した後の状態 (次の惑星の新しいゲーム + 引き継ぐもの)。脱出できないときは null。

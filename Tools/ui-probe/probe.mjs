@@ -838,15 +838,15 @@ async function core2EscapeCheck(browser, view, out) {
     return p && p.core2 ? { planet: p.planet, frontier: p.frontier, escapes: p.escapes, escape: p.escape, canEscape: p.canEscape,
       credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying } : null;
   });
-  const enter = async () => {
+  const enter = async (c) => {
     if (!await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000)) return false;
     await send('title:skip');
-    await send('core2:continue');
+    await send(c);
     return until(() => window.__wkProbe && window.__wkProbe.core2, null, 30000);
   };
   try {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
-    res.entered = await enter();
+    res.entered = await enter('core2:new:1');
     await send('tut:skip;complete;closecomplete');
     res.canEscape = await until(() => window.__wkProbe && window.__wkProbe.canEscape);
     await frames(page, 5);
@@ -869,7 +869,7 @@ async function core2EscapeCheck(browser, view, out) {
     res.afterLand = await st();
     await shot(page, view, 'core2-escape-planet1');
     await page.reload({ waitUntil: 'load', timeout: 180000 });
-    res.reEntered = await enter();
+    res.reEntered = await enter('core2:continue');
     await frames(page, 10);
     res.afterReload = await st();
   } catch (e) {

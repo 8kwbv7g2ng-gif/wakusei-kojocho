@@ -464,6 +464,34 @@ def parity_scenarios():
     return dict(scenarios=out)
 
 
+# ---- 脱出の開拓データ (C# の LineEscape と同じ式。Issue #76) ----
+ESC_PER_SQRT, ESC_PLANET_STEP, ESC_OVER_STEP, ESC_OVER_CAP = 18.0, 0.25, 0.25, 0.5
+
+
+def frontier_reward(need, shipped, planet):
+    base = ESC_PER_SQRT * math.sqrt(max(1.0, need)) * (1 + ESC_PLANET_STEP * max(0, planet))
+    over = 0.0 if shipped <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(shipped / need))
+    return float(round(base * (1 + over)))
+
+
+def escape_report(think=10.0, extras=(0, 5, 10, 20)):
+    """惑星0〜3 を賢いプレイヤーで完成させ、そのまま extras 分遊び続けたときの出荷数と開拓データ。"""
+    print("惑星  完成まで  " + "  ".join(f"+{e}分(出荷・開拓データ)" for e in extras))
+    for planet, (lay, _) in enumerate(PLANETS):
+        r = play(True, think, layout=lay, planet=planet, smart=True)
+        s, t, nxt = r["s"], r["t"], r["t"]
+        need, cells = s.lay["need"], []
+        for e in extras:
+            while t < r["t"] + e * 60:
+                tick(s, 1.0)
+                t += 1.0
+                if t >= nxt:
+                    nxt = t + think
+                    player_step_smart(s, True)
+            cells.append(f"{s.shipped:6.0f} {frontier_reward(need, s.shipped, planet):6.0f}")
+        print(f"{planet}     {r['t'] / 60:5.1f}分  " + "      ".join(cells))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--think", type=float, default=10.0)
@@ -472,11 +500,15 @@ def main():
     ap.add_argument("--layout", default="iron", choices=sorted(LAYOUTS), help="工場の表 (iron / glacia / volcan / tempest = 惑星0〜3、sample = 見本)")
     ap.add_argument("--planet", type=int, default=None, help="惑星番号 (台数の上限 = 3 + 惑星番号)。省くと工場の表の惑星")
     ap.add_argument("--smart", action="store_true", help="値段の割に一番速くなる手を選ぶプレイヤー (目標時間はこちらで合わせた)")
+    ap.add_argument("--escape", action="store_true", help="脱出の開拓データ: 惑星0〜3 を完成させ、そのまま遊び続けたときの量 (Issue #76)")
     ap.add_argument("--all", action="store_true", help="惑星0〜3 をまとめて試算 (目標時間との比較)")
     a = ap.parse_args()
     if a.parity:
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
         print()
+        return
+    if a.escape:
+        escape_report(a.think)
         return
     if a.all:
         print("惑星  工場       目標   ツリーあり(賢い)  ツリーなし(賢い)  ツリーあり(貪欲)")
