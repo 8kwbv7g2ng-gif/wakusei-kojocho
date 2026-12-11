@@ -711,8 +711,42 @@ async function core2Check(page, view, out) {
   out.core2 = r;
 }
 
+/**
+ * 見本ではない起動 (Issue #68): ?core=2 だけで開き (セーブを作る)、開き直して (セーブを読む・留守を進める) エラーが出ないか。
+ * 端末の「視差効果を減らす」も ON にして開く (実機の iPhone と同じ形)。
+ */
+async function core2RealStart(browser, view, out) {
+  const errs = [];
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
+    isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua, reducedMotion: 'reduce',
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errs.push(String(e).slice(0, 300)));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+  const res = { opens: [] };
+  try {
+    for (let i = 0; i < 2; i++) {
+      if (i === 0) await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+      else await page.reload({ waitUntil: 'load', timeout: 180000 });
+      let ok = true;
+      try { await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 120000, polling: 200 }); }
+      catch { ok = false; }
+      if (ok) await frames(page, 20);
+      await shot(page, view, 'core2-real-' + (i + 1));
+      res.opens.push({ ok, errors: errs.length });
+    }
+  } catch (e) {
+    res.failure = String(e).slice(0, 300);
+  }
+  res.errors = errs.slice(0, 10);
+  out.core2Real = res;
+  await context.close();
+}
+
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
+  try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
