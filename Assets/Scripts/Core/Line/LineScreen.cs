@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+
+namespace WakuseiKojocho.Core.Line
+{
+    /// <summary>工程チェーン画面での工程1つの見え方 (Issue #52 の状態札)。</summary>
+    public enum LineFlowState
+    {
+        /// <summary>稼働中 (ティール)。</summary>
+        Running,
+        /// <summary>律速 (オレンジ)。いちばん遅く、直す場所。</summary>
+        Bottleneck,
+        /// <summary>▼ 減速中 (淡い赤)。後ろの置き場が満杯で止まりがち (律速より前で山積みになっている)。</summary>
+        Slowed,
+        /// <summary>材料待ち (灰)。前から材料が来ないので、能力を出し切れていない (律速より後ろ)。</summary>
+        Waiting,
+    }
+
+    /// <summary>マージの前と後の見比べ (マージ確認パネル用)。</summary>
+    public sealed class LineMergePreview
+    {
+        public string Stage;
+        public int FromTier, ToTier;
+        /// <summary>その工程の能力 (1分あたりの個数) の前と後。</summary>
+        public double StageBefore, StageAfter;
+        /// <summary>ライン全体の速さ (出荷品/分) の前と後。</summary>
+        public double LineBefore, LineAfter;
+        /// <summary>改善率 (ライン全体が何倍になるか − 1)。</summary>
+        public double Gain => LineBefore > 1e-9 ? LineAfter / LineBefore - 1 : 0;
+        /// <summary>マージした後に、いちばん遅くなる工程。</summary>
+        public string NextBottleneck;
+        public double NextBottleneckPerMin;
+        /// <summary>マージした後の、完成までの見込み (秒)。出荷が止まると見込めない (−1)。</summary>
+        public double EtaAfterSeconds;
+    }
+
+    /// <summary>
+    /// 工程チェーン画面 (Issue #52) に出す数字の決め方。画面 (Unity) は並べるだけにし、式はここに置いてテストする。
+    /// </summary>
+    public static class LineScreen
+    {
+        /// <summary>律速を直したときの伸び (改善率) がこれより小さければ「詰まりなし」と見せる。</summary>
+        public const double JamThreshold = 0.10;
+
+        /// <summary>
+        /// 工程の設備の種類 (アイコンと名前)。掘る工程は採掘機、出荷は出荷ポート、原料から作る工程は精錬炉、
+        /// 2種類以上の材料を合わせる工程は組立機、それ以外 (1種類の素材を加工する) は加工機。
+        /// </summary>
+        public static FacilityKind Machine(LineStageDef def)
+        {
+            if (def.IsShip) return FacilityKind.Port;
+            if (def.IsRaw) return FacilityKind.Miner;
+            bool fromRaw = false;
+            foreach (var (item, _) in def.Inputs)
+                if (Enum.TryParse(item, out ResourceId id) && ResourceCatalog.All.TryGetValue(id, out var r) && r.Tier == ResourceTier.Raw)
+                    fromRaw = true;
+            if (fromRaw) return FacilityKind.Smelter;
+            return def.Inputs.Count >= 2 ? FacilityKind.Assembler : FacilityKind.Processor;
+        }
+
+        public static string MachineName(FacilityKind k) => k switch
+        {
+            FacilityKind.Miner => "採掘機",
+            FacilityKind.Smelter => "精錬炉",
+            FacilityKind.Processor => "加工機",
+            FacilityKind.Assembler => "組立機",
+            FacilityKind.Port => "出荷ポート",
+            _ => "設備",
+        };
+
+        /// <summary>この工程の詰まり具合を、律速の改善率と合わせて見せるか (改善率が小さければ「詰まりなし」)。</summary>
+        public static bool HasJam(LineReport r)
+        {
+            foreach (var sr in r.Stages)
+                if (sr.IsBottleneck) return sr.GainIfFixed - 1 >= JamThreshold;
+            return false;
+        }
+
+        /// <summary>工程の状態札。律速は改善率が小さいとき (詰まりなし) は稼働中と見せる。</summary>
+        public static LineFlowState FlowState(LineReport r, LineStageReport sr)
+        {
+            bool jam = HasJam(r);
+            if (sr.IsBottleneck && jam) return LineFlowState.Bottleneck;
+            if (sr.Blocked > 0.5) return LineFlowState.Slowed;
+            if (sr.Starved > 0.5) return LineFlowState.Waiting;
+            return LineFlowState.Running;
+        }
+
+        /// <summary>
+        /// ライン効率 (0..1)。工程どうしの釣り合い: いちばん遅い工程の速さ ÷ 全工程の速さの平均 (出荷品に換算)。
+        /// 全工程が同じ速さなら 100%。1か所だけ遅いほど下がる。
+        /// </summary>
+        public static double Efficiency(LineReport r)
+        {
+            if (r.Stages.Count == 0) return 0;
+            double sum = 0, min = double.MaxValue;
+            foreach (var sr in r.Stages)
+            {
+                sum += sr.ProductsPerMin;
+                min = Math.Min(min, sr.ProductsPerMin);
+            }
+            double avg = sum / r.Stages.Count;
+            return avg > 1e-9 ? Math.Min(1, min / avg) : 0;
+        }
+
+        /// <summary>選んだ2台 (同じ工程・同じ段位) をマージしたらどうなるか。マージできなければ null。状態は変えない。</summary>
+        public static LineMergePreview PreviewMerge(LineState s, string stage, int tier)
+        {
+            if (!LineShop.CanMerge(s, stage, tier)) return null;
+            var def = s.Layout.Get(stage);
+            var after = s.Clone();
+            LineShop.TryMerge(after, stage, tier);
+            var nb = LineAnalysis.Bottleneck(after);
+            var p = new LineMergePreview
+            {
+                Stage = stage, FromTier = tier, ToTier = tier + 1,
+                StageBefore = LineSim.Capacity(s, stage) * 60 * def.OutputCount,
+                StageAfter = LineSim.Capacity(after, stage) * 60 * def.OutputCount,
+                LineBefore = LineSim.LineProductsPerSecond(s) * 60,
+                LineAfter = LineSim.LineProductsPerSecond(after) * 60,
+                NextBottleneck = nb,
+                NextBottleneckPerMin = LineSim.ProductsPerSecond(after, nb) * 60,
+            };
+            double left = Math.Max(0, s.Layout.ShipRequirement - s.Shipped);
+            p.EtaAfterSeconds = left <= 0 ? 0 : p.LineAfter > 1e-9 ? left / (p.LineAfter / 60) : -1;
+            return p;
+        }
+
+        /// <summary>この工程に段位1を1台足したときの、ライン全体の速さ (出荷品/分)。値段・空きは見ない。</summary>
+        public static double LineAfterBuy(LineState s, string stage)
+        {
+            var after = s.Clone();
+            if (after.Units.TryGetValue(stage ?? "", out var u)) u.Add(1);
+            return LineSim.LineProductsPerSecond(after) * 60;
+        }
+
+        /// <summary>この工程でマージできる2台の段位 (いちばん低い組)。無ければ 0。</summary>
+        public static int SuggestMergeTier(LineState s, string stage) => LineShop.LowestMergeableTier(s, stage);
+
+        /// <summary>見込み時間の文字 (「約 2時間14分」「約 9分」)。見込めなければ「出荷が止まっている」。</summary>
+        public static string EtaText(double seconds)
+        {
+            if (seconds < 0) return "出荷が止まっている";
+            if (seconds <= 0) return "完成";
+            int min = (int)Math.Ceiling(seconds / 60);
+            return min >= 60 ? $"約 {min / 60}時間{min % 60}分" : $"約 {min}分";
+        }
+
+        /// <summary>段位 tier の設備1台が1分に作る数 (個数で数える。ツリーの増速込み)。タイルの「24/分」。</summary>
+        /// <summary>まとめて出る工程か (1回で何個も出て、1回に 20 秒以上かかる。例: 充電は60秒で4個)。画面で進み具合のゲージを出す。</summary>
+        public static bool IsBatchStage(LineStageDef def)
+            => def != null && def.OutputCount > 1 && def.BaseRate > 0 && 1.0 / def.BaseRate >= 20.0;
+
+        /// <summary>段位 tier の設備1台が1回 (まとめて OutputCount 個) にかかる秒数 (ツリーの増速込み)。</summary>
+        public static double CycleSeconds(LineState s, string stage, int tier)
+        {
+            var def = s.Layout.Get(stage);
+            if (def == null || def.BaseRate <= 0) return double.PositiveInfinity;
+            double r = def.BaseRate * LineDefs.TierMultiplier(tier, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage);
+            return r > 0 ? 1.0 / r : double.PositiveInfinity;
+        }
+
+        /// <summary>工程がいま能力の何割で回っているか 0..1 (材料待ち・置き場が満杯の分だけ下がる)。</summary>
+        public static double Utilization(LineState s, string stage)
+        {
+            double cap = LineSim.Capacity(s, stage);
+            if (cap <= 1e-12 || !s.Status.TryGetValue(stage, out var st)) return 0;
+            return Math.Max(0, Math.Min(1, st.Flow / cap));
+        }
+
+        public static double UnitPerMin(LineState s, string stage, int tier)
+        {
+            var def = s.Layout.Get(stage);
+            if (def == null) return 0;
+            return def.BaseRate * LineDefs.TierMultiplier(tier, LineTree.MergeMultiplier(s))
+                   * LineTree.StageSpeedMultiplier(s, stage) * 60 * def.OutputCount;
+        }
+
+        /// <summary>
+        /// 資源パネルの1行: 置き場の物・在庫・増減 (1秒あたり、平滑化した実際の流れから。作る − 使う)。
+        /// 工場の表の置き場の順 (原料 → 部品 → 出荷品)。
+        /// </summary>
+        public static List<(string item, double stock, double perSec)> ItemRates(LineState s)
+        {
+            s.EnsureShape();
+            var rate = new Dictionary<string, double>();
+            foreach (var def in s.Layout.Stages)
+            {
+                double flow = s.Status[def.Id].Flow;
+                if (def.Output != null) rate[def.Output] = (rate.TryGetValue(def.Output, out var a) ? a : 0) + flow * def.OutputCount;
+                foreach (var (item, count) in def.Inputs) rate[item] = (rate.TryGetValue(item, out var b) ? b : 0) - flow * count;
+            }
+            var list = new List<(string, double, double)>();
+            foreach (var item in s.Layout.BufferItems)
+                list.Add((item, s.Stock(item), rate.TryGetValue(item, out var r) ? r : 0));
+            return list;
+        }
+
+        /// <summary>律速の前の置き場でいちばん多い山 (物と個数)。律速が掘る工程なら null。</summary>
+        public static (string item, double count)? PileBefore(LineReport r)
+        {
+            foreach (var sr in r.Stages)
+            {
+                if (!sr.IsBottleneck || sr.InputPiles.Count == 0) continue;
+                var best = sr.InputPiles[0];
+                foreach (var p in sr.InputPiles) if (p.count > best.count) best = p;
+                return best;
+            }
+            return null;
+        }
+
+        /// <summary>設備のレベル色の段 (1..5。5 は Lv5 以上の虹)。</summary>
+        public static int LevelColorStep(int tier) => Math.Max(1, Math.Min(5, tier));
+    }
+}
