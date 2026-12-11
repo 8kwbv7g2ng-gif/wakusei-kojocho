@@ -66,49 +66,49 @@ namespace WakuseiKojocho.Core.Line
         {
             new LineFrontierNode
             {
-                Id = Credits, Name = "着陸資金", Group = LineFrontierGroup.Restart, MaxLevel = 3, Costs = new[] { 100.0, 250, 600 },
+                Id = Credits, Name = "着陸資金", Group = LineFrontierGroup.Restart, MaxLevel = 3, Costs = new[] { 1.0, 3, 6 },
                 Icon = "credits", Summary = "脱出したあと、始めのお金が増える", EffectLabel = "始めのお金",
                 EffectValue = lv => $"{StartCreditsAt(lv):0} Cr"
             },
             new LineFrontierNode
             {
-                Id = Discount, Name = "調達の伝手", Group = LineFrontierGroup.Restart, MaxLevel = 3, Costs = new[] { 120.0, 300, 700 },
+                Id = Discount, Name = "調達の伝手", Group = LineFrontierGroup.Restart, MaxLevel = 3, Costs = new[] { 3.0, 6, 12 },
                 Icon = "discount", Summary = "設備の値段が下がる", EffectLabel = "設備の値段",
                 EffectValue = lv => lv == 0 ? "そのまま" : $"−{DiscountPerLevel * lv * 100:0}%"
             },
             new LineFrontierNode
             {
-                Id = AwayRate, Name = "自律制御", Group = LineFrontierGroup.Away, MaxLevel = 3, Costs = new[] { 100.0, 250, 600 },
+                Id = AwayRate, Name = "自律制御", Group = LineFrontierGroup.Away, MaxLevel = 3, Costs = new[] { 3.0, 6, 12 },
                 Icon = "away_rate", Summary = "留守のあいだ、工場が速く動く", EffectLabel = "留守中の速さ",
                 EffectValue = lv => $"{AwayRateAt(lv) * 100:0}%"
             },
             new LineFrontierNode
             {
-                Id = AwayCap, Name = "留守番", Group = LineFrontierGroup.Away, MaxLevel = 2, Costs = new[] { 100.0, 300 },
+                Id = AwayCap, Name = "留守番", Group = LineFrontierGroup.Away, MaxLevel = 2, Costs = new[] { 3.0, 8 },
                 Icon = "away_cap", Summary = "留守のあいだ、長く動き続ける", EffectLabel = "留守中に進む上限",
                 EffectValue = lv => LineOffline.DurationText(AwayCapAt(lv))
             },
             new LineFrontierNode
             {
-                Id = Speed, Name = "生産ライン高速化", Group = LineFrontierGroup.Production, MaxLevel = 5, Costs = new[] { 120.0, 250, 450, 750, 1200 },
+                Id = Speed, Name = "生産ライン高速化", Group = LineFrontierGroup.Production, MaxLevel = 5, Costs = new[] { 1.0, 3, 6, 10, 16 },
                 Icon = "speed", Summary = "全部の工程が速くなる", EffectLabel = "全工程の速さ",
                 EffectValue = lv => lv == 0 ? "そのまま" : $"+{SpeedPerLevel * lv * 100:0}%"
             },
             new LineFrontierNode
             {
-                Id = Sale, Name = "出荷の値上げ", Group = LineFrontierGroup.Production, MaxLevel = 3, Costs = new[] { 100.0, 250, 600 },
+                Id = Sale, Name = "出荷の値上げ", Group = LineFrontierGroup.Production, MaxLevel = 3, Costs = new[] { 1.0, 3, 6 },
                 Icon = "sale", Summary = "出荷品の売値が上がる", EffectLabel = "出荷品の売値",
                 EffectValue = lv => lv == 0 ? "そのまま" : $"+{SalePerLevel * lv * 100:0}%"
             },
             new LineFrontierNode
             {
-                Id = Hull, Name = "船体設計の最適化", Group = LineFrontierGroup.Production, MaxLevel = 10, BaseCost = 300, Growth = 1.6,
+                Id = Hull, Name = "船体設計の最適化", Group = LineFrontierGroup.Production, MaxLevel = 10, BaseCost = 5, Growth = 1.5,
                 Icon = "hull", Summary = "船の完成に要る数が減る (くり返し買える)", EffectLabel = "船の必要数",
                 EffectValue = lv => lv == 0 ? "そのまま" : $"−{(1 - HullMultiplierAt(lv)) * 100:0}%"
             },
             new LineFrontierNode
             {
-                Id = Slot, Name = "増設の設計図", Group = LineFrontierGroup.Production, MaxLevel = 1, Costs = new[] { 5000.0 },
+                Id = Slot, Name = "増設の設計図", Group = LineFrontierGroup.Production, MaxLevel = 1, Costs = new[] { 60.0 },
                 Icon = "slot", Summary = "1工程に置ける台数が増える", EffectLabel = "1工程に置ける台数",
                 EffectValue = lv => lv == 0 ? "そのまま" : $"+{SlotBonusPerLevel * lv} 台"
             },

@@ -65,9 +65,8 @@ namespace WakuseiKojocho.Core.Tests
             s.OxygenLeft = 0;
             var rows = LineOxygen.Breakdown(s, false);
             Assert.Equal(new[] { "船の完成度", "最高のマージ" }, rows.Select(r => r.Label));
-            double b = LineEscape.BaseReward(s);
-            Assert.Equal(System.Math.Round(b * 0.64 * LineOxygen.FailShare), rows[0].Points);
-            Assert.Equal(System.Math.Round(b * 0.06), rows[1].Points);
+            Assert.Equal(1, rows[0].Points); // 64% → floor(3 × 0.64)
+            Assert.Equal(1, rows[1].Points); // Lv4 → (4 − 1) ÷ 2 の切り捨て
             double total = LineOxygen.Total(s, false);
             Assert.True(total > 0);
 
@@ -95,8 +94,8 @@ namespace WakuseiKojocho.Core.Tests
             s.OxygenLeft = 130;
             var rows = LineOxygen.Breakdown(s, true);
             Assert.Contains(rows, r => r.Label == "残りの酸素ボーナス" && r.Value == "2:10");
-            Assert.Equal(LineEscape.Reward(s) + rows.First(r => r.Label == "惑星クリア").Points
-                + rows.First(r => r.Label == "残りの酸素ボーナス").Points, LineEscape.EscapeTotal(s));
+            Assert.Equal(1, rows.First(r => r.Label == "残りの酸素ボーナス").Points); // 2分ごとに 1
+            Assert.Equal(LineEscape.Reward(s) + 1, LineEscape.EscapeTotal(s));
         }
 
         [Fact]

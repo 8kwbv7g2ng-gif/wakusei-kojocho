@@ -77,11 +77,11 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Theory]
-        // 惑星: 100% ちょうどの量 (Issue #76 のコメント: 惑星0 で 300 前後)
-        [InlineData(0, 312)]
-        [InlineData(1, 551)]
-        [InlineData(2, 566)]
-        [InlineData(3, 1091)]
+        // 惑星: 100% ちょうどの量 (惑星クリア 5 + 2×惑星番号、船の完成度 3)
+        [InlineData(0, 8)]
+        [InlineData(1, 10)]
+        [InlineData(2, 12)]
+        [InlineData(3, 14)]
         public void RewardAtExactly100Percent(int planet, double expected)
         {
             var s = LineState.NewGame(planet);
@@ -96,13 +96,13 @@ namespace WakuseiKojocho.Core.Tests
             double need = s.Layout.ShipRequirement;
             s.Shipped = need;
             double at100 = LineEscape.Reward(s);
-            s.Shipped = need * 2;   // 2倍: +25%
-            Assert.Equal(Math.Round(LineEscape.BaseReward(s) * 1.25), LineEscape.Reward(s));
-            s.Shipped = need * 4;   // 4倍: 上限 +50%
+            s.Shipped = need * 2;   // 2倍: +1
+            Assert.Equal(at100 + 1, LineEscape.Reward(s));
+            s.Shipped = need * 4;   // 4倍: 上限 +2
             double at4 = LineEscape.Reward(s);
             s.Shipped = need * 100; // それ以上は増えない
             Assert.Equal(at4, LineEscape.Reward(s));
-            Assert.Equal(Math.Round(at100 * 1.5), at4, 0);
+            Assert.Equal(at100 + 2, at4);
         }
 
         [Fact]
