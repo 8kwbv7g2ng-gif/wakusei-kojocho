@@ -652,6 +652,13 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-complete');
   out.layout['core2-complete'] = measureLayout(await full(page), rect);
   r.bottleneck = (await probeState(page)).bottleneck;
+  // 留守の間の知らせ (段3): 3時間の留守を真似て、知らせが出るか
+  await cmd(page, 'closecomplete;away:10800', 4);
+  r.away = { open: !!(await probeState(page)).away };
+  await frames(page, 2);
+  await shot(page, view, 'core2-away');
+  out.layout['core2-away'] = measureLayout(await full(page), rect);
+  await press('', 'AwayOk', (x, y) => !y.away);
   // 惑星1〜3 の工場 (列と段が表から決まる。テンペストとヴォルカンは6列・8工程) の画面と、出荷の「買う」のタップ
   r.planets = [];
   for (const planet of [1, 2, 3]) {
