@@ -410,8 +410,8 @@ namespace WakuseiKojocho.UnitySide
         /// 曲の音の大きさ (試作の曲は最大 0.82 にそろえてあり、前の BGM より大きいので、BGM 50% で前と同じくらいに聞こえるよう下げる)。
         /// </summary>
         public const float MusicLevel = 0.6f;
-        /// <summary>作った曲を覚えておく数 (1曲 13MB 前後なので、使っている曲・試聴・タイトルくらいに絞る)。</summary>
-        private const int ClipCacheSize = 3;
+        /// <summary>作った曲を覚えておく数 (1曲 13MB 前後。スマホのメモリに合わせ、鳴らしている曲と試聴の2曲に絞る。Issue #68)。</summary>
+        private const int ClipCacheSize = 2;
 
         private AudioSource _bgmSource;
         private AudioSource _seSource;
@@ -529,7 +529,7 @@ namespace WakuseiKojocho.UnitySide
                 _seSource.volume = Gain(SeVolume);
             }
             EnsureListener();
-            Want(SceneTrack()); // 最初の操作までに作り終えておく
+            Want(SceneTrack()); // 作るのは最初の操作のあと (PumpRender)
             // よく鳴る短い音も先に作っておく (最初のタップで作る時間を待たせない)
             Clip(Sfx.Tap);
             Clip(Sfx.Click);
@@ -705,6 +705,9 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_render == null)
             {
+                // 最初の操作までは曲を作り始めない。起動直後に大きな配列をいくつも取ると、
+                // iPhone の Safari でメモリが足りず起動で止まる (Issue #68)。鳴らせるのも操作のあとなので待たせる時間は同じくらい
+                if (!_bgmStarted && _previewId == null) return;
                 while (_renderWanted.Count > 0 && _songClips.ContainsKey(_renderWanted[0])) _renderWanted.RemoveAt(0);
                 if (_renderWanted.Count == 0) return;
                 var t = BgmCatalog.Find(_renderWanted[0]);
