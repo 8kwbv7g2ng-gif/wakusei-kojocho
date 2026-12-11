@@ -52,7 +52,8 @@ namespace WakuseiKojocho.Core.Bgm
         private readonly bool _wrap;
         private readonly List<Action> _work = new List<Action>();
         private int _next;
-        private double[] _l, _r;
+        // 左右の波形。float にして、作る途中のメモリを半分にする (スマホのブラウザはメモリが少ない。Issue #68)
+        private float[] _l, _r;
         private int _n;
         private bool _done;
         private double _echo, _echoSec;
@@ -132,8 +133,8 @@ namespace WakuseiKojocho.Core.Bgm
         private void Alloc(double seconds)
         {
             _n = (int)(seconds * SR);
-            _l = new double[_n];
-            _r = new double[_n];
+            _l = new float[_n];
+            _r = new float[_n];
         }
 
         /// <summary>make_bgm.py の track(bpm, prog, 2, style)。</summary>
@@ -394,7 +395,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         // ================= 仕上げ (試作の finish・track の終わり) =================
 
-        private double[] _tmp;
+        private float[] _tail;
         private double _scale;
 
         /// <summary>仕上げの作業 (チリチリ・こだま3回・フェード・音量そろえ・書き出し) を、それぞれ1つの作業として積む。</summary>
@@ -423,11 +424,11 @@ namespace WakuseiKojocho.Core.Bgm
             for (int i = 0; i < fade && i < _n; i++)
             {
                 double up = fade > 1 ? (double)i / (fade - 1) : 1;
-                _l[i] *= up; _r[i] *= up;
+                _l[i] = (float)(_l[i] * up); _r[i] = (float)(_r[i] * up);
                 int e = _n - fade + i;
                 if (e < 0) continue;
                 double down = fade > 1 ? 1 - (double)i / (fade - 1) : 0;
-                _l[e] *= down; _r[e] *= down;
+                _l[e] = (float)(_l[e] * down); _r[e] = (float)(_r[e] * down);
             }
         }
 
@@ -447,42 +448,52 @@ namespace WakuseiKojocho.Core.Bgm
                 outBuf[2 * i + 1] = (float)(_r[i] * _scale);
             }
             Result = outBuf;
-            _l = _r = _tmp = null;
+            _l = _r = null;
+            _tail = null;
         }
 
-        /// <summary>a += roll(a, shift) * g (作業用の配列を使い回す)。</summary>
-        private void Roll(double[] a, int shift, double g)
+        /// <summary>
+        /// a += roll(a, shift) * g。曲全体の写しを作らず、頭へ回る分 (末尾の shift 個) だけを取っておく。
+        /// 後ろから足していけば、a[i - s] はまだ足す前の値のまま読める。
+        /// </summary>
+        private void Roll(float[] a, int shift, double g)
         {
             int n = a.Length;
             if (n == 0) return;
-            if (_tmp == null || _tmp.Length != n) _tmp = new double[n];
-            Array.Copy(a, _tmp, n);
             int s = ((shift % n) + n) % n;
-            for (int i = 0; i < n; i++)
-            {
-                int src = i - s;
-                if (src < 0) src += n;
-                a[i] = _tmp[i] + _tmp[src] * g;
-            }
+            if (s == 0) { for (int i = 0; i < n; i++) a[i] = (float)(a[i] + a[i] * g); return; }
+            if (_tail == null || _tail.Length < s) _tail = new float[s];
+            Array.Copy(a, n - s, _tail, 0, s);
+            for (int i = n - 1; i >= s; i--) a[i] = (float)(a[i] + a[i - s] * g);
+            for (int i = 0; i < s; i++) a[i] = (float)(a[i] + _tail[i] * g);
         }
 
         private void AddCrackle()
         {
-            // 試作: (rng.random > 0.9993) * standard_normal * 0.12。右は 37 サンプルずらした同じもの
-            var c = new double[_n];
-            if (_noise)
-                for (int i = 0; i < _n; i++)
-                {
-                    bool hit = _rng.Uniform() > 0.9993;
-                    double g = _rng.Normal();
-                    if (hit) c[i] = g * 0.12;
-                }
+            // 試作: (rng.random > 0.9993) * standard_normal * 0.12。右は 37 サンプルずらした同じもの (頭の 37 個は末尾の値)。
+            // 曲全体の配列は作らず、右に回す分だけ 37 個の輪で持つ
+            const int Lag = 37;
+            if (!_noise || _n == 0) return;
+            var head = new double[Math.Min(Lag, _n)]; // 右の頭に入る末尾の値は、最後まで引いてから足す
+            var ring = new double[Lag];
             for (int i = 0; i < _n; i++)
             {
-                _l[i] += c[i];
-                int src = i - 37;
-                if (src < 0) src += _n;
-                _r[i] += c[src];
+                bool hit = _rng.Uniform() > 0.9993;
+                double g = _rng.Normal();
+                double c = hit ? g * 0.12 : 0;
+                _l[i] = (float)(_l[i] + c);
+                if (i >= Lag) _r[i] = (float)(_r[i] + ring[i % Lag]);
+                ring[i % Lag] = c;
+                int k = i - (_n - head.Length);
+                if (k >= 0) head[k] = c;
+            }
+            // 右の頭 i < 37 には c[i - 37 + n] (末尾の値)
+            for (int i = 0; i < Math.Min(Lag, _n); i++)
+            {
+                int src = i - Lag + _n;
+                if (src < 0) continue; // 曲が 37 サンプルより短い (起きない)
+                int k = src - (_n - head.Length);
+                if (k >= 0 && k < head.Length) _r[i] = (float)(_r[i] + head[k]);
             }
         }
 
@@ -497,8 +508,8 @@ namespace WakuseiKojocho.Core.Bgm
                 if (!_wrap) return;
                 idx %= _n;
             }
-            _l[idx] += v * gl;
-            _r[idx] += v * gr;
+            _l[idx] = (float)(_l[idx] + v * gl);
+            _r[idx] = (float)(_r[idx] + v * gr);
         }
 
         private bool Range(double startSec, int len, out int start, out int count)
