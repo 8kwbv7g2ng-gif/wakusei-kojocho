@@ -715,31 +715,31 @@ async function core2Check(page, view, out) {
  * 見本ではない起動 (Issue #68): ?core=2 だけで開き (セーブを作る)、開き直して (セーブを読む・留守を進める) エラーが出ないか。
  * 端末の「視差効果を減らす」も ON にして開く (実機の iPhone と同じ形)。
  */
-async function core2RealStart(browser, view, out) {
+async function core2RealStart(browser, view, out, quiet = false) {
   const errs = [];
   const context = await browser.newContext({
     viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
     isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua, reducedMotion: 'reduce',
   });
   const page = await context.newPage();
-  page.on('pageerror', (e) => errs.push(String(e).slice(0, 300)));
-  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => errs.push((String(e) + ' | ' + String(e.stack || '')).slice(0, 1500)));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 1500)); });
   const res = { opens: [] };
   try {
     for (let i = 0; i < 2; i++) {
       if (i === 0) await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
       else await page.reload({ waitUntil: 'load', timeout: 180000 });
       let ok = true;
-      try { await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 120000, polling: 200 }); }
+      try { await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: quiet ? 60000 : 120000, polling: 200 }); }
       catch { ok = false; }
-      if (ok) await frames(page, 20);
-      await shot(page, view, 'core2-real-' + (i + 1));
-      res.opens.push({ ok, errors: errs.length });
+      if (ok) { await frames(page, 20); await sleep(20000); } // 曲の波形づくりが終わるまで
+      if (!quiet) await shot(page, view, 'core2-real-' + (i + 1));
+      res.opens.push({ ok, errors: errs.length, frame: await page.evaluate(() => window.__wkProbe ? window.__wkProbe.frame : -1).catch(() => -2) });
     }
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }
-  res.errors = errs.slice(0, 10);
+  res.errors = errs.slice(0, 6);
   out.core2Real = res;
   await context.close();
 }
@@ -747,6 +747,17 @@ async function core2RealStart(browser, view, out) {
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
+  // Safari は JS のスタックが小さい。スタックを小さくした Chromium でも開いて、深い呼び出しで止まらないか (Issue #68)
+  if (view.name.startsWith('pc')) {
+    out.core2Stack = [];
+    for (const kb of [400, 200, 120]) {
+      const b2 = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--js-flags=--stack-size=${kb}`] });
+      const o = {};
+      try { await core2RealStart(b2, view, o, true); } catch (e) { o.core2Real = { failure: String(e).slice(0, 300) }; }
+      await b2.close();
+      out.core2Stack.push({ kb, ...o.core2Real });
+    }
+  }
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
