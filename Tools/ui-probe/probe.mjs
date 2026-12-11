@@ -751,6 +751,7 @@ async function runCore2(browser, view, errors, out) {
   if (view.name.startsWith('pc')) {
     out.core2Stack = [];
     for (const kb of [400, 200, 120]) {
+      const { chromium } = await import('playwright');
       const b2 = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--js-flags=--stack-size=${kb}`] });
       const o = {};
       try { await core2RealStart(b2, view, o, true); } catch (e) { o.core2Real = { failure: String(e).slice(0, 300) }; }
