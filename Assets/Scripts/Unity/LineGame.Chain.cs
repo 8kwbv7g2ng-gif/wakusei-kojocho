@@ -160,6 +160,7 @@ namespace WakuseiKojocho.UnitySide
             BuildCompletePanel();
             BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
+            BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
         }
 
         /// <summary>上から y、左右の余白 side で横いっぱい (高さ h)。</summary>
@@ -743,6 +744,7 @@ namespace WakuseiKojocho.UnitySide
             _etaAfter = L(t, "EtaAfter", "", 21, S.Teal);
             S.Place(_etaAfter.rectTransform, 20, 554, w, 30);
             S.Fit(_etaAfter, 13);
+            BuildEscapeButton(t, w); // 完成したら「脱出する」(Issue #76)
 
             // FEVER (まだ無い仕組み。先の惑星で使えるようになる場所だけ見せる)
             var fever = S.Rect(t, "Fever");
@@ -1229,6 +1231,7 @@ namespace WakuseiKojocho.UnitySide
             _complFill.anchorMax = new Vector2((float)_s.Completion, 1);
             _etaValue.text = _s.ShipComplete ? "完成" : LineScreen.EtaText(r.EtaSeconds);
             _etaAfter.text = _preview != null && !_s.ShipComplete ? $"マージ後  {LineScreen.EtaText(_preview.EtaAfterSeconds)}" : "";
+            RefreshEscapeButton();
         }
 
         private void RefreshBottom()

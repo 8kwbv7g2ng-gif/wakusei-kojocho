@@ -96,7 +96,8 @@ namespace WakuseiKojocho.UnitySide
             // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
             GameUI.InitViewportWatch(false);
             _audio = GameAudio.Attach(gameObject);
-            if (_audio != null) _audio.SetScene(GameAudio.BgmScene.Game); // 設定で選んだ曲 (Issue #60)
+            // 設定で選んだ曲 (Issue #60)。脱出の曲 (Issue #76) が鳴っている間 (着陸した直後) は、終わるまでそのまま
+            if (_audio != null && _audio.Scene != GameAudio.BgmScene.Escape) _audio.SetScene(GameAudio.BgmScene.Game);
             BuildChainScreen();
             Refresh();
             ApplyAbsenceAtStart(); // 前の保存から今までの留守を進める (段3。LineGame.Away.cs)
@@ -205,6 +206,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_safe != null && Time.unscaledTime >= _safeCheckAt) ApplySafeArea(); // 回転・バーの出入りで変わる
             UpdateProbe();
+            UpdateEscapeShow(); // 脱出の演出 (工場を止めている間も。LineGame.Escape.cs)
             if (_s == null) return;
             // 裏に回っていた間 (ブラウザが止めたフレーム) は、留守と同じ進め方で埋める (LineGame.Away.cs)
             if (!CatchUpBackgroundGap())
@@ -283,18 +285,6 @@ namespace WakuseiKojocho.UnitySide
             Refresh();
         }
 
-        /// <summary>完成の表示の「最初から」: この惑星を最初からやり直す (上の「やり直す」は無くした。Issue #75)。</summary>
-        private void RestartPlanet()
-        {
-            _s = LineState.NewGame(_s.Planet);
-            ClearSelectionQuiet();
-            _completeShown = false;
-            if (_completePanel != null) _completePanel.SetActive(false);
-            Save();
-            Say("最初からやり直した");
-            Refresh();
-        }
-
         private void Say(string text)
         {
             _message = text;
@@ -315,7 +305,7 @@ namespace WakuseiKojocho.UnitySide
                 _completeShown = true;
                 _completePanel.SetActive(true);
                 _completeText.text = $"船が完成した！\n\n遊んだ時間 {Math.Floor(_s.PlaySeconds / 60):0}分{Math.Floor(_s.PlaySeconds % 60):00}秒  ・  マージ {_s.Merges}回\n" +
-                                     "(縦切りはここまで。続けて遊ぶこともできる)";
+                                     $"脱出すると開拓データ +{LineEscape.Reward(_s):0}。続けて遊ぶこともできる";
                 Sound(Sfx.Fanfare);
             }
         }
@@ -334,8 +324,9 @@ namespace WakuseiKojocho.UnitySide
             var keep = MakeButton(panel.transform, "続けて遊ぶ", () => _completePanel.SetActive(false), 24);
             Anchor((RectTransform)keep.transform, 0.08f, 0.08f, 0.46f, 0.08f, Vector2.zero, new Vector2(0, 64));
             UiSkin.SetTone(keep, UiSkin.Tone.Teal);
-            var again = MakeButton(panel.transform, "最初から", RestartPlanet, 24);
-            Anchor((RectTransform)again.transform, 0.54f, 0.08f, 0.92f, 0.08f, Vector2.zero, new Vector2(0, 64));
+            var escape = MakeButton(panel.transform, "脱出する", () => { Sound(Sfx.Click); OpenEscapeConfirm(); }, 24); // Issue #76
+            Anchor((RectTransform)escape.transform, 0.54f, 0.08f, 0.92f, 0.08f, Vector2.zero, new Vector2(0, 64));
+            UiSkin.SetTone(escape, UiSkin.Tone.Orange);
             _completePanel.SetActive(false);
         }
 
@@ -440,8 +431,19 @@ namespace WakuseiKojocho.UnitySide
 
         internal void RunProbeCommand(string c)
         {
-            if (c.Length == 0 || _s == null) return;
+            if (c.Length == 0) return;
             var p = c.Split(':');
+            // 脱出 (Issue #76): escape:open / escape:go / escape:skip (演出を飛ばす) / escape:land。工場を止めている間も受ける
+            if (p[0] == "escape")
+            {
+                string a = p.Length > 1 ? p[1] : "";
+                if (a == "open") OpenEscapeConfirm();
+                else if (a == "go") StartEscape();
+                else if (a == "skip" && _escapeShowAt >= 0f) ShowIntro();
+                else if (a == "land" && _escapeIntro != null && _escapeIntro.activeSelf) Land();
+                return;
+            }
+            if (_s == null) return;
             switch (p[0])
             {
                 case "publish": _probeFull = true; break;
@@ -504,6 +506,12 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
             sb.Append(",\"tut\":").Append(_tutStep);
             sb.Append(",\"slot\":").Append(_slot);
+            sb.Append(",\"planet\":").Append(_s != null ? _s.Planet : _escaped != null ? _escaped.Planet : -1);
+            sb.Append(",\"frontier\":").Append(F(_s != null ? _s.Frontier : _escaped != null ? _escaped.Frontier : 0));
+            sb.Append(",\"escapes\":").Append(_s != null ? _s.Escapes : _escaped != null ? _escaped.Escapes : 0);
+            sb.Append(",\"escape\":\"").Append(_escapeConfirm != null && _escapeConfirm.activeSelf ? "confirm"
+                : _escapeShow != null && _escapeShow.activeSelf ? "show" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
+            sb.Append(",\"canEscape\":").Append(_s != null && LineEscape.CanEscape(_s) ? "true" : "false");
             sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");

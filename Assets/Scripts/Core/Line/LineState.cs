@@ -42,6 +42,18 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージした回数 (表示と確かめ用)。</summary>
         public int Merges;
 
+        // ---- 脱出しても引き継ぐもの (Issue #76。LineEscape) ----
+        /// <summary>持っている開拓データ (脱出でもらう。開拓ツリーで使う予定)。</summary>
+        public double Frontier;
+        /// <summary>これまでにもらった開拓データの合計 (記録)。</summary>
+        public double FrontierEarned;
+        /// <summary>脱出した回数 (記録)。</summary>
+        public int Escapes;
+        /// <summary>前の惑星までに遊んだ秒数の合計 (記録。今の惑星の分は PlaySeconds)。</summary>
+        public double PastPlaySeconds;
+        /// <summary>前の惑星までに出荷した数の合計 (記録。今の惑星の分は Shipped)。</summary>
+        public double PastShipped;
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。留守の長さの計算に使う (LineOffline)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -85,7 +97,9 @@ namespace WakuseiKojocho.Core.Line
             var c = new LineState
             {
                 Planet = Planet, Layout = Layout, Credits = Credits, Shipped = Shipped, Earned = Earned,
-                PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix
+                PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix,
+                Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
+                PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped
             };
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;
