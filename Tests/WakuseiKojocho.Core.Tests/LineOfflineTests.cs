@@ -22,9 +22,10 @@ namespace WakuseiKojocho.Core.Tests
             var away = play.Clone();
             for (int i = 0; i < 3600; i++) LineSim.Tick(play, 1.0);
             var r = LineOffline.Run(away, 2 * 3600);
-            Assert.Equal(play.Shipped, away.Shipped, 6);
             Assert.Equal(play.Credits, away.Credits, 6);
-            Assert.Equal(r.Shipped, away.Shipped, 6);
+            Assert.Equal(play.Shipped, r.Sold, 6);
+            Assert.Equal(0, away.Shipped); // 船の完成度は進まない
+            foreach (var item in play.Layout.BufferItems) Assert.Equal(play.Stock(item), away.Stock(item), 6);
             Assert.True(r.Earned > 0);
             Assert.Equal(0.5, r.Efficiency);
             Assert.False(r.Capped);
@@ -41,7 +42,8 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(30 * 3600, rb.AwaySeconds);
             Assert.True(rb.Capped);
             Assert.False(ra.Capped);
-            Assert.Equal(a.Shipped, b.Shipped, 6);
+            Assert.Equal(ra.Sold, rb.Sold, 6);
+            Assert.Equal(a.Credits, b.Credits, 6);
         }
 
         [Fact]
@@ -77,14 +79,18 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void ReportsCompletionWhileAway()
+        public void ShipIsNotCompletedWhileAway()
         {
+            // 完成まであと1個でも、留守の間は完成しない (売れてクレジットになるだけ)
             var s = Running();
             s.Shipped = s.Layout.ShipRequirement - 1;
+            double cr = s.Credits;
             var r = LineOffline.Run(s, 3600);
-            Assert.True(r.CompletedWhileAway);
-            Assert.Equal(1.0, r.CompletionAfter, 6);
-            Assert.True(r.CompletionBefore < 1.0);
+            Assert.False(s.ShipComplete);
+            Assert.Equal(s.Layout.ShipRequirement - 1, s.Shipped);
+            Assert.Equal(s.Completion, r.Completion, 6);
+            Assert.True(r.Sold > 1);
+            Assert.True(s.Credits > cr);
         }
 
         [Fact]
