@@ -223,6 +223,7 @@ namespace WakuseiKojocho.UnitySide
             }
             UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
             UpdateUfo(playing); // 交易UFO が来る・去る (LineGame.Ufo.cs)
+            UpdateEvents(dt, playing); // 天気・障害・ミニゲーム (LineGame.Events.cs)
             UpdateShop(dt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
 
             _saveTimer -= Time.unscaledDeltaTime;
@@ -461,6 +462,8 @@ namespace WakuseiKojocho.UnitySide
                 case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
                 case "ufo": ProbeUfo(p); break; // ufo:arrive / later / open / buy:id / close (LineGame.Ufo.cs)
                 case "item": ProbeItem(p); break; // item:use:id / item:add:id:n
+                case "weather": ProbeWeather(p); break; // weather:bad (LineGame.Events.cs)
+                case "fault": ProbeFault(p); break; // fault:start:工程:種類 / left:秒 / end
                 case "codex": ProbeCodex(p); break; // codex:open / close / add:種類:レア度 (LineGame.Codex.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
@@ -468,7 +471,12 @@ namespace WakuseiKojocho.UnitySide
                 // 酸素 (Issue #80): oxygen:<残り秒> / oxygen:retry
                 case "oxygen":
                     if (p.Length > 1 && p[1] == "retry") RetryPlanet(false);
-                    else if (p.Length > 1) _s.OxygenLeft = Math.Max(0, double.Parse(p[1], CultureInfo.InvariantCulture));
+                    else if (p.Length > 1)
+                    {
+                        _s.OxygenLeft = Math.Max(0, double.Parse(p[1], CultureInfo.InvariantCulture));
+                        _s.WeatherSeen = LineEvents.SpanIndex(_s); // 飛ばした分の天気・障害は知らせない (LineGame.Events.cs)
+                        if (_s.FaultNextAt > _s.OxygenLeft) _s.FaultNextAt = -1;
+                    }
                     break;
                 // 画面の操作と同じ道で (演出つき。Issue #85): ui:buy:<工程> / ui:merge:<工程> / sides:on|off
                 case "ui":
@@ -539,6 +547,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
             AppendShopJson(sb); // LineGame.Shop.cs
             AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
+            AppendEventsJson(sb); // 天気・障害・ミニゲーム (LineGame.Events.cs)
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");

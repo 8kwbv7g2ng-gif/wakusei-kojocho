@@ -90,6 +90,17 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>この惑星の交易UFOで買った品。</summary>
         public HashSet<string> UfoSold = new HashSet<string>();
 
+        // ---- 天気と障害 (Issue #82 / #83。LineEvents) ----
+        /// <summary>最後に知らせた天気の区間の番号。</summary>
+        public int WeatherSeen;
+        /// <summary>障害の起きている工程 (無ければ null)・種類・自然に直るまでの秒数。</summary>
+        public string FaultStage;
+        public LineFaultKind FaultKind;
+        public double FaultLeft;
+        /// <summary>次の障害が起きる酸素の残り (秒。起きなければ -1)・この惑星で起きた数。</summary>
+        public double FaultNextAt = -1;
+        public int FaultCount;
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -104,6 +115,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var def in s.Layout.Stages) s.Units[def.Id].Add(1);
             s.Credits = LineDefs.StartCredits; // 最初の案内で待たずに2台買える (Issue #72)
             LineUfo.Plan(s);
+            LineEvents.Plan(s);
             return s;
         }
 
@@ -147,6 +159,9 @@ namespace WakuseiKojocho.Core.Line
             foreach (var o in Offers) c.Offers.Add(o.Copy());
             c.Codex.UnionWith(Codex);
             c.UfoSold.UnionWith(UfoSold);
+            c.WeatherSeen = WeatherSeen;
+            c.FaultStage = FaultStage; c.FaultKind = FaultKind; c.FaultLeft = FaultLeft;
+            c.FaultNextAt = FaultNextAt; c.FaultCount = FaultCount;
             foreach (var kv in Items) c.Items[kv.Key] = kv.Value;
             foreach (var kv in Boosts) c.Boosts[kv.Key] = kv.Value;
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);

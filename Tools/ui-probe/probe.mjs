@@ -729,6 +729,25 @@ async function core2Check(page, view, out) {
   await frames(page, 6);
   await shot(page, view, 'core2-items');
   out.layout['core2-items'] = measureLayout(await full(page), rect);
+  // 天気 (Issue #82): 次の悪い天気まで進める → ヘッダーの札・工程の ▼ (時間がたてば晴れる。ミニゲームは無い)
+  await cmd(page, 'weather:bad', 4);
+  await frames(page, 4);
+  await shot(page, view, 'core2-weather');
+  out.layout['core2-weather'] = measureLayout(await full(page), rect);
+  r.weather = (await probeState(page)).weather;
+  // 障害 (Issue #83): 精錬に過熱 → 枠の下の「▲ 障害 −50% あと 0:45」→ 残り数秒にして自然に直るのを待つ
+  await cmd(page, 'fault:start:Smelt:2', 4);
+  await frames(page, 4);
+  await shot(page, view, 'core2-fault');
+  out.layout['core2-fault'] = measureLayout(await full(page), rect);
+  await cmd(page, 'fault:left:1.5', 3);
+  for (let i = 0; i < 20; i++) {
+    const st = await probeState(page);
+    if (!st.fault.stage) break;
+    await page.waitForTimeout(250);
+  }
+  r.events = (await probeState(page)).fault;
+  r.taps.push({ stage: '天気・障害', label: '障害が自然に直る', ok: r.events.stage === '' });
   // 酸素 (Issue #80): ラスト1分の警告・ラスト10秒・酸素切れの結果。最後に満タンへ戻す
   await cmd(page, 'oxygen:58', 4);
   await frames(page, 3);

@@ -157,7 +157,7 @@ namespace WakuseiKojocho.Core.Line
             var def = s.Layout.Get(stage);
             if (def == null || def.BaseRate <= 0) return double.PositiveInfinity;
             double r = def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage)
-                       * LineItems.SpeedMultiplier(s);
+                       * LineItems.SpeedMultiplier(s) * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage);
             return r > 0 ? 1.0 / r : double.PositiveInfinity;
         }
 
@@ -175,7 +175,8 @@ namespace WakuseiKojocho.Core.Line
             var def = s.Layout.Get(stage);
             if (def == null) return 0;
             return def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s))
-                   * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s) * 60 * def.OutputCount;
+                   * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s)
+                   * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage) * 60 * def.OutputCount;
         }
 
         /// <summary>

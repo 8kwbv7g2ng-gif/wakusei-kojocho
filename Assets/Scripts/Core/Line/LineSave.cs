@@ -96,6 +96,13 @@ namespace WakuseiKojocho.Core.Line
         public double ufoAt = -1;
         public int ufoState;
         public bool ufoTrading;
+        // 天気と障害 (Issue #82 / #83)
+        public int weatherSeen;
+        public string faultStage;
+        public int faultKind;
+        public double faultLeft;
+        public double faultNextAt = -1;
+        public int faultCount;
         public List<string> ufoSold = new List<string>();
     }
 
@@ -145,6 +152,12 @@ namespace WakuseiKojocho.Core.Line
             var sold = new List<string>(s.UfoSold);
             sold.Sort(StringComparer.Ordinal);
             d.ufoSold.AddRange(sold);
+            d.weatherSeen = s.WeatherSeen;
+            d.faultStage = s.FaultStage ?? "";
+            d.faultKind = (int)s.FaultKind;
+            d.faultLeft = s.FaultLeft;
+            d.faultNextAt = s.FaultNextAt;
+            d.faultCount = s.FaultCount;
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             if (s.Landing != null)
@@ -207,11 +220,22 @@ namespace WakuseiKojocho.Core.Line
                 s.UfoState = d.ufoState >= 0 && d.ufoState <= 2 ? (LineUfoState)d.ufoState : LineUfoState.Gone;
                 s.UfoTrading = d.ufoTrading && s.UfoState == LineUfoState.Here;
                 if (d.ufoSold != null) foreach (var k in d.ufoSold) if (LineItems.Find(k) != null) s.UfoSold.Add(k);
+                s.WeatherSeen = Math.Max(0, d.weatherSeen);
+                bool fault = !string.IsNullOrEmpty(d.faultStage) && s.Layout.Get(d.faultStage) != null
+                             && d.faultKind >= 1 && d.faultKind <= 3;
+                s.FaultStage = fault ? d.faultStage : null;
+                s.FaultKind = fault ? (LineFaultKind)d.faultKind : LineFaultKind.None;
+                s.FaultLeft = fault ? Math.Min(LineEvents.FaultNaturalSeconds, Math.Max(1, Finite(d.faultLeft))) : 0;
+                s.FaultNextAt = double.IsNaN(d.faultNextAt) || double.IsInfinity(d.faultNextAt) ? -1 : Math.Min(LineOxygen.Full, d.faultNextAt);
+                s.FaultCount = Math.Max(0, d.faultCount);
             }
             else
             {
                 LineUfo.Plan(s);
                 if (s.UfoAt > 0 && s.OxygenLeft < s.UfoAt) s.UfoState = LineUfoState.Gone; // もう過ぎた時刻なら、この惑星には来ない
+                LineEvents.Plan(s); // 天気と障害 (Issue #82 / #83)
+                s.WeatherSeen = LineEvents.SpanIndex(s); // 読んだ時点の天気は知らせない
+                if (s.FaultNextAt > s.OxygenLeft) s.FaultNextAt = Math.Round(s.OxygenLeft - 60);
             }
             if (d.frontierTree != null)
                 foreach (var e in d.frontierTree)
@@ -365,7 +389,7 @@ namespace WakuseiKojocho.Core.Line
             s.Bought["Pipe"] = 1; s.Bought["Assemble"] = 1; s.Bought["Ship"] = 1;
             s.Credits = 420;
             s.Shipped = 96;
-            s.Earned = 96 * s.Layout.ProductPrice;
+            s.Earned = Math.Min(96 * s.Layout.ProductPrice, s.ShipNeed * 0.4); // 目標が Cr になってから、そのままでは完成してしまっていた
             s.Tree[LineTree.SpeedSmelt] = 1;
             for (int i = 0; i < 240; i++) LineSim.Tick(s, 0.5);
             return s;
