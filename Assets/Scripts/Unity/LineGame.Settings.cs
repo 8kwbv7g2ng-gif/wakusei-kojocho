@@ -30,7 +30,7 @@ namespace WakuseiKojocho.UnitySide
         private const float SetRightW = SetPanelW - SetRightX - SetPad;
         private const float SongListH = 440, SongRowH = 76, SongGap = 8, SongBarW = 8, SongBarGap = 24;
         private const float VolRowH = 80;
-        private const int CoreSlotCount = SlotCount;
+        private const int CoreSlotCount = 1; // セーブは1データだけ (スロットは選ばない)
 
         private static readonly Color SetFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.97f);
         private static readonly Color RowFill = S.Hex(0x0F2A33);
@@ -498,10 +498,8 @@ namespace WakuseiKojocho.UnitySide
             S.Place(no.rectTransform, 16, 20, 72, 72);
             var noEdge = S.Image(no.transform, "Edge", S.CutRing(4, 1), S.Line);
             S.Stretch(noEdge.rectTransform);
-            var noLabel = L(no.transform, "Label", "スロット", 16, S.Sub, TextAlignmentOptions.Center);
-            S.Place(noLabel.rectTransform, 0, 6, 72, 22);
-            var noNum = L(no.transform, "Num", slot.ToString(), 28, S.Text, TextAlignmentOptions.Center);
-            S.Place(noNum.rectTransform, 0, 30, 72, 36);
+            var noLabel = L(no.transform, "Label", "データ", 20, S.Sub, TextAlignmentOptions.Center);
+            S.Place(noLabel.rectTransform, 0, 24, 72, 26);
 
             var filled = S.Rect(root.transform, "Filled");
             S.Stretch(filled);
@@ -536,7 +534,7 @@ namespace WakuseiKojocho.UnitySide
             r.Empty = empty.gameObject;
             var et = L(empty, "Text", "空き", 28, S.Dim);
             S.Place(et.rectTransform, 108, 36, 200, 40);
-            var en = L(empty, "Note", "新しい工場は、いまはスロット1だけで遊べます", 16, S.Dim, TextAlignmentOptions.Right);
+            var en = L(empty, "Note", "タイトルの「発進」で始まる", 16, S.Dim, TextAlignmentOptions.Right);
             S.Place(en.rectTransform, SetRightW - 20 - 600, 44, 600, 24);
             return r;
         }

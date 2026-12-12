@@ -356,7 +356,9 @@ namespace WakuseiKojocho.UnitySide
             if (_titleRoot == null || bootstrap == null) return;
             RefreshSlotSummaries();
             // ?core=2 のタイトルは新核のスロットを見る (SummarizeSlot。Issue #75)
-            bool any = AnySlotData(_slotSummaries);
+            // セーブは1データだけ (スロットは選ばない。いつもスロット1)。ほかのスロットのデータは見ない
+            bool any = _slotSummaries != null && _slotSummaries.Length >= TitleDataSlot
+                       && _slotSummaries[TitleDataSlot - 1] != null && _slotSummaries[TitleDataSlot - 1].HasData;
             RefreshTitleButtons(any); // セーブの有無で「続きから」と「はじめから」を入れ替える (GameUI.TitleArt.cs)
             if (_titleNote != null)
             {
