@@ -20,7 +20,6 @@ namespace WakuseiKojocho.UnitySide
         private Button _escapeButton;
         private GameObject _escapeConfirm, _escapeShow, _escapeIntro;
         private TextMeshProUGUI _escapeReward, _introTitle, _introBody, _introFrontier;
-        private RectTransform _escapeShip, _escapeStars;
         private Image _escapeFlash;
         private float _escapeShowAt = -1f;
         private LineState _escaped; // 脱出した後の状態 (保存は済み。着陸で画面を作り直す)
@@ -68,43 +67,8 @@ namespace WakuseiKojocho.UnitySide
             S.Place((RectTransform)cancel.transform, 1180 - 48 - 360 - 24 - 240, 650, 240, 76);
             _escapeConfirm.SetActive(false);
 
-            // ---- 演出 (星が流れ、船が上へ抜ける。押すと1秒後から飛ばせる) ----
-            _escapeShow = new GameObject("EscapeShow", typeof(RectTransform));
-            _escapeShow.transform.SetParent(_canvasRoot, false);
-            S.Stretch((RectTransform)_escapeShow.transform);
-            var sky = _escapeShow.AddComponent<Image>();
-            sky.color = new Color(0.01f, 0.02f, 0.05f, 1f);
-            var skip = _escapeShow.AddComponent<Button>();
-            skip.transition = Selectable.Transition.None;
-            skip.onClick.AddListener(SkipEscapeShow);
-            _escapeStars = S.Rect(_escapeShow.transform, "Stars");
-            S.Stretch(_escapeStars);
-            var rng = new System.Random(76);
-            for (int i = 0; i < 60; i++)
-            {
-                var st = S.Image(_escapeStars, "Star", null, new Color(0.8f, 0.95f, 1f, 0.35f + 0.5f * (float)rng.NextDouble()), false);
-                float size = 2 + 4 * (float)rng.NextDouble();
-                st.rectTransform.anchorMin = st.rectTransform.anchorMax = new Vector2((float)rng.NextDouble(), (float)rng.NextDouble());
-                st.rectTransform.sizeDelta = new Vector2(size, size * 6);
-                st.raycastTarget = false;
-            }
-            _escapeShip = S.Rect(_escapeShow.transform, "Ship");
-            _escapeShip.anchorMin = _escapeShip.anchorMax = _escapeShip.pivot = new Vector2(0.5f, 0.5f);
-            _escapeShip.sizeDelta = new Vector2(120, 260);
-            var glow = S.Image(_escapeShip, "Glow", S.Glow(), new Color(1f, 0.54f, 0.24f, 0.55f));
-            S.Place(glow.rectTransform, -60, 200, 240, 200);
-            glow.raycastTarget = false;
-            var hull = S.Image(_escapeShip, "Hull", S.Cut(30), S.Teal);
-            S.Place(hull.rectTransform, 20, 0, 80, 220);
-            hull.raycastTarget = false;
-            var shout = L(_escapeShow.transform, "Text", "脱出！", 96, S.Text, TextAlignmentOptions.Center);
-            shout.rectTransform.anchorMin = new Vector2(0, 0.08f);
-            shout.rectTransform.anchorMax = new Vector2(1, 0.24f);
-            shout.rectTransform.offsetMin = shout.rectTransform.offsetMax = Vector2.zero;
-            _escapeFlash = S.Image(_escapeShow.transform, "Flash", null, new Color(1, 1, 1, 0), false);
-            S.Stretch(_escapeFlash.rectTransform);
-            _escapeFlash.raycastTarget = false;
-            _escapeShow.SetActive(false);
+            // ---- 演出 (打ち上げ。押すと1秒後から飛ばせる。LineGame.EscapeShow.cs) ----
+            BuildEscapeShow();
 
             // ---- 次の惑星の紹介 ----
             _escapeIntro = Dim("EscapeIntro");
@@ -186,6 +150,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var next = LineEscape.Escape(_s);
             if (next == null) return;
+            string from = WakuseiKojocho.Core.PlanetSetup.PlanetNames[Mathf.Max(0, _s.Planet) % WakuseiKojocho.Core.PlanetSetup.PlanetNames.Length];
             _escapeConfirm.SetActive(false);
             if (!_demo)
             {
@@ -197,6 +162,7 @@ namespace WakuseiKojocho.UnitySide
             _escapeShow.transform.SetAsLastSibling();
             _escapeShow.SetActive(true);
             _escapeShowAt = Time.unscaledTime;
+            BeginEscapeShow(from);
             if (_audio != null) { _audio.SetBgmPitch(1f); _audio.PlayEscape(); } // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
             else Sound(Sfx.Fanfare);
         }
@@ -207,21 +173,9 @@ namespace WakuseiKojocho.UnitySide
             if (_escapeShowAt < 0f || _escapeShow == null || !_escapeShow.activeSelf) return;
             bool reduced = MotionPrefs.Reduced;
             float length = reduced ? EscapeShowReducedSeconds : EscapeShowSeconds;
-            float t = Mathf.Clamp01((Time.unscaledTime - _escapeShowAt) / length);
-            if (!reduced)
-            {
-                // 船は下から上へ加速して抜け、星は下へ流れる。最後に白く光って紹介へ
-                float y = Mathf.Lerp(-700f, 900f, t * t);
-                _escapeShip.anchoredPosition = new Vector2(Mathf.Sin(t * 40f) * 3f * (1 - t), y);
-                _escapeStars.anchoredPosition = new Vector2(0, -Mathf.Repeat((Time.unscaledTime - _escapeShowAt) * 900f, 1080f));
-                _escapeFlash.color = new Color(1, 1, 1, Mathf.Clamp01((t - 0.85f) / 0.15f) * 0.8f);
-            }
-            else
-            {
-                _escapeShip.anchoredPosition = Vector2.zero;
-                _escapeFlash.color = new Color(1, 1, 1, 0);
-            }
-            if (t >= 1f) ShowIntro();
+            float sec = _escapeFreeze >= 0f ? _escapeFreeze : Time.unscaledTime - _escapeShowAt;
+            PoseEscapeShow(sec, reduced);
+            if (_escapeFreeze < 0f && sec >= length) ShowIntro();
         }
 
         private void SkipEscapeShow()

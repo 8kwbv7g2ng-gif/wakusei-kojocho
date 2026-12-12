@@ -34,6 +34,20 @@ namespace WakuseiKojocho.UnitySide
         Drill,
         /// <summary>収取場所からの受け取り (チャリン: 明るい2音。購入のコインの音とは別の高さ)。</summary>
         Collect,
+        /// <summary>マージ (Issue #85)。段で高さの変わる和音は <see cref="GameAudio.PlayMerge"/>。これは段1の和音。</summary>
+        Merge,
+        /// <summary>スキルを上げた (Issue #85。きらっと上がる4音)。</summary>
+        SkillUp,
+        /// <summary>設備を買った (Issue #85。置かれる「トン」)。</summary>
+        Drop,
+        /// <summary>脱出の 3-2-1 (短いピッ)。</summary>
+        Countdown,
+        /// <summary>脱出の離陸 (低いゴーッ)。</summary>
+        Liftoff,
+        /// <summary>ブースター分離 (ガコッ + 下がる音)。</summary>
+        Separate,
+        /// <summary>ワープ (駆け上がる音ときらめき)。</summary>
+        Warp,
     }
 
     /// <summary>
@@ -71,6 +85,13 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Collect: return 0.32;
                 case Sfx.Fanfare: return 1.05;
                 case Sfx.Boost: return 0.8;
+                case Sfx.Merge: return MergeSeconds;
+                case Sfx.SkillUp: return 0.6;
+                case Sfx.Drop: return 0.28;
+                case Sfx.Countdown: return 0.2;
+                case Sfx.Liftoff: return 2.2;
+                case Sfx.Separate: return 0.5;
+                case Sfx.Warp: return 1.0;
                 default: return 0.2;
             }
         }
@@ -88,6 +109,9 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Place: return 0.6f;
                 case Sfx.Remove: return 0.6f;
                 case Sfx.Fail: return 0.5f;
+                case Sfx.Drop: return 0.55f;
+                case Sfx.Countdown: return 0.5f;
+                case Sfx.Liftoff: return 0.6f;
                 default: return 0.7f;
             }
         }
@@ -198,6 +222,49 @@ namespace WakuseiKojocho.UnitySide
                     AddNote(buf, rate, 0.33, 0.3, MidiToHz(72), 0.35, Wave.Sine, 0.02, 0.35, decayTau: 0.5);
                     break;
                 }
+                case Sfx.Merge:
+                    RenderMergeChord(buf, rate, 1);
+                    break;
+                case Sfx.SkillUp:
+                {
+                    // きらっと上がる: C6 E6 G6 C7 を速く、最後を少し伸ばす
+                    int[] notes = { 84, 88, 91, 96 };
+                    for (int i = 0; i < notes.Length; i++)
+                    {
+                        bool last = i == notes.Length - 1;
+                        AddNote(buf, rate, 0.06 * i, last ? 0.12 : 0.04, MidiToHz(notes[i]), 0.6, Wave.Triangle, 0.003, last ? 0.3 : 0.05, decayTau: last ? 0.25 : 0.1);
+                        AddNote(buf, rate, 0.06 * i, 0.04, MidiToHz(notes[i]) * 2, 0.12, Wave.Sine, 0.003, 0.08, decayTau: 0.08);
+                    }
+                    break;
+                }
+                case Sfx.Drop:
+                    // トン: 低い音がすぐ下がり、こすれる音が少し
+                    AddNote(buf, rate, 0, 0.06, 220, 0.9, Wave.Sine, 0.002, 0.16, decayTau: 0.07, hzEnd: 110);
+                    AddNoise(buf, rate, 0, 0.08, 0.35, 0.02, 85, 0.6);
+                    break;
+                case Sfx.Countdown:
+                    AddNote(buf, rate, 0, 0.1, MidiToHz(81), 0.7, Wave.Sine, 0.003, 0.08, decayTau: 0.2);
+                    AddNote(buf, rate, 0, 0.1, MidiToHz(93), 0.15, Wave.Sine, 0.003, 0.06, decayTau: 0.1);
+                    break;
+                case Sfx.Liftoff:
+                    // ゴーッ: 丸めた雑音を長く (立ち上がりは 0.3 秒) + 低い唸りが少し上がる
+                    AddNoise(buf, rate, 0, 2.2, 1.0, 0.9, 851, 0.985);
+                    AddNoise(buf, rate, 0, 1.2, 0.25, 0.3, 852, 0.9);
+                    AddNote(buf, rate, 0, 1.6, 48, 0.5, Wave.Soft, 0.3, 0.6, hzEnd: 70);
+                    FadeIn(buf, rate, 0.25);
+                    break;
+                case Sfx.Separate:
+                    AddNoise(buf, rate, 0, 0.12, 0.8, 0.04, 853, 0.5);
+                    AddNote(buf, rate, 0, 0.06, 140, 0.7, Wave.Triangle, 0.002, 0.1, decayTau: 0.06);
+                    AddNote(buf, rate, 0.08, 0.3, 660, 0.35, Wave.Sine, 0.01, 0.1, hzEnd: 220);
+                    break;
+                case Sfx.Warp:
+                    // 駆け上がる音 (2オクターブ半) と、上の方のきらめき
+                    AddNote(buf, rate, 0, 0.7, 180, 0.7, Wave.Soft, 0.05, 0.3, hzEnd: 1000);
+                    AddNote(buf, rate, 0, 0.7, 270, 0.35, Wave.Triangle, 0.05, 0.3, hzEnd: 1500);
+                    for (int i = 0; i < 5; i++)
+                        AddNote(buf, rate, 0.4 + 0.08 * i, 0.03, MidiToHz(96 + 2 * i), 0.18, Wave.Sine, 0.002, 0.12, decayTau: 0.06);
+                    break;
                 case Sfx.Boost:
                     // 力強い上昇: 低い所から2オクターブ駆け上がり、最後に明るい和音
                     AddNote(buf, rate, 0, 0.42, 220, 0.8, Wave.Soft, 0.02, 0.06, hzEnd: 880);
@@ -208,6 +275,45 @@ namespace WakuseiKojocho.UnitySide
             }
             Normalize(buf, SfxPeak(id));
             return buf;
+        }
+
+        /// <summary>マージの和音の長さ (秒)。</summary>
+        public const double MergeSeconds = 0.9;
+        /// <summary>和音の高さが上がるのはこの段まで (それより上は同じ高さ)。</summary>
+        public const int MergeTopTier = 12;
+
+        /// <summary>マージの和音の根音 (MIDI)。段1 が C5、段が1つ上がるごとに全音ずつ上がる (段12 で A#6 まで)。</summary>
+        public static int MergeRootMidi(int tier) => 72 + 2 * (Math.Max(1, Math.Min(MergeTopTier, tier)) - 1);
+
+        /// <summary>マージの和音 (段で高さが変わる。Issue #85)。</summary>
+        public static float[] RenderMerge(int tier, int rate = SfxRate)
+        {
+            var buf = new float[(int)Math.Round(MergeSeconds * rate)];
+            RenderMergeChord(buf, rate, tier);
+            Normalize(buf, SfxPeak(Sfx.Merge));
+            return buf;
+        }
+
+        /// <summary>長三和音 + 1オクターブ上を、下から 0.04 秒ずつずらして鳴らし、最後に高いきらめき。</summary>
+        private static void RenderMergeChord(float[] buf, int rate, int tier)
+        {
+            int root = MergeRootMidi(tier);
+            int[] chord = { root, root + 4, root + 7, root + 12 };
+            for (int i = 0; i < chord.Length; i++)
+            {
+                double hz = MidiToHz(chord[i]);
+                AddNote(buf, rate, 0.04 * i, 0.22, hz, 0.55, Wave.Triangle, 0.004, 0.5, decayTau: 0.45);
+                AddNote(buf, rate, 0.04 * i, 0.22, hz * 2, 0.1, Wave.Sine, 0.004, 0.3, decayTau: 0.25);
+            }
+            AddNote(buf, rate, 0, 0.1, MidiToHz(root - 12), 0.4, Wave.Sine, 0.01, 0.4, decayTau: 0.3);
+            AddNote(buf, rate, 0.18, 0.04, MidiToHz(root + 24), 0.15, Wave.Sine, 0.002, 0.2, decayTau: 0.1);
+        }
+
+        /// <summary>出だしを seconds 秒かけて 0 から大きくする。</summary>
+        private static void FadeIn(float[] buf, int rate, double seconds)
+        {
+            int n = Math.Min(buf.Length, (int)Math.Round(seconds * rate));
+            for (int i = 0; i < n; i++) buf[i] *= (float)i / n;
         }
 
         /// <summary>
@@ -349,6 +455,9 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Dig: return 0.06f;   // ピッケルの最速 (毎秒 3.5 回) より十分短い
                 case Sfx.Drill: return 0.07f;
                 case Sfx.Collect: return 0.06f;
+                case Sfx.Drop: return 0.08f;
+                case Sfx.Countdown: return 0.3f;
+                case Sfx.Merge: return 0.15f;
                 default: return 0.4f; // ファンファーレ・ブースト
             }
         }
@@ -563,6 +672,25 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>ユーザーが何か操作した (BGM を鳴らし始めてよい)。</summary>
         public void NotifyUserAction() => StartBgm();
+
+        /// <summary>マージの和音 (段で高さが変わる。Issue #85)。鳴らしすぎ防止は Sfx.Merge と同じ扱い。</summary>
+        public void PlayMerge(int tier)
+        {
+            Setup();
+            StartBgm();
+            if (_seSource == null || SeVolume <= 0f || !SeEnabled) return;
+            if (!_gate.Allow(Sfx.Merge, Time.unscaledTime, Time.frameCount)) return;
+            int t = Math.Max(1, Math.Min(SoundSynth.MergeTopTier, tier));
+            int key = 1000 + t;
+            if (!_clips.TryGetValue(key, out var clip))
+            {
+                var data = SoundSynth.RenderMerge(t, SoundSynth.SfxRate);
+                clip = AudioClip.Create($"sfx_merge{t}", data.Length, 1, SoundSynth.SfxRate, false);
+                if (clip != null) clip.SetData(data, 0);
+                _clips[key] = clip;
+            }
+            if (clip != null) _seSource.PlayOneShot(clip, 1f);
+        }
 
         private AudioClip Clip(Sfx id)
         {

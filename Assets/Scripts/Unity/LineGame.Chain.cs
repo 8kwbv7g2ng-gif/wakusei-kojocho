@@ -13,11 +13,11 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 工程チェーン画面 (Issue #52、Claude Design のモック Tools/design-mock-chain)。1920x1080 を基準に、6つの区画に分ける:
     ///
-    /// - 上: ヘッダー (y16 h72) と、工程ごとの流れの帯 (y104 h136。最後のマスは出荷の目標)
-    /// - 左: 資源 (x24 w340)。置き場の物の在庫と増減
-    /// - 中: 工程チェーン (x380〜右から380)。工程ごとの縦の枠に設備のタイル、枠の間にベルト。
-    ///   横長 (21:9) で広がった分はここが受け取る (左右の区画は幅を変えない)
-    /// - 右: ステータス (w340)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・FEVER (まだ無い)
+    /// - 上: ヘッダー (y16 h72)。右に所持金・「ラインを広く」・スキルツリー・設定
+    /// - 左: 資源 (x24 w300)。置き場の物の在庫と増減。畳むと幅64の帯 (アイコンと▲▼だけ)
+    /// - 中: 工程チェーン。工程ごとの縦の枠 (y120 h836) に設備のタイル、枠の間にベルト。
+    ///   枠の見出しに 工程名・台数・大きな「NN /分」・状態の札、下に「マージできる」の札 (Issue #85)
+    /// - 右: ステータス (w300)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・FEVER (まだ無い)。畳むと幅64の帯
     /// - 下: ひとことと色の凡例 (y976 h80)。2台を選ぶと、ここがマージの確認 (y856 h200) に変わる
     ///
     /// 色は役割で分ける: オレンジ = 律速 (直す場所) と押すボタン、ティール = 情報・選択中、
@@ -26,24 +26,31 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class LineGame
     {
-        private const float HeaderY = 16, HeaderH = 72, BandY = 104, BandH = 136;
-        private const float SideX = 24, SideW = 340, ColumnTop = 256;
-        private const float ChainX = 380, BlockW = 168, BlockTop = 318, BlockH = 532;
-        private const float TileW = 148, TileH = 132, TileGap = 8;
-        // 半分の高さの枠 (1列に工程が2つ) は、小さいタイルを2列に並べる (3台＋空き枠まで、スクロールせずに見える)
-        private const float MiniW = (TileW - TileGap) / 2f, MiniH = 80;
+        private const float HeaderY = 16, HeaderH = 72;
+        private const float SideX = 24, SideW = 300, RailW = 64, ColumnTop = 104;
+        // 枠は上 y120 から、下の帯の上 (下から124) まで伸ばす (16:9 で高さ836。16:10 などの縦に長い画面ではもっと高い)
+        private const float BlockTop = 120, BlockBottom = 124, TileGap = 10;
         private const float BottomH = 80, MergeH = 200;
-        private const float TargetW = 300;
         private const float DimAlpha = 0.32f;
+        private const string SidesPref = "line.sides.collapsed";
+
+        // 枠とタイルの大きさは、列の数と左右の欄を畳んでいるかで決まる (LayoutChain)
+        private float BlockW = 200, TileW = 180, TileH = 160, MiniW = 85, MiniH = 96;
+        private bool _sidesCollapsed;
+        private float ChainX => SideX + (_sidesCollapsed ? RailW : SideW) + 16;
+        private RectTransform _resPanel, _statusPanel, _railL, _railR, _hintRt, _mergeRt;
+        private Button _sidesButton;
+        private TextMeshProUGUI _railEff, _railShip;
+        private RectTransform _railShipFill;
+        private Image _railBnIcon;
+        private string _railBnStage;
 
         private TextMeshProUGUI _hdrCredits;
-        private readonly Dictionary<string, FlowCell> _cells = new Dictionary<string, FlowCell>();
-        private TextMeshProUGUI _targetValue, _targetTag;
         private readonly Dictionary<string, ResRow> _resRows = new Dictionary<string, ResRow>();
         private readonly Dictionary<string, BlockView> _blocks = new Dictionary<string, BlockView>();
         private readonly List<BeltView> _belts = new List<BeltView>();
-        private RectTransform _chain, _tagRow;
-        private TextMeshProUGUI _tagText;
+        // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
+        private RectTransform _chain, _chainArea, _tagRow;
         private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complValue, _etaValue, _etaAfter, _feverNote;
         private RectTransform _effFill, _complFill;
         private Image _bnCard, _bnChip;
@@ -62,15 +69,9 @@ namespace WakuseiKojocho.UnitySide
         private int _bnColumn = -1;
         private bool _jam;
 
-        private sealed class FlowCell
-        {
-            public Image Fill, Edge;
-            public TextMeshProUGUI Name, Value, Tag;
-        }
-
         private sealed class ResRow
         {
-            public TextMeshProUGUI Stock, Rate;
+            public TextMeshProUGUI Stock, Rate, RailArrow;
         }
 
         private sealed class TileView
@@ -94,8 +95,8 @@ namespace WakuseiKojocho.UnitySide
             public LineStageDef Def;
             public RectTransform Root, Viewport, Content;
             public ScrollRect Scroll;
-            public Image Fill, Edge, ChipFill, ChipEdge;
-            public TextMeshProUGUI Name, Count, Chip;
+            public Image Fill, Edge, ChipFill, ChipEdge, PillFill, PillEdge;
+            public TextMeshProUGUI Name, Count, Chip, Rate, Pill;
             public readonly List<TileView> Tiles = new List<TileView>();
             public Button Empty;
             public CanvasGroup EmptyGroup;
@@ -149,13 +150,16 @@ namespace WakuseiKojocho.UnitySide
             _root = _safe;
             ApplySafeArea();
 
+            _sidesCollapsed = PlayerPrefs.GetInt(SidesPref, 0) == 1;
             BuildHeader();
-            BuildFlowBand();
             BuildResources();
             BuildChain();
             BuildStatus();
+            BuildRails();
             BuildBottom();
             BuildMergePanel();
+            BuildFxLayer(); // マージ・購入・スキルの演出 (Issue #85。LineGame.Fx.cs)
+            LayoutChain();
             BuildTreePanel();
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
@@ -199,30 +203,32 @@ namespace WakuseiKojocho.UnitySide
             S.Place(name.rectTransform, 282, 12, 300, 48);
             S.Fit(name, 22);
             var line = L(t, "LineName", _s.Layout.Name + (_demo ? "  (見本)" : ""), 22, S.Dim);
-            S.Place(line.rectTransform, 520, 22, 300, 32);
+            S.Place(line.rectTransform, 520, 22, 280, 32);
             S.Fit(line, 16);
 
-            // 右から: 開拓データ (Issue #77)・スキルツリー・設定・所持金 (「やり直す」は無くした。Issue #75)
+            // 左から: 所持金・「ラインを広く」(左右の欄を畳む)・スキルツリー・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
             right.anchoredPosition = new Vector2(-12, 0);
-            right.sizeDelta = new Vector2(876, 56);
+            right.sizeDelta = new Vector2(990, 56);
+            _sidesButton = S.Button(right, "ToggleSides", "", S.ButtonKind.Normal, 24, ToggleSides, _font);
+            S.Place((RectTransform)_sidesButton.transform, 240, 2, 210, 52);
             var tree = S.Button(right, "OpenTree", "スキルツリー", S.ButtonKind.Normal, 24, OpenTree, _font);
             _treeButton = tree; // 案内で光らせる (LineGame.Tutorial.cs)
-            S.Place((RectTransform)tree.transform, 412, 2, 180, 52);
+            S.Place((RectTransform)tree.transform, 458, 2, 180, 52);
             var settings = S.Button(right, "OpenSettings", "", S.ButtonKind.Normal, 24, OpenSettings, _font);
-            S.Place((RectTransform)settings.transform, 340, 2, 64, 52);
+            S.Place((RectTransform)settings.transform, 646, 2, 64, 52);
             var gear = S.Image(settings.transform, "Icon", MaskSprite("hdr-gear", IconGear), S.Text, false);
             S.Place(gear.rectTransform, 16, 10, 32, 32);
             var credits = S.Image(right, "Credits", S.Cut(8), S.Cell);
-            S.Place(credits.rectTransform, 0, 0, 332, 56);
+            S.Place(credits.rectTransform, 0, 0, 232, 56);
             var cedge = S.Image(credits.transform, "Edge", S.CutRing(8, 1), S.Line);
             S.Stretch(cedge.rectTransform);
             _hdrCredits = L(credits.transform, "Value", "", 38, S.Text, TextAlignmentOptions.Right);
             S.Stretch(_hdrCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_hdrCredits, 22);
-            BuildFrontierButton(right, 604, 272); // LineGame.Frontier.cs
+            BuildFrontierButton(right, 718, 272); // LineGame.Frontier.cs
         }
 
         private static Color PlanetColor(int planet) => (Math.Max(0, planet) % 4) switch
@@ -232,67 +238,6 @@ namespace WakuseiKojocho.UnitySide
             2 => S.Hex(0xFF9A5C),
             _ => S.Hex(0xB59BFF),
         };
-
-        private void BuildFlowBand()
-        {
-            var band = S.Panel(_root, "FlowBand");
-            TopBand(band.rectTransform, BandY, BandH, SideX, SideX);
-            var cells = S.Rect(band.transform, "Cells");
-            S.Stretch(cells, 12, 12, TargetW + 28, 12);
-            var stages = _s.Layout.Stages;
-            int n = stages.Count;
-            // 8工程の惑星では1マスが狭い (1920 で約 190)。名前・値・状態の3行に分けて、どれも縮めて収める
-            for (int i = 0; i < n; i++)
-            {
-                var def = stages[i];
-                var c = new FlowCell();
-                var cell = S.Image(cells, "Cell-" + def.Id, S.Cut(10), S.Cell);
-                var rt = cell.rectTransform;
-                rt.anchorMin = new Vector2((float)i / n, 0);
-                rt.anchorMax = new Vector2((float)(i + 1) / n, 1);
-                rt.offsetMin = new Vector2(i == 0 ? 0 : 12, 0);
-                rt.offsetMax = new Vector2(i == n - 1 ? 0 : -12, 0);
-                c.Fill = cell;
-                c.Edge = S.Image(cell.transform, "Edge", S.CutRing(10, 2), S.Line);
-                S.Stretch(c.Edge.rectTransform);
-                var icon = MachineIcon(cell.transform, def, 40);
-                S.Place(icon, 12, 10, 40, 40);
-                c.Name = L(cell.transform, "Name", def.Name, 24, S.Text);
-                S.Stretch(c.Name.rectTransform, 60, 10, 10, 72);
-                S.Fit(c.Name, 14);
-                c.Value = L(cell.transform, "Value", "", 46, S.Text);
-                S.Stretch(c.Value.rectTransform, 12, 46, 10, 26);
-                S.Fit(c.Value, 22);
-                c.Tag = L(cell.transform, "Tag", "", 19, S.Sub);
-                S.Stretch(c.Tag.rectTransform, 12, 86, 10, 4);
-                S.Fit(c.Tag, 13);
-                _cells[def.Id] = c;
-                if (i < n - 1)
-                {
-                    var arrow = L(cells, "Arrow", "›", 34, S.TealDeep, TextAlignmentOptions.Center);
-                    var art = arrow.rectTransform;
-                    art.anchorMin = art.anchorMax = new Vector2((float)(i + 1) / n, 0.5f);
-                    art.sizeDelta = new Vector2(24, 40);
-                }
-            }
-            var target = S.Image(band.transform, "Target", S.Cut(10), S.Cell);
-            var trt = target.rectTransform;
-            trt.anchorMin = new Vector2(1, 0);
-            trt.anchorMax = new Vector2(1, 1);
-            trt.pivot = new Vector2(1, 0.5f);
-            trt.offsetMin = new Vector2(-(TargetW + 12), 12);
-            trt.offsetMax = new Vector2(-12, -12);
-            var tedge = S.Image(target.transform, "Edge", S.CutRing(10, 2), S.Line);
-            S.Stretch(tedge.rectTransform);
-            var tl = L(target.transform, "Label", "出荷 / 目標", 24, S.Text);
-            S.Stretch(tl.rectTransform, 16, 10, 100, 72);
-            S.Fit(tl, 16);
-            _targetTag = L(target.transform, "Tag", "", 20, S.Gold, TextAlignmentOptions.Right);
-            S.Stretch(_targetTag.rectTransform, 150, 10, 14, 72);
-            _targetValue = L(target.transform, "Value", "", 48, S.Text);
-            S.Stretch(_targetValue.rectTransform, 16, 44, 14, 8);
-            S.Fit(_targetValue, 22);
-        }
 
         private RectTransform MachineIcon(Transform parent, LineStageDef def, float size)
         {
@@ -317,6 +262,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var p = S.Panel(_root, "Resources");
             var rt = p.rectTransform;
+            _resPanel = rt;
             rt.anchorMin = new Vector2(0, 0);
             rt.anchorMax = new Vector2(0, 1);
             rt.pivot = new Vector2(0, 1);
@@ -325,7 +271,7 @@ namespace WakuseiKojocho.UnitySide
             var title = L(p.transform, "Title", "資源", 32, S.Teal);
             S.Place(title.rectTransform, 20, 18, 160, 44);
             var head = L(p.transform, "Head", "在庫 / 増減", 18, S.Dim, TextAlignmentOptions.Right);
-            S.Place(head.rectTransform, 150, 28, 170, 28);
+            S.Place(head.rectTransform, 130, 28, SideW - 150, 28);
             float y = 76;
             const float rowH = 72;
             foreach (var item in _s.Layout.BufferItems)
@@ -362,11 +308,14 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildChain()
         {
-            _chain = S.Rect(_root, "Chain");
-            _chain.anchorMin = new Vector2(0, 0);
-            _chain.anchorMax = new Vector2(1, 1);
-            _chain.offsetMin = new Vector2(ChainX, 0);
-            _chain.offsetMax = new Vector2(-ChainX, 0);
+            // _chainArea が枠の並ぶ範囲 (左右は LayoutChain)。_chain はその中いっぱいで、演出の揺れだけ動かす
+            _chainArea = S.Rect(_root, "ChainArea");
+            _chainArea.anchorMin = new Vector2(0, 0);
+            _chainArea.anchorMax = new Vector2(1, 1);
+            _chainArea.offsetMin = new Vector2(ChainX, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainX, -BlockTop);
+            _chain = S.Rect(_chainArea, "Chain");
+            S.Stretch(_chain);
             int cols = Math.Max(1, _s.Layout.Columns);
 
             // 枠の間のベルト (枠より先に作って、枠の後ろに置く)
@@ -375,12 +324,11 @@ namespace WakuseiKojocho.UnitySide
                 float a0 = ColAnchor(c, cols), a1 = ColAnchor(c + 1, cols);
                 var b = new BeltView { Column = c };
                 var rt = S.Rect(_chain, "Belt-" + c);
-                rt.anchorMin = new Vector2(a0, 1);
-                rt.anchorMax = new Vector2(a1, 1);
+                rt.anchorMin = new Vector2(a0, 0.5f);
+                rt.anchorMax = new Vector2(a1, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                float y = BlockTop + BlockH / 2;
-                rt.offsetMin = new Vector2(BlockW * (1 - a0) - 4, -(y + 16));
-                rt.offsetMax = new Vector2(-BlockW * a1 + 4, -(y - 16));
+                rt.offsetMin = new Vector2(0, -16);
+                rt.offsetMax = new Vector2(0, 16); // 横は LayoutChain (枠の幅で変わる)
                 var stripes = S.Image(rt, "Stripes", S.BeltStripes(), Color.white);
                 stripes.type = Image.Type.Tiled;
                 S.Stretch(stripes.rectTransform);
@@ -435,21 +383,156 @@ namespace WakuseiKojocho.UnitySide
 
             foreach (var def in _s.Layout.Stages) BuildBlock(def, cols);
 
-            // 律速の札 (律速の列の上)
-            _tagRow = S.Rect(_chain, "BottleneckTag");
-            _tagRow.sizeDelta = new Vector2(400, 36);
-            var chip = S.Image(_tagRow, "Chip", S.Cut(4), S.OrangeFill);
-            S.Place(chip.rectTransform, 0, 0, 64, 36);
-            var chipEdge = S.Image(chip.transform, "Edge", S.CutRing(4, 2), S.Orange);
-            S.Stretch(chipEdge.rectTransform);
-            var chipText = L(chip.transform, "Label", "律速", 22, S.Orange, TextAlignmentOptions.Center);
-            S.Stretch(chipText.rectTransform);
-            _tagText = L(_tagRow, "Gain", "", 22, S.Text);
-            S.Place(_tagText.rectTransform, 74, 0, 326, 36);
-            S.Fit(_tagText, 14);
         }
 
         private static float ColAnchor(int c, int cols) => cols <= 1 ? 0.5f : (float)c / (cols - 1);
+
+        /// <summary>親の上から y・高さ h で、左右の余白 left/right の行 (right=true なら右寄せの小さな欄)。</summary>
+        private static void TopRow(RectTransform rt, float y, float h, float left, float right, bool rightSide = false)
+        {
+            rt.anchorMin = new Vector2(rightSide ? 1 : 0, 1);
+            rt.anchorMax = new Vector2(1, 1);
+            rt.pivot = new Vector2(rightSide ? 1 : 0, 1);
+            rt.offsetMin = new Vector2(rightSide ? -left : left, -(y + h));
+            rt.offsetMax = new Vector2(-right, -y);
+        }
+
+        /// <summary>
+        /// 左右の欄の幅 (広い / 畳んだ帯) に合わせて、チェーンの範囲・枠とタイルの大きさ・ベルト・下の欄を置き直す。
+        /// 枠の幅は「1列ぶんの幅 − 56」を 150〜248 に収める (基準の 1920 幅で計算。横長の画面では間が広がる)。
+        /// </summary>
+        private void LayoutChain()
+        {
+            int cols = Math.Max(1, _s.Layout.Columns);
+            float chainW = 1920f - 2 * ChainX;
+            BlockW = Mathf.Clamp(chainW / cols - 56, 150, 248);
+            TileW = BlockW - 20;
+            TileH = Mathf.Clamp(TileW * 0.8f, 132, 172);
+            MiniW = (TileW - TileGap) / 2f;
+            MiniH = 96;
+            _chainArea.offsetMin = new Vector2(ChainX, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainX, -BlockTop);
+            foreach (var v in _blocks.Values)
+            {
+                v.Root.sizeDelta = new Vector2(BlockW, v.Root.sizeDelta.y);
+                v.Signature = ""; // タイルを作り直す
+            }
+            foreach (var b in _belts)
+            {
+                float a0 = ColAnchor(b.Column, cols), a1 = ColAnchor(b.Column + 1, cols);
+                b.Rect.offsetMin = new Vector2(BlockW * (1 - a0) - 4, b.Rect.offsetMin.y);
+                b.Rect.offsetMax = new Vector2(-BlockW * a1 + 4, b.Rect.offsetMax.y);
+            }
+            foreach (var rt in new[] { _hintRt, _mergeRt })
+            {
+                if (rt == null) continue;
+                rt.offsetMin = new Vector2(ChainX, rt.offsetMin.y);
+                rt.offsetMax = new Vector2(-ChainX, rt.offsetMax.y);
+            }
+            if (_resPanel != null) _resPanel.gameObject.SetActive(!_sidesCollapsed);
+            if (_statusPanel != null) _statusPanel.gameObject.SetActive(!_sidesCollapsed);
+            if (_railL != null) _railL.gameObject.SetActive(_sidesCollapsed);
+            if (_railR != null) _railR.gameObject.SetActive(_sidesCollapsed);
+            if (_sidesButton != null) S.SetLabel(_sidesButton, _sidesCollapsed ? "∧ 元に戻す" : "∨ ラインを広く");
+        }
+
+        private void ToggleSides() => SetSidesCollapsed(!_sidesCollapsed);
+
+        private void SetSidesCollapsed(bool on)
+        {
+            Sound(Sfx.Click);
+            _sidesCollapsed = on;
+            PlayerPrefs.SetInt(SidesPref, on ? 1 : 0);
+            ClearSelectionQuiet();
+            LayoutChain();
+            Refresh();
+        }
+
+        /// <summary>畳んだときの左右の帯 (幅64)。タップで元に戻す。</summary>
+        private void BuildRails()
+        {
+            _railL = RailPanel("RailLeft", true);
+            float y = 16;
+            foreach (var item in _s.Layout.BufferItems)
+            {
+                if (!_resRows.TryGetValue(item, out var row)) continue;
+                var sp = ItemSprite(item);
+                if (sp != null)
+                {
+                    var icon = S.Image(_railL, "Icon-" + item, sp, Color.white, false);
+                    icon.preserveAspect = true;
+                    S.Place(icon.rectTransform, 12, y, 40, 40);
+                }
+                row.RailArrow = L(_railL, "Arrow-" + item, "", 16, S.Dim, TextAlignmentOptions.Center);
+                S.Place(row.RailArrow.rectTransform, 0, y + 40, RailW, 20);
+                y += 68;
+                if (y > 820) break;
+            }
+
+            _railR = RailPanel("RailRight", false);
+            var bnl = L(_railR, "BnLabel", "律速", 16, S.Orange, TextAlignmentOptions.Center);
+            S.Place(bnl.rectTransform, 0, 14, RailW, 22);
+            _railBnIcon = S.Image(_railR, "BnIcon", null, Color.white, false);
+            _railBnIcon.preserveAspect = true;
+            S.Place(_railBnIcon.rectTransform, 10, 38, 44, 44);
+            var effl = L(_railR, "EffLabel", "効率", 16, S.Teal, TextAlignmentOptions.Center);
+            S.Place(effl.rectTransform, 0, 100, RailW, 22);
+            _railEff = L(_railR, "Eff", "", 22, S.Text, TextAlignmentOptions.Center);
+            S.Place(_railEff.rectTransform, 0, 122, RailW, 30);
+            S.Fit(_railEff, 12);
+            var shipl = L(_railR, "ShipLabel", "船", 16, S.Orange, TextAlignmentOptions.Center);
+            S.Place(shipl.rectTransform, 0, 172, RailW, 22);
+            var back = S.Image(_railR, "ShipBar", null, S.WaitFill);
+            S.Place(back.rectTransform, 26, 198, 12, 420);
+            var fill = S.Image(back.transform, "Fill", null, S.Orange);
+            _railShipFill = fill.rectTransform;
+            _railShipFill.anchorMin = Vector2.zero;
+            _railShipFill.anchorMax = new Vector2(1, 0);
+            _railShipFill.offsetMin = _railShipFill.offsetMax = Vector2.zero;
+            _railShip = L(_railR, "Ship", "", 20, S.Text, TextAlignmentOptions.Center);
+            S.Place(_railShip.rectTransform, 0, 624, RailW, 28);
+            S.Fit(_railShip, 12);
+            var fv = L(_railR, "Fever", "FV", 18, new Color(S.Gold.r, S.Gold.g, S.Gold.b, 0.45f), TextAlignmentOptions.Center);
+            fv.rectTransform.anchorMin = fv.rectTransform.anchorMax = fv.rectTransform.pivot = new Vector2(0.5f, 0);
+            fv.rectTransform.anchoredPosition = new Vector2(0, 18);
+            fv.rectTransform.sizeDelta = new Vector2(RailW, 26);
+        }
+
+        private RectTransform RailPanel(string name, bool left)
+        {
+            var p = S.Panel(_root, name, null, null, 10);
+            var rt = p.rectTransform;
+            rt.anchorMin = new Vector2(left ? 0 : 1, 0);
+            rt.anchorMax = new Vector2(left ? 0 : 1, 1);
+            rt.pivot = new Vector2(left ? 0 : 1, 1);
+            rt.offsetMin = new Vector2(left ? SideX : -(SideX + RailW), SideX);
+            rt.offsetMax = new Vector2(left ? SideX + RailW : -SideX, -ColumnTop);
+            p.raycastTarget = true;
+            var btn = p.gameObject.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
+            btn.onClick.AddListener(() => SetSidesCollapsed(false));
+            rt.gameObject.SetActive(false);
+            return rt;
+        }
+
+        private void RefreshRails(LineReport r, LineStageDef bnDef)
+        {
+            if (!_sidesCollapsed || _railR == null) return;
+            double eff = LineScreen.Efficiency(r);
+            _railEff.text = $"{eff * 100:0}<size=60%>%</size>";
+            // 完成したら「脱出」(タップで欄を戻すと「脱出する」のボタンがある)
+            _railShip.text = LineEscape.CanEscape(_s) ? "<color=#FF8A3D>脱出</color>" : $"{Math.Floor(_s.Completion * 100):0}<size=60%>%</size>";
+            _railShipFill.anchorMax = new Vector2(1, (float)_s.Completion);
+            string bn = _jam && bnDef != null ? bnDef.Id : null;
+            if (bn != _railBnStage)
+            {
+                _railBnStage = bn;
+                var sp = bnDef != null && bn != null ? IconLibrary.Facility(LineScreen.Machine(bnDef)) : null;
+                _railBnIcon.sprite = sp;
+                _railBnIcon.enabled = sp != null;
+            }
+        }
 
         private string FirstOutputOfColumn(int c)
         {
@@ -462,30 +545,48 @@ namespace WakuseiKojocho.UnitySide
         {
             var v = new BlockView { Id = def.Id, Def = def, Compact = def.LaneCount > 1 };
             float a = ColAnchor(def.Column, cols);
+            // 1列に工程が n 個なら、高さを n 等分 (間に 12)
             const float laneGap = 12;
-            float h = (BlockH - laneGap * (def.LaneCount - 1)) / def.LaneCount;
-            float y = BlockTop + def.Lane * (h + laneGap);
+            int n = Math.Max(1, def.LaneCount);
             var fill = S.Image(_chain, "Stage-" + def.Id, S.Cut(12), S.PanelFill);
             var rt = fill.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(a, 1);
-            rt.pivot = new Vector2(a, 1);
-            rt.anchoredPosition = new Vector2(0, -y);
-            rt.sizeDelta = new Vector2(BlockW, h);
+            rt.anchorMin = new Vector2(a, (float)(n - 1 - def.Lane) / n);
+            rt.anchorMax = new Vector2(a, (float)(n - def.Lane) / n);
+            rt.pivot = new Vector2(a, 0.5f);
+            rt.anchoredPosition = new Vector2(0, n > 1 ? ((n - 1) / 2f - def.Lane) * laneGap / (n - 1) : 0);
+            rt.sizeDelta = new Vector2(BlockW, n > 1 ? -laneGap : 0);
             v.Root = rt;
             v.Fill = fill;
             v.Edge = S.Image(fill.transform, "Edge", S.CutRing(12, 2), S.Line);
             S.Stretch(v.Edge.rectTransform);
 
-            float headH = v.Compact ? 40 : 48, chipH = v.Compact ? 32 : 38;
+            // 見出し: 工程名と台数 / 大きな「NN /分」/ 状態の札。半分の高さの枠は、速さと札を1行に
+            float headH = v.Compact ? 82 : 142, pillH = v.Compact ? 30 : 36;
             v.Name = L(fill.transform, "Name", def.Name, v.Compact ? 22 : 26, S.Text);
-            S.Place(v.Name.rectTransform, 10, 6, 100, headH - 8);
+            TopRow(v.Name.rectTransform, 6, 34, 12, 84);
             S.Fit(v.Name, 13);
-            v.Count = L(fill.transform, "Count", "", v.Compact ? 18 : 20, S.Sub, TextAlignmentOptions.Right);
-            S.Place(v.Count.rectTransform, 98, 8, BlockW - 106, headH - 10);
+            v.Count = L(fill.transform, "Count", "", v.Compact ? 17 : 19, S.Sub, TextAlignmentOptions.Right);
+            TopRow(v.Count.rectTransform, 10, 28, 80, 12, true);
             S.Fit(v.Count, 12);
+            v.Rate = L(fill.transform, "Rate", "", v.Compact ? 30 : 54, S.Text);
+            if (v.Compact) TopRow(v.Rate.rectTransform, 40, 36, 12, 12);
+            else TopRow(v.Rate.rectTransform, 38, 58, 12, 12);
+            S.Fit(v.Rate, 18);
+
+            var chipFill = S.Image(fill.transform, "StateChip", S.Cut(4), S.Cell);
+            var crt = chipFill.rectTransform;
+            crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(v.Compact ? 1 : 0, 1);
+            crt.anchoredPosition = v.Compact ? new Vector2(-10, -42) : new Vector2(12, -100);
+            crt.sizeDelta = new Vector2(v.Compact ? 96 : 150, v.Compact ? 30 : 34);
+            v.ChipFill = chipFill;
+            v.ChipEdge = S.Image(chipFill.transform, "Edge", S.CutRing(4, 2), S.Line);
+            S.Stretch(v.ChipEdge.rectTransform);
+            v.Chip = L(chipFill.transform, "Label", "", v.Compact ? 16 : 19, S.Sub, TextAlignmentOptions.Center);
+            S.Stretch(v.Chip.rectTransform, 4, 0, 4, 0);
+            S.Fit(v.Chip, 11);
 
             var vp = S.Rect(fill.transform, "Viewport");
-            S.Stretch(vp, 10, headH, 10, chipH + 14);
+            S.Stretch(vp, 10, headH, 10, pillH + 16);
             vp.gameObject.AddComponent<RectMask2D>();
             var hit = vp.gameObject.AddComponent<Image>(); // スクロールを指で掴めるように (見えない)
             hit.color = new Color(0, 0, 0, 0);
@@ -504,19 +605,20 @@ namespace WakuseiKojocho.UnitySide
             v.Scroll.scrollSensitivity = 30;
             v.Scroll.inertia = true;
 
-            var chipFill = S.Image(fill.transform, "StateChip", S.Cut(6), S.Cell);
-            var crt = chipFill.rectTransform;
-            crt.anchorMin = new Vector2(0, 0);
-            crt.anchorMax = new Vector2(1, 0);
-            crt.pivot = new Vector2(0.5f, 0);
-            crt.offsetMin = new Vector2(14, 8);
-            crt.offsetMax = new Vector2(-14, 8 + chipH);
-            v.ChipFill = chipFill;
-            v.ChipEdge = S.Image(chipFill.transform, "Edge", S.CutRing(6, 2), S.Line);
-            S.Stretch(v.ChipEdge.rectTransform);
-            v.Chip = L(chipFill.transform, "Label", "", v.Compact ? 18 : 21, S.Sub, TextAlignmentOptions.Center);
-            S.Stretch(v.Chip.rectTransform, 4, 0, 4, 0);
-            S.Fit(v.Chip, 12);
+            // 下の札: 「マージできる」/「n台を選択中」
+            var pill = S.Image(fill.transform, "Pill", S.Cut(6), S.Cell);
+            var prt = pill.rectTransform;
+            prt.anchorMin = new Vector2(0, 0);
+            prt.anchorMax = new Vector2(1, 0);
+            prt.pivot = new Vector2(0.5f, 0);
+            prt.offsetMin = new Vector2(12, 8);
+            prt.offsetMax = new Vector2(-12, 8 + pillH);
+            v.PillFill = pill;
+            v.PillEdge = S.Image(pill.transform, "Edge", S.CutRing(6, 2), S.Line);
+            S.Stretch(v.PillEdge.rectTransform);
+            v.Pill = L(pill.transform, "Label", "", v.Compact ? 16 : 20, S.Sub, TextAlignmentOptions.Center);
+            S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
+            if (!v.Compact) S.Fit(v.Pill, 11); // 小さい札は縮めない (縮めると「ー」が欠けた)
             _blocks[def.Id] = v;
         }
 
@@ -552,7 +654,7 @@ namespace WakuseiKojocho.UnitySide
                 string id = v.Id;
                 v.Empty.onClick.AddListener(() => OnBuy(id));
                 v.EmptyGroup = img.gameObject.AddComponent<CanvasGroup>();
-                v.EmptyText = L(img.transform, "Label", "", v.Compact ? 17 : 24, S.Sub, TextAlignmentOptions.Center);
+                v.EmptyText = L(img.transform, "Label", "", v.Compact ? 17 : 26, S.Sub, TextAlignmentOptions.Center);
                 v.EmptyText.textWrappingMode = TextWrappingModes.Normal;
                 S.Stretch(v.EmptyText.rectTransform, 6, 6, 6, 6);
                 S.Fit(v.EmptyText, 11);
@@ -587,28 +689,29 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(t.Ring.rectTransform);
 
             var icon = MachineIcon(hit.transform, def, compact ? 44 : 92);
-            if (compact) S.Place(icon, 4, 3, 44, 44);
+            if (compact) S.Place(icon, 4, 3, Mathf.Min(56, MiniH - 34), Mathf.Min(56, MiniH - 34));
             else
             {
                 icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1);
                 icon.pivot = new Vector2(0.5f, 1);
                 icon.anchoredPosition = new Vector2(0, -6);
-                icon.sizeDelta = new Vector2(88, 88);
+                float isz = Mathf.Clamp(Mathf.Min(TileW - 48, TileH - 44), 80, 124);
+                icon.sizeDelta = new Vector2(isz, isz);
             }
 
             t.Badge = S.Image(hit.transform, "Badge", S.Cut(4), look.Frame);
             var brt = t.Badge.rectTransform;
             if (compact) { brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0); brt.anchoredPosition = new Vector2(4, 4); brt.sizeDelta = new Vector2(30, 20); }
             else { brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0); brt.anchoredPosition = new Vector2(8, 8); brt.sizeDelta = new Vector2(48, 26); }
-            t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, compact ? 14 : 19, look.BadgeText, TextAlignmentOptions.Center);
+            t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, compact ? 14 : 20, look.BadgeText, TextAlignmentOptions.Center);
             S.Stretch(t.BadgeText.rectTransform);
             S.Fit(t.BadgeText, compact ? 10 : 12);
 
-            t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", compact ? 17 : 24, S.Text, TextAlignmentOptions.Right);
+            t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", compact ? 17 : 26, S.Text, TextAlignmentOptions.Right);
             var rrt = t.Rate.rectTransform;
             rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(1, 0);
             rrt.anchoredPosition = compact ? new Vector2(-4, 3) : new Vector2(-8, 6);
-            rrt.sizeDelta = compact ? new Vector2(MiniW - 38, 22) : new Vector2(84, 30);
+            rrt.sizeDelta = compact ? new Vector2(MiniW - 38, 22) : new Vector2(Mathf.Max(84, TileW - 70), 32);
             S.Fit(t.Rate, compact ? 10 : 12);
 
             t.SelBadge = S.Image(hit.transform, "SelBadge", S.Cut(4), S.Teal);
@@ -695,6 +798,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var p = S.Panel(_root, "Status");
             var rt = p.rectTransform;
+            _statusPanel = rt;
             rt.anchorMin = new Vector2(1, 0);
             rt.anchorMax = new Vector2(1, 1);
             rt.pivot = new Vector2(1, 1);
@@ -715,14 +819,14 @@ namespace WakuseiKojocho.UnitySide
             S.Place(_bnCard.rectTransform, 16, 158, SideW - 32, 270);
             var c = _bnCard.transform;
             _bnChip = S.Image(c, "Chip", S.Cut(4), new Color(0, 0, 0, 0.2f));
-            S.Place(_bnChip.rectTransform, 16, 16, 190, 34);
+            S.Place(_bnChip.rectTransform, 16, 16, 160, 34);
             var chipEdge = S.Image(_bnChip.transform, "Edge", S.CutRing(4, 2), S.Orange);
             S.Stretch(chipEdge.rectTransform);
             _bnTitle = L(_bnChip.transform, "Label", "", 21, S.Orange, TextAlignmentOptions.Center);
             S.Stretch(_bnTitle.rectTransform, 6, 0, 6, 0);
             S.Fit(_bnTitle, 13);
             _bnRate = L(c, "Rate", "", 19, S.Sub, TextAlignmentOptions.Right);
-            S.Place(_bnRate.rectTransform, 200, 20, SideW - 32 - 216, 28);
+            S.Place(_bnRate.rectTransform, 180, 20, SideW - 32 - 196, 28);
             S.Fit(_bnRate, 12);
             _bnGain = L(c, "Gain", "", 54, S.Teal);
             S.Place(_bnGain.rectTransform, 16, 56, SideW - 64, 60);
@@ -794,6 +898,7 @@ namespace WakuseiKojocho.UnitySide
         private void BuildBottom()
         {
             var rt = ChainBottom("HintBar", BottomH, SideX);
+            _hintRt = rt;
             var p = S.Panel(rt, "Panel", null, null, 10);
             S.Stretch(p.rectTransform);
             _hintBar = rt.gameObject;
@@ -832,6 +937,7 @@ namespace WakuseiKojocho.UnitySide
         private void BuildMergePanel()
         {
             var rt = ChainBottom("MergePanel", MergeH, SideX);
+            _mergeRt = rt;
             var p = S.Panel(rt, "Panel", S.PanelFill, S.Orange, 14);
             S.Stretch(p.rectTransform);
             _mergePanel = rt.gameObject;
@@ -950,18 +1056,21 @@ namespace WakuseiKojocho.UnitySide
         private void ConfirmMerge()
         {
             if (_preview == null) return;
-            string stage = _preview.Stage;
-            int from = _preview.FromTier;
+            var pv = _preview;
+            string stage = pv.Stage;
+            int from = pv.FromTier;
             ClearSelectionQuiet();
+            string bnBefore = LineAnalysis.Bottleneck(_s);
             int tier = LineShop.TryMerge(_s, stage, from);
             if (tier > 0)
             {
-                Sound(Sfx.Boost);
+                if (_audio != null) _audio.PlayMerge(tier);
                 Say($"{StageName(stage)}: 2台をマージして Lv{tier} にした");
                 Save();
             }
             else Sound(Sfx.Fail);
             Refresh();
+            if (tier > 0) PlayMergeFx(stage, tier, pv, bnBefore); // LineGame.Fx.cs
         }
 
         /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、無ければ買い足す、買えなければスキルツリー。</summary>
@@ -1018,40 +1127,6 @@ namespace WakuseiKojocho.UnitySide
 
             _hdrCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
 
-            // ---- 流れの帯 ----
-            foreach (var sr in r.Stages)
-            {
-                var c = _cells[sr.Id];
-                var st = LineScreen.FlowState(r, sr);
-                c.Value.text = Num(sr.FlowPerMin) + "<size=48%><color=#9BB6B4> /分</color></size>";
-                switch (st)
-                {
-                    case LineFlowState.Bottleneck:
-                        c.Tag.text = "<color=#FF8A3D>律速</color>";
-                        c.Fill.color = new Color(0.25f, 0.13f, 0.06f, 0.95f);
-                        c.Edge.color = S.Orange;
-                        break;
-                    case LineFlowState.Slowed:
-                        c.Tag.text = "<color=#FF8F84>▼ 減速中</color>";
-                        c.Fill.color = S.Cell;
-                        c.Edge.color = S.Line;
-                        break;
-                    case LineFlowState.Waiting:
-                        c.Tag.text = $"材料待ち  <color=#5D7A7B>能力 {Num(sr.CapacityPerMin)}</color>";
-                        c.Fill.color = S.Cell;
-                        c.Edge.color = S.Line;
-                        break;
-                    default:
-                        c.Tag.text = "<color=#46D6C8>稼働中</color>";
-                        c.Fill.color = S.Cell;
-                        c.Edge.color = S.Line;
-                        break;
-                }
-            }
-            bool done = _s.ShipComplete;
-            _targetValue.text = $"{Num(Math.Floor(_s.Shipped))}<size=52%><color=#9BB6B4> / {Num(_s.ShipNeed)} 個</color></size>";
-            _targetTag.text = done ? "達成" : "";
-
             // ---- 資源 ----
             foreach (var (item, stock, perSec) in LineScreen.ItemRates(_s))
             {
@@ -1060,6 +1135,8 @@ namespace WakuseiKojocho.UnitySide
                 if (perSec > 0.005) row.Rate.text = $"<color=#46D6C8>▲ +{perSec:0.00}/秒</color>";
                 else if (perSec < -0.005) row.Rate.text = $"<color=#FF8F84>▼ {perSec:0.00}/秒</color>";
                 else row.Rate.text = "<color=#5D7A7B>± 0/秒</color>";
+                if (row.RailArrow != null)
+                    row.RailArrow.text = perSec > 0.005 ? "<color=#46D6C8>▲</color>" : perSec < -0.005 ? "<color=#FF8F84>▼</color>" : "<color=#5D7A7B>±</color>";
             }
 
             // ---- 工程の枠 ----
@@ -1076,21 +1153,9 @@ namespace WakuseiKojocho.UnitySide
                 RefreshBlock(v, r, sr);
             }
 
-            // ---- 律速の札・ベルトの山 ----
+            // ---- ベルトの山 (律速の手前) ----
             var pile = LineScreen.PileBefore(r);
-            _tagRow.gameObject.SetActive(_jam && bnDef != null);
-            if (_jam && bnDef != null)
-            {
-                float a = ColAnchor(bnDef.Column, _s.Layout.Columns);
-                _tagRow.anchorMin = _tagRow.anchorMax = new Vector2(a, 1);
-                _tagRow.pivot = new Vector2(a, 1);
-                _tagRow.anchoredPosition = new Vector2(a < 0.5f ? 0 : 0, -(BlockTop - 46));
-                var bsr = r.Stages.Find(x => x.IsBottleneck);
-                string who = bnDef.LaneCount > 1 ? bnDef.Name + "  " : "";
-                string pileText = pile.HasValue && pile.Value.count >= 5 ? $"  <color=#9BB6B4>山積み {Num(pile.Value.count)}個</color>" : "";
-                _tagText.text = $"{who}改善率 <color=#46D6C8>+{(bsr.GainIfFixed - 1) * 100:0}%</color>{pileText}";
-                _tagText.alignment = a > 0.5f ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
-            }
+            _tagRow = _jam && bnDef != null && _blocks.TryGetValue(bnDef.Id, out var bnBlock) ? bnBlock.ChipFill.rectTransform : null;
             foreach (var b in _belts)
             {
                 bool show = _jam && pile.HasValue && b.Column == _bnColumn - 1 && pile.Value.count >= 5 && b.Rect.rect.width >= 64;
@@ -1108,6 +1173,7 @@ namespace WakuseiKojocho.UnitySide
             }
 
             RefreshStatus(r, bnDef);
+            RefreshRails(r, bnDef);
             RefreshBottom();
         }
 
@@ -1120,29 +1186,45 @@ namespace WakuseiKojocho.UnitySide
             v.Edge.color = bn ? S.Orange : st == LineFlowState.Waiting ? S.WaitFill : S.Line;
             v.Name.color = bn ? S.Orange : S.Text;
 
+            v.Rate.text = Num(sr.FlowPerMin) + "<size=40%><color=#9BB6B4> /分</color></size>";
+            v.Rate.color = bn ? S.Orange : S.Text;
             bool selecting = _selStage != null;
             bool mine = _selStage == sr.Id;
+            switch (st)
+            {
+                case LineFlowState.Bottleneck:
+                    v.Chip.text = sr.GainIfFixed > 1.005 ? $"律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "律速";
+                    v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
+                case LineFlowState.Slowed:
+                    v.Chip.text = "▼ 減速中"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.SlowFill; v.ChipEdge.color = S.SlowRed; break;
+                case LineFlowState.Waiting:
+                    v.Chip.text = "材料待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.WaitFill; break;
+                default:
+                    v.Chip.text = "稼働中"; v.Chip.color = S.Teal; v.ChipFill.color = S.Cell; v.ChipEdge.color = S.TealDeep; break;
+            }
+
+            // 下の札: 選んでいる台数 / マージできる組の数
+            int pairs = 0;
+            for (int i = 0; i < sr.Tiers.Count; )
+            {
+                int j = i;
+                while (j < sr.Tiers.Count && sr.Tiers[j] == sr.Tiers[i]) j++;
+                pairs += (j - i) / 2;
+                i = j;
+            }
             if (mine)
             {
-                v.Chip.text = _sel.Count >= 2 ? "2台を選択中" : "1台を選択中";
-                v.Chip.color = S.Bg;
-                v.ChipFill.color = S.Teal;
-                v.ChipEdge.color = S.Teal;
+                v.Pill.text = $"{_sel.Count}台を選択中";
+                v.Pill.color = S.Bg; v.PillFill.color = S.Teal; v.PillEdge.color = S.Teal;
+                v.PillFill.gameObject.SetActive(true);
             }
-            else
+            else if (pairs > 0)
             {
-                switch (st)
-                {
-                    case LineFlowState.Bottleneck:
-                        v.Chip.text = $"律速 {Num(sr.FlowPerMin)}/分"; v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
-                    case LineFlowState.Slowed:
-                        v.Chip.text = "▼ 減速中"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.SlowFill; v.ChipEdge.color = S.SlowRed; break;
-                    case LineFlowState.Waiting:
-                        v.Chip.text = "材料待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.WaitFill; break;
-                    default:
-                        v.Chip.text = $"稼働中 {Num(sr.FlowPerMin)}/分"; v.Chip.color = S.Teal; v.ChipFill.color = S.Cell; v.ChipEdge.color = S.TealDeep; break;
-                }
+                v.Pill.text = pairs > 1 ? $"{pairs}組 マージできる" : "マージできる";
+                v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
+                v.PillFill.gameObject.SetActive(true);
             }
+            else v.PillFill.gameObject.SetActive(false);
 
             int firstTier = mine && _sel.Count > 0 && _sel[0] < sr.Tiers.Count ? sr.Tiers[_sel[0]] : 0;
             for (int i = 0; i < v.Tiles.Count; i++)
@@ -1263,7 +1345,7 @@ namespace WakuseiKojocho.UnitySide
                     t.Button.interactable = false;
                     t.Rect.GetComponent<Image>().raycastTarget = false;
                     t.Rate.gameObject.SetActive(false);
-                    t.Rect.localScale = Vector3.one * (i == 2 ? 108f / 148f : 96f / 148f);
+                    t.Rect.localScale = Vector3.one * (i == 2 ? 108f / TileW : 96f / TileW);
                     t.Rect.anchorMin = t.Rect.anchorMax = new Vector2(0, 1);
                     t.Rect.pivot = new Vector2(0, 1);
                     t.Rect.anchoredPosition = Vector2.zero;

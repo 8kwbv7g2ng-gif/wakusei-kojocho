@@ -632,9 +632,20 @@ async function core2Check(page, view, out) {
     out.layout['core2-merge'] = measureLayout(await full(page), rect);
     await press('', 'MergeConfirm', (a, b) => b.merges === a.merges + 1 && !b.merging);
     r.taps[r.taps.length - 1].stage = 'Plate';
+    // マージの演出 (Issue #85): 光・輪・「LvN！」・お知らせ
+    await frames(page, 12);
+    await shot(page, view, 'core2-merge-fx');
   }
   await cmd(page, 'rich', 3);
   await press('Smelt', 'Empty-Smelt', (a, b) => b.units.Smelt.length === a.units.Smelt.length + 1);
+  await frames(page, 8);
+  await shot(page, view, 'core2-buy-fx');
+  // 左右の欄を畳む (「ラインを広く」)
+  await cmd(page, 'sides:on', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-sides');
+  out.layout['core2-sides'] = measureLayout(await full(page), rect);
+  await cmd(page, 'sides:off', 4);
   await cmd(page, 'tree:open', 4);
   await frames(page, 2);
   // スキルツリー: ノードをタップして選び、「購入」をタップして段が上がるか。路線の一覧のタップで選択が移るか
@@ -647,8 +658,12 @@ async function core2Check(page, view, out) {
   await frames(page, 2);
   await shot(page, view, 'core2-tree-workshop');
   for (const x of r.taps.slice(-3)) x.stage = 'ツリー';
+  // スキルの演出はツリーを閉じてから出る
+  await cmd(page, 'tree:close', 4);
+  await frames(page, 14);
+  await shot(page, view, 'core2-skill-fx');
   // 酸素 (Issue #80): ラスト1分の警告・ラスト10秒・酸素切れの結果。最後に満タンへ戻す
-  await cmd(page, 'tree:close;oxygen:58', 4);
+  await cmd(page, 'oxygen:58', 4);
   await frames(page, 3);
   await shot(page, view, 'core2-oxygen-warn');
   await cmd(page, 'oxygen:6.5', 3);
@@ -874,8 +889,13 @@ async function core2EscapeCheck(browser, view, out) {
     await shot(page, view, 'core2-escape-confirm');
     await send('escape:go');
     res.show = await until(() => window.__wkProbe && window.__wkProbe.escape === 'show');
-    await sleep(1500);
-    await shot(page, view, 'core2-escape-show');
+    // 打ち上げ演出 (Issue #85): 秒を止めて、場面ごとに写す (点火・離陸・大気圏・分離・脱出！・ワープ)
+    for (const sec of ['0.3', '1.6', '2.6', '3.9', '4.7', '5.7']) {
+      await send('escape:at:' + sec);
+      await frames(page, 3);
+      await shot(page, view, 'core2-escape-show-' + sec.replace('.', '_'));
+    }
+    await send('escape:at:-1');
     res.intro = await until(() => window.__wkProbe && window.__wkProbe.escape === 'intro', null, 30000);
     res.atIntro = await st();
     await frames(page, 5);

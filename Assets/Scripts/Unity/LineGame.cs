@@ -228,6 +228,7 @@ namespace WakuseiKojocho.UnitySide
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0) { _refreshTimer = RefreshSeconds; Refresh(); }
             AnimateChain();
+            AnimateFx(); // マージ・購入・スキルの演出 (LineGame.Fx.cs)
             UpdateSettings(); // 設定が開いていれば試聴の進みとイコライザー (LineGame.Settings.cs)
             UpdateTutorial(); // 最初の案内の帯と光る枠 (LineGame.Tutorial.cs)
         }
@@ -237,11 +238,15 @@ namespace WakuseiKojocho.UnitySide
         private void OnBuy(string id)
         {
             ClearSelectionQuiet();
+            double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
             if (LineShop.TryBuy(_s, id))
             {
-                Sound(Sfx.Purchase);
+                Sound(Sfx.Drop);
                 Say($"{StageName(id)}に設備を1台置いた");
                 Save();
+                Refresh();
+                PlayBuyFx(id, lineBefore); // LineGame.Fx.cs
+                return;
             }
             else
             {
@@ -275,11 +280,13 @@ namespace WakuseiKojocho.UnitySide
         private void OnTreeBuy(string id)
         {
             var n = LineTree.Find(_s.Layout, id);
+            var before = SkillSnapshot();
             if (LineTree.TryBuy(_s, id))
             {
                 Sound(Sfx.Purchase);
                 Say($"スキル「{n.Name}」を {LineTree.Level(_s, id)}段にした");
                 Save();
+                QueueSkillFx(n.Name, LineTree.Level(_s, id), before); // ツリーを閉じたら出す (LineGame.Fx.cs)
             }
             else
             {
@@ -448,6 +455,9 @@ namespace WakuseiKojocho.UnitySide
                 if (a == "open") OpenEscapeConfirm();
                 else if (a == "go") StartEscape();
                 else if (a == "skip" && _escapeShowAt >= 0f) ShowIntro();
+                // escape:at:秒 … 演出をその秒で止める (画面写真用。escape:at:-1 で再開)
+                else if (a == "at" && p.Length > 2 && float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var at))
+                    _escapeFreeze = at;
                 else if (a == "land" && _escapeIntro != null && _escapeIntro.activeSelf) Land();
                 return;
             }
@@ -472,6 +482,16 @@ namespace WakuseiKojocho.UnitySide
                     if (p.Length > 1 && p[1] == "retry") RetryPlanet(false);
                     else if (p.Length > 1) _s.OxygenLeft = Math.Max(0, double.Parse(p[1], CultureInfo.InvariantCulture));
                     break;
+                // 画面の操作と同じ道で (演出つき。Issue #85): ui:buy:<工程> / ui:merge:<工程> / sides:on|off
+                case "ui":
+                    if (p.Length > 2 && p[1] == "buy") OnBuy(p[2]);
+                    else if (p.Length > 2 && p[1] == "merge")
+                    {
+                        _preview = LineScreen.PreviewMerge(_s, p[2], LineScreen.SuggestMergeTier(_s, p[2]));
+                        ConfirmMerge();
+                    }
+                    break;
+                case "sides": SetSidesCollapsed(p.Length > 1 && p[1] == "on"); break;
                 // 設定 (Issue #60): settings:open / settings:close / settings:cat:sound|system|video / settings:preview:<曲> /
                 // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
                 case "settings": RunSettingsProbe(p); break;
