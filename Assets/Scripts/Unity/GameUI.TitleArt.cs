@@ -282,15 +282,15 @@ namespace WakuseiKojocho.UnitySide
             }
             _launchEn = ConsoleSkin.Label(crt, "En", "LAUNCH", 16, ConsoleSkin.Hex(0x5A2A08), TextAlignmentOptions.TopLeft, fontAsset);
             _launchEn.characterSpacing = 30;
-            ConsoleSkin.Place(_launchEn.rectTransform, 116f, 12f, 300f, 20f);
-            _launchJp = ConsoleSkin.Label(crt, "Jp", "発進", 52, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
+            ConsoleSkin.Place(_launchEn.rectTransform, 116f, 10f, 300f, 20f);
+            _launchJp = ConsoleSkin.Label(crt, "Jp", "発進", 46, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
             _launchJp.characterSpacing = 18;
-            ConsoleSkin.Place(_launchJp.rectTransform, 116f, 30f, 310f, 56f);
+            ConsoleSkin.Place(_launchJp.rectTransform, 116f, 28f, 310f, 50f);
             var jpShadow = _launchJp.gameObject.AddComponent<Shadow>();
             jpShadow.effectColor = new Color(1f, 0.86f, 0.7f, 0.55f);
             jpShadow.effectDistance = new Vector2(0f, -3f);
             _continueSub = ConsoleSkin.Label(crt, "Sub", "惑星へ向けて出発", 15, ContinueSubColor, TextAlignmentOptions.TopLeft, fontAsset);
-            ConsoleSkin.Place(_continueSub.rectTransform, 116f, 86f, 310f, 20f);
+            ConsoleSkin.Place(_continueSub.rectTransform, 116f, 82f, 310f, 22f);
             ConsoleSkin.Fit(_continueSub, 11);
             _launchSweep = ConsoleSkin.Image(crt, "Sweep", ConsoleSkin.Glow(), new Color(1f, 1f, 1f, 0f), sliced: false);
             _launchSweep.raycastTarget = false;

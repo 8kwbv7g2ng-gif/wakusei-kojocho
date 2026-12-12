@@ -118,7 +118,7 @@ namespace WakuseiKojocho.UnitySide
             var tt = ConsoleSkin.Label(tip.transform, "Title", "開拓ツリー（まだ使えない）", 20, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.TopLeft, fontAsset);
             ConsoleSkin.Place(tt.rectTransform, 16f, 12f, 348f, 26f);
             var tb = ConsoleSkin.Label(tip.transform, "Body",
-                "1 回遊び終える（脱出でも酸素切れでも）と解放。集めた <color=#7FE8FF>◈ 開拓データ</color> で、ずっと残る強化を買える",
+                "1 回遊び終える（脱出でも酸素切れでも）と解放。集めた <color=#7FE8FF>◆ 開拓データ</color> で、ずっと残る強化を買える",
                 16, ConsoleSkin.Sub, TextAlignmentOptions.TopLeft, fontAsset);
             tb.textWrappingMode = TextWrappingModes.Normal;
             ConsoleSkin.Place(tb.rectTransform, 16f, 42f, 348f, 58f);
@@ -199,7 +199,7 @@ namespace WakuseiKojocho.UnitySide
             _treeLabel.color = _treeUnlocked ? ConsoleSkin.Hex(0xE8FBF8) : ConsoleSkin.Hex(0x6E8288);
             foreach (var g in _treeIcon.transform.parent.GetComponentsInChildren<Image>()) g.color = _treeUnlocked ? TreeText : ConsoleSkin.Hex(0x4A5E64);
             string n = Math.Floor(pts).ToString("0");
-            _treePts.text = _treeUnlocked ? $"◈ {n} <size=80%><color=#9BB6B4>使える</color></size>" : "<color=#6E8288>1 回遊ぶと解放</color>";
+            _treePts.text = _treeUnlocked ? $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>" : "<color=#6E8288>1 回遊ぶと解放</color>";
             _treeLock.SetActive(!_treeUnlocked);
             _treeTip.SetActive(_treeShown && !_treeUnlocked);
             _treeNew.SetActive(_treeIsNew);
@@ -208,12 +208,12 @@ namespace WakuseiKojocho.UnitySide
             if (_treeToast != null)
             {
                 _treeToast.SetActive(_treeShown && _treeIsNew);
-                _treeToastPts.text = "◈ " + n;
+                _treeToastPts.text = "◆ " + n;
             }
         }
 
         /// <summary>
-        /// 確かめ用 (title:tree:N): 開拓ツリーを解放したときの見た目 (NEW・知らせ・◈ N) を出す。表示だけで、押しても何もしない。
+        /// 確かめ用 (title:tree:N): 開拓ツリーを解放したときの見た目 (NEW・知らせ・◆ N) を出す。表示だけで、押しても何もしない。
         /// title:tree:seen は NEW を消したふだんの見た目、title:tree:off は今のデータどおりに戻す。
         /// </summary>
         private void ProbeTitleTree(string arg)
@@ -232,13 +232,13 @@ namespace WakuseiKojocho.UnitySide
             _treeLabel.color = ConsoleSkin.Hex(0xE8FBF8);
             foreach (var g in _treeIcon.transform.parent.GetComponentsInChildren<Image>()) g.color = TreeText;
             string n = Math.Floor(pts).ToString("0");
-            _treePts.text = $"◈ {n} <size=80%><color=#9BB6B4>使える</color></size>";
+            _treePts.text = $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>";
             _treeLock.SetActive(false);
             _treeTip.SetActive(false);
             _treeNew.SetActive(_treeIsNew);
             _treeDot.gameObject.SetActive(!_treeIsNew && pts >= 1);
             _treeToast.SetActive(_treeIsNew);
-            _treeToastPts.text = "◈ " + n;
+            _treeToastPts.text = "◆ " + n;
             LayoutTitleRow(_titleHasSave, true);
         }
 
