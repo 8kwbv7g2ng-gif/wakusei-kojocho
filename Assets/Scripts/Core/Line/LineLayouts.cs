@@ -41,7 +41,7 @@ namespace WakuseiKojocho.Core.Line
         /// 組立の前で、パイプと冷却材のどちらが足りないかを見る。
         /// </summary>
         public static readonly LineLayout Glacia = LineLayout.Create(
-            "glacia", "冷却ライン", "CoolingUnit", 35, 6500,
+            "glacia", "冷却ライン", "CoolingUnit", 35, 7200,
             new[]
             {
                 Stage("Mine",     "採掘 (鉄鉱石)", "IronOre",     1.0,    15,  "speed_mine"),
@@ -68,7 +68,7 @@ namespace WakuseiKojocho.Core.Line
         /// 鉄鉱石・石炭 → 鉄 → 鋼鉄 → 鋼板 ／ 鉄 → ボルト → 組立 (合金フレーム = 鋼板2＋ボルト4) → 出荷。
         /// </summary>
         public static readonly LineLayout Volcan = LineLayout.Create(
-            "volcan", "合金ライン", "AlloyFrame", 45, 4300,
+            "volcan", "合金ライン", "AlloyFrame", 45, 5600,
             new[]
             {
                 Stage("Mine",       "採掘 (鉄鉱石)", "IronOre",    1.0,  15,  "speed_mine"),
@@ -96,7 +96,7 @@ namespace WakuseiKojocho.Core.Line
         /// 銅鉱石 → 銅 → 導線 (1回で2本) ／ 原油 → プラスチック → 組立 (バッテリー = 導線2＋プラスチック1) → 充電 → 出荷。
         /// </summary>
         public static readonly LineLayout Tempest = LineLayout.Create(
-            "tempest", "充電ライン", "ChargedBattery", 50, 10500,
+            "tempest", "充電ライン", "ChargedBattery", 50, 11500,
             new[]
             {
                 Stage("Mine",     "採掘 (銅鉱石)", "CopperOre",      1.0,        15,  "speed_mine"),
