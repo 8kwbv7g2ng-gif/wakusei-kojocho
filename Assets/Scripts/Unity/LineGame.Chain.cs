@@ -27,7 +27,7 @@ namespace WakuseiKojocho.UnitySide
     public sealed partial class LineGame
     {
         private const float HeaderY = 16, HeaderH = 72;
-        private const float SideX = 24, SideW = 300, RailW = 64, ColumnTop = 104;
+        private const float SideX = 24, SideW = 380, RailW = 64, ColumnTop = 104; // ステータスの欄は押しやすいよう 300 → 380
         // 枠は上 y120 から、下の帯の上 (下から124) まで伸ばす (16:9 で高さ836。16:10 などの縦に長い画面ではもっと高い)
         private const float BlockTop = 120, BlockBottom = 124, TileGap = 10;
         private const float BottomH = 80, MergeH = 200;
@@ -59,7 +59,7 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color LaneFill = new Color(4 / 255f, 12 / 255f, 17 / 255f, 0.42f);
         private static readonly Color ColFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.34f);
         private static readonly Color ColFillSlow = new Color(0.16f, 0.10f, 0.07f, 0.62f);
-        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complLabel, _complValue, _etaValue, _etaAfter, _feverNote;
+        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complLabel, _complValue, _etaValue, _etaAfter;
         private RectTransform _effFill, _complFill;
         private Image _bnCard, _bnChip;
         private Button _bnButton;
@@ -778,7 +778,7 @@ namespace WakuseiKojocho.UnitySide
             _effFill = Bar(t, "EffBar", 20, 126, w, S.Teal);
 
             _bnCard = S.Panel(t, "BottleneckCard", S.OrangeFill, S.Orange, 10);
-            S.Place(_bnCard.rectTransform, 16, 158, SideW - 32, 270);
+            S.Place(_bnCard.rectTransform, 16, 158, SideW - 32, 282);
             var c = _bnCard.transform;
             _bnChip = S.Image(c, "Chip", S.Cut(4), new Color(0, 0, 0, 0.2f));
             S.Place(_bnChip.rectTransform, 16, 16, 160, 34);
@@ -798,42 +798,29 @@ namespace WakuseiKojocho.UnitySide
             S.Place(_bnText.rectTransform, 16, 120, SideW - 64, 62);
             S.Fit(_bnText, 13);
             _bnButton = S.Button(c, "BottleneckAction", "", S.ButtonKind.Normal, 24, OnBottleneckAction, _font);
-            S.Place((RectTransform)_bnButton.transform, 16, 194, SideW - 64, 60);
+            S.Place((RectTransform)_bnButton.transform, 16, 194, SideW - 64, 72);
 
             // 船の目標は Cr (その惑星で出荷して稼いだ額)。上の行に目標、下の行に稼いだ額と %
             _complLabel = L(t, "ComplLabel", "船の目標", 22, S.Teal);
-            S.Place(_complLabel.rectTransform, 20, 434, w, 28);
+            S.Place(_complLabel.rectTransform, 20, 446, w, 28);
             S.Fit(_complLabel, 14);
             _complValue = L(t, "ComplValue", "", 36, S.Text, TextAlignmentOptions.Right);
-            S.Place(_complValue.rectTransform, 20, 458, w, 40);
+            S.Place(_complValue.rectTransform, 20, 470, w, 40);
             S.Fit(_complValue, 18);
-            _complFill = Bar(t, "ComplBar", 20, 498, w, S.Orange);
+            _complFill = Bar(t, "ComplBar", 20, 510, w, S.Orange);
             var el = L(t, "EtaLabel", "完成まで", 21, S.Sub);
-            S.Place(el.rectTransform, 20, 516, 120, 32);
+            S.Place(el.rectTransform, 20, 528, 120, 32);
             _etaValue = L(t, "EtaValue", "", 24, S.Text, TextAlignmentOptions.Right);
-            S.Place(_etaValue.rectTransform, 130, 516, w - 110, 32);
+            S.Place(_etaValue.rectTransform, 130, 528, w - 110, 32);
             S.Fit(_etaValue, 14);
             _etaAfter = L(t, "EtaAfter", "", 21, S.Teal);
-            S.Place(_etaAfter.rectTransform, 20, 554, w, 30);
+            S.Place(_etaAfter.rectTransform, 20, 566, w, 30);
             S.Fit(_etaAfter, 13);
             BuildEscapeButton(t, w); // 完成したら「脱出する」(Issue #76)
             BuildOxygenBlock(t, w); // 残り酸素 (Issue #80。LineGame.Oxygen.cs)
             BuildItemsBlock(t, w); // 消費アイテム (Issue #81。LineGame.Ufo.cs)
 
-            // FEVER (まだ無い仕組み。先の惑星で使えるようになる場所だけ見せる)
-            var fever = S.Rect(t, "Fever");
-            fever.anchorMin = new Vector2(0, 0);
-            fever.anchorMax = new Vector2(1, 0);
-            fever.pivot = new Vector2(0.5f, 0);
-            fever.offsetMin = new Vector2(20, 22);
-            fever.offsetMax = new Vector2(-20, 86);
-            var fl = L(fever, "Label", "FEVER", 24, new Color(S.Gold.r, S.Gold.g, S.Gold.b, 0.45f));
-            S.Place(fl.rectTransform, 0, 0, 120, 34);
-            _feverNote = L(fever, "Note", "先の惑星で使える", 18, S.Dim, TextAlignmentOptions.Right);
-            S.Place(_feverNote.rectTransform, 110, 4, w - 110, 28);
-            S.Fit(_feverNote, 12);
-            var fb = S.Image(fever, "Bar", null, S.WaitFill);
-            S.Place(fb.rectTransform, 0, 44, w, 8);
+            // FEVER の見せ場所 (まだ無い仕組み) は、アイテムのボタンを大きくするために外した
         }
 
         private RectTransform Bar(Transform parent, string name, float x, float y, float w, Color color)

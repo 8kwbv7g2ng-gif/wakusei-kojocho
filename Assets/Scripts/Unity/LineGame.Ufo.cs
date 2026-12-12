@@ -53,35 +53,35 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= 作る =================
 
-        /// <summary>ステータスの列の「アイテム」(酸素の下。y724 から)。</summary>
+        /// <summary>ステータスの列の「アイテム」(酸素の下。y736 から。押しやすいよう 2×2 の大きいボタン)。</summary>
         private void BuildItemsBlock(Transform status, float w)
         {
             var head = L(status, "ItemsLabel", "アイテム", 22, S.Teal);
-            S.Place(head.rectTransform, 20, 724, 120, 30);
+            S.Place(head.rectTransform, 20, 736, 120, 30);
             _itemsNote = L(status, "ItemsNote", "", 18, S.Sub, TextAlignmentOptions.Right);
-            S.Place(_itemsNote.rectTransform, 120, 726, w - 100, 28);
+            S.Place(_itemsNote.rectTransform, 120, 738, w - 100, 28);
             S.Fit(_itemsNote, 11);
             const float gap = 8;
-            float bw = (w - gap * 3) / 4f;
+            float bw = (w - gap) / 2f, bh = 76;
             for (int i = 0; i < LineItems.All.Count && i < _itemButtons.Length; i++)
             {
                 var def = LineItems.All[i];
                 var v = new ItemButtonView { Id = def.Id };
                 v.Button = S.Button(status, "Item-" + def.Id, "", S.ButtonKind.Normal, 18, null, _font);
                 var rt = (RectTransform)v.Button.transform;
-                S.Place(rt, 20 + i * (bw + gap), 760, bw, 84);
+                S.Place(rt, 20 + (i % 2) * (bw + gap), 772 + (i / 2) * (bh + gap), bw, bh);
                 string id = def.Id;
                 v.Button.onClick.AddListener(() => OnUseItem(id));
                 v.Edge = S.Image(rt, "ItemEdge", S.CutRing(8, 2), S.Line);
                 S.Stretch(v.Edge.rectTransform);
                 v.Edge.raycastTarget = false;
-                v.Name = L(rt, "ItemName", ItemShortName(def.Id), 17, S.Text, TextAlignmentOptions.Center);
-                S.Place(v.Name.rectTransform, 2, 4, bw - 4, 48);
+                v.Name = L(rt, "ItemName", ItemShortName(def.Id).Replace("\n", " "), 22, S.Text, TextAlignmentOptions.Center);
+                S.Place(v.Name.rectTransform, 6, 6, bw - 12, 36);
                 v.Name.textWrappingMode = TextWrappingModes.Normal;
                 S.Fit(v.Name, 11);
                 v.Name.raycastTarget = false;
-                v.Count = L(rt, "ItemCount", "", 18, S.Sub, TextAlignmentOptions.Center);
-                S.Place(v.Count.rectTransform, 2, 52, bw - 4, 28);
+                v.Count = L(rt, "ItemCount", "", 20, S.Sub, TextAlignmentOptions.Center);
+                S.Place(v.Count.rectTransform, 6, 42, bw - 12, 28);
                 S.Fit(v.Count, 11);
                 v.Count.raycastTarget = false;
                 _itemButtons[i] = v;
