@@ -19,10 +19,10 @@ namespace WakuseiKojocho.UnitySide
     /// 画面の組み立ては工程チェーン画面 (LineGame.Chain.cs、Issue #52 のモック) にある。ここは起動・保存・操作・
     /// スキルツリー (仮。Issue #53 で作り直す)・完成の表示・確かめ用のプローブ。
     ///
-    /// - 設備は空き枠をタップで買い、同じ工程・同じ Lv の2台をタップしてマージする (確認のパネルで「マージ」)
+    /// - 設備は1分ごとに来るショップで買い (LineGame.Shop.cs。Issue #89)、同じ工程・同じ Lv の2台をタップしてマージする (確認のパネルで「マージ」)
     /// - 船が完成したら完成の表示
     /// - 保存は旧核と別のファイル (persistentDataPath/core2_slot1.json)。15秒ごと・操作のたび・裏に回ったとき。
-    ///   閉じていた・裏に回っていた間は、半分の速さで進める (段3。LineGame.Away.cs)
+    ///   閉じていた・裏に回っていた間は進めない (留守の進みは無し。Issue #91)
     /// - 確かめ用 (URL に touchprobe=1): 旧核のプローブと同じ窓口 (window.__wkProbe / __wkProbeCmd) で状態と画面の部品を出す
     /// </summary>
     public sealed partial class LineGame : MonoBehaviour
@@ -100,10 +100,11 @@ namespace WakuseiKojocho.UnitySide
             if (_audio != null && _audio.Scene != GameAudio.BgmScene.Escape) _audio.SetScene(GameAudio.BgmScene.Game);
             BuildChainScreen();
             Refresh();
-            ApplyAbsenceAtStart(); // 前の保存から今までの留守を進める (段3。LineGame.Away.cs)
             if (!_demo) Save();
             StartTutorial(); // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)
         }
+
+        private static long NowUnix() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         private static SafeJsonFile SlotFile(int slot) => new SafeJsonFile(Application.persistentDataPath, "core2_slot" + slot);
 
@@ -175,7 +176,7 @@ namespace WakuseiKojocho.UnitySide
             if (_demo || _s == null) return true;
             try
             {
-                SlotFile(_slot).Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻は留守の長さの計算に使う
+                SlotFile(_slot).Write(JsonUtility.ToJson(LineSave.ToData(_s, NowUnix()))); // 時刻はセーブ一覧の表示に使う
                 // WebGL ではファイルはメモリ上にあり、PlayerPrefs.Save() が IndexedDB への書き出しの引き金になる (SaveSystem と同じ)。
                 // 呼ばないと、買った直後に開き直したとき直前の保存が消える (Issue #77 のプローブで見つけた)
                 PlayerPrefs.Save();
@@ -211,16 +212,17 @@ namespace WakuseiKojocho.UnitySide
             UpdateProbe();
             UpdateEscapeShow(); // 脱出の演出 (工場を止めている間も。LineGame.Escape.cs)
             if (_s == null) return;
-            // 裏に回っていた間 (ブラウザが止めたフレーム) は、留守と同じ進め方で埋める (LineGame.Away.cs)
-            // 酸素切れ (Issue #80) の間は工場を止める (結果の画面で「もう一度挑む」まで)
+            // 裏に回っていた間 (ブラウザが止めたフレーム) は進めない (留守の進みは無し。Issue #91)
+            // 酸素切れ (Issue #80) の間と、ショップを開いている間 (Issue #84 / #89) は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!CatchUpBackgroundGap() && !LineOxygen.Out(_s))
+            if (!LineOxygen.Out(_s) && !ShopOpen)
             {
                 LineSim.Tick(_s, dt);
-                playing = true; // 裏に回っていた間 (留守と同じ扱い) は酸素を減らさない
+                playing = true;
             }
             UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
+            UpdateShop(dt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
 
             _saveTimer -= Time.unscaledDeltaTime;
             if (_saveTimer <= 0) { _saveTimer = AutoSaveSeconds; Save(); }
@@ -229,34 +231,12 @@ namespace WakuseiKojocho.UnitySide
             if (_refreshTimer <= 0) { _refreshTimer = RefreshSeconds; Refresh(); }
             AnimateChain();
             AnimateFx(); // マージ・購入・スキルの演出 (LineGame.Fx.cs)
+            HandleFrPinch(); // 開拓ツリーのピンチ (LineGame.Frontier.cs)
             UpdateSettings(); // 設定が開いていれば試聴の進みとイコライザー (LineGame.Settings.cs)
             UpdateTutorial(); // 最初の案内の帯と光る枠 (LineGame.Tutorial.cs)
         }
 
         // ================= 操作 =================
-
-        private void OnBuy(string id)
-        {
-            ClearSelectionQuiet();
-            double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
-            if (LineShop.TryBuy(_s, id))
-            {
-                Sound(Sfx.Drop);
-                Say($"{StageName(id)}に設備を1台置いた");
-                Save();
-                Refresh();
-                PlayBuyFx(id, lineBefore); // LineGame.Fx.cs
-                return;
-            }
-            else
-            {
-                Sound(Sfx.Fail);
-                Say(!LineShop.HasFreeSlot(_s, id)
-                    ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ Lv の2台をマージすると枠が空く"
-                    : $"お金が足りない (あと {Num(LineShop.Price(_s, id) - _s.Credits)} Cr)");
-            }
-            Refresh();
-        }
 
         private void OnMerge(string id)
         {
@@ -315,6 +295,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshChain();
             if (_treePanel.activeSelf) RefreshTree();
             RefreshFrontier();
+            if (_shopPanel != null && _shopPanel.activeSelf) RefreshShop(); // LineGame.Shop.cs
             if (_s.ShipComplete && !_completeShown)
             {
                 _completeShown = true;
@@ -472,8 +453,7 @@ namespace WakuseiKojocho.UnitySide
                 // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
                 case "frontier": RunFrontierProbe(p); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
-                case "away": if (p.Length > 1) ApplyAbsence(double.Parse(p[1], CultureInfo.InvariantCulture)); break; // 留守を真似る (秒)
-                case "closeaway": CloseAwayReport(); break;
+                case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
                 case "clearsel": ClearSelectionQuiet(); break;
@@ -548,7 +528,7 @@ namespace WakuseiKojocho.UnitySide
                 }
             sb.Append('}');
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
-            sb.Append(",\"away\":").Append(AwayOpen ? "true" : "false");
+            AppendShopJson(sb); // LineGame.Shop.cs
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");

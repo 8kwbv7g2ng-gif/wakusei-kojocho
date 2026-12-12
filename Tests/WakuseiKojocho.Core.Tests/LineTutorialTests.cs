@@ -84,11 +84,11 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.DoesNotContain("\n", t);
                 Assert.True(t.Length <= 40, $"{step}: {t}");
             }
-            Assert.DoesNotContain("たまるまで", LineTutorial.Text(LineTutorial.Buy, s)); // 始めのお金で買える
-            s.Credits = 0; // 買えないときだけ「たまるまで待つ」
-            Assert.Contains("たまるまで", LineTutorial.Text(LineTutorial.Buy, s));
-            s.Credits = 1000;
-            Assert.DoesNotContain("たまるまで", LineTutorial.Text(LineTutorial.Buy, s));
+            // 設備はショップでだけ買える (Issue #89): 閉じている間は次のショップまでの秒数、開いたらカードを買う
+            Assert.Contains($"{LineStore.FirstIn:0}秒", LineTutorial.Text(LineTutorial.Buy, s));
+            LineStore.Open(s);
+            Assert.Contains("ショップで「採掘」", LineTutorial.Text(LineTutorial.Buy, s));
+            Assert.True(LineTutorial.Text(LineTutorial.Buy, s).Length <= 40);
         }
 
         [Fact]

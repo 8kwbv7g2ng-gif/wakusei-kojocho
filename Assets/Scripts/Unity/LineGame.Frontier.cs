@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using WakuseiKojocho.Core.Line;
 using S = WakuseiKojocho.UnitySide.ConsoleSkin;
@@ -9,44 +11,75 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 開拓ツリー画面 (Issue #77、Claude Design のモック Tools/design-mock-frontier)。チェーン画面の上に重ねるパネル
-    /// (スキルツリー・設定と同じ枠: x96 y48、左右の余白 96 のまま広がる)。
+    /// 開拓ツリー画面 (Issue #87、Claude Design のモック Tools/design-mock-frontier-map)。チェーン画面の上に重ねる全画面のパネル。
     ///
-    /// - 見出し: 「開拓ツリー」・脱出回数の札・所持の開拓データ (オレンジの線)・閉じる
-    /// - 中: 「開拓本部」から3分類 (再出発 / 留守のあいだ / 生産と船) へ線。分類ごとにノードのカードを縦に並べる
-    ///   (線は分類の目印。買う順番の縛りはない)。下に凡例
-    /// - 右 (w440): 選んだノードの詳細。段 (今 → 買った後)・説明・効き目 (今 → 後)・「惑星をまたいで残る」・値段・購入後の所持・購入
+    /// - 上の帯: 「開拓ツリー」・開拓データ・「見つけた N / 買った段 M」・絞り込み (すべて / 買える N / 買った)・名前でさがす・閉じる
+    /// - 左 (地図): 真ん中の「開拓本部」から4方向に分類 (上 イベント / 左 立ち上げ / 右 船と稼ぎ / 下 ライン)。
+    ///   ドラッグで動かし、ホイール・ピンチ・右上の ＋ / － で拡大縮小、「中心」で本部へ戻る。左下に全体図 (今見ている枠つき)
+    /// - ノードの見え方は5つ: 買った / 買える / 前提待ち / まだ見えない (？) / 追加予定 (点線の ＋)。下に凡例
+    /// - 右 (w444): 選んだノードの詳細。段・説明・効き目 (今 → 後)・前提・この先・値段・購入後・購入
     ///
     /// 入口はヘッダーの「開拓データ」ボタン。初めて開拓データを得るまでは鍵付きの「開拓ツリー 1回挑むと解放」(押すと説明だけ出す)。
-    /// 買えるノードがあれば右上にオレンジの点。ノードはモックの旧7項目ではなく、新核向けに作り直したもの (LineFrontier)。
+    /// 買えるノードがあれば右上にオレンジの点。追加予定のノード (Design の案。Issue #119 で未承認) は形だけ見せ、買えない。
     /// </summary>
     public sealed partial class LineGame
     {
-        private const float FrCardW = 360, FrCardH = 96, FrCardPitch = 122, FrColGap = 40, FrDetailW = 440;
+        private const float FrUnit = 150, FrNode = 84, FrSideW = 444, FrEdge = 24, FrTopY = 16, FrTopH = 72, FrMapY = 104;
+        private const float FrZoomMin = 0.5f, FrZoomMax = 1.8f, FrZoomStep = 1.25f, FrWheelStep = 1.1f;
+        private const float FrMiniW = 240, FrMiniH = 160;
+        private const string FrHub = "hub";
 
         private GameObject _frPanel;
         private Button _frButton;
         private TextMeshProUGUI _frBtnLabel;
         private Image _frBtnIcon, _frBtnDot, _frBtnEdge;
         private string _frSel;
-        private TextMeshProUGUI _frEscapes, _frData;
-        private readonly Dictionary<string, FrCardView> _frCards = new Dictionary<string, FrCardView>();
-        private readonly Dictionary<LineFrontierGroup, TextMeshProUGUI> _frGroupCounts = new Dictionary<LineFrontierGroup, TextMeshProUGUI>();
-        private Image _frDIcon;
-        private TextMeshProUGUI _frDGroup, _frDName, _frDLevel, _frDSummary, _frDEffLabel, _frDEffValue, _frDPrice, _frDAfter, _frDAfterLabel;
+
+        // 上の帯
+        private TextMeshProUGUI _frData, _frProgress;
+        private readonly Button[] _frFilterButtons = new Button[3];
+        private readonly Image[] _frFilterOn = new Image[3];
+        private int _frFilter; // 0 すべて / 1 買える / 2 買った
+        private TMP_InputField _frSearch;
+
+        // 地図
+        private RectTransform _frViewport, _frContent;
+        private float _frZoom = 1f;
+        private bool _frDragging, _frViewSet;
+        private Vector2 _frDragLast;
+        private float _frPinchLast = -1f;
+        private Rect _frBounds; // 地図の広さ (単位: マス。x 右、y 下)
+        private readonly Dictionary<string, FrNodeView> _frNodes = new Dictionary<string, FrNodeView>();
+        private readonly List<(Image img, string from, string to)> _frLinks = new List<(Image, string, string)>();
+        private RectTransform _frMini, _frMiniView;
+        private readonly Dictionary<string, Image> _frMiniDots = new Dictionary<string, Image>();
+
+        // 詳細
+        private Image _frDIcon, _frDIconBox;
+        private TextMeshProUGUI _frDGroup, _frDName, _frDLevel, _frDSummary, _frDEffLabel, _frDEffValue, _frDReq, _frDNext, _frDPrice, _frDAfter;
         private RectTransform _frDTicks;
         private string _frDTicksFor;
         private Button _frBuy;
 
-        private sealed class FrCardView
+        private sealed class FrNodeView
         {
-            public LineFrontierNode Node;
-            public Image Fill, Edge, Select, Icon;
-            public TextMeshProUGUI Name, Level, Price;
+            public LineFrontierNode Node; // 本部は null
+            public RectTransform Rect;
+            public CanvasGroup Group;
+            public Image Fill, Edge, Dash, Select, Icon, Badge, Glow;
+            public TextMeshProUGUI Mark, Label;
             public readonly List<Image> Ticks = new List<Image>();
         }
 
         private bool FrontierOpen => _frPanel != null && _frPanel.activeSelf;
+
+        private static Color FrGroupColor(LineFrontierGroup g) => g switch
+        {
+            LineFrontierGroup.Launch => S.Orange,
+            LineFrontierGroup.Ship => S.Gold,
+            LineFrontierGroup.Event => S.Hex(0x9CC4FF),
+            _ => S.Teal,
+        };
 
         // ================= ヘッダーの入口 =================
 
@@ -110,16 +143,17 @@ namespace WakuseiKojocho.UnitySide
         private void ShowFrontier()
         {
             if (_frPanel == null || !LineFrontier.Unlocked(_s)) return;
-            if (_frSel == null || LineFrontier.Find(_frSel) == null)
+            if (_frSel == null || (_frSel != FrHub && LineFrontier.Find(_frSel) == null))
             {
-                // 最初は買えるノードのうち一番安いもの (無ければ先頭)
+                // 最初は買えるノードのうち一番安いもの (無ければ本部)
                 double best = double.MaxValue;
                 foreach (var n in LineFrontier.Nodes)
                 {
+                    if (!LineFrontier.CanBuy(_s, n.Id)) continue;
                     double c = LineFrontier.NextCost(_s, n);
-                    if (c >= 0 && c < best) { best = c; _frSel = n.Id; }
+                    if (c < best) { best = c; _frSel = n.Id; }
                 }
-                _frSel ??= LineFrontier.Nodes[0].Id;
+                _frSel ??= FrHub;
             }
             if (_treePanel != null) _treePanel.SetActive(false);
             _frPanel.SetActive(true);
@@ -145,7 +179,9 @@ namespace WakuseiKojocho.UnitySide
             else
             {
                 Sound(Sfx.Fail);
-                Say(LineFrontier.Maxed(_s, n) ? "これ以上は上げられない"
+                Say(n.Planned ? "追加予定のノード。まだ買えない"
+                    : !LineFrontier.RequirementMet(_s, n) ? $"先に「{LineFrontier.Find(n.Requires)?.Name}」を買う"
+                    : LineFrontier.Maxed(_s, n) ? "これ以上は上げられない"
                     : $"開拓データが足りない (あと {Num(LineFrontier.NextCost(_s, n) - _s.Frontier)})");
             }
             Refresh();
@@ -155,250 +191,389 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildFrontierPanel()
         {
-            var scrim = S.Image(_root, "FrontierDim", null, S.Scrim);
+            var scrim = S.Image(_root, "FrontierDim", null, new Color(2 / 255f, 8 / 255f, 11 / 255f, 0.96f));
             scrim.raycastTarget = true;
             S.Stretch(scrim.rectTransform);
             _frPanel = scrim.gameObject;
-            var panel = S.Panel(scrim.transform, "FrontierPanel", new Color(8 / 255f, 22 / 255f, 30 / 255f, 0.97f), S.TealDeep, 18);
-            S.Stretch(panel.rectTransform, TreePanelX, TreePanelY, TreePanelX, TreePanelY);
-            panel.transform.Find("Corner").GetComponent<Image>().color = S.Orange;
-            var t = panel.transform;
-
-            // ---- 見出し ----
-            var title = L(t, "Title", "開拓ツリー", 40, S.Text);
-            S.Place(title.rectTransform, TreePad, TreePad, 220, 64);
-            S.Fit(title, 24);
-            var chip = S.Image(t, "Escapes", S.Cut(6), S.Cell);
-            S.Place(chip.rectTransform, TreePad + 228, TreePad + 8, 140, 48);
-            var chipEdge = S.Image(chip.transform, "Edge", S.CutRing(6, 1), S.Line);
-            S.Stretch(chipEdge.rectTransform);
-            _frEscapes = L(chip.transform, "Value", "", 24, S.Sub, TextAlignmentOptions.Center);
-            S.Stretch(_frEscapes.rectTransform, 8, 0, 8, 0);
-            S.Fit(_frEscapes, 14);
-
-            var data = S.Image(t, "Data", S.Cut(8), S.Cell);
-            S.Place(data.rectTransform, TreePad + 388, TreePad + 4, 300, 56);
-            var dedge = S.Image(data.transform, "Edge", S.CutRing(8, 2), S.Orange);
-            S.Stretch(dedge.rectTransform);
-            var dic = S.Image(data.transform, "Icon", MaskSprite("fr-diamond", IconDiamond), S.Teal, false);
-            S.Place(dic.rectTransform, 18, 16, 24, 24);
-            _frData = L(data.transform, "Value", "", 34, S.Text);
-            S.Stretch(_frData.rectTransform, 52, 2, 12, 2);
-            S.Fit(_frData, 18);
-
-            var close = S.Button(t, "FrontierClose", "× 閉じる", S.ButtonKind.Normal, 26, () => { Sound(Sfx.Click); CloseFrontier(); }, _font);
-            var clrt = (RectTransform)close.transform;
-            clrt.anchorMin = clrt.anchorMax = clrt.pivot = new Vector2(1, 1);
-            clrt.anchoredPosition = new Vector2(-TreePad, -(TreePad + 4));
-            clrt.sizeDelta = new Vector2(200, 56);
-
-            var sep = S.Image(t, "Sep", null, S.Line);
-            var srt = sep.rectTransform;
-            srt.anchorMin = new Vector2(0, 1);
-            srt.anchorMax = new Vector2(1, 1);
-            srt.offsetMin = new Vector2(TreePad, -(TreePad + 80));
-            srt.offsetMax = new Vector2(-TreePad, -(TreePad + 79));
-
-            float top = TreePad + 96;
-            BuildFrontierBody(t, top);
-            BuildFrontierDetail(t, top);
+            var t = scrim.transform;
+            BuildFrontierTop(t);
+            BuildFrontierMap(t);
+            BuildFrontierDetail(t);
             _frPanel.SetActive(false);
         }
 
-        private void BuildFrontierBody(Transform t, float top)
+        private void BuildFrontierTop(Transform t)
         {
-            // ツリーの場所 (詳細の左。広い画面では真ん中に寄せる)
-            var area = S.Rect(t, "FrontierBody");
-            area.anchorMin = new Vector2(0, 0);
-            area.anchorMax = new Vector2(1, 1);
-            area.offsetMin = new Vector2(TreePad, TreePad);
-            area.offsetMax = new Vector2(-(TreePad + FrDetailW + 24), -top);
+            var top = S.Panel(t, "FrontierTop", new Color(8 / 255f, 24 / 255f, 32 / 255f, 0.92f), S.Line, 12);
+            var rt = top.rectTransform;
+            rt.anchorMin = new Vector2(0, 1);
+            rt.anchorMax = new Vector2(1, 1);
+            rt.pivot = new Vector2(0.5f, 1);
+            rt.offsetMin = new Vector2(FrEdge, -(FrTopY + FrTopH));
+            rt.offsetMax = new Vector2(-FrEdge, -FrTopY);
+            var b = top.transform;
 
-            var vline = S.Image(t, "DetailSep", null, S.Line);
-            var vrt = vline.rectTransform;
-            vrt.anchorMin = new Vector2(1, 0);
-            vrt.anchorMax = new Vector2(1, 1);
-            vrt.offsetMin = new Vector2(-(TreePad + FrDetailW + 13), TreePad);
-            vrt.offsetMax = new Vector2(-(TreePad + FrDetailW + 12), -top);
+            var title = L(b, "Title", "開拓ツリー", 32, S.Text);
+            S.Place(title.rectTransform, 22, 12, 180, 48);
+            S.Fit(title, 20);
+            var data = S.Image(b, "Data", S.Cut(8), S.Cell);
+            S.Place(data.rectTransform, 206, 10, 250, 52);
+            var dedge = S.Image(data.transform, "Edge", S.CutRing(8, 2), S.Orange);
+            S.Stretch(dedge.rectTransform);
+            var dic = S.Image(data.transform, "Icon", MaskSprite("fr-diamond", IconDiamond), S.Teal, false);
+            S.Place(dic.rectTransform, 16, 14, 24, 24);
+            _frData = L(data.transform, "Value", "", 30, S.Text);
+            S.Stretch(_frData.rectTransform, 48, 2, 10, 2);
+            S.Fit(_frData, 16);
+            _frProgress = L(b, "Progress", "", 22, S.Sub);
+            S.Place(_frProgress.rectTransform, 474, 18, 290, 36);
+            S.Fit(_frProgress, 14);
 
-            float w = FrCardW * 3 + FrColGap * 2;
-            var c = S.Rect(area, "Columns");
-            c.anchorMin = c.anchorMax = new Vector2(0.5f, 1);
-            c.pivot = new Vector2(0.5f, 1);
-            c.anchoredPosition = Vector2.zero;
-            c.sizeDelta = new Vector2(w, 720);
-
-            // 開拓本部
-            var hub = S.Image(c, "Hub", S.Cut(8), S.Cell);
-            S.Place(hub.rectTransform, w / 2 - 210, 0, 420, 88);
-            var hedge = S.Image(hub.transform, "Edge", S.CutRing(8, 2), S.Teal);
-            S.Stretch(hedge.rectTransform);
-            var hic = S.Image(hub.transform, "Icon", MaskSprite("fr-diamond", IconDiamond), S.Teal, false);
-            S.Place(hic.rectTransform, 28, 26, 36, 36);
-            var hn = L(hub.transform, "Name", "開拓本部", 30, S.Text);
-            S.Place(hn.rectTransform, 88, 8, 320, 40);
-            var hs = L(hub.transform, "Note", "ここで買った強化は、どの惑星でも残る", 18, S.Sub);
-            S.Place(hs.rectTransform, 88, 50, 320, 28);
-            S.Fit(hs, 12);
-
-            // 本部から3分類への線
-            float colX(int i) => i * (FrCardW + FrColGap);
-            Line(c, w / 2 - 1, 88, 2, 30);
-            Line(c, colX(0) + FrCardW / 2, 118, colX(2) - colX(0) + 2, 2);
-            for (int i = 0; i < 3; i++) Line(c, colX(i) + FrCardW / 2, 118, 2, 30);
-
-            var groups = new[] { LineFrontierGroup.Restart, LineFrontierGroup.Away, LineFrontierGroup.Production };
-            for (int gi = 0; gi < groups.Length; gi++)
+            string[] names = { "すべて", "買える", "買った" };
+            float x = 780;
+            for (int i = 0; i < 3; i++)
             {
-                var g = groups[gi];
-                float x = colX(gi);
-                var hline = S.Image(c, "GroupLine", null, S.Line);
-                S.Place(hline.rectTransform, x, 150, FrCardW, 1);
-                var gn = L(c, "Group-" + g, LineFrontier.GroupName(g), 28, S.Teal, TextAlignmentOptions.Center);
-                S.Place(gn.rectTransform, x, 156, FrCardW, 38);
-                var gnote = L(c, "GroupNote-" + g, "", 18, S.Dim, TextAlignmentOptions.Center);
-                S.Place(gnote.rectTransform, x, 194, FrCardW, 28);
-                S.Fit(gnote, 12);
-                _frGroupCounts[g] = gnote;
-                var hline2 = S.Image(c, "GroupLine2", null, S.Line);
-                S.Place(hline2.rectTransform, x, 228, FrCardW, 1);
+                int k = i;
+                var fb = S.Button(b, "FrFilter" + i, names[i], S.ButtonKind.Chip, 20, () => { Sound(Sfx.Click); _frFilter = k; RefreshFrontier(); }, _font);
+                float w = i == 1 ? 150 : 120;
+                S.Place((RectTransform)fb.transform, x, 12, w, 48);
+                var on = S.Image(fb.transform, "On", S.CutRing(10, 2), S.Teal);
+                S.Stretch(on.rectTransform);
+                _frFilterButtons[i] = fb;
+                _frFilterOn[i] = on;
+                x += w + 8;
+            }
+            BuildFrontierSearch(b, x + 16);
 
-                float y = 248;
-                bool firstCard = true;
+            var close = S.Button(b, "FrontierClose", "× 閉じる", S.ButtonKind.Normal, 24, () => { Sound(Sfx.Click); CloseFrontier(); }, _font);
+            var clrt = (RectTransform)close.transform;
+            clrt.anchorMin = clrt.anchorMax = clrt.pivot = new Vector2(1, 0.5f);
+            clrt.anchoredPosition = new Vector2(-16, 0);
+            clrt.sizeDelta = new Vector2(170, 52);
+        }
+
+        /// <summary>「名前でさがす」の入力欄 (TMP_InputField を部品から組む。GameUI.PlanetName.cs と同じ作り)。</summary>
+        private void BuildFrontierSearch(Transform parent, float x)
+        {
+            var bg = S.Image(parent, "FrSearch", S.Cut(6), S.Cell);
+            bg.raycastTarget = true;
+            S.Place(bg.rectTransform, x, 12, 300, 48);
+            var edge = S.Image(bg.transform, "Edge", S.CutRing(6, 1), S.TealDeep);
+            S.Stretch(edge.rectTransform);
+            var area = S.Rect(bg.transform, "TextArea");
+            area.gameObject.AddComponent<RectMask2D>();
+            S.Stretch(area, 14, 4, 14, 4);
+            var text = L(area, "Text", "", 22, S.Text, TextAlignmentOptions.MidlineLeft);
+            text.richText = false;
+            S.Stretch(text.rectTransform);
+            var ph = L(area, "Placeholder", "名前でさがす", 22, S.Dim, TextAlignmentOptions.MidlineLeft);
+            S.Stretch(ph.rectTransform);
+            _frSearch = bg.gameObject.AddComponent<TMP_InputField>();
+            _frSearch.targetGraphic = bg;
+            _frSearch.textViewport = area;
+            _frSearch.textComponent = text;
+            _frSearch.placeholder = ph;
+            _frSearch.lineType = TMP_InputField.LineType.SingleLine;
+            _frSearch.characterLimit = 16;
+            _frSearch.richText = false;
+            _frSearch.onValueChanged.AddListener(_ => { FocusSearchHit(); RefreshFrontier(); });
+        }
+
+        private void BuildFrontierMap(Transform t)
+        {
+            var map = S.Image(t, "FrontierMap", S.Cut(16), new Color(3 / 255f, 10 / 255f, 14 / 255f, 0.55f));
+            map.raycastTarget = true; // ドラッグを拾う下地 (ノードの隙間を押しても動かせる)
+            var mrt = map.rectTransform;
+            mrt.anchorMin = Vector2.zero;
+            mrt.anchorMax = Vector2.one;
+            mrt.pivot = new Vector2(0.5f, 0.5f);
+            mrt.offsetMin = new Vector2(FrEdge, FrEdge);
+            mrt.offsetMax = new Vector2(-(FrEdge + FrSideW + FrEdge), -FrMapY);
+            var medge = S.Image(map.transform, "Edge", S.CutRing(16, 1), S.Line);
+            S.Stretch(medge.rectTransform);
+            map.gameObject.AddComponent<RectMask2D>();
+            _frViewport = mrt;
+            var input = map.gameObject.AddComponent<FieldViewportInput>();
+            input.Began = OnFrDragBegin;
+            input.Moved = OnFrDrag;
+            input.Ended = _ => _frDragging = false;
+            input.Scrolled = OnFrScroll;
+
+            _frContent = S.Rect(map.transform, "MapContent");
+            _frContent.anchorMin = _frContent.anchorMax = _frContent.pivot = new Vector2(0.5f, 0.5f);
+            _frContent.sizeDelta = Vector2.zero;
+
+            // 地図の広さ (ノードの外側に1マスの余白)
+            float minX = 0, maxX = 0, minY = 0, maxY = 0;
+            foreach (var n in LineFrontier.Nodes)
+            {
+                minX = Math.Min(minX, n.X); maxX = Math.Max(maxX, n.X);
+                minY = Math.Min(minY, n.Y); maxY = Math.Max(maxY, n.Y);
+            }
+            _frBounds = Rect.MinMaxRect(minX - 1, minY - 1, maxX + 1, maxY + 1);
+
+            // 方眼 (1マスごとの細い線)
+            var gridColor = new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.05f);
+            for (int gx = Mathf.FloorToInt(_frBounds.xMin) - 2; gx <= Mathf.CeilToInt(_frBounds.xMax) + 2; gx++)
+                FrRect(S.Image(_frContent, "GridX", null, gridColor).rectTransform, (gx + 0.5f) * FrUnit, 0, 1, (_frBounds.height + 6) * FrUnit);
+            for (int gy = Mathf.FloorToInt(_frBounds.yMin) - 2; gy <= Mathf.CeilToInt(_frBounds.yMax) + 2; gy++)
+                FrRect(S.Image(_frContent, "GridY", null, gridColor).rectTransform, 0, -(gy + 0.5f) * FrUnit, (_frBounds.width + 6) * FrUnit, 1);
+
+            // 分類の光と名前
+            foreach (LineFrontierGroup g in Enum.GetValues(typeof(LineFrontierGroup)))
+            {
+                float gx0 = float.MaxValue, gx1 = float.MinValue, gy0 = float.MaxValue, gy1 = float.MinValue;
                 foreach (var n in LineFrontier.Nodes)
                 {
                     if (n.Group != g) continue;
-                    Line(c, x + FrCardW / 2 - 1, firstCard ? 229 : y - (FrCardPitch - FrCardH), 2, firstCard ? 19 : FrCardPitch - FrCardH);
-                    BuildFrontierCard(c, n, x, y);
-                    y += FrCardPitch;
-                    firstCard = false;
+                    gx0 = Math.Min(gx0, n.X); gx1 = Math.Max(gx1, n.X); gy0 = Math.Min(gy0, n.Y); gy1 = Math.Max(gy1, n.Y);
                 }
+                if (gx0 > gx1) continue;
+                var c = FrGroupColor(g);
+                var glow = S.Image(_frContent, "Halo-" + g, S.Glow(), new Color(c.r, c.g, c.b, 0.13f), false);
+                FrRect(glow.rectTransform, (gx0 + gx1) / 2f * FrUnit, -(gy0 + gy1) / 2f * FrUnit, (gx1 - gx0 + 2.2f) * FrUnit, (gy1 - gy0 + 2f) * FrUnit);
+                bool below = g == LineFrontierGroup.Line;
+                var name = L(_frContent, "GroupName-" + g, LineFrontier.GroupName(g), 26, new Color(c.r, c.g, c.b, 0.85f), TextAlignmentOptions.Center);
+                name.characterSpacing = 12;
+                FrRect(name.rectTransform, (gx0 + gx1) / 2f * FrUnit, -(below ? gy1 + 0.78f : gy0 - 0.72f) * FrUnit, 260, 40);
             }
 
-            // 凡例
-            var legend = S.Rect(area, "Legend");
-            legend.anchorMin = new Vector2(0, 0);
-            legend.anchorMax = new Vector2(1, 0);
-            legend.pivot = new Vector2(0, 0);
-            legend.offsetMin = new Vector2(0, 0);
-            legend.offsetMax = new Vector2(0, 32);
-            (string text, Color edge, Color fill)[] items =
+            // 線 (前提 → ノード。前提の無いノードは本部から)
+            var linkLayer = S.Rect(_frContent, "Links");
+            FrRect(linkLayer, 0, 0, 0, 0);
+            foreach (var n in LineFrontier.Nodes)
             {
-                ("買える", S.Orange, new Color(0, 0, 0, 0)),
-                ("データ不足 (あと○)", S.TealDeep, new Color(0, 0, 0, 0)),
-                ("買い切り", S.Teal, new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.35f)),
-            };
-            float lx = 0;
-            for (int i = 0; i < items.Length; i++)
-            {
-                var sq = S.Image(legend, "Sq" + i, S.Cut(2), items[i].fill);
-                S.Place(sq.rectTransform, lx, 6, 20, 20);
-                var e = S.Image(sq.transform, "E", S.CutRing(2, 2), items[i].edge);
-                S.Stretch(e.rectTransform);
-                var tx = L(legend, "T" + i, items[i].text, 18, S.Sub);
-                S.Place(tx.rectTransform, lx + 28, 2, 220, 28);
-                lx += 28 + tx.preferredWidth + 28;
+                var from = n.Requires != null ? LineFrontier.Find(n.Requires) : null;
+                Vector2 a = from != null ? new Vector2(from.X, from.Y) : Vector2.zero, z = new Vector2(n.X, n.Y);
+                string fromId = from?.Id ?? FrHub;
+                // 縦横の線だけで結ぶ (斜めなら横 → 縦の L 字)
+                if (!Mathf.Approximately(a.x, z.x)) _frLinks.Add((FrLink(linkLayer, a, new Vector2(z.x, a.y)), fromId, n.Id));
+                if (!Mathf.Approximately(a.y, z.y)) _frLinks.Add((FrLink(linkLayer, new Vector2(z.x, a.y), z), fromId, n.Id));
             }
-            var ln = L(legend, "Note", "線は分類の目印。買う順番の縛りはない", 18, S.Dim);
-            S.Place(ln.rectTransform, lx, 2, 520, 28);
-            S.Fit(ln, 12);
+
+            // 本部とノード
+            BuildFrNode(null);
+            foreach (var n in LineFrontier.Nodes) BuildFrNode(n);
+
+            // 右上: ＋ / － / 中心
+            var zoom = S.Rect(map.transform, "Zoom");
+            zoom.anchorMin = zoom.anchorMax = zoom.pivot = new Vector2(1, 1);
+            zoom.anchoredPosition = new Vector2(-20, -20);
+            zoom.sizeDelta = new Vector2(64, 3 * 58);
+            var zin = S.Button(zoom, "FrZoomIn", "＋", S.ButtonKind.Normal, 30, () => FrZoomAt(Vector2.zero, FrZoomStep), _font);
+            S.Place((RectTransform)zin.transform, 0, 0, 64, 52);
+            var zout = S.Button(zoom, "FrZoomOut", "－", S.ButtonKind.Normal, 30, () => FrZoomAt(Vector2.zero, 1f / FrZoomStep), _font);
+            S.Place((RectTransform)zout.transform, 0, 58, 64, 52);
+            var zc = S.Button(zoom, "FrCenter", "中心", S.ButtonKind.Normal, 18, FrCenter, _font);
+            S.Place((RectTransform)zc.transform, 0, 116, 64, 52);
+
+            BuildFrontierMini(map.transform);
+            BuildFrontierLegend(map.transform);
         }
 
-        private static void Line(RectTransform parent, float x, float y, float w, float h)
+        /// <summary>地図の中に、真ん中を原点 (x 右・y 上) にして置く。</summary>
+        private static void FrRect(RectTransform rt, float cx, float cy, float w, float h)
+        {
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(cx, cy);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        private static Image FrLink(RectTransform parent, Vector2 a, Vector2 b)
         {
             var l = S.Image(parent, "Link", null, S.Line);
-            S.Place(l.rectTransform, x, y, w, h);
+            float x0 = Math.Min(a.x, b.x) * FrUnit, x1 = Math.Max(a.x, b.x) * FrUnit;
+            float y0 = Math.Min(a.y, b.y) * FrUnit, y1 = Math.Max(a.y, b.y) * FrUnit;
+            FrRect(l.rectTransform, (x0 + x1) / 2f, -(y0 + y1) / 2f, Math.Max(4, x1 - x0), Math.Max(4, y1 - y0));
+            return l;
         }
 
-        private void BuildFrontierCard(RectTransform parent, LineFrontierNode n, float x, float y)
+        private void BuildFrNode(LineFrontierNode n)
         {
-            var v = new FrCardView { Node = n };
-            v.Fill = S.Image(parent, "FrNode-" + n.Id, S.Cut(10), S.Cell);
+            string id = n?.Id ?? FrHub;
+            var v = new FrNodeView { Node = n };
+            v.Rect = S.Rect(_frContent, "FrNode-" + id);
+            FrRect(v.Rect, (n?.X ?? 0) * FrUnit, -(n?.Y ?? 0) * FrUnit, FrNode, FrNode);
+            v.Group = v.Rect.gameObject.AddComponent<CanvasGroup>();
+            v.Glow = S.Image(v.Rect, "Glow", S.Glow(), new Color(S.Orange.r, S.Orange.g, S.Orange.b, 0.45f), false);
+            S.Stretch(v.Glow.rectTransform, -22, -22, -22, -22);
+            v.Fill = S.Image(v.Rect, "Fill", S.Cut(10), S.Hex(0x0F2A33));
+            S.Stretch(v.Fill.rectTransform);
             v.Fill.raycastTarget = true;
-            var rt = v.Fill.rectTransform;
-            S.Place(rt, x, y, FrCardW, FrCardH);
-            var b = v.Fill.gameObject.AddComponent<Button>();
-            b.transition = Selectable.Transition.None;
-            b.navigation = new Navigation { mode = Navigation.Mode.None };
-            string id = n.Id;
-            b.onClick.AddListener(() => { Sound(Sfx.Click); _frSel = id; RefreshFrontier(); });
-            v.Edge = S.Image(rt, "Edge", S.CutRing(10, 2), S.Orange);
+            var btn = v.Fill.gameObject.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
+            btn.onClick.AddListener(() => { if (_frDragMoved) return; Sound(Sfx.Click); _frSel = id; RefreshFrontier(); });
+            // ノードを押したままのドラッグでも地図を動かす
+            var relay = v.Fill.gameObject.AddComponent<FieldViewportInput>();
+            relay.Began = OnFrDragBegin;
+            relay.Moved = OnFrDrag;
+            relay.Ended = _ => _frDragging = false;
+            relay.Scrolled = OnFrScroll;
+            v.Dash = S.Image(v.Rect, "Dash", S.Dashed(), S.EmptyDash);
+            v.Dash.type = Image.Type.Tiled;
+            S.Stretch(v.Dash.rectTransform);
+            v.Edge = S.Image(v.Rect, "Edge", S.CutRing(10, 3), S.Teal);
             S.Stretch(v.Edge.rectTransform);
-            v.Select = S.Image(rt, "Select", S.CutRing(12, 3), Color.white);
-            S.Stretch(v.Select.rectTransform, -6, -6, -6, -6);
-
-            var box = S.Image(rt, "IconBox", S.Cut(6), S.Well);
-            S.Place(box.rectTransform, 12, 12, 72, 72);
-            v.Icon = S.Image(box.transform, "Icon", MaskSprite("fr-" + n.Icon, FrontierIcon(n.Icon)), S.Orange, false);
-            S.Stretch(v.Icon.rectTransform, 16, 16, 16, 16);
-
-            v.Name = L(rt, "Name", n.Name, 26, S.Text);
-            S.Place(v.Name.rectTransform, 98, 10, FrCardW - 160, 36);
-            S.Fit(v.Name, 14);
-            v.Level = L(rt, "Level", "", 18, S.Sub, TextAlignmentOptions.Right);
-            S.Place(v.Level.rectTransform, FrCardW - 76, 12, 64, 28);
-            S.Fit(v.Level, 12);
-            int ticks = Math.Min(n.MaxLevel, 10);
-            float tw = Math.Min(24f, (FrCardW - 110) / ticks - 4);
-            for (int i = 0; i < ticks; i++)
+            v.Select = S.Image(v.Rect, "Select", S.CutRing(2, 4), Color.white);
+            S.Stretch(v.Select.rectTransform, -8, -8, -8, -8);
+            v.Icon = S.Image(v.Rect, "Icon", MaskSprite("fr-" + (n?.Icon ?? "diamond"), FrontierIcon(n?.Icon ?? "diamond")), S.Teal, false);
+            S.Stretch(v.Icon.rectTransform, 22, 18, 22, 26);
+            v.Mark = L(v.Rect, "Mark", "", 32, S.Dim, TextAlignmentOptions.Center);
+            S.Stretch(v.Mark.rectTransform);
+            v.Badge = S.Image(v.Rect, "Badge", null, n != null ? FrGroupColor(n.Group) : S.Teal);
+            S.Place(v.Badge.rectTransform, 0, 0, 12, 12);
+            if (n != null)
             {
-                var tick = S.Image(rt, "Tick" + i, null, S.WaitFill);
-                S.Place(tick.rectTransform, 98 + i * (tw + 4), 50, tw, 6);
-                v.Ticks.Add(tick);
+                int ticks = Math.Min(n.MaxLevel, 10);
+                float tw = (FrNode - 16 - (ticks - 1) * 2f) / Math.Max(1, ticks);
+                for (int i = 0; i < ticks && !n.Planned; i++)
+                {
+                    var tick = S.Image(v.Rect, "Tick" + i, null, S.WaitFill);
+                    S.Place(tick.rectTransform, 8 + i * (tw + 2), FrNode - 13, tw, 5);
+                    v.Ticks.Add(tick);
+                }
             }
-            v.Price = L(rt, "Price", "", 22, S.Orange);
-            S.Place(v.Price.rectTransform, 98, 60, FrCardW - 110, 30);
-            S.Fit(v.Price, 13);
-            _frCards[n.Id] = v;
+            v.Label = L(v.Rect, "Label", n?.Name ?? "開拓本部", 18, S.Text, TextAlignmentOptions.Top);
+            v.Label.textWrappingMode = TextWrappingModes.NoWrap;
+            var lrt = v.Label.rectTransform;
+            lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0);
+            lrt.pivot = new Vector2(0.5f, 1);
+            lrt.anchoredPosition = new Vector2(0, -6);
+            lrt.sizeDelta = new Vector2(FrUnit + 10, 48);
+            S.Fit(v.Label, 12);
+            var sh = v.Label.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.9f);
+            sh.effectDistance = new Vector2(0, -2);
+            _frNodes[id] = v;
         }
 
-        private void BuildFrontierDetail(Transform t, float top)
+        private void BuildFrontierMini(Transform map)
         {
-            var col = S.Rect(t, "FrontierDetail");
-            col.anchorMin = new Vector2(1, 0);
-            col.anchorMax = new Vector2(1, 1);
-            col.pivot = new Vector2(1, 1);
-            col.offsetMin = new Vector2(-(TreePad + FrDetailW), TreePad);
-            col.offsetMax = new Vector2(-TreePad, -top);
+            var mini = S.Image(map, "FrMini", null, new Color(6 / 255f, 20 / 255f, 26 / 255f, 0.92f));
+            _frMini = mini.rectTransform;
+            _frMini.anchorMin = _frMini.anchorMax = _frMini.pivot = Vector2.zero;
+            _frMini.anchoredPosition = new Vector2(20, 20);
+            _frMini.sizeDelta = new Vector2(FrMiniW, FrMiniH);
+            var edge = S.Image(mini.transform, "Edge", S.CutRing(1, 1), S.TealDeep);
+            S.Stretch(edge.rectTransform);
+            void Dot(string id, float x, float y)
+            {
+                var d = S.Image(mini.transform, "Dot-" + id, null, S.Teal);
+                var p = FrMiniPoint(x, y);
+                d.rectTransform.anchorMin = d.rectTransform.anchorMax = d.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                d.rectTransform.anchoredPosition = p;
+                d.rectTransform.sizeDelta = new Vector2(8, 8);
+                _frMiniDots[id] = d;
+            }
+            Dot(FrHub, 0, 0);
+            foreach (var n in LineFrontier.Nodes) Dot(n.Id, n.X, n.Y);
+            var view = S.Image(mini.transform, "View", S.CutRing(1, 2), S.Text);
+            _frMiniView = view.rectTransform;
+            _frMiniView.anchorMin = _frMiniView.anchorMax = _frMiniView.pivot = new Vector2(0.5f, 0.5f);
+        }
 
-            var box = S.Image(col, "IconBox", S.Cut(8), S.Well);
-            S.Place(box.rectTransform, 0, 8, 100, 100);
-            var be = S.Image(box.transform, "Edge", S.CutRing(8, 1), S.Line);
-            S.Stretch(be.rectTransform);
-            _frDIcon = S.Image(box.transform, "Icon", MaskSprite("fr-diamond", IconDiamond), S.Orange, false);
-            S.Stretch(_frDIcon.rectTransform, 22, 22, 22, 22);
+        /// <summary>地図の点 (マス。x 右・y 下) → 全体図の中の点 (真ん中が原点、y 上)。</summary>
+        private Vector2 FrMiniPoint(float x, float y)
+        {
+            float k = FrMiniScale();
+            var c = _frBounds.center;
+            return new Vector2((x - c.x) * k, -(y - c.y) * k);
+        }
+
+        private float FrMiniScale() => Math.Min((FrMiniW - 24) / _frBounds.width, (FrMiniH - 24) / _frBounds.height);
+
+        private void BuildFrontierLegend(Transform map)
+        {
+            var leg = S.Image(map, "FrLegend", null, new Color(6 / 255f, 20 / 255f, 26 / 255f, 0.85f));
+            var rt = leg.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(20 + FrMiniW + 20, 20);
+            (string text, Color fill, Color edge, bool dash)[] items =
+            {
+                ("買った", S.Hex(0x11404A), S.Teal, false),
+                ("買える", S.Hex(0x1E2A2A), S.Orange, false),
+                ("前提待ち", S.Hex(0x0F2A33), S.Hex(0x2E5E66), false),
+                ("まだ見えない", S.Hex(0x06141A), S.Hex(0x17303A), false),
+                ("追加予定", new Color(0, 0, 0, 0), S.EmptyDash, true),
+            };
+            float x = 16;
+            for (int i = 0; i < items.Length; i++)
+            {
+                var sq = S.Image(leg.transform, "Sq" + i, S.Cut(2), items[i].fill);
+                S.Place(sq.rectTransform, x, 14, 18, 18);
+                var e = S.Image(sq.transform, "E", items[i].dash ? S.Dashed() : S.CutRing(2, 2), items[i].edge);
+                if (items[i].dash) e.type = Image.Type.Tiled;
+                S.Stretch(e.rectTransform);
+                var tx = L(leg.transform, "T" + i, items[i].text, 18, S.Sub);
+                S.Place(tx.rectTransform, x + 26, 9, 160, 28);
+                x += 26 + tx.preferredWidth + 20;
+            }
+            rt.sizeDelta = new Vector2(x, 46);
+        }
+
+        private void BuildFrontierDetail(Transform t)
+        {
+            var side = S.Panel(t, "FrontierDetail", new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.96f), S.Line, 16);
+            var srt = side.rectTransform;
+            srt.anchorMin = new Vector2(1, 0);
+            srt.anchorMax = new Vector2(1, 1);
+            srt.pivot = new Vector2(1, 0.5f);
+            srt.offsetMin = new Vector2(-(FrEdge + FrSideW), FrEdge);
+            srt.offsetMax = new Vector2(-FrEdge, -FrMapY);
+            var col = S.Rect(side.transform, "Col");
+            S.Stretch(col, 28, 28, 28, 28);
+            float w = FrSideW - 56;
+
             _frDGroup = L(col, "Group", "", 20, S.Sub);
-            S.Place(_frDGroup.rectTransform, 120, 6, FrDetailW - 120, 28);
-            _frDName = L(col, "Name", "", 34, S.Text);
-            S.Place(_frDName.rectTransform, 120, 34, FrDetailW - 120, 46);
+            S.Place(_frDGroup.rectTransform, 0, 0, w, 28);
+            _frDIconBox = S.Image(col, "IconBox", S.Cut(8), S.Well);
+            S.Place(_frDIconBox.rectTransform, 0, 40, 96, 96);
+            var be = S.Image(_frDIconBox.transform, "Edge", S.CutRing(8, 1), S.Line);
+            S.Stretch(be.rectTransform);
+            _frDIcon = S.Image(_frDIconBox.transform, "Icon", MaskSprite("fr-diamond", IconDiamond), S.Orange, false);
+            S.Stretch(_frDIcon.rectTransform, 20, 20, 20, 20);
+            _frDName = L(col, "Name", "", 32, S.Text);
+            S.Place(_frDName.rectTransform, 112, 40, w - 112, 46);
             S.Fit(_frDName, 18);
-            _frDTicks = S.Rect(col, "Ticks");
-            S.Place(_frDTicks, 120, 86, FrDetailW - 120, 8);
             _frDLevel = L(col, "Level", "", 20, S.Sub);
-            S.Place(_frDLevel.rectTransform, 120, 100, FrDetailW - 120, 30);
+            S.Place(_frDLevel.rectTransform, 112, 88, w - 112, 28);
             S.Fit(_frDLevel, 13);
+            _frDTicks = S.Rect(col, "Ticks");
+            S.Place(_frDTicks, 112, 122, w - 112, 8);
 
             _frDSummary = L(col, "Summary", "", 22, S.Text);
-            S.Place(_frDSummary.rectTransform, 0, 146, FrDetailW, 64);
             _frDSummary.textWrappingMode = TextWrappingModes.Normal;
+            S.Place(_frDSummary.rectTransform, 0, 156, w, 64);
             S.Fit(_frDSummary, 14);
 
-            var eh = L(col, "EffectHead", "効き目", 22, S.Teal);
-            S.Place(eh.rectTransform, 0, 218, 100, 32);
-            var el = S.Image(col, "EffectLine", null, S.Line);
-            S.Place(el.rectTransform, 80, 234, FrDetailW - 80, 1);
+            var eh = L(col, "EffectHead", "効き目", 20, S.Teal);
+            S.Place(eh.rectTransform, 0, 232, 100, 28);
             var table = S.Image(col, "EffectTable", S.Cut(6), S.Cell);
-            S.Place(table.rectTransform, 0, 258, FrDetailW, 64);
+            S.Place(table.rectTransform, 0, 264, w, 60);
             var te = S.Image(table.transform, "Edge", S.CutRing(6, 1), S.Line);
             S.Stretch(te.rectTransform);
-            _frDEffLabel = L(table.transform, "Label", "", 20, S.Sub);
-            S.Place(_frDEffLabel.rectTransform, 18, 16, 190, 32);
+            _frDEffLabel = L(table.transform, "Label", "", 18, S.Sub);
+            S.Place(_frDEffLabel.rectTransform, 14, 14, 150, 32);
             S.Fit(_frDEffLabel, 12);
-            _frDEffValue = L(table.transform, "Value", "", 28, S.Text, TextAlignmentOptions.Right);
-            S.Place(_frDEffValue.rectTransform, 190, 12, FrDetailW - 208, 40);
+            _frDEffValue = L(table.transform, "Value", "", 26, S.Text, TextAlignmentOptions.Right);
+            S.Place(_frDEffValue.rectTransform, 150, 10, w - 164, 40);
             S.Fit(_frDEffValue, 14);
+
+            var rh = L(col, "ReqHead", "前提", 20, S.Teal);
+            S.Place(rh.rectTransform, 0, 340, 100, 28);
+            _frDReq = L(col, "Req", "", 20, S.Text);
+            _frDReq.textWrappingMode = TextWrappingModes.Normal;
+            S.Place(_frDReq.rectTransform, 0, 370, w, 56);
+            S.Fit(_frDReq, 13);
+            var nh = L(col, "NextHead", "この先", 20, S.Teal);
+            S.Place(nh.rectTransform, 0, 434, 100, 28);
+            _frDNext = L(col, "Next", "", 20, S.Text);
+            _frDNext.textWrappingMode = TextWrappingModes.Normal;
+            S.Place(_frDNext.rectTransform, 0, 464, w, 56);
+            S.Fit(_frDNext, 13);
             var keep = L(col, "Keep", "◆ 惑星をまたいで残る (脱出しても消えない)", 18, S.Teal);
-            S.Place(keep.rectTransform, 0, 332, FrDetailW, 28);
+            S.Place(keep.rectTransform, 0, 528, w, 28);
             S.Fit(keep, 12);
 
             var bottom = S.Rect(col, "Buy");
@@ -406,116 +581,345 @@ namespace WakuseiKojocho.UnitySide
             bottom.anchorMax = new Vector2(1, 0);
             bottom.pivot = new Vector2(0.5f, 0);
             bottom.offsetMin = Vector2.zero;
-            bottom.offsetMax = new Vector2(0, 186);
+            bottom.offsetMax = new Vector2(0, 176);
             var pl = L(bottom, "PriceLabel", "値段", 22, S.Sub);
-            S.Place(pl.rectTransform, 0, 0, 120, 44);
-            _frDPrice = L(bottom, "Price", "", 36, S.Orange, TextAlignmentOptions.Right);
-            S.Place(_frDPrice.rectTransform, 110, 0, FrDetailW - 110, 44);
+            S.Place(pl.rectTransform, 0, 0, 120, 40);
+            _frDPrice = L(bottom, "Price", "", 34, S.Orange, TextAlignmentOptions.Right);
+            S.Place(_frDPrice.rectTransform, 110, 0, w - 110, 40);
             S.Fit(_frDPrice, 18);
-            _frDAfterLabel = L(bottom, "AfterLabel", "購入後の所持", 22, S.Sub);
-            S.Place(_frDAfterLabel.rectTransform, 0, 52, 160, 36);
-            S.Fit(_frDAfterLabel, 13);
-            _frDAfter = L(bottom, "After", "", 26, S.Text, TextAlignmentOptions.Right);
-            S.Place(_frDAfter.rectTransform, 150, 52, FrDetailW - 150, 36);
+            var al = L(bottom, "AfterLabel", "購入後", 22, S.Sub);
+            S.Place(al.rectTransform, 0, 48, 120, 34);
+            _frDAfter = L(bottom, "After", "", 24, S.Text, TextAlignmentOptions.Right);
+            S.Place(_frDAfter.rectTransform, 110, 48, w - 110, 34);
             S.Fit(_frDAfter, 13);
-            _frBuy = S.Button(bottom, "FrontierBuy", "購入", S.ButtonKind.Primary, 30, () => { if (_frSel != null) OnFrontierBuy(_frSel); }, _font);
+            _frBuy = S.Button(bottom, "FrontierBuy", "購入", S.ButtonKind.Primary, 28, () => { if (_frSel != null) OnFrontierBuy(_frSel); }, _font);
             var brt = (RectTransform)_frBuy.transform;
             brt.anchorMin = new Vector2(0, 0);
             brt.anchorMax = new Vector2(1, 0);
             brt.pivot = new Vector2(0.5f, 0);
-            brt.offsetMin = new Vector2(0, 0);
+            brt.offsetMin = Vector2.zero;
             brt.offsetMax = new Vector2(0, 72);
         }
+
+        // ================= パン・ズーム =================
+
+        private bool _frDragMoved;
+
+        /// <summary>画面の点 → 地図の窓の中の点 (窓の真ん中が原点、y 上)。</summary>
+        private bool FrScreenToViewport(Vector2 screen, Camera cam, out Vector2 local)
+            => RectTransformUtility.ScreenPointToLocalPointInRectangle(_frViewport, screen, cam, out local);
+
+        private void OnFrDragBegin(PointerEventData e)
+        {
+            _frDragMoved = false;
+            _frDragging = FrScreenToViewport(e.position, e.pressEventCamera, out _frDragLast);
+        }
+
+        private void OnFrDrag(PointerEventData e)
+        {
+            if (!_frDragging || _frPinchLast > 0f) return;
+            if (!FrScreenToViewport(e.position, e.pressEventCamera, out var p)) return;
+            if ((p - _frDragLast).sqrMagnitude > 0.01f) _frDragMoved = true;
+            _frContent.anchoredPosition += p - _frDragLast;
+            _frDragLast = p;
+            ApplyFrTransform();
+        }
+
+        private void OnFrScroll(PointerEventData e)
+        {
+            if (Mathf.Abs(e.scrollDelta.y) < 0.01f) return;
+            if (!FrScreenToViewport(e.position, e.enterEventCamera, out var p)) p = Vector2.zero;
+            FrZoomAt(p, Mathf.Pow(FrWheelStep, Mathf.Clamp(e.scrollDelta.y, -3f, 3f)));
+        }
+
+        /// <summary>窓の中の点 (真ん中が原点) を中心に factor 倍する。</summary>
+        private void FrZoomAt(Vector2 local, float factor)
+        {
+            if (_frContent == null) return;
+            float next = Mathf.Clamp(_frZoom * factor, FrZoomMin, FrZoomMax);
+            if (Mathf.Approximately(next, _frZoom)) return;
+            var pos = _frContent.anchoredPosition;
+            _frContent.anchoredPosition = local - (local - pos) * (next / _frZoom);
+            _frZoom = next;
+            ApplyFrTransform();
+        }
+
+        /// <summary>本部を真ん中に、全体が入る倍率へ戻す。</summary>
+        private void FrCenter()
+        {
+            if (_frViewport == null) return;
+            var vp = _frViewport.rect.size;
+            float fit = Mathf.Min(vp.x / ((_frBounds.width + 0.4f) * FrUnit), vp.y / ((_frBounds.height + 0.4f) * FrUnit));
+            _frZoom = Mathf.Clamp(fit, FrZoomMin, 1.2f);
+            var c = _frBounds.center;
+            _frContent.anchoredPosition = new Vector2(-c.x * FrUnit, c.y * FrUnit) * _frZoom;
+            ApplyFrTransform();
+        }
+
+        /// <summary>倍率を当て、地図が窓の外へ逃げないように位置を収める。全体図の枠も合わせる。</summary>
+        private void ApplyFrTransform()
+        {
+            if (_frContent == null || _frViewport == null) return;
+            _frContent.localScale = new Vector3(_frZoom, _frZoom, 1f);
+            var vp = _frViewport.rect.size;
+            var c = _frBounds.center;
+            // 地図の端 (マス → 画素) が窓の真ん中を越えない範囲
+            float halfW = _frBounds.width * FrUnit * _frZoom * 0.5f, halfH = _frBounds.height * FrUnit * _frZoom * 0.5f;
+            var center = new Vector2(-c.x * FrUnit, c.y * FrUnit) * _frZoom;
+            var pos = _frContent.anchoredPosition;
+            pos.x = Mathf.Clamp(pos.x, center.x - halfW, center.x + halfW);
+            pos.y = Mathf.Clamp(pos.y, center.y - halfH, center.y + halfH);
+            _frContent.anchoredPosition = pos;
+
+            if (_frMiniView != null)
+            {
+                float k = FrMiniScale();
+                // 窓の真ん中に見えている地図の点 (マス)
+                float mx = -pos.x / (_frZoom * FrUnit), my = pos.y / (_frZoom * FrUnit);
+                _frMiniView.anchoredPosition = FrMiniPoint(mx, my);
+                _frMiniView.sizeDelta = new Vector2(
+                    Mathf.Min(FrMiniW, vp.x / (_frZoom * FrUnit) * k),
+                    Mathf.Min(FrMiniH, vp.y / (_frZoom * FrUnit) * k));
+            }
+        }
+
+        /// <summary>毎フレーム: 開拓ツリーを開いている間の2本指のピンチ。</summary>
+        private void HandleFrPinch()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (!FrontierOpen || _frViewport == null || Input.touchCount < 2)
+            {
+                _frPinchLast = -1f;
+                return;
+            }
+            var a = Input.GetTouch(0).position;
+            var b = Input.GetTouch(1).position;
+            float dist = Vector2.Distance(a, b);
+            if (!FrScreenToViewport((a + b) * 0.5f, null, out var mid)) return;
+            if (_frPinchLast > 0f && dist > 1f) FrZoomAt(mid, dist / _frPinchLast);
+            _frPinchLast = dist;
+            _frDragging = false;
+#endif
+        }
+
+        /// <summary>さがした名前に当たる最初のノードを選び、そこへ地図を寄せる。</summary>
+        private void FocusSearchHit()
+        {
+            string q = _frSearch != null ? _frSearch.text.Trim() : "";
+            if (q.Length == 0) return;
+            foreach (var n in LineFrontier.Nodes)
+            {
+                if (LineFrontier.LookOf(_s, n) == LineFrontierLook.Hidden || n.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                _frSel = n.Id;
+                _frContent.anchoredPosition = new Vector2(-n.X * FrUnit, n.Y * FrUnit) * _frZoom;
+                ApplyFrTransform();
+                return;
+            }
+        }
+
+        // ================= 状態の反映 =================
 
         private void RefreshFrontier()
         {
             RefreshFrontierButton();
             if (!FrontierOpen || _s == null) return;
-            _frEscapes.text = $"脱出 {_s.Escapes}回";
-            _frData.text = $"<size=60%><color=#9BB6B4>開拓データ </color></size>{Num(_s.Frontier)}";
-            foreach (var kv in _frGroupCounts)
-            {
-                var (b, tot) = LineFrontier.GroupLevels(_s, kv.Key);
-                kv.Value.text = $"{LineFrontier.GroupNote(kv.Key)}   {b}/{tot}段";
-            }
+            if (!_frViewSet && _frViewport.rect.width > 1f) { _frViewSet = true; FrCenter(); }
 
-            foreach (var v in _frCards.Values)
+            var (found, levels) = LineFrontier.Progress(_s);
+            int canCount = 0;
+            foreach (var n in LineFrontier.Nodes) if (LineFrontier.LookOf(_s, n) == LineFrontierLook.CanBuy) canCount++;
+            _frData.text = $"{Num(_s.Frontier)} <size=60%><color=#9BB6B4>開拓データ</color></size>";
+            _frProgress.text = $"見つけた <color=#E8F3F1>{found}</color> / 買った段 <color=#E8F3F1>{levels}</color>";
+            S.SetLabel(_frFilterButtons[1], canCount > 0 ? $"買える <color=#FF8A3D>{canCount}</color>" : "買える 0");
+            for (int i = 0; i < 3; i++) _frFilterOn[i].enabled = i == _frFilter;
+            string q = _frSearch != null ? _frSearch.text.Trim() : "";
+
+            foreach (var kv in _frNodes)
             {
+                var v = kv.Value;
                 var n = v.Node;
-                int lv = LineFrontier.Level(_s, n.Id);
-                double cost = LineFrontier.NextCost(_s, n);
-                bool maxed = LineFrontier.Maxed(_s, n);
-                bool can = !maxed && _s.Frontier >= cost - 1e-9;
-                v.Select.enabled = n.Id == _frSel;
-                v.Level.text = $"{lv}/{n.MaxLevel}";
-                for (int i = 0; i < v.Ticks.Count; i++) v.Ticks[i].color = i < lv ? S.Teal : S.WaitFill;
-                if (maxed)
+                bool sel = kv.Key == _frSel;
+                v.Select.enabled = sel;
+                if (n == null)
                 {
+                    // 本部 (いつも「買った」の見た目)
+                    v.Fill.color = S.Hex(0x11404A);
                     v.Edge.color = S.Teal;
-                    v.Fill.color = new Color(S.TealFill.r, S.TealFill.g, S.TealFill.b, 0.5f);
+                    v.Dash.enabled = false;
+                    v.Glow.enabled = false;
                     v.Icon.color = S.Teal;
-                    v.Price.text = "<color=#46D6C8>買い切り</color>";
+                    v.Mark.text = "";
+                    v.Group.alpha = _frFilter == 0 && q.Length == 0 ? 1f : 0.35f;
+                    continue;
                 }
-                else if (can)
+                var look = LineFrontier.LookOf(_s, n);
+                int lv = LineFrontier.Level(_s, n.Id);
+                bool hidden = look == LineFrontierLook.Hidden, planned = look == LineFrontierLook.Planned;
+                bool maxed = look == LineFrontierLook.Bought;
+                v.Dash.enabled = planned;
+                v.Edge.enabled = !planned;
+                v.Icon.enabled = !hidden && !planned;
+                v.Badge.enabled = !hidden && !planned;
+                v.Glow.enabled = look == LineFrontierLook.CanBuy;
+                v.Mark.text = hidden ? "？" : planned ? "＋" : "";
+                v.Mark.color = hidden ? S.Hex(0x2E5E66) : S.Hex(0x3D6670);
+                v.Label.text = hidden ? "" : planned ? $"<color=#5D7A7B>{n.Name}\n<size=75%>追加予定</size></color>" : n.Name;
+                v.Label.color = look == LineFrontierLook.Waiting ? S.Dim : S.Text;
+                switch (look)
                 {
-                    v.Edge.color = S.Orange;
-                    v.Fill.color = S.Cell;
-                    v.Icon.color = S.Orange;
-                    v.Price.text = $"◆ {Num(cost)}";
+                    case LineFrontierLook.Bought:
+                        v.Fill.color = S.Teal; v.Edge.color = S.Hex(0xBFFFF4); v.Icon.color = S.Bg; break;
+                    case LineFrontierLook.CanBuy:
+                        v.Fill.color = S.Hex(0x1E2A2A); v.Edge.color = S.Orange; v.Icon.color = S.Orange; break;
+                    case LineFrontierLook.Poor:
+                        v.Fill.color = lv > 0 ? S.Hex(0x11404A) : S.Hex(0x0F2A33);
+                        v.Edge.color = lv > 0 ? S.Teal : S.Hex(0x2E5E66);
+                        v.Icon.color = lv > 0 ? S.Teal : S.Sub; break;
+                    case LineFrontierLook.Waiting:
+                        v.Fill.color = S.Hex(0x0F2A33); v.Edge.color = S.Hex(0x2E5E66); v.Icon.color = S.Dim; break;
+                    case LineFrontierLook.Hidden:
+                        v.Fill.color = S.Hex(0x06141A); v.Edge.color = S.Hex(0x17303A); break;
+                    default:
+                        v.Fill.color = new Color(0, 0, 0, 0); break;
                 }
-                else
+                v.Edge.sprite = S.CutRing(10, look == LineFrontierLook.CanBuy || lv > 0 ? 3 : 2);
+                for (int i = 0; i < v.Ticks.Count; i++)
                 {
-                    v.Edge.color = new Color(S.TealDeep.r, S.TealDeep.g, S.TealDeep.b, 0.8f);
-                    v.Fill.color = S.Cell;
-                    v.Icon.color = S.Sub;
-                    v.Price.text = $"<color=#9BB6B4>◆ {Num(cost)}</color>  <size=85%><color=#FF8F84>あと {Num(cost - _s.Frontier)}</color></size>";
+                    v.Ticks[i].enabled = !hidden;
+                    v.Ticks[i].color = i < lv ? (maxed ? Color.white : S.Teal) : S.WaitFill;
                 }
+                if (v.Glow.enabled && !MotionPrefs.Reduced)
+                    v.Glow.color = new Color(S.Orange.r, S.Orange.g, S.Orange.b, 0.25f + 0.2f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2f)));
+
+                // 絞り込みと名前さがし: 当たらないノードは薄く
+                bool pass = _frFilter == 0 || (_frFilter == 1 && look == LineFrontierLook.CanBuy) || (_frFilter == 2 && lv > 0);
+                if (q.Length > 0) pass &= !hidden && n.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+                v.Group.alpha = pass ? (look == LineFrontierLook.Waiting ? 0.75f : 1f) : 0.2f;
+
+                if (_frMiniDots.TryGetValue(n.Id, out var dot))
+                    dot.color = hidden ? S.Hex(0x17303A) : planned ? S.EmptyDash : maxed || lv > 0 ? S.Teal
+                        : look == LineFrontierLook.CanBuy ? S.Orange : S.Hex(0x2E5E66);
             }
 
-            var sel = LineFrontier.Find(_frSel);
-            if (sel != null) RefreshFrontierDetail(sel);
+            // 線: 前提を買ってあれば明るく
+            foreach (var (img, from, to) in _frLinks)
+            {
+                var child = LineFrontier.Find(to);
+                bool lit = from == FrHub || LineFrontier.Level(_s, from) > 0;
+                img.color = child != null && child.Planned ? new Color(S.Line.r, S.Line.g, S.Line.b, 0.6f) : lit ? S.TealDeep : S.Line;
+            }
+            ApplyFrTransform();
+            RefreshFrontierDetail();
         }
 
-        private void RefreshFrontierDetail(LineFrontierNode n)
+        private void RefreshFrontierDetail()
         {
+            var n = _frSel == FrHub ? null : LineFrontier.Find(_frSel);
+            for (int i = _frDTicks.childCount - 1; n == null && i >= 0; i--) Destroy(_frDTicks.GetChild(i).gameObject);
+            if (n == null)
+            {
+                _frDTicksFor = null;
+                _frDGroup.text = "本部";
+                _frDName.text = "開拓本部";
+                _frDLevel.text = "";
+                _frDIcon.sprite = MaskSprite("fr-diamond", IconDiamond);
+                _frDIcon.color = S.Teal;
+                _frDSummary.text = "ここで買った強化は、どの惑星でも残る。前提のノードを買うと、その先が見えてくる";
+                _frDEffLabel.text = "持っている開拓データ";
+                _frDEffValue.text = Num(_s.Frontier);
+                _frDReq.text = "<color=#9BB6B4>なし</color>";
+                _frDNext.text = "立ち上げ・ライン・船と稼ぎ・イベントの4方向";
+                _frDPrice.text = "—";
+                _frDAfter.text = "";
+                S.SetLabel(_frBuy, "ノードを選ぶ");
+                S.SetEnabled(_frBuy, false);
+                return;
+            }
+
+            var look = LineFrontier.LookOf(_s, n);
             int lv = LineFrontier.Level(_s, n.Id);
-            bool maxed = LineFrontier.Maxed(_s, n);
-            double cost = LineFrontier.NextCost(_s, n);
-            _frDIcon.sprite = MaskSprite("fr-" + n.Icon, FrontierIcon(n.Icon));
-            _frDIcon.color = maxed ? S.Teal : S.Orange;
+            bool hidden = look == LineFrontierLook.Hidden, planned = look == LineFrontierLook.Planned;
+            bool maxed = look == LineFrontierLook.Bought;
+            double cost = planned ? 0 : LineFrontier.NextCost(_s, n);
+            var gc = FrGroupColor(n.Group);
+            _frDGroup.text = $"<color=#{ColorUtility.ToHtmlStringRGB(gc)}>{LineFrontier.GroupName(n.Group)}</color>";
+            _frDName.text = hidden ? "？" : n.Name;
+            _frDIcon.sprite = hidden || planned ? MaskSprite("fr-plus", IconPlus) : MaskSprite("fr-" + n.Icon, FrontierIcon(n.Icon));
+            _frDIcon.color = hidden || planned ? S.Dim : maxed ? S.Teal : S.Orange;
             if (_frDTicksFor != n.Id)
             {
                 _frDTicksFor = n.Id;
                 for (int i = _frDTicks.childCount - 1; i >= 0; i--) Destroy(_frDTicks.GetChild(i).gameObject);
-                for (int i = 0; i < n.MaxLevel; i++)
+                for (int i = 0; i < n.MaxLevel && !planned && !hidden; i++)
                 {
                     var tick = S.Image(_frDTicks, "Tick" + i, null, S.WaitFill);
-                    S.Place(tick.rectTransform, i * 28, 0, 22, 8);
+                    S.Place(tick.rectTransform, i * 26, 0, 20, 8);
                 }
             }
             for (int i = 0; i < _frDTicks.childCount; i++)
                 _frDTicks.GetChild(i).GetComponent<Image>().color = i < lv ? S.Teal : S.WaitFill;
-            _frDGroup.text = LineFrontier.GroupName(n.Group);
-            _frDName.text = n.Name;
-            _frDLevel.text = maxed ? $"{lv}/{n.MaxLevel}段  <color=#46D6C8>買い切り</color>"
-                : $"{lv}/{n.MaxLevel}段 → <color=#46D6C8>{lv + 1}/{n.MaxLevel}段</color>";
+
+            var req = n.Requires != null ? LineFrontier.Find(n.Requires) : null;
+            bool reqMet = LineFrontier.RequirementMet(_s, n);
+            _frDReq.text = req == null ? "<color=#9BB6B4>なし (本部から)</color>"
+                : LineFrontier.LookOf(_s, req) == LineFrontierLook.Hidden ? "<color=#5D7A7B>？ (まだ見えない)</color>"
+                : $"{req.Name} 1段  " + (reqMet ? "<color=#46D6C8>✓ 済み</color>" : "<color=#FF8F84>まだ</color>");
+            int hiddenKids = 0;
+            var kids = new List<string>();
+            foreach (var k in LineFrontier.Nodes)
+            {
+                if (k.Requires != n.Id) continue;
+                if (LineFrontier.LookOf(_s, k) == LineFrontierLook.Hidden) hiddenKids++;
+                else kids.Add(k.Planned ? $"{k.Name} <color=#5D7A7B>(追加予定)</color>" : k.Name);
+            }
+            _frDNext.text = hiddenKids > 0 ? $"買うと、つながる ？ が{hiddenKids}つ見えるようになる"
+                : kids.Count > 0 ? "つながる先: " + string.Join("・", kids) : "<color=#9BB6B4>なし</color>";
+
+            if (hidden)
+            {
+                _frDLevel.text = "";
+                _frDSummary.text = "前のノードを買うと見える";
+                _frDEffLabel.text = "";
+                _frDEffValue.text = "";
+                _frDPrice.text = "—";
+                _frDAfter.text = "";
+                S.SetLabel(_frBuy, "まだ見えない");
+                S.SetEnabled(_frBuy, false);
+                return;
+            }
             _frDSummary.text = n.Summary;
             _frDEffLabel.text = n.EffectLabel;
+            if (planned)
+            {
+                _frDLevel.text = "<color=#5D7A7B>追加予定 (まだ買えない)</color>";
+                _frDEffValue.text = "<color=#5D7A7B>—</color>";
+                _frDPrice.text = "<color=#5D7A7B>—</color>";
+                _frDAfter.text = "";
+                S.SetLabel(_frBuy, "追加予定");
+                S.SetEnabled(_frBuy, false);
+                return;
+            }
+            _frDLevel.text = maxed ? $"{lv} / {n.MaxLevel} 段  <color=#46D6C8>買い切り</color>"
+                : $"{lv} / {n.MaxLevel} 段 → <color=#46D6C8>{lv + 1} 段</color>";
             _frDEffValue.text = maxed ? LineFrontier.EffectNow(_s, n)
                 : $"{LineFrontier.EffectNow(_s, n)} <color=#9BB6B4>→</color> <color=#46D6C8>{LineFrontier.EffectAfter(_s, n)}</color>";
-
             if (maxed)
             {
                 _frDPrice.text = "<color=#46D6C8>買い切り</color>";
-                _frDAfterLabel.text = "";
                 _frDAfter.text = "";
                 S.SetLabel(_frBuy, "買い切り");
+                S.SetEnabled(_frBuy, false);
+            }
+            else if (!reqMet)
+            {
+                _frDPrice.text = $"◆ {Num(cost)}";
+                _frDAfter.text = "<color=#9BB6B4>前提を先に買う</color>";
+                S.SetLabel(_frBuy, $"先に「{req?.Name}」");
                 S.SetEnabled(_frBuy, false);
             }
             else if (_s.Frontier < cost - 1e-9)
             {
                 _frDPrice.text = $"◆ {Num(cost)}";
-                _frDAfterLabel.text = "購入後の所持";
                 _frDAfter.text = $"<color=#FF8F84>あと {Num(cost - _s.Frontier)} 足りない</color>";
                 S.SetLabel(_frBuy, $"開拓データが あと {Num(cost - _s.Frontier)} 足りない");
                 S.SetEnabled(_frBuy, false);
@@ -523,26 +927,33 @@ namespace WakuseiKojocho.UnitySide
             else
             {
                 _frDPrice.text = $"◆ {Num(cost)}";
-                _frDAfterLabel.text = "購入後の所持";
                 _frDAfter.text = $"{Num(_s.Frontier)} → {Num(_s.Frontier - cost)}";
-                S.SetLabel(_frBuy, $"◆ {Num(cost)} で購入");
+                S.SetLabel(_frBuy, $"◆ {Num(cost)} で買う");
                 S.SetEnabled(_frBuy, true);
             }
         }
 
-        /// <summary>プローブ: frontier:open / frontier:close / frontier:sel:&lt;id&gt; / frontier:buy:&lt;id&gt; / frontier:data:&lt;量&gt; (確かめ用に足す)。</summary>
+        /// <summary>
+        /// プローブ: frontier:open / close / sel:&lt;id&gt; / buy:&lt;id&gt; / data:&lt;量&gt; (確かめ用に足す) /
+        /// filter:0|1|2 / search:&lt;文字&gt; / zoom:&lt;倍率&gt; / center。
+        /// </summary>
         private void RunFrontierProbe(string[] p)
         {
             string a = p.Length > 1 ? p[1] : "";
             if (a == "open") ShowFrontier();
             else if (a == "close") CloseFrontier();
-            else if (a == "sel" && p.Length > 2 && LineFrontier.Find(p[2]) != null) { _frSel = p[2]; RefreshFrontier(); }
+            else if (a == "sel" && p.Length > 2 && (p[2] == FrHub || LineFrontier.Find(p[2]) != null)) { _frSel = p[2]; RefreshFrontier(); }
             else if (a == "buy" && p.Length > 2) { _frSel = p[2]; OnFrontierBuy(p[2]); }
-            else if (a == "data" && p.Length > 2 && double.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
+            else if (a == "data" && p.Length > 2 && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
             {
                 _s.Frontier = Math.Max(0, d);
                 if (_s.Escapes == 0) _s.Escapes = 1; // 解放した状態を真似る
             }
+            else if (a == "filter" && p.Length > 2 && int.TryParse(p[2], out int f)) { _frFilter = Mathf.Clamp(f, 0, 2); RefreshFrontier(); }
+            else if (a == "search" && _frSearch != null) _frSearch.text = p.Length > 2 ? Uri.UnescapeDataString(p[2]) : "";
+            else if (a == "zoom" && p.Length > 2 && float.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var z))
+                FrZoomAt(Vector2.zero, z / _frZoom);
+            else if (a == "center") FrCenter();
         }
 
         // ---- ドット絵のアイコン (X が塗り) ----
@@ -551,8 +962,6 @@ namespace WakuseiKojocho.UnitySide
         {
             "credits" => IconCoin,
             "discount" => IconTag,
-            "away_rate" => IconClock,
-            "away_cap" => IconMoon,
             "speed" => IconFast,
             "sale" => IconUp,
             "hull" => IconRocket,
@@ -626,40 +1035,6 @@ namespace WakuseiKojocho.UnitySide
             ".....XXXXXX...",
             "......XXXX....",
             ".......XX.....",
-        };
-
-        private static readonly string[] IconClock =
-        {
-            "....XXXXXX....",
-            "..XX......XX..",
-            ".X.....X....X.",
-            ".X.....X....X.",
-            "X......X.....X",
-            "X......X.....X",
-            "X......XXXX..X",
-            "X............X",
-            "X............X",
-            ".X..........X.",
-            ".X..........X.",
-            "..XX......XX..",
-            "....XXXXXX....",
-        };
-
-        private static readonly string[] IconMoon =
-        {
-            "....XXXXX.....",
-            "..XXXXX.......",
-            ".XXXXX........",
-            ".XXXX.........",
-            "XXXXX.........",
-            "XXXX..........",
-            "XXXX..........",
-            "XXXX..........",
-            "XXXXX.........",
-            ".XXXXX......X.",
-            ".XXXXXXX..XXX.",
-            "..XXXXXXXXXX..",
-            "....XXXXXX....",
         };
 
         private static readonly string[] IconFast =

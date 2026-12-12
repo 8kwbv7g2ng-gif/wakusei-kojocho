@@ -158,7 +158,7 @@ namespace WakuseiKojocho.UnitySide
             BuildTreePanel();
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
-            BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
+            BuildShopPanel(); // 1分ごとのショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -198,7 +198,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(name.rectTransform, 282, 12, 300, 48);
             S.Fit(name, 22);
             var line = L(t, "LineName", _s.Layout.Name + (_demo ? "  (見本)" : ""), 22, S.Dim);
-            S.Place(line.rectTransform, 520, 22, 280, 32);
+            S.Place(line.rectTransform, 520, 22, 160, 32);
             S.Fit(line, 16);
 
             // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキルツリー・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
@@ -224,6 +224,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_hdrCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_hdrCredits, 22);
             BuildFrontierButton(right, 718, 272); // LineGame.Frontier.cs
+            BuildShopChip(right); // 次のショップまで (LineGame.Shop.cs)
         }
 
         private static Color PlanetColor(int planet) => (Math.Max(0, planet) % 4) switch
@@ -572,7 +573,7 @@ namespace WakuseiKojocho.UnitySide
             int cells = sr.Tiers.Count;
             if (sr.Units < sr.SlotCap)
             {
-                // 空き枠は1つだけ見せる (タップで1台買う。いくつ空いているかは見出しの「2/3台」)
+                // 空き枠は1つだけ見せる (設備はショップで買う。タップで次のショップの時間。いくつ空いているかは見出しの「2/3台」)
                 var img = S.Image(v.Content, "Empty-" + v.Id, S.Dashed(), S.EmptyDash);
                 img.type = Image.Type.Tiled;
                 img.raycastTarget = true;
@@ -1002,7 +1003,7 @@ namespace WakuseiKojocho.UnitySide
             if (tier > 0) PlayMergeFx(stage, tier, pv, bnBefore); // LineGame.Fx.cs
         }
 
-        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、無ければ買い足す、買えなければスキルツリー。</summary>
+        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、空きがあれば次のショップを待つ、満杯ならスキルツリー。</summary>
         private void OnBottleneckAction()
         {
             string bn = LineAnalysis.Bottleneck(_s);
@@ -1165,11 +1166,10 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.Empty != null)
             {
-                bool can = sr.CanBuy;
-                v.EmptyText.text = $"＋ 空き\n<size=80%>{Num(sr.Price)} Cr</size>";
-                v.EmptyText.color = can ? S.Teal : S.Dim;
+                v.EmptyText.text = "空き\n<size=80%>ショップで買う</size>";
+                v.EmptyText.color = S.Dim;
                 v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
-                v.Empty.GetComponent<Image>().color = can ? S.TealDeep : S.EmptyDash;
+                v.Empty.GetComponent<Image>().color = S.EmptyDash;
             }
         }
 
@@ -1207,8 +1207,8 @@ namespace WakuseiKojocho.UnitySide
                 {
                     _bnText.text = $"{machine}を1台買い足す\nライン全体 {Num(now)}→{Num(LineScreen.LineAfterBuy(_s, bsr.Id))}/分";
                     _bnAction = "buy";
-                    S.SetLabel(_bnButton, bsr.CanBuy ? $"買い足す {Num(bsr.Price)} Cr" : $"{Num(bsr.Price)} Cr で買える");
-                    S.SetEnabled(_bnButton, bsr.CanBuy);
+                    S.SetLabel(_bnButton, $"ショップまで {ShopClock(LineStore.SecondsLeft(_s))}"); // 設備はショップで買う (Issue #89)
+                    S.SetEnabled(_bnButton, false);
                 }
                 else
                 {

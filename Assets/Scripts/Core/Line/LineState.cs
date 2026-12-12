@@ -62,7 +62,17 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>酸素切れでやり直した回数 (記録)。</summary>
         public int Retries;
 
-        /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。留守の長さの計算に使う (LineOffline)。</summary>
+        // ---- 1分ごとのショップ (Issue #89。LineStore) ----
+        /// <summary>次のショップまでの秒数 (遊んでいる時間で減る)。</summary>
+        public double ShopIn = LineStore.FirstIn;
+        /// <summary>この惑星で開いたショップの回数 (カードの引きに使う)。</summary>
+        public int ShopVisits;
+        /// <summary>いま開いているショップで入れ替えた回数。</summary>
+        public int Rerolls;
+        /// <summary>いま開いているショップのカード (空なら閉じている)。</summary>
+        public List<LineOffer> Offers = new List<LineOffer>();
+
+        /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
         [NonSerialized] public Dictionary<string, LineStageStatus> Status = new Dictionary<string, LineStageStatus>();
@@ -110,8 +120,10 @@ namespace WakuseiKojocho.Core.Line
                 PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix,
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
-                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries
+                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
+                ShopIn = ShopIn, ShopVisits = ShopVisits, Rerolls = Rerolls
             };
+            foreach (var o in Offers) c.Offers.Add(new LineOffer { Stage = o.Stage, Tier = o.Tier, Price = o.Price, Sold = o.Sold });
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;
             foreach (var kv in Buffer) c.Buffer[kv.Key] = kv.Value;

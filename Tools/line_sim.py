@@ -174,8 +174,6 @@ class State:
 FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
     "fr_credits": [1, 3, 6],
     "fr_discount": [3, 6, 10],
-    "fr_away_rate": [3, 6, 10],
-    "fr_away_cap": [3, 7],
     "fr_speed": [3, 5, 8, 12, 18],
     "fr_sale": [2, 4, 7],
     "fr_hull": (5, 1.5, 10),
@@ -385,7 +383,63 @@ def player_step_smart(s, use_tree):
     return "stuck", bn
 
 
-def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None):
+# ---- ショップ (C# の LineStore。Issue #84 / #89): 設備は1分ごとのショップでだけ買える ----
+SHOP_FIRST, SHOP_INTERVAL, SHOP_CARDS, SHOP_TIER2 = 30.0, 60.0, 4, 0.2
+
+
+def shop_price(s, stage, tier):
+    p = price(s, stage)
+    return p if tier < 2 else p + csround(p * PRICE_GROWTH)
+
+
+def shop_visit(s, rng, visit):
+    """カードを4枚配り、詰まりの工程 (とそれに近い工程) のカードを買えるだけ買う。乱数は C# と別 (傾向だけ見る)。"""
+    stages = [st["id"] for st in s.lay["stages"]]
+    cards = []
+    if visit == 1:
+        first = min(s.lay["stages"], key=lambda st: st["price"])["id"]
+        cards.append([first, 1])
+    while len(cards) < SHOP_CARDS:
+        free = [x for x in stages if x not in [c[0] for c in cards]] or stages
+        cards.append([rng.choice(free), 2 if rng.random() < SHOP_TIER2 else 1])
+    for c in cards:
+        c.append(shop_price(s, c[0], c[1]))
+    bought = 0
+    while True:
+        bn = bottleneck(s)
+        flow_bn = products_per_sec(s, bn)
+        opts = [c for c in cards if c[2] is not None and len(s.units[c[0]]) < slot_cap(s) and s.credits >= c[2] - 1e-9
+                and (c[0] == bn or products_per_sec(s, c[0]) < 1.5 * flow_bn)]
+        if not opts:
+            return bought
+        c = min(opts, key=lambda c: (c[0] != bn, products_per_sec(s, c[0])))
+        s.credits -= c[2]
+        s.units[c[0]].append(c[1])
+        s.units[c[0]].sort(reverse=True)
+        s.bought[c[0]] += 2 if c[1] >= 2 else 1
+        c[2] = None
+        bought += 1
+
+
+def player_step_shop(s, use_tree):
+    """ショップの間は買えないので、マージかスキルだけ。"""
+    bn = bottleneck(s)
+    if try_merge(s, bn):
+        return "merge", bn
+    if use_tree:
+        node = s.lay["by_id"][bn]["speed"]
+        if tree_available(s, node):
+            return ("tree", node) if try_tree(s, node) else ("wait_money", node)
+        for node in TREE_ORDER:
+            if tree_available(s, node):
+                return ("tree", node) if try_tree(s, node) else ("wait_money", node)
+    return "wait_shop", bn
+
+
+def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1):
+    import random
+    rng = random.Random(seed * 1000 + planet)
+    shop_in, visits = SHOP_FIRST, 0
     s = State(planet, layout)
     if frontier:
         s.frontier = dict(frontier)
@@ -399,9 +453,15 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
     while s.shipped < need and t < tmax:
         tick(s, dt)
         t += dt
+        if shop:
+            shop_in -= dt
+            if shop_in <= 0:
+                visits += 1
+                counts["buy"] += shop_visit(s, rng, visits)
+                shop_in = SHOP_INTERVAL
         if t >= nxt:
             nxt = t + think
-            act, what = (player_step_smart if smart else player_step)(s, use_tree)
+            act, what = (player_step_shop if shop else player_step_smart if smart else player_step)(s, use_tree)
             if act in counts:
                 counts[act] += 1
             elif act == "wait_money":
@@ -529,8 +589,8 @@ def escape_report(think=10.0, extras=(0, 5, 10, 20)):
 
 
 # ---- 開拓ツリー: 周回の試算 (Issue #77) ----
-# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)。留守のノードは遊んでいる間の時間に効かないので後回し
-FR_ORDER = ["fr_speed", "fr_hull", "fr_sale", "fr_credits", "fr_discount", "fr_slot", "fr_away_rate", "fr_away_cap"]
+# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)。留守のノードは無くした (Issue #91)
+FR_ORDER = ["fr_speed", "fr_hull", "fr_sale", "fr_credits", "fr_discount", "fr_slot"]
 
 
 def frontier_shop(levels, data):
@@ -574,6 +634,7 @@ def main():
     ap.add_argument("--escape", action="store_true", help="脱出の開拓データ: 惑星0〜3 を完成させ、そのまま遊び続けたときの量 (Issue #76)")
     ap.add_argument("--frontier", type=int, default=0, metavar="LAPS", help="開拓ツリー: 惑星0 から LAPS 周、買う/買わないの完成時間 (Issue #77)")
     ap.add_argument("--all", action="store_true", help="惑星0〜3 をまとめて試算 (目標時間との比較)")
+    ap.add_argument("--shop", action="store_true", help="設備は1分ごとのショップでだけ買う (Issue #89): 惑星0〜3 を直接購入と比べる")
     a = ap.parse_args()
     if a.parity:
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
@@ -584,6 +645,13 @@ def main():
         return
     if a.escape:
         escape_report(a.think)
+        return
+    if a.shop:
+        print("惑星  工場       目標   直接購入(賢い)  ショップ(5回の平均・最短〜最長)")
+        for planet, (lay, target) in enumerate(PLANETS):
+            base = play(True, a.think, layout=lay, planet=planet, smart=True)
+            ts = [play(True, a.think, layout=lay, planet=planet, shop=True, seed=k)["t"] / 60 for k in range(1, 6)]
+            print(f"{planet}     {lay:8s} {target:5.1f}分  {base['t'] / 60:8.1f}分       {sum(ts) / len(ts):6.1f}分 ({min(ts):.1f}〜{max(ts):.1f})")
         return
     if a.all:
         print("惑星  工場       目標   ツリーあり(賢い)  ツリーなし(賢い)  ツリーあり(貪欲)")

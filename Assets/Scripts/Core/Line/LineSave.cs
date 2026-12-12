@@ -18,6 +18,16 @@ namespace WakuseiKojocho.Core.Line
         public double amount;
     }
 
+    /// <summary>ショップのカード1枚 (版6から。Issue #89)。</summary>
+    [Serializable]
+    public sealed class LineOfferEntry
+    {
+        public string stage;
+        public int tier;
+        public double price;
+        public bool sold;
+    }
+
     [Serializable]
     public sealed class LineTreeEntry
     {
@@ -39,7 +49,7 @@ namespace WakuseiKojocho.Core.Line
         public double earned;
         public double playSeconds;
         public int merges;
-        /// <summary>保存した時刻 (Unix 秒)。版2から。留守の長さの計算に使う (版1のセーブは 0 = 留守の分は進めない)。</summary>
+        /// <summary>保存した時刻 (Unix 秒)。版2から。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         public long savedUnix;
         /// <summary>版3から (脱出。Issue #76): 持っている開拓データ・その合計・脱出回数・前の惑星までの遊んだ秒数と出荷数。版2以前は 0。</summary>
         public double frontier;
@@ -50,6 +60,11 @@ namespace WakuseiKojocho.Core.Line
         public double oxygenLeft;
         public int bestTier;
         public int retries;
+        /// <summary>版6から (ショップ。Issue #89): 次のショップまでの秒数・この惑星で開いた回数・入れ替えた回数・開いているショップのカード。</summary>
+        public double shopIn;
+        public int shopVisits;
+        public int rerolls;
+        public List<LineOfferEntry> offers = new List<LineOfferEntry>();
         public List<LineStageEntry> stages = new List<LineStageEntry>();
         public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
@@ -65,13 +80,15 @@ namespace WakuseiKojocho.Core.Line
         /// 版4: 開拓ツリー (frontierTree) を足した (Issue #77)。版3以前のセーブはそのまま読める (開拓ツリーは空)。
         /// 版5: 酸素 (残り・最高の段位・やり直した回数) を足した (Issue #80)。版4までのセーブは、酸素を満タン (10分) から始める。
         /// 版5 で開拓データを小さな整数にした (前の 1/<see cref="OldFrontierScale"/>)。版4までの開拓データは割って切り上げる。
+        /// 版6: ショップ (次までの秒数・回数・カード) を足した (Issue #89)。版5までは、次のショップまで <see cref="LineStore.FirstIn"/> 秒から。
+        /// 留守のノード (自律制御・留守番) は無くした (Issue #91): 残っていたら、その段の値段の合計を開拓データで返す。
         /// </summary>
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
 
-        /// <summary>保存する形にする。savedUnix は保存する時刻 (Unix 秒。留守の長さの計算に使う)。</summary>
+        /// <summary>保存する形にする。savedUnix は保存する時刻 (Unix 秒。セーブの一覧の日時)。</summary>
         public static LineSaveData ToData(LineState s, long savedUnix = 0)
         {
             var d = new LineSaveData
@@ -80,8 +97,10 @@ namespace WakuseiKojocho.Core.Line
                 playSeconds = s.PlaySeconds, merges = s.Merges, savedUnix = Math.Max(0, savedUnix),
                 frontier = s.Frontier, frontierEarned = s.FrontierEarned, escapes = s.Escapes,
                 pastPlaySeconds = s.PastPlaySeconds, pastShipped = s.PastShipped,
-                oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries
+                oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries,
+                shopIn = s.ShopIn, shopVisits = s.ShopVisits, rerolls = s.Rerolls
             };
+            foreach (var o in s.Offers) d.offers.Add(new LineOfferEntry { stage = o.Stage, tier = o.Tier, price = o.Price, sold = o.Sold });
             foreach (var def in s.Layout.Stages)
             {
                 var units = s.Units.TryGetValue(def.Id, out var u) ? u : new List<int>();
@@ -118,7 +137,9 @@ namespace WakuseiKojocho.Core.Line
                 Frontier = OldFrontier(d, d.frontier), FrontierEarned = OldFrontier(d, d.frontierEarned), Escapes = Math.Max(0, d.escapes),
                 PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped),
                 OxygenLeft = d.version < 5 ? LineOxygen.Full : Math.Min(LineOxygen.Full, Finite(d.oxygenLeft)),
-                BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries)
+                BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries),
+                ShopIn = d.version < 6 ? LineStore.FirstIn : Math.Min(LineStore.Interval, Finite(d.shopIn)),
+                ShopVisits = Math.Max(0, d.shopVisits), Rerolls = Math.Max(0, Math.Min(16, d.rerolls))
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
@@ -150,8 +171,16 @@ namespace WakuseiKojocho.Core.Line
             if (d.frontierTree != null)
                 foreach (var e in d.frontierTree)
                 {
-                    var n = e == null ? null : LineFrontier.Find(e.id);
-                    if (n != null && e.level > 0) s.FrontierTree[n.Id] = Math.Min(e.level, n.MaxLevel);
+                    if (e == null) continue;
+                    var n = LineFrontier.Find(e.id);
+                    if (n != null && !n.Planned && e.level > 0) s.FrontierTree[n.Id] = Math.Min(e.level, n.MaxLevel);
+                    else s.Frontier += LineFrontier.Refund(e.id, e.level); // 無くしたノードは返す (Issue #91)
+                }
+            if (d.offers != null)
+                foreach (var e in d.offers)
+                {
+                    if (e == null || !s.Layout.HasStage(e.stage) || s.Offers.Count >= LineStore.Cards) continue;
+                    s.Offers.Add(new LineOffer { Stage = e.stage, Tier = Math.Max(1, Math.Min(2, e.tier)), Price = Finite(e.price), Sold = e.sold });
                 }
             return s;
         }
