@@ -73,7 +73,7 @@ namespace WakuseiKojocho.Core.Line
         private static int MaxTier(LineState s, string stage)
         {
             int m = 0;
-            if (s.Units.TryGetValue(stage, out var u)) foreach (int t in u) m = Math.Max(m, t);
+            if (s.Units.TryGetValue(stage, out var u)) foreach (int t in u) m = Math.Max(m, LineUnit.Tier(t));
             return m;
         }
 
@@ -94,7 +94,7 @@ namespace WakuseiKojocho.Core.Line
                     return mergeReady ? "「マージ」を押すと、2台が1段上の1台になる"
                         : $"{name}の同じ Lv の設備を2台タップして、マージする";
                 case Bottleneck: return "「律速」が流れを止めている工程。ここを強くするとライン全体が速くなる";
-                case Tree: return "スキルツリーを開いてみる。見たら閉じる";
+                case Tree: return "スキルの一覧を開いてみる。スキルはショップで買う";
                 case Ship: return "船の完成度。出荷するほど上がり、100% で船が完成";
                 default: return "";
             }

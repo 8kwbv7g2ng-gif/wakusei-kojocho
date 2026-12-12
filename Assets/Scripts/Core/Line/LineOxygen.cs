@@ -122,6 +122,8 @@ namespace WakuseiKojocho.Core.Line
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
+            n.Codex.UnionWith(s.Codex);
+            LineUfo.Plan(n); // やり直し回数が変わったので、交易UFOが来るかを決め直す
             if (s.Landing == null) n.Credits = LineFrontier.StartCredits(n); // 惑星0: 開拓ツリー「着陸資金」込みの始めのお金
             return n;
         }

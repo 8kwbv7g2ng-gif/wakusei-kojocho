@@ -121,7 +121,7 @@ namespace WakuseiKojocho.Core.Tests
             for (int planet = 0; planet < 4; planet++)
             {
                 var s = LineState.NewGame(planet);
-                for (int v = 0; v < 150; v++) { LineStore.Open(s); foreach (var o in s.Offers) count[o.Tier]++; LineStore.Close(s); }
+                for (int v = 0; v < 150; v++) { LineStore.Open(s); foreach (var o in s.Offers) if (!o.IsSkill) count[o.Tier]++; LineStore.Close(s); }
             }
             Assert.True(count[1] > count[2] && count[2] > count[3] && count[3] > 0, $"{count[1]} {count[2]} {count[3]}");
         }

@@ -32,7 +32,8 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>買い物・メニューの画面を開いている間は酸素を止める (Issue #80 のコメント)。</summary>
         private bool OxygenPaused =>
             (_treePanel != null && _treePanel.activeSelf) || (_settingsPanel != null && _settingsPanel.activeSelf) ||
-            ShopOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf);
+            ShopOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf) ||
+            CodexOpen || UfoTradeOpen;
 
         /// <summary>やり直したあと、作り直した画面で開拓ツリーを開く (「開拓ツリーを見る」)。</summary>
         private static bool s_frontierAfterRetry;

@@ -665,20 +665,70 @@ async function core2Check(page, view, out) {
   await cmd(page, 'sides:off', 4);
   await cmd(page, 'tree:open', 4);
   await frames(page, 2);
-  // スキルツリー: ノードをタップして選び、「購入」をタップして段が上がるか。路線の一覧のタップで選択が移るか
+  // スキルの画面 (見るだけ。Issue #84): ノードをタップして選べるか。「スキルショップで買う」は押しても段が上がらないか。路線の一覧のタップで選択が移るか
   await press('', 'Node-speed_smelt', (a, b) => b.treeSel === 'speed_smelt');
   await frames(page, 2);
   await shot(page, view, 'core2-tree');
   out.layout['core2-tree'] = measureLayout(await full(page), rect);
-  await press('', 'TreeBuy', (a, b) => (b.treeLv.speed_smelt || 0) === (a.treeLv.speed_smelt || 0) + 1);
+  await press('', 'TreeBuy', (a, b) => (b.treeLv.speed_smelt || 0) === (a.treeLv.speed_smelt || 0));
   await press('', 'Route-Workshop', (a, b) => b.treeSel === 'discount');
   await frames(page, 2);
   await shot(page, view, 'core2-tree-workshop');
   for (const x of r.taps.slice(-3)) x.stage = 'ツリー';
-  // スキルの演出はツリーを閉じてから出る
   await cmd(page, 'tree:close', 4);
-  await frames(page, 14);
+  // スキルショップ (Issue #84): スキルのカードが出るショップを開き、スキルのカードを買うと段が上がるか
+  await cmd(page, 'shop:skills', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-skillshop');
+  out.layout['core2-skillshop'] = measureLayout(await full(page), rect);
+  {
+    const st = await probeState(page);
+    const si = st.shop.offers.findIndex((o) => o.kind === 'skill' && o.state === 'CanBuy');
+    if (si >= 0) {
+      const node = st.shop.offers[si].node;
+      await press('', 'ShopBuy' + si, (a, b) => (b.treeLv[node] || 0) === (a.treeLv[node] || 0) + 1);
+    } else r.taps.push({ stage: 'スキルショップ', label: 'ShopBuy(skill)', ok: false, why: 'スキルのカードが無い' });
+    // レア設備 (Issue #88): 1枚目の設備のカードをエピックにして買う → 閉じるとレア設備の演出と図鑑 NEW
+    await cmd(page, 'shop:rare:0:2', 3);
+    await frames(page, 2);
+    await shot(page, view, 'core2-shop-rare');
+    const c0 = (await probeState(page)).codex;
+    await press('', 'ShopBuy0', (a, b) => b.codex === c0 + 1 && b.shop.offers[0].state === 'Sold');
+    for (const x of r.taps.slice(-2)) x.stage = 'スキルショップ';
+  }
+  await cmd(page, 'shop:close', 4);
+  await frames(page, 10);
+  await shot(page, view, 'core2-rare-fx');
+  await frames(page, 30);
   await shot(page, view, 'core2-skill-fx');
+  // 図鑑 (Issue #88): 何枠か埋めて開く
+  await cmd(page, 'codex:add:Miner:1;codex:add:Port:3;codex:add:Assembler:1', 3);
+  await press('', 'OpenCodex', (a, b) => b.codexOpen);
+  await frames(page, 2);
+  await shot(page, view, 'core2-codex');
+  out.layout['core2-codex'] = measureLayout(await full(page), rect);
+  await press('', 'CodexClose', (a, b) => !b.codexOpen);
+  // 交易UFO (Issue #81): 来た札 → 「あとで」 → 右上の札 → 交易 (酸素が止まる) → 1つ買う → 終える
+  await cmd(page, 'shop:in:1800;ufo:arrive', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-ufo-banner');
+  out.layout['core2-ufo-banner'] = measureLayout(await full(page), rect);
+  await press('', 'UfoLater', (a, b) => !b.ufo.banner && b.ufo.chip);
+  await frames(page, 2);
+  await shot(page, view, 'core2-ufo-chip');
+  await press('', 'UfoChip', (a, b) => b.ufo.trading && b.oxygen.paused);
+  await frames(page, 2);
+  await shot(page, view, 'core2-ufo-trade');
+  out.layout['core2-ufo-trade'] = measureLayout(await full(page), rect);
+  await press('', 'UfoBuy0', (a, b) => b.items.line_x2 === a.items.line_x2 + 1);
+  await press('', 'UfoClose', (a, b) => !b.ufo.trading && b.ufo.state === 'Gone');
+  // アイテム: タップで使う (ライン ×2 が60秒効く)
+  await cmd(page, 'item:add:oxygen:1;item:add:bn_up:2', 3);
+  await press('', 'Item-line_x2', (a, b) => b.boosts.line_x2 > 0 && b.items.line_x2 === a.items.line_x2 - 1);
+  for (const x of r.taps.slice(-6)) x.stage = '交易UFO';
+  await frames(page, 6);
+  await shot(page, view, 'core2-items');
+  out.layout['core2-items'] = measureLayout(await full(page), rect);
   // 酸素 (Issue #80): ラスト1分の警告・ラスト10秒・酸素切れの結果。最後に満タンへ戻す
   await cmd(page, 'oxygen:58', 4);
   await frames(page, 3);

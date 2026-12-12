@@ -213,15 +213,16 @@ namespace WakuseiKojocho.UnitySide
             UpdateEscapeShow(); // 脱出の演出 (工場を止めている間も。LineGame.Escape.cs)
             if (_s == null) return;
             // 裏に回っていた間 (ブラウザが止めたフレーム) は進めない (留守の進みは無し。Issue #91)
-            // 酸素切れ (Issue #80) の間と、ショップを開いている間 (Issue #84 / #89) は工場を止める
+            // 酸素切れ (Issue #80) の間と、ショップ (Issue #84 / #89)・交易UFO (Issue #81) を開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!LineOxygen.Out(_s) && !ShopOpen)
+            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen)
             {
                 LineSim.Tick(_s, dt);
                 playing = true;
             }
             UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
+            UpdateUfo(playing); // 交易UFO が来る・去る (LineGame.Ufo.cs)
             UpdateShop(dt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
 
             _saveTimer -= Time.unscaledDeltaTime;
@@ -296,6 +297,10 @@ namespace WakuseiKojocho.UnitySide
             if (_treePanel.activeSelf) RefreshTree();
             RefreshFrontier();
             if (_shopPanel != null && _shopPanel.activeSelf) RefreshShop(); // LineGame.Shop.cs
+            RefreshItems(); // アイテムの欄 (LineGame.Ufo.cs)
+            RefreshCodexButton(); // 図鑑 n/15 (LineGame.Codex.cs)
+            if (UfoTradeOpen) RefreshUfo();
+            if (CodexOpen) RefreshCodex();
             if (_s.ShipComplete && !_completeShown)
             {
                 _completeShown = true;
@@ -454,6 +459,9 @@ namespace WakuseiKojocho.UnitySide
                 case "frontier": RunFrontierProbe(p); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
                 case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
+                case "ufo": ProbeUfo(p); break; // ufo:arrive / later / open / buy:id / close (LineGame.Ufo.cs)
+                case "item": ProbeItem(p); break; // item:use:id / item:add:id:n
+                case "codex": ProbeCodex(p); break; // codex:open / close / add:種類:レア度 (LineGame.Codex.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
                 case "clearsel": ClearSelectionQuiet(); break;
@@ -530,6 +538,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append('}');
             sb.Append(",\"complete\":").Append(_completePanel != null && _completePanel.activeSelf ? "true" : "false");
             AppendShopJson(sb); // LineGame.Shop.cs
+            AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");

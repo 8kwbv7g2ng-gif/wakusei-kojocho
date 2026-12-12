@@ -178,8 +178,8 @@ namespace WakuseiKojocho.Core.Tests
             var p4 = LineState.NewGame(4); // 2周目のプロメテウス
             Assert.Equal(p0.Layout, p4.Layout);
             Assert.Equal(p0.Layout.ShipRequirement, p0.ShipNeed);
-            Assert.Equal(p0.Layout.ShipRequirement * 7, p4.ShipNeed);   // 工場を持っていくので2周目は大きく
-            Assert.Equal(p0.Layout.ShipRequirement * 13, LineState.NewGame(8).ShipNeed);
+            Assert.Equal(p0.Layout.ShipRequirement * 8, p4.ShipNeed);   // 工場を持っていくので2周目は大きく
+            Assert.Equal(p0.Layout.ShipRequirement * 15, LineState.NewGame(8).ShipNeed);
             double before = p4.ShipNeed;
             for (int i = 0; i < 10; i++) p4.FrontierTree[LineFrontier.Hull] = i + 1;
             Assert.True(p4.ShipNeed < before); // 船体設計で縮む
