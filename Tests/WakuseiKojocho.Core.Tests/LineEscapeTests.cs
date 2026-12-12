@@ -165,7 +165,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("惑星1 グレイシア", LineEscape.IntroTitle(1));
             string body = LineEscape.IntroBody(1);
             Assert.Contains("合流", body);
-            Assert.Contains("6,500 Cr", body);
+            Assert.Contains("7,200 Cr", body);
         }
     }
 }

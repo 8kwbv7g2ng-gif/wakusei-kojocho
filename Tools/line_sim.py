@@ -40,7 +40,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
-    "glacia": dict(product="CoolingUnit", price=35.0, need=6500.0, stages=[
+    "glacia": dict(product="CoolingUnit", price=35.0, need=7200.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -50,7 +50,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=4300.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=5600.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -61,7 +61,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=10500.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=11500.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
