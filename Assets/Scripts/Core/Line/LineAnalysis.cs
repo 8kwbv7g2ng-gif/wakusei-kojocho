@@ -109,8 +109,10 @@ namespace WakuseiKojocho.Core.Line
                 r.Stages.Add(sr);
                 if (def.IsShip) r.ShippedPerMin = st.Flow * 60;
             }
-            double left = Math.Max(0, s.ShipNeed - s.Shipped);
-            r.EtaSeconds = left <= 0 ? 0 : (r.ShippedPerMin > 1e-6 ? left / (r.ShippedPerMin / 60) : -1);
+            // 目標は Cr なので、出荷の速さ × 売値で割る
+            double left = Math.Max(0, s.ShipNeed - s.Earned);
+            double crPerSec = r.ShippedPerMin / 60 * LineSim.SalePrice(s);
+            r.EtaSeconds = left <= 0 ? 0 : (crPerSec > 1e-6 ? left / crPerSec : -1);
             return r;
         }
 

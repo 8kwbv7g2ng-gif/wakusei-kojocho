@@ -15,8 +15,11 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>この工程の次の1台の値段 (Cr、1の位で丸め)。</summary>
         public static double Price(LineState s, string stage)
+            => PriceAt(s, stage, s.Bought.TryGetValue(stage ?? "", out var b) ? b : 0);
+
+        /// <summary>その工程を bought 台買ったあとの、次の1台の値段。</summary>
+        public static double PriceAt(LineState s, string stage, int bought)
         {
-            int bought = s.Bought.TryGetValue(stage ?? "", out var b) ? b : 0;
             var def = s.Layout.Get(stage);
             if (def == null) return double.PositiveInfinity;
             return Math.Round(def.BasePrice * Math.Pow(LineDefs.PriceGrowth, bought) * LineTree.PriceMultiplier(s));

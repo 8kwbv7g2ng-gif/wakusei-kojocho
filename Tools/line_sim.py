@@ -28,9 +28,10 @@ def stage(sid, name, out, rate, price, speed, *inputs, out_count=1.0):
     return dict(id=sid, name=name, out=out, out_count=out_count, ins=list(inputs), rate=rate, price=price, speed=speed)
 
 
+# need は船の目標 (Cr: その惑星で出荷して稼ぐ額。C# の LineLayout.ShipRequirement)
 LAYOUTS = {
     # 惑星0 プロメテウス: 採掘 → 精錬 → 鉄板・パイプ → 組立 (燃料タンク) → 出荷
-    "iron": dict(product="FuelTank", price=35.0, need=300.0, stages=[
+    "iron": dict(product="FuelTank", price=35.0, need=2500.0, stages=[
         stage("Mine", "採掘", "IronOre", 1.0, 15, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
         stage("Plate", "鉄板", "IronPlate", 0.125, 60, "speed_process", ("Iron", 1)),
@@ -39,7 +40,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
-    "glacia": dict(product="CoolingUnit", price=35.0, need=600.0, stages=[
+    "glacia": dict(product="CoolingUnit", price=35.0, need=6500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -49,7 +50,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=440.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=3800.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -60,7 +61,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=1200.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=9000.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
@@ -71,7 +72,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
     # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
-    "sample": dict(product="Bearing", price=60.0, need=200.0, stages=[
+    "sample": dict(product="Bearing", price=60.0, need=2500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -163,6 +164,17 @@ class State:
         self.tree = {}
         self.frontier = {}  # 開拓ツリー (C# の LineState.FrontierTree。Issue #77)
 
+    def carry_from(self, prev):
+        """C# の LineCarry: 脱出で、設備・買った台数・惑星のスキルツリー・在庫・クレジットをそのまま次の惑星へ持っていく。
+        次の工場に無い工程・物も残しておく (くり返しで同じ工場に戻ったときに使う)。"""
+        for k, v in prev.units.items():
+            if v:
+                self.units[k] = list(v)
+        self.bought.update(prev.bought)
+        self.buffer.update(prev.buffer)
+        self.tree = dict(prev.tree)
+        self.credits = prev.credits + (self.credits - START_CREDITS)  # クレジットも全部 (着陸資金の分は足す)
+
     def lv(self, node):
         return self.tree.get(node, 0)
 
@@ -174,15 +186,13 @@ class State:
 FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
     "fr_credits": [1, 3, 6],
     "fr_discount": [3, 6, 10],
-    "fr_away_rate": [3, 6, 10],
-    "fr_away_cap": [3, 7],
     "fr_speed": [3, 5, 8, 12, 18],
     "fr_sale": [2, 4, 7],
     "fr_hull": (5, 1.5, 10),
     "fr_slot": [40],
 }
 FR_CREDITS, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL, FR_SLOT = 50.0, 0.05, 0.05, 0.05, 0.96, 1
-LAP_STEP = 0.5
+LAP_STEP = 6.0
 
 
 def fr_cost(levels, node):
@@ -385,23 +395,111 @@ def player_step_smart(s, use_tree):
     return "stuck", bn
 
 
-def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None):
+# ---- ショップ (C# の LineStore。Issue #84 / #89): 設備はショップでだけ買える ----
+# 酸素 (10分) の1分ごとが1ラウンド。ラウンドの終わり (残り 9:00, 8:00 … 1:00) にショップが開く
+OXYGEN_FULL, ROUND_SECONDS, SHOP_CARDS = 600.0, 60.0, 4
+# レア度ごとの出やすさ (Lv1 ふつう / Lv2 レア / Lv3 超レア。高いほど出にくい)
+SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
+
+
+def shop_tier(rng):
+    r = rng.random()
+    for tier, w in SHOP_TIER_WEIGHTS:
+        if r < w:
+            return tier
+        r -= w
+    return SHOP_TIER_WEIGHTS[-1][0]
+
+
+def shop_units(tier):
+    return 1 << (tier - 1)
+
+
+def shop_price(s, stage, tier):
+    """C# の LineStore.PriceOf: その工程を直接 n 台続けて買う値段の合計 (Lv1 = 1台、Lv2 = 2台、Lv3 = 4台)。"""
+    return shop_price_n(s, stage, shop_units(tier))
+
+
+def shop_price_n(s, stage, n):
+    b0 = s.bought[stage]
+    total = 0
+    for k in range(n):
+        s.bought[stage] = b0 + k
+        total += price(s, stage)
+    s.bought[stage] = b0
+    return total
+
+
+def shop_visit(s, rng, visit):
+    """カードを4枚配り、詰まりの工程 (とそれに近い工程) のカードを買えるだけ買う。乱数は C# と別 (傾向だけ見る)。"""
+    stages = [st["id"] for st in s.lay["stages"]]
+    cards = []
+    if visit == 1:
+        first = min(s.lay["stages"], key=lambda st: st["price"])["id"]
+        cards.append([first, 1])
+    while len(cards) < SHOP_CARDS:
+        free = [x for x in stages if x not in [c[0] for c in cards]] or stages
+        cards.append([rng.choice(free), shop_tier(rng)])
+    for c in cards:
+        c.append(shop_price(s, c[0], c[1]))
+    bought = 0
+    while True:
+        bn = bottleneck(s)
+        flow_bn = products_per_sec(s, bn)
+        opts = [c for c in cards if c[2] is not None and len(s.units[c[0]]) < slot_cap(s) and s.credits >= c[2] - 1e-9
+                and (c[0] == bn or products_per_sec(s, c[0]) < 1.5 * flow_bn)]
+        if not opts:
+            return bought
+        c = min(opts, key=lambda c: (c[0] != bn, products_per_sec(s, c[0])))
+        s.credits -= c[2]
+        s.units[c[0]].append(c[1])
+        s.units[c[0]].sort(reverse=True)
+        s.bought[c[0]] += shop_units(c[1])
+        c[2] = None
+        bought += 1
+
+
+def player_step_shop(s, use_tree):
+    """ショップの間は買えないので、マージかスキルだけ。"""
+    bn = bottleneck(s)
+    if try_merge(s, bn):
+        return "merge", bn
+    if use_tree:
+        node = s.lay["by_id"][bn]["speed"]
+        if tree_available(s, node):
+            return ("tree", node) if try_tree(s, node) else ("wait_money", node)
+        for node in TREE_ORDER:
+            if tree_available(s, node):
+                return ("tree", node) if try_tree(s, node) else ("wait_money", node)
+    return "wait_shop", bn
+
+
+def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1,
+         carry=None):
+    import random
+    rng = random.Random(seed * 1000 + planet)
+    visits = 0
     s = State(planet, layout)
     if frontier:
         s.frontier = dict(frontier)
         s.credits = START_CREDITS + FR_CREDITS * s.fr("fr_credits")
+    if carry is not None:
+        s.carry_from(carry)
     need = ship_need(s.lay["need"], planet, s.fr("fr_hull")) if need is None else need
     t, nxt = 0.0, 0.0
     hist, last_bn = [], None
     counts = {"buy": 0, "merge": 0, "tree": 0}
     stuck = poor = 0.0
     ceiling_at = None
-    while s.shipped < need and t < tmax:
+    while s.earned < need and t < tmax:  # 船の目標は Cr (その惑星で出荷して稼いだ額。C# の LineState.ShipComplete)
         tick(s, dt)
         t += dt
+        if shop and visits < min(int(t / ROUND_SECONDS + 1e-9), int(OXYGEN_FULL / ROUND_SECONDS) - 1):
+            visits += 1
+            counts["buy"] += shop_visit(s, rng, visits)
         if t >= nxt:
             nxt = t + think
-            act, what = (player_step_smart if smart else player_step)(s, use_tree)
+            act, what = (player_step_shop if shop else player_step_smart if smart else player_step)(s, use_tree)
             if act in counts:
                 counts[act] += 1
             elif act == "wait_money":
@@ -426,14 +524,14 @@ def report(use_tree, think, layout="iron", planet=0, smart=False):
           f"買う {r['counts']['buy']} / マージ {r['counts']['merge']} / ツリー {r['counts']['tree']}  "
           f"お金待ち {r['poor'] / 60:.1f}分  手が無い {r['stuck'] / 60:.1f}分  "
           f"詰まりの移動 {len(r['hist'])}回 (最長 {r['gap_max'] / 60:.1f}分)")
-    print("   最終の設備:", "  ".join(f"{s.lay['by_id'][k]['name']}{sorted(v, reverse=True)}" for k, v in s.units.items()))
+    print("   最終の設備:", "  ".join(f"{s.lay['by_id'][k]['name']}{sorted(v, reverse=True)}" for k, v in s.units.items() if k in s.lay['by_id']))
     if use_tree:
         print("   ツリー:", ", ".join(f"{k}{v}" for k, v in s.tree.items()) or "なし")
     return r
 
 
 # 惑星の順の工場と目標時間 (分)。2周目からは同じ4つを同じ順でくり返す (C# の LineLayouts.ForPlanet)
-PLANETS = [("iron", 13.5), ("glacia", 17.0), ("volcan", 21.0), ("tempest", 25.0)]
+PLANETS = [("iron", 9.0), ("glacia", 9.0), ("volcan", 9.0), ("tempest", 9.0)]  # 酸素10分の中で平均9分ほど (ショップ込み)
 
 
 # ---- C# との照合 ----
@@ -498,15 +596,15 @@ def parity_scenarios():
 
 
 # ---- 脱出の開拓データ (C# の LineEscape.Reward と同じ式。小さな整数。Issue #80) ----
-# 惑星クリア 2 + floor(惑星番号÷2)、船の完成度 2、多く出荷した分 0..1 (最高のマージ・残りの酸素は入れない)
+# 惑星クリア 2 + floor(惑星番号÷2)、船の完成度 2、多く稼いだ分 0..1 (最高のマージ・残りの酸素は入れない)
 ESC_CLEAR_BASE, ESC_CLEAR_PER_PLANET, ESC_SHIP_POINTS = 2.0, 0.5, 2.0
 ESC_OVER_STEP, ESC_OVER_CAP, ESC_OVER_POINTS = 0.5, 1.0, 1.0
 
 
-def frontier_reward(need, shipped, planet):
+def frontier_reward(need, earned, planet):
     clear = ESC_CLEAR_BASE + math.floor(ESC_CLEAR_PER_PLANET * max(0, planet) + 1e-9)
-    ship = math.floor(ESC_SHIP_POINTS * min(1.0, shipped / need) + 1e-9)
-    over = 0.0 if shipped <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(shipped / need))
+    ship = math.floor(ESC_SHIP_POINTS * min(1.0, earned / need) + 1e-9)
+    over = 0.0 if earned <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(earned / need))
     return float(clear + ship + math.floor(ESC_OVER_POINTS * over + 1e-9))
 
 
@@ -524,13 +622,13 @@ def escape_report(think=10.0, extras=(0, 5, 10, 20)):
                 if t >= nxt:
                     nxt = t + think
                     player_step_smart(s, True)
-            cells.append(f"{s.shipped:6.0f} {frontier_reward(need, s.shipped, planet):6.0f}")
+            cells.append(f"{s.earned:7.0f}Cr {frontier_reward(need, s.earned, planet):4.0f}")
         print(f"{planet}     {r['t'] / 60:5.1f}分  " + "      ".join(cells))
 
 
 # ---- 開拓ツリー: 周回の試算 (Issue #77) ----
-# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)。留守のノードは遊んでいる間の時間に効かないので後回し
-FR_ORDER = ["fr_speed", "fr_hull", "fr_sale", "fr_credits", "fr_discount", "fr_slot", "fr_away_rate", "fr_away_cap"]
+# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)。留守のノードは無くした (Issue #91)
+FR_ORDER = ["fr_speed", "fr_hull", "fr_sale", "fr_credits", "fr_discount", "fr_slot"]
 
 
 def frontier_shop(levels, data):
@@ -574,6 +672,7 @@ def main():
     ap.add_argument("--escape", action="store_true", help="脱出の開拓データ: 惑星0〜3 を完成させ、そのまま遊び続けたときの量 (Issue #76)")
     ap.add_argument("--frontier", type=int, default=0, metavar="LAPS", help="開拓ツリー: 惑星0 から LAPS 周、買う/買わないの完成時間 (Issue #77)")
     ap.add_argument("--all", action="store_true", help="惑星0〜3 をまとめて試算 (目標時間との比較)")
+    ap.add_argument("--shop", action="store_true", help="設備は1分ごとのショップでだけ買う (Issue #89): 惑星0〜3 を直接購入と比べる")
     a = ap.parse_args()
     if a.parity:
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
@@ -584,6 +683,13 @@ def main():
         return
     if a.escape:
         escape_report(a.think)
+        return
+    if a.shop:
+        print("惑星  工場       目標   直接購入(賢い)  ショップ(5回の平均・最短〜最長)")
+        for planet, (lay, target) in enumerate(PLANETS):
+            base = play(True, a.think, layout=lay, planet=planet, smart=True)
+            ts = [play(True, a.think, layout=lay, planet=planet, shop=True, seed=k)["t"] / 60 for k in range(1, 6)]
+            print(f"{planet}     {lay:8s} {target:5.1f}分  {base['t'] / 60:8.1f}分       {sum(ts) / len(ts):6.1f}分 ({min(ts):.1f}〜{max(ts):.1f})")
         return
     if a.all:
         print("惑星  工場       目標   ツリーあり(賢い)  ツリーなし(賢い)  ツリーあり(貪欲)")

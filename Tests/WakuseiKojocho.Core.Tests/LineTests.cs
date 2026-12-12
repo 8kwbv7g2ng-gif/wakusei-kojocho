@@ -181,9 +181,9 @@ namespace WakuseiKojocho.Core.Tests
         public void Completion_ReachesOneAtTheRequirement()
         {
             var s = LineState.NewGame();
-            s.Shipped = LineLayouts.Iron.ShipRequirement - 1;
+            s.Earned = LineLayouts.Iron.ShipRequirement - 1;
             Assert.False(s.ShipComplete);
-            s.Shipped = LineLayouts.Iron.ShipRequirement;
+            s.Earned = LineLayouts.Iron.ShipRequirement;
             Assert.True(s.ShipComplete);
             Assert.Equal(1.0, s.Completion);
         }

@@ -6,7 +6,8 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>
     /// 惑星ごとの工場の表。惑星0〜3 に1つずつ (2周目からは同じ4つを同じ順でくり返す)。
     /// 惑星ごとに「新しいひねり」を1つだけ足す: 合流 (グレイシア)・取り合い (ヴォルカン)・充電 (テンペスト)。
-    /// 船の必要数と売値は、試算 (Tools/line_sim.py) で目標時間 (13.5 → 17 → 21 → 25分) に合わせた。
+    /// 船の目標 (Cr) は、試算 (Tools/line_sim.py --shop。工場は脱出で次の惑星へ持っていく) で、
+    /// 惑星0 から続けて遊んだとき、どの惑星も酸素10分の中で平均9分ほど (2〜3割は酸素切れ) に合わせた。
     /// 値を変えたら Tools/line_sim.py の同じ表も合わせる (照合テストが落ちる)。
     /// </summary>
     public static class LineLayouts
@@ -16,7 +17,7 @@ namespace WakuseiKojocho.Core.Line
         /// レシピは資源カタログ (旧核と共通) と同じ。数字は縦切り (PR #51) のまま。
         /// </summary>
         public static readonly LineLayout Iron = LineLayout.Create(
-            "iron", "鉄ライン", "FuelTank", 35, 300,
+            "iron", "鉄ライン", "FuelTank", 35, 2500,
             new[]
             {
                 Stage("Mine",     "採掘",   "IronOre",   1.0,    15,  "speed_mine"),
@@ -40,7 +41,7 @@ namespace WakuseiKojocho.Core.Line
         /// 組立の前で、パイプと冷却材のどちらが足りないかを見る。
         /// </summary>
         public static readonly LineLayout Glacia = LineLayout.Create(
-            "glacia", "冷却ライン", "CoolingUnit", 35, 600,
+            "glacia", "冷却ライン", "CoolingUnit", 35, 6500,
             new[]
             {
                 Stage("Mine",     "採掘 (鉄鉱石)", "IronOre",     1.0,    15,  "speed_mine"),
@@ -67,7 +68,7 @@ namespace WakuseiKojocho.Core.Line
         /// 鉄鉱石・石炭 → 鉄 → 鋼鉄 → 鋼板 ／ 鉄 → ボルト → 組立 (合金フレーム = 鋼板2＋ボルト4) → 出荷。
         /// </summary>
         public static readonly LineLayout Volcan = LineLayout.Create(
-            "volcan", "合金ライン", "AlloyFrame", 45, 440,
+            "volcan", "合金ライン", "AlloyFrame", 45, 3800,
             new[]
             {
                 Stage("Mine",       "採掘 (鉄鉱石)", "IronOre",    1.0,  15,  "speed_mine"),
@@ -95,7 +96,7 @@ namespace WakuseiKojocho.Core.Line
         /// 銅鉱石 → 銅 → 導線 (1回で2本) ／ 原油 → プラスチック → 組立 (バッテリー = 導線2＋プラスチック1) → 充電 → 出荷。
         /// </summary>
         public static readonly LineLayout Tempest = LineLayout.Create(
-            "tempest", "充電ライン", "ChargedBattery", 50, 1200,
+            "tempest", "充電ライン", "ChargedBattery", 50, 9000,
             new[]
             {
                 Stage("Mine",     "採掘 (銅鉱石)", "CopperOre",      1.0,        15,  "speed_mine"),
@@ -124,7 +125,7 @@ namespace WakuseiKojocho.Core.Line
         /// 鉄は鋼鉄とボルトが、鋼鉄はバネと組立が取り合う。
         /// </summary>
         public static readonly LineLayout Sample = LineLayout.Create(
-            "sample", "見本: 合流と取り合い", "Bearing", 60, 200,
+            "sample", "見本: 合流と取り合い", "Bearing", 60, 2500,
             new[]
             {
                 Stage("Mine",     "採掘 (鉄鉱石)", "IronOre", 1.0,  15,  "speed_mine"),

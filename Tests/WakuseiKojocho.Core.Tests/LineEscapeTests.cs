@@ -15,8 +15,8 @@ namespace WakuseiKojocho.Core.Tests
             s.Bought["Mine"] = 3;
             s.Credits = 5000;
             s.Tree[LineTree.SpeedSmelt] = 2;
-            s.Shipped = s.Layout.ShipRequirement;
-            s.Earned = 9999;
+            s.Shipped = 230;
+            s.Earned = s.Layout.ShipRequirement;
             s.PlaySeconds = 800;
             s.Merges = 12;
             s.Buffer[s.Layout.BufferItems[0]] = 7;
@@ -27,24 +27,32 @@ namespace WakuseiKojocho.Core.Tests
         public void CannotEscapeBeforeTheShipIsComplete()
         {
             var s = LineState.NewGame();
-            s.Shipped = s.Layout.ShipRequirement - 1;
+            s.Earned = s.Layout.ShipRequirement - 1;
             Assert.False(LineEscape.CanEscape(s));
             Assert.Null(LineEscape.Escape(s));
         }
 
         [Fact]
-        public void EscapeMovesToTheNextPlanet_ResetsTheFactory()
+        public void EscapeMovesToTheNextPlanet_CarryingTheWholeFactory()
         {
             var s = Completed();
+            s.Buffer["Iron"] = 12;
+            s.Buffer["IronPlate"] = 7; // 次の工場 (冷却ライン) では使わない物も持っていく
             var n = LineEscape.Escape(s);
             Assert.Equal(1, n.Planet);
             Assert.Equal(LineLayouts.ForPlanet(1).Id, n.Layout.Id);
-            Assert.All(n.Layout.Stages, d => Assert.Equal(new List<int> { 1 }, n.Units[d.Id])); // 設備
-            Assert.All(n.Layout.Stages, d => Assert.Equal(0, n.Bought[d.Id]));
-            Assert.All(n.Layout.BufferItems, r => Assert.Equal(0, n.Stock(r)));                  // 在庫
-            Assert.Equal(LineDefs.StartCredits, n.Credits);                                       // クレジットは始めのお金に
-            Assert.Empty(n.Tree);                                                                 // 惑星のスキルツリー
-            Assert.Equal(0, n.Shipped);                                                           // 出荷数
+            Assert.Equal(new List<int> { 3, 2 }, n.Units["Mine"]);                     // 設備はそのまま
+            Assert.Equal(3, n.Bought["Mine"]);                                         // 買った台数 (値段) もそのまま
+            Assert.Equal(new List<int> { 1 }, n.Units["Cool"]);                        // 新しい工程は段位1を1台
+            Assert.Equal(s.Units["Plate"], n.Units["Plate"]);                          // 次の工場に無い工程も持っておく
+            Assert.Equal(12, n.Stock("Iron"));                                         // 在庫
+            Assert.Equal(7, n.Stock("IronPlate"));
+            Assert.Equal(5000, n.Credits);                                             // クレジットも全部
+            Assert.Equal(2, n.TreeLevel(LineTree.SpeedSmelt));                         // 惑星のスキルツリー
+            Assert.Equal(3, n.BestTier);
+            Assert.NotNull(n.Landing);
+            Assert.Equal(0, n.Earned);                                                 // 稼いだ額・出荷数は0から
+            Assert.Equal(0, n.Shipped);
             Assert.Equal(0, n.Merges);
             Assert.Equal(0, n.PlaySeconds);
             // 元の状態は変えない
@@ -65,10 +73,10 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(3 + r, n.FrontierEarned);
             Assert.Equal(1, n.Escapes);
             Assert.Equal(800, n.PastPlaySeconds);
-            Assert.Equal(s.Layout.ShipRequirement, n.PastShipped);
+            Assert.Equal(s.Shipped, n.PastShipped);
 
             var n2 = n;
-            n2.Shipped = n2.Layout.ShipRequirement;
+            n2.Earned = n2.Layout.ShipRequirement;
             n2.PlaySeconds = 100;
             var n3 = LineEscape.Escape(n2);
             Assert.Equal(2, n3.Planet);
@@ -85,7 +93,7 @@ namespace WakuseiKojocho.Core.Tests
         public void RewardAtExactly100Percent(int planet, double expected)
         {
             var s = LineState.NewGame(planet);
-            s.Shipped = s.Layout.ShipRequirement;
+            s.Earned = s.Layout.ShipRequirement;
             Assert.Equal(expected, LineEscape.Reward(s));
         }
 
@@ -94,13 +102,13 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             double need = s.Layout.ShipRequirement;
-            s.Shipped = need;
+            s.Earned = need;
             double at100 = LineEscape.Reward(s);
-            s.Shipped = need * 2;   // 2倍: まだ 0
+            s.Earned = need * 2;   // 2倍: まだ 0
             Assert.Equal(at100, LineEscape.Reward(s));
-            s.Shipped = need * 4;   // 4倍: 上限 +1
+            s.Earned = need * 4;   // 4倍: 上限 +1
             double at4 = LineEscape.Reward(s);
-            s.Shipped = need * 100; // それ以上は増えない
+            s.Earned = need * 100; // それ以上は増えない
             Assert.Equal(at4, LineEscape.Reward(s));
             Assert.Equal(at100 + 1, at4);
         }
@@ -113,7 +121,7 @@ namespace WakuseiKojocho.Core.Tests
             for (int p = 0; p < 4; p++)
             {
                 var s = LineState.NewGame(p);
-                s.Shipped = s.Layout.ShipRequirement;
+                s.Earned = s.Layout.ShipRequirement;
                 double r = LineEscape.Reward(s);
                 Assert.True(r >= prev, $"惑星{p}: {r} < {prev}"); // 2惑星ごとに 1 ずつ増える
                 prev = r;
@@ -151,11 +159,13 @@ namespace WakuseiKojocho.Core.Tests
         public void ConfirmListsAndIntroText()
         {
             Assert.Contains("開拓データ・開拓ツリー", LineEscape.Kept);
-            Assert.Contains("設備", LineEscape.Reset);
+            Assert.Contains("設備", LineEscape.Kept);
+            Assert.Contains("クレジット", LineEscape.Kept);
+            Assert.Contains("稼いだ額・出荷数", LineEscape.Reset);
             Assert.Equal("惑星1 グレイシア", LineEscape.IntroTitle(1));
             string body = LineEscape.IntroBody(1);
             Assert.Contains("合流", body);
-            Assert.Contains("600", body);
+            Assert.Contains("6,500 Cr", body);
         }
     }
 }

@@ -35,7 +35,7 @@ namespace WakuseiKojocho.Core.Tests
         public void CompletedShipStopsTheTimer()
         {
             var s = LineState.NewGame(0);
-            s.Shipped = s.Layout.ShipRequirement;
+            s.Earned = s.Layout.ShipRequirement;
             s.OxygenLeft = 130;
             LineOxygen.Tick(s, 50, false);
             Assert.Equal(130, s.OxygenLeft);
@@ -58,7 +58,7 @@ namespace WakuseiKojocho.Core.Tests
         public void FailingStillEarnsFrontierData_AndRetryKeepsIt()
         {
             var s = LineState.NewGame(0);
-            s.Shipped = s.Layout.ShipRequirement * 0.64;
+            s.Earned = s.Layout.ShipRequirement * 0.64;
             s.BestTier = 4;
             s.Frontier = 10;
             s.PlaySeconds = 600;
@@ -90,7 +90,7 @@ namespace WakuseiKojocho.Core.Tests
         public void EscapeAddsOxygenBonus()
         {
             var s = LineState.NewGame(0);
-            s.Shipped = s.Layout.ShipRequirement;
+            s.Earned = s.Layout.ShipRequirement;
             s.OxygenLeft = 190;
             var rows = LineOxygen.Breakdown(s, true);
             Assert.Contains(rows, r => r.Label == "残りの酸素ボーナス" && r.Value == "3:10");
@@ -102,11 +102,11 @@ namespace WakuseiKojocho.Core.Tests
         public void ClearingEarnsMuchMoreThanFailing()
         {
             var s = LineState.NewGame(0);
-            s.Shipped = s.Layout.ShipRequirement * 0.99;
+            s.Earned = s.Layout.ShipRequirement * 0.99;
             s.OxygenLeft = 0;
             double fail = LineOxygen.Total(s, false);
             var w = LineState.NewGame(0);
-            w.Shipped = w.Layout.ShipRequirement;
+            w.Earned = w.Layout.ShipRequirement;
             w.OxygenLeft = 0;
             Assert.True(LineOxygen.Total(w, true) >= 4 * fail);
         }
@@ -122,6 +122,28 @@ namespace WakuseiKojocho.Core.Tests
             var n = LineOxygen.Retry(s);
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Credits));
             Assert.Equal(LineFrontier.StartCredits(n), n.Credits);
+        }
+
+        [Fact]
+        public void RetryGoesBackToTheFactoryYouLandedWith()
+        {
+            var s = LineState.NewGame(0);
+            s.Units["Mine"] = new System.Collections.Generic.List<int> { 2, 2 };
+            s.Credits = 777;
+            s.Earned = s.ShipNeed;
+            var n = LineEscape.Escape(s);       // 惑星1 に、採掘 Lv2×2 と 777 Cr で着く
+            n.Units["Mine"].Add(1);             // 惑星1 で買った分
+            n.Credits = 5;
+            n.OxygenLeft = 0;
+            var r = LineOxygen.Retry(n);
+            Assert.Equal(1, r.Planet);
+            Assert.Equal(new System.Collections.Generic.List<int> { 2, 2 }, r.Units["Mine"]);
+            Assert.Equal(777, r.Credits);
+            Assert.NotNull(r.Landing);
+            // セーブして読み直しても、着いたときの形は残る
+            var back = LineSave.FromData(LineSave.ToData(n));
+            Assert.Equal(777, back.Landing.Credits);
+            Assert.Equal(new System.Collections.Generic.List<int> { 2, 2 }, back.Landing.Units["Mine"]);
         }
 
         [Fact]

@@ -148,7 +148,7 @@ namespace WakuseiKojocho.UnitySide
             _tutBar.SetAsLastSibling();
 
             var target = TutorialTarget(mergeReady);
-            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || AwayOpen || FrontierOpen
+            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || (ShopOpen && _tutStep != LineTutorial.Buy) || FrontierOpen
                            || (_completePanel != null && _completePanel.activeSelf)
                            || (_treePanel != null && _treePanel.activeSelf && _tutStep != LineTutorial.Tree);
             bool show = target != null && target.gameObject.activeInHierarchy && !overlay;
@@ -177,8 +177,14 @@ namespace WakuseiKojocho.UnitySide
             switch (_tutStep)
             {
                 case LineTutorial.Buy:
-                    if (v == null) return null;
-                    return v.Empty != null ? (RectTransform)v.Empty.transform : v.Root;
+                    // 設備はショップで買う (Issue #89): 開いていればその工程のカード、閉じていればヘッダーの「ショップ 0:30」
+                    if (ShopOpen)
+                    {
+                        for (int i = 0; i < _s.Offers.Count && i < _shopCards.Length; i++)
+                            if (_s.Offers[i].Stage == stage && !_s.Offers[i].Sold) return (RectTransform)_shopCards[i].Buy.transform;
+                        return null;
+                    }
+                    return _hdrShopBox != null ? _hdrShopBox.rectTransform : null;
                 case LineTutorial.Merge:
                     if (mergeReady && _mergeConfirm != null) return (RectTransform)_mergeConfirm.transform;
                     return v?.Root;

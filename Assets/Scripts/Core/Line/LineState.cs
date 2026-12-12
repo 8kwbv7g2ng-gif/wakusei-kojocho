@@ -42,6 +42,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージした回数 (表示と確かめ用)。</summary>
         public int Merges;
 
+        /// <summary>この惑星に着いたときの工場 (前の惑星から持ってきたもの)。酸素切れのやり直しはこれに戻す。惑星0 の始めは null。</summary>
+        public LineCarry Landing;
+
         // ---- 脱出しても引き継ぐもの (Issue #76。LineEscape) ----
         /// <summary>持っている開拓データ (脱出でもらう。開拓ツリーで使う予定)。</summary>
         public double Frontier;
@@ -62,7 +65,15 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>酸素切れでやり直した回数 (記録)。</summary>
         public int Retries;
 
-        /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。留守の長さの計算に使う (LineOffline)。</summary>
+        // ---- ラウンドごとのショップ (Issue #84 / #89。LineStore。次がいつかは酸素の残りで決まる) ----
+        /// <summary>この惑星で開いたショップの回数 (= 済んだラウンドの区切り。カードの引きにも使う)。</summary>
+        public int ShopVisits;
+        /// <summary>いま開いているショップで入れ替えた回数。</summary>
+        public int Rerolls;
+        /// <summary>いま開いているショップのカード (空なら閉じている)。</summary>
+        public List<LineOffer> Offers = new List<LineOffer>();
+
+        /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
         [NonSerialized] public Dictionary<string, LineStageStatus> Status = new Dictionary<string, LineStageStatus>();
@@ -96,11 +107,12 @@ namespace WakuseiKojocho.Core.Line
         public double Stock(ResourceId item) => Stock(item.ToString());
         public int TreeLevel(string id) => Tree.TryGetValue(id, out var v) ? v : 0;
 
-        /// <summary>船の必要数 (工場の表 × 2周目からの倍率 × 開拓ツリー。LineFrontier.ShipNeed)。</summary>
+        /// <summary>船の目標の Cr (工場の表 × 2周目からの倍率 × 開拓ツリー。LineFrontier.ShipNeed)。</summary>
         public double ShipNeed => LineFrontier.ShipNeed(this);
         /// <summary>船の完成度 0..1。</summary>
-        public double Completion => Math.Min(1.0, Shipped / ShipNeed);
-        public bool ShipComplete => Shipped >= ShipNeed - 1e-9;
+        /// <summary>船の完成度 (その惑星で出荷して稼いだ額 ÷ 目標の Cr)。ショップで使っても減らない。</summary>
+        public double Completion => Math.Min(1.0, Earned / ShipNeed);
+        public bool ShipComplete => Earned >= ShipNeed - 1e-9;
 
         public LineState Clone()
         {
@@ -110,8 +122,10 @@ namespace WakuseiKojocho.Core.Line
                 PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix,
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
-                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries
+                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
+                ShopVisits = ShopVisits, Rerolls = Rerolls, Landing = Landing
             };
+            foreach (var o in Offers) c.Offers.Add(new LineOffer { Stage = o.Stage, Tier = o.Tier, Price = o.Price, Sold = o.Sold });
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;
             foreach (var kv in Buffer) c.Buffer[kv.Key] = kv.Value;

@@ -4,7 +4,7 @@ namespace WakuseiKojocho.Core.Line
 {
     /// <summary>
     /// 新核 (マージ＋インクリメンタル＋ボトルネック最適化) の、どの惑星の工場にも共通の数字。
-    /// 工程の並び・レシピ・速さ・値段・船の必要数は、惑星ごとの工場の表 (LineLayout / LineLayouts) に書く。
+    /// 工程の並び・レシピ・速さ・値段・船の目標 (Cr)は、惑星ごとの工場の表 (LineLayout / LineLayouts) に書く。
     /// 旧核 (グリッド・ベルト・収取場所。FactorySim) とは別の型で持ち、旧核のコードには触らない。
     /// 値を変えたら Tools/line_sim.py も合わせる (照合テストが落ちる)。
     /// </summary>

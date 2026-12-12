@@ -33,11 +33,11 @@ namespace WakuseiKojocho.Core.Tests
         {
             // Issue #80 のコメント: 5惑星クリアが前提。1惑星クリアで 1〜2 個買える程度
             var cheapest = new List<double>();
-            foreach (var n in LineFrontier.Nodes) cheapest.Add(LineFrontier.NextCost(LineState.NewGame(), n));
+            foreach (var n in LineFrontier.Nodes) if (!n.Planned) cheapest.Add(LineFrontier.NextCost(LineState.NewGame(), n));
             cheapest.Sort();
             Assert.Equal(1, cheapest[0]);
             var s = LineState.NewGame(0);
-            s.Shipped = s.Layout.ShipRequirement;
+            s.Earned = s.Layout.ShipRequirement;
             s.OxygenLeft = 90;
             s.BestTier = 3;
             double first = LineEscape.EscapeTotal(s); // 惑星0 をふつうに脱出したとき (4)
@@ -50,15 +50,16 @@ namespace WakuseiKojocho.Core.Tests
         public void BuyingSpendsDataAndRaisesTheLevel_UpToTheMax()
         {
             var s = Escaped(10000);
-            var n = LineFrontier.Find(LineFrontier.AwayCap);
+            var n = LineFrontier.Find(LineFrontier.Sale);
             Assert.True(LineFrontier.TryBuy(s, n.Id));
-            Assert.Equal(10000 - 3, s.Frontier);
+            Assert.Equal(10000 - 2, s.Frontier);
             Assert.Equal(1, LineFrontier.Level(s, n.Id));
             Assert.True(LineFrontier.TryBuy(s, n.Id));
-            Assert.Equal(10000 - 3 - 7, s.Frontier);
+            Assert.True(LineFrontier.TryBuy(s, n.Id));
             Assert.False(LineFrontier.TryBuy(s, n.Id)); // 上げきった
             Assert.Equal(-1, LineFrontier.NextCost(s, n));
-            Assert.Equal(10000 - 10, s.Frontier);
+            Assert.Equal(10000 - 13, s.Frontier);
+            Assert.Equal(LineFrontierLook.Bought, LineFrontier.LookOf(s, n));
         }
 
         [Fact]
@@ -78,6 +79,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Escaped(1e9);
             var n = LineFrontier.Find(LineFrontier.Hull);
+            LineFrontier.TryBuy(s, LineFrontier.Sale); // 前提
             Assert.Equal(5, LineFrontier.NextCost(s, n));
             LineFrontier.TryBuy(s, n.Id);
             Assert.Equal(8, LineFrontier.NextCost(s, n));
@@ -94,7 +96,7 @@ namespace WakuseiKojocho.Core.Tests
             double lap1 = 4 + 4 + 5 + 5 + 6; // 5惑星の開拓データ (100% で脱出)
             Assert.True(LineFrontier.NextCost(LineState.NewGame(), n) > lap1);
             foreach (var o in LineFrontier.Nodes)
-                if (o != n) Assert.True(LineFrontier.NextCost(LineState.NewGame(), o) < LineFrontier.NextCost(LineState.NewGame(), n));
+                if (o != n && !o.Planned) Assert.True(LineFrontier.NextCost(LineState.NewGame(), o) < LineFrontier.NextCost(LineState.NewGame(), n));
         }
 
         [Fact]
@@ -105,7 +107,7 @@ namespace WakuseiKojocho.Core.Tests
             double speed0 = LineSim.Capacity(s, "Mine");
             double sale0 = LineSim.SalePrice(s);
             int slots0 = LineShop.SlotCap(s);
-            foreach (var id in new[] { LineFrontier.Discount, LineFrontier.Speed, LineFrontier.Sale, LineFrontier.Slot })
+            foreach (var id in new[] { LineFrontier.Credits, LineFrontier.Discount, LineFrontier.Speed, LineFrontier.Sale, LineFrontier.Slot })
                 Assert.True(LineFrontier.TryBuy(s, id));
             Assert.True(LineShop.Price(s, "Mine") <= price0);
             Assert.Equal(speed0 * 1.05, LineSim.Capacity(s, "Mine"), 6);
@@ -115,18 +117,58 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void AwayNodesRaiseOfflineRateAndCap()
+        public void MapNodesNeedTheOneBeforeThem()
+        {
+            // Issue #87: 開拓本部から伸びるマップ。前のノードを1段買うと次が買える
+            var s = Escaped(1e9);
+            var discount = LineFrontier.Find(LineFrontier.Discount);
+            var hull = LineFrontier.Find(LineFrontier.Hull);
+            Assert.Equal(LineFrontierLook.Waiting, LineFrontier.LookOf(s, discount));
+            Assert.False(LineFrontier.TryBuy(s, discount.Id));
+            Assert.False(LineFrontier.TryBuy(s, hull.Id));
+            Assert.True(LineFrontier.TryBuy(s, LineFrontier.Credits));
+            Assert.Equal(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, discount));
+            Assert.True(LineFrontier.TryBuy(s, discount.Id));
+            Assert.True(LineFrontier.TryBuy(s, LineFrontier.Sale));
+            Assert.True(LineFrontier.TryBuy(s, hull.Id));
+            // 前の前を買っていないノードは「？」
+            var poor = Escaped(0);
+            Assert.Equal(LineFrontierLook.Poor, LineFrontier.LookOf(poor, LineFrontier.Find(LineFrontier.Credits)));
+            Assert.Equal(LineFrontierLook.Waiting, LineFrontier.LookOf(poor, discount));
+            Assert.Equal((6, 0), LineFrontier.Progress(poor)); // 着陸資金・高速化・値上げ + その先 (前提待ちは名前が見える)
+        }
+
+        [Fact]
+        public void PlannedNodesAreShownButCannotBeBought()
         {
             var s = Escaped(1e9);
-            Assert.Equal(0.5, LineOffline.Efficiency(s), 6);
-            Assert.Equal(11 * 3600, LineOffline.CapSeconds(s));
-            LineFrontier.TryBuy(s, LineFrontier.AwayRate);
-            LineFrontier.TryBuy(s, LineFrontier.AwayCap);
-            Assert.Equal(0.6, LineOffline.Efficiency(s), 6);
-            Assert.Equal(13 * 3600, LineOffline.CapSeconds(s));
-            var r = LineOffline.Run(s, 20 * 3600);
-            Assert.Equal(13 * 3600, r.AppliedSeconds);
-            Assert.Equal(0.6, r.Efficiency, 6);
+            foreach (var n in LineFrontier.Nodes)
+            {
+                if (!n.Planned) continue;
+                Assert.Equal(LineFrontierLook.Planned, LineFrontier.LookOf(s, n));
+                Assert.False(LineFrontier.TryBuy(s, n.Id));
+            }
+            Assert.Contains(LineFrontier.Nodes, n => n.Id == LineFrontier.OxygenTank && n.Planned);
+            Assert.Equal(11, LineFrontier.Nodes.Count);
+        }
+
+        [Fact]
+        public void AwayNodesAreGone_AndTheirDataComesBack()
+        {
+            // Issue #91: 留守中の進行と一緒に、留守のノードを無くした。買ってあった段の値段を返す
+            Assert.Null(LineFrontier.Find(LineFrontier.AwayRate));
+            Assert.Null(LineFrontier.Find(LineFrontier.AwayCap));
+            Assert.Equal(3 + 6, LineFrontier.Refund(LineFrontier.AwayRate, 2));
+            Assert.Equal(3 + 7, LineFrontier.Refund(LineFrontier.AwayCap, 99));
+            Assert.Equal(0, LineFrontier.Refund("nope", 3));
+            var d = new LineSaveData { version = 5, planet = 1, escapes = 1, frontier = 4 };
+            d.frontierTree.Add(new LineTreeEntry { id = LineFrontier.AwayRate, level = 1 });
+            d.frontierTree.Add(new LineTreeEntry { id = LineFrontier.AwayCap, level = 2 });
+            d.frontierTree.Add(new LineTreeEntry { id = LineFrontier.Sale, level = 1 });
+            var s = LineSave.FromData(d);
+            Assert.Equal(4 + 3 + 10, s.Frontier);
+            Assert.Equal(1, LineFrontier.Level(s, LineFrontier.Sale));
+            Assert.Single(s.FrontierTree);
         }
 
         [Fact]
@@ -136,11 +178,12 @@ namespace WakuseiKojocho.Core.Tests
             var p4 = LineState.NewGame(4); // 2周目のプロメテウス
             Assert.Equal(p0.Layout, p4.Layout);
             Assert.Equal(p0.Layout.ShipRequirement, p0.ShipNeed);
-            Assert.Equal(p0.Layout.ShipRequirement * 1.5, p4.ShipNeed);
-            Assert.Equal(p0.Layout.ShipRequirement * 2.0, LineState.NewGame(8).ShipNeed);
+            Assert.Equal(p0.Layout.ShipRequirement * 7, p4.ShipNeed);   // 工場を持っていくので2周目は大きく
+            Assert.Equal(p0.Layout.ShipRequirement * 13, LineState.NewGame(8).ShipNeed);
+            double before = p4.ShipNeed;
             for (int i = 0; i < 10; i++) p4.FrontierTree[LineFrontier.Hull] = i + 1;
-            Assert.True(p4.ShipNeed <= p0.ShipNeed); // 10段で 2周目の伸びを打ち消す
-            p4.Shipped = p4.ShipNeed;
+            Assert.True(p4.ShipNeed < before); // 船体設計で縮む
+            p4.Earned = p4.ShipNeed;
             Assert.True(p4.ShipComplete);
         }
 
@@ -150,14 +193,16 @@ namespace WakuseiKojocho.Core.Tests
             var s = Escaped(1e9);
             LineFrontier.TryBuy(s, LineFrontier.Credits);
             LineFrontier.TryBuy(s, LineFrontier.Credits);
+            LineFrontier.TryBuy(s, LineFrontier.Sale);
             LineFrontier.TryBuy(s, LineFrontier.Hull);
-            s.Shipped = s.ShipNeed;
+            s.Earned = s.ShipNeed;
+            double had = s.Credits;
             var n = LineEscape.Escape(s);
             Assert.Equal(2, LineFrontier.Level(n, LineFrontier.Credits));
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Hull));
-            Assert.Equal(LineDefs.StartCredits + 100, n.Credits);
+            Assert.Equal(had + 100, n.Credits); // クレジットは全部持っていき、着陸資金の分を足す
             Assert.Equal(2, n.Escapes);
-            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout.ShipRequirement, n.Planet, 1):0} 個", LineEscape.IntroBody(n.Planet, 1, 0));
+            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout.ShipRequirement, n.Planet, 1):N0} Cr", LineEscape.IntroBody(n.Planet, 1, 0));
         }
 
         [Fact]
@@ -174,10 +219,10 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, LineFrontier.Level(back, LineFrontier.Slot));
 
             d.frontierTree.Add(new LineTreeEntry { id = "unknown", level = 3 });
-            d.frontierTree.Add(new LineTreeEntry { id = LineFrontier.AwayCap, level = 99 });
+            d.frontierTree.Add(new LineTreeEntry { id = LineFrontier.Sale, level = 99 });
             back = LineSave.FromData(d);
             Assert.False(back.FrontierTree.ContainsKey("unknown"));
-            Assert.Equal(2, LineFrontier.Level(back, LineFrontier.AwayCap)); // 上限で切る
+            Assert.Equal(3, LineFrontier.Level(back, LineFrontier.Sale)); // 上限で切る
 
             var old = LineSave.FromData(new LineSaveData { version = 3, planet = 1, escapes = 1, frontier = 300, frontierTree = null });
             Assert.Empty(old.FrontierTree);
@@ -191,10 +236,10 @@ namespace WakuseiKojocho.Core.Tests
             var n = LineFrontier.Find(LineFrontier.Credits);
             Assert.Equal("35 Cr", LineFrontier.EffectNow(s, n));
             Assert.Equal("85 Cr", LineFrontier.EffectAfter(s, n));
-            var cap = LineFrontier.Find(LineFrontier.AwayCap);
-            Assert.Equal("11時間", LineFrontier.EffectNow(s, cap));
-            Assert.Equal("13時間", LineFrontier.EffectAfter(s, cap));
-            Assert.Equal((0, 5), LineFrontier.GroupLevels(s, LineFrontierGroup.Away));
+            var speed = LineFrontier.Find(LineFrontier.Speed);
+            Assert.Equal("そのまま", LineFrontier.EffectNow(s, speed));
+            Assert.Equal("+5%", LineFrontier.EffectAfter(s, speed));
+            Assert.Equal((0, 6), LineFrontier.GroupLevels(s, LineFrontierGroup.Line));
         }
     }
 }

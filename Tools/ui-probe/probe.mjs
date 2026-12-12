@@ -21,7 +21,7 @@
 //  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
 //  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指) /
 //                  portrait (縦画面の表示) / early (起動直後のタップ) /
-//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ)。既定は core2 以外の全部
+//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ。core2-flow / core2-main で半分ずつ)。既定は core2 以外の全部
 //  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
 //  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
 //  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
@@ -602,6 +602,8 @@ async function core2Check(page, view, out) {
   out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
   await frames(page, 3);
   const r = { taps: [] };
+  // ショップ (Issue #89) が勝手に開くと押す場所がふさがるので、次のショップを遠くへ (ショップは下で開く)
+  await cmd(page, 'shop:in:1800', 3);
   await shot(page, view, 'core2-line');
   let f = await full(page);
   const rect = await canvasRect(page);
@@ -636,10 +638,25 @@ async function core2Check(page, view, out) {
     await frames(page, 12);
     await shot(page, view, 'core2-merge-fx');
   }
+  // 設備はショップでだけ買える (Issue #89): 空き枠を押しても買えない。ショップを開いてカードを買い、入れ替え、工場へ戻る
+  const unitsTotal = (x) => Object.values(x.units || {}).reduce((n, u) => n + u.length, 0);
   await cmd(page, 'rich', 3);
-  await press('Smelt', 'Empty-Smelt', (a, b) => b.units.Smelt.length === a.units.Smelt.length + 1);
+  await press('Smelt', 'Empty-Smelt', (a, b) => b.units.Smelt.length === a.units.Smelt.length);
+  await cmd(page, 'shop:open', 4);
+  await frames(page, 2);
+  await shot(page, view, 'core2-shop');
+  out.layout['core2-shop'] = measureLayout(await full(page), rect);
+  r.shop = { opened: (await probeState(page)).shop };
+  await press('', 'ShopBuy0', (a, b) => unitsTotal(b) === unitsTotal(a) + 1 && b.shop.offers[0].state === 'Sold');
+  await frames(page, 2);
+  await shot(page, view, 'core2-shop-bought');
+  await press('', 'ShopReroll', (a, b) => b.shop.offers[0].state === 'Sold' && JSON.stringify(b.shop.offers.slice(1)) !== JSON.stringify(a.shop.offers.slice(1)));
+  await press('', 'ShopBack', (a, b) => !b.shop.open && (b.shop.in > 0 || b.shop.in === -1));
+  for (const x of r.taps.slice(-3)) x.stage = 'ショップ';
+  r.shop.closed = (await probeState(page)).shop;
   await frames(page, 8);
   await shot(page, view, 'core2-buy-fx');
+  await cmd(page, 'shop:in:1800', 2);
   // 左右の欄を畳む (「ラインを広く」)
   await cmd(page, 'sides:on', 4);
   await frames(page, 2);
@@ -686,13 +703,8 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-complete');
   out.layout['core2-complete'] = measureLayout(await full(page), rect);
   r.bottleneck = (await probeState(page)).bottleneck;
-  // 留守の間の知らせ (段3): 3時間の留守を真似て、知らせが出るか
-  await cmd(page, 'closecomplete;away:10800', 4);
-  r.away = { open: !!(await probeState(page)).away };
-  await frames(page, 2);
-  await shot(page, view, 'core2-away');
-  out.layout['core2-away'] = measureLayout(await full(page), rect);
-  await press('', 'AwayOk', (x, y) => !y.away);
+  // 留守の進みは無くした (Issue #91)
+  await cmd(page, 'closecomplete', 4);
   // 設定 (#60): 歯車のボタンで開き、サウンド・試聴・システム・確認・画面の各ページ。最後に「タイトルへ戻る」
   await press('', 'OpenSettings', (a, b) => !!b.settings);
   await cmd(page, 'settings:cat:sound', 4);
@@ -732,13 +744,15 @@ async function core2Check(page, view, out) {
   for (const planet of [1, 2, 3]) {
     await page.goto(BASE + '?touchprobe=1&core=2&core2demo=1&core2planet=' + planet + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 240000, polling: 200 });
-    await frames(page, 3);
+    await cmd(page, 'shop:in:1800', 3);
     const name = 'core2-p' + planet;
     await shot(page, view, name);
     out.layout[name] = measureLayout(await full(page), rect);
-    await cmd(page, 'rich', 3);
+    await cmd(page, 'rich;shop:open', 4);
     const n0 = r.taps.length;
-    await press('Ship', 'Empty-Ship', (a, b) => b.units.Ship.length === a.units.Ship.length + 1);
+    await press('', 'ShopBuy0', (a, b) => Object.values(b.units).reduce((n, u) => n + u.length, 0) === Object.values(a.units).reduce((n, u) => n + u.length, 0) + 1);
+    if (planet === 3) await shot(page, view, 'core2-p3-shop');
+    await cmd(page, 'shop:close', 3);
     if (r.taps[n0]) r.taps[n0].stage = '惑星' + planet + ' ' + r.taps[n0].stage;
     r.planets.push({ planet, tap: r.taps[n0], bottleneck: (await probeState(page)).bottleneck });
   }
@@ -883,7 +897,7 @@ async function core2EscapeCheck(browser, view, out) {
   const st = () => page.evaluate(() => {
     const p = window.__wkProbe;
     return p && p.core2 ? { planet: p.planet, frontier: p.frontier, escapes: p.escapes, escape: p.escape, canEscape: p.canEscape,
-      credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying, shipNeed: p.shipNeed,
+      credits: p.credits, shipped: p.shipped, earned: p.earned, bgm: p.bgmPlaying, shipNeed: p.shipNeed,
       frontierUnlocked: p.frontierUnlocked, frontierDot: p.frontierDot, frontierOpen: p.frontierOpen, frontierLv: p.frontierLv, disk: p.disk } : null;
   });
   const enter = async (c) => {
@@ -895,7 +909,7 @@ async function core2EscapeCheck(browser, view, out) {
   try {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     res.entered = await enter('core2:new:1');
-    await send('tut:skip');
+    await send('tut:skip;shop:in:1800');
     res.beforeEscape = await st(); // 開拓ツリーは鍵付き (Issue #77)
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-locked');
@@ -924,6 +938,7 @@ async function core2EscapeCheck(browser, view, out) {
     res.landed = await until(() => window.__wkProbe && window.__wkProbe.core2 && window.__wkProbe.planet === 1 && window.__wkProbe.escape === '', null, 30000);
     await frames(page, 10);
     res.afterLand = await st();
+    await send('shop:in:1800');
     await shot(page, view, 'core2-escape-planet1');
     // 開拓ツリー (Issue #77): 開く → 着陸資金を買う → 閉じる。開き直しても段が残ること
     await send('frontier:open');
@@ -937,7 +952,21 @@ async function core2EscapeCheck(browser, view, out) {
     await send('frontier:sel:fr_slot');
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-poor');
-    await send('frontier:close');
+    // マップ (Issue #87): 追加予定・絞り込み・名前さがし・拡大
+    await send('frontier:sel:fr_rare_finder');
+    await frames(page, 4);
+    await shot(page, view, 'core2-frontier-planned');
+    await send('frontier:filter:2');
+    await frames(page, 4);
+    await shot(page, view, 'core2-frontier-filter');
+    await send('frontier:filter:0;frontier:search:' + encodeURIComponent('船'));
+    await frames(page, 4);
+    res.searchSel = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.frontierSel)) || null;
+    await shot(page, view, 'core2-frontier-search');
+    await send('frontier:search:;frontier:zoom:1.6');
+    await frames(page, 4);
+    await shot(page, view, 'core2-frontier-zoom');
+    await send('frontier:center;frontier:close');
     // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
     await send('disk');
     await frames(page, 3);
@@ -991,7 +1020,13 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 10);
     const note = async (label) => { res.steps.push({ label, ...(await tut()) }); await shot(page, view, 'core2-tut-' + label); };
     await note('1-buy');
-    await send('rich;buy:Mine');
+    // 設備はショップで買う (Issue #89): 最初のショップの1枚目は案内の工程の Lv1
+    await send('rich;shop:open');
+    await frames(page, 5);
+    await note('1-shop');
+    await send('shop:buy:0');
+    await frames(page, 3);
+    await send('shop:close');
     res.toMerge = await waitStep(2);
     await frames(page, 5);
     await note('2-merge');
@@ -1040,11 +1075,22 @@ async function core2TutorialCheck(browser, view, out) {
 
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
+  // core2 = 全部。重い画面 (19.5:9 @3) は core2-flow (入口・案内・脱出) と core2-main (本編の画面) の2つのジョブに分ける
+  const flow = PARTS.has('core2') || PARTS.has('core2-flow');
+  const main = PARTS.has('core2') || PARTS.has('core2-main');
+  if (flow) await runCore2Flow(browser, view, out);
+  if (main) await runCore2Main(browser, view, errors, out);
+}
+
+async function runCore2Flow(browser, view, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   if (view.touch) { try { await core2TutorialCheck(browser, view, out); } catch (e) { out.core2Tutorial = { failure: String(e).slice(0, 300) }; } }
   // 脱出はスマホの大きさだけ (ジョブの時間の上限に収める)
   if (view.touch && view.width < 1000) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
+}
+
+async function runCore2Main(browser, view, errors, out) {
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
@@ -1065,7 +1111,7 @@ async function runView(browser, view) {
   const parts = [...PARTS];
   const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
   const t0 = Date.now();
-  if (PARTS.has('core2')) await runCore2(browser, view, errors, out);
+  if (['core2', 'core2-flow', 'core2-main'].some((x) => PARTS.has(x))) await runCore2(browser, view, errors, out);
   if (MAIN_PARTS.some((x) => PARTS.has(x))) await runMain(browser, view, errors, out, t0);
   for (const [part, fn] of [['portrait', portraitCheck], ['early', earlyCheck]]) {
     if (!PARTS.has(part)) continue;

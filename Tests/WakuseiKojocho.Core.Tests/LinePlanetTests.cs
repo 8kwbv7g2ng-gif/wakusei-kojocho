@@ -121,14 +121,11 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void PlanetsGetLongerButShipRequirementIsReachable()
+        public void EveryPlanetHasAPositiveGoal()
         {
-            // 目標時間は試算で合わせた (Tools/line_sim.py --all)。ここでは「必要数が正で、惑星0より多い」だけを見る
+            // 目標 (Cr) は試算で、どの惑星も酸素10分の中に収まるように合わせた (Tools/line_sim.py --shop)。ここでは正の値かだけを見る
             foreach (var l in LineLayouts.PlanetOrder)
-            {
                 Assert.True(l.ShipRequirement > 0 && l.ProductPrice > 0);
-                if (l != LineLayouts.Iron) Assert.True(l.ShipRequirement > LineLayouts.Iron.ShipRequirement);
-            }
         }
     }
 }

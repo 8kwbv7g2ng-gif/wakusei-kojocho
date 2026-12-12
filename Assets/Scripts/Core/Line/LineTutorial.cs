@@ -6,7 +6,7 @@ namespace WakuseiKojocho.Core.Line
     /// 新核の最初の案内 (Issue #72)。光る場所を順にタップしてもらう5つの手順。初回だけ・スキップ可。
     /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜5 = その手順の途中、
     /// 6 = 終わった、-1 = スキップした (どちらも二度と出さない)。
-    /// 1 と 2 はゲームの状態で進み、3・5 は「次へ」、4 はスキルツリーを開いて閉じたら進む (画面の側)。
+    /// 手順1 はショップで設備を買う (Issue #89)。1 と 2 はゲームの状態で進み、3・5 は「次へ」、4 はスキルツリーを開いて閉じたら進む (画面の側)。
     /// </summary>
     public static class LineTutorial
     {
@@ -86,9 +86,10 @@ namespace WakuseiKojocho.Core.Line
             switch (step)
             {
                 case Buy:
-                    if (s != null && stage != null && !LineShop.CanBuy(s, stage) && LineShop.HasFreeSlot(s, stage))
-                        return $"{name}の空き枠をタップして1台買う（{LineNumbers.Format(LineShop.Price(s, stage))} Cr たまるまで待つ）";
-                    return $"{name}の空き枠をタップして、設備を1台買う";
+                    // 設備はショップでだけ手に入る (Issue #89)
+                    if (s != null && LineStore.IsOpen(s)) return $"ショップで「{name}」のカードを買って、{name}にもう1台置く";
+                    return LineStore.SecondsLeft(s) < 0 ? "最後のラウンド。ショップはもう来ない"
+                        : $"設備は1分ごとのショップで買う。次のショップまで {Math.Ceiling(LineStore.SecondsLeft(s)):0}秒";
                 case Merge:
                     return mergeReady ? "「マージ」を押すと、2台が1段上の1台になる"
                         : $"{name}の同じ Lv の設備を2台タップして、マージする";

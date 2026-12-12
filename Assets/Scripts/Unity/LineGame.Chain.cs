@@ -59,7 +59,7 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color LaneFill = new Color(4 / 255f, 12 / 255f, 17 / 255f, 0.42f);
         private static readonly Color ColFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.34f);
         private static readonly Color ColFillSlow = new Color(0.16f, 0.10f, 0.07f, 0.62f);
-        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complValue, _etaValue, _etaAfter, _feverNote;
+        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complLabel, _complValue, _etaValue, _etaAfter, _feverNote;
         private RectTransform _effFill, _complFill;
         private Image _bnCard, _bnChip;
         private Button _bnButton;
@@ -165,7 +165,7 @@ namespace WakuseiKojocho.UnitySide
             BuildTreePanel();
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
-            BuildAwayPanel(); // 留守の間の知らせ (完成の表示より手前。LineGame.Away.cs)
+            BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -205,7 +205,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(name.rectTransform, 282, 12, 300, 48);
             S.Fit(name, 22);
             var line = L(t, "LineName", _s.Layout.Name + (_demo ? "  (見本)" : ""), 22, S.Dim);
-            S.Place(line.rectTransform, 520, 22, 280, 32);
+            S.Place(line.rectTransform, 520, 22, 160, 32);
             S.Fit(line, 16);
 
             // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキルツリー・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
@@ -231,6 +231,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_hdrCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_hdrCredits, 22);
             BuildFrontierButton(right, 718, 272); // LineGame.Frontier.cs
+            BuildShopChip(right); // 次のショップまで (LineGame.Shop.cs)
         }
 
         private static Color PlanetColor(int planet) => (Math.Max(0, planet) % 4) switch
@@ -585,7 +586,7 @@ namespace WakuseiKojocho.UnitySide
             int cells = sr.Tiers.Count;
             if (sr.Units < sr.SlotCap)
             {
-                // 空き枠は1つだけ見せる (タップで1台買う。いくつ空いているかは見出しの「2/3台」)
+                // 空き枠は1つだけ見せる (設備はショップで買う。タップで次のショップの時間。いくつ空いているかは見出しの「2/3台」)
                 var img = S.Image(v.Content, "Empty-" + v.Id, S.Dashed(), S.EmptyDash);
                 img.type = Image.Type.Tiled;
                 img.raycastTarget = true;
@@ -780,10 +781,13 @@ namespace WakuseiKojocho.UnitySide
             _bnButton = S.Button(c, "BottleneckAction", "", S.ButtonKind.Normal, 24, OnBottleneckAction, _font);
             S.Place((RectTransform)_bnButton.transform, 16, 194, SideW - 64, 60);
 
-            var cl = L(t, "ComplLabel", "船の完成度", 22, S.Teal);
-            S.Place(cl.rectTransform, 20, 456, 160, 32);
-            _complValue = L(t, "ComplValue", "", 52, S.Text, TextAlignmentOptions.Right);
-            S.Place(_complValue.rectTransform, 160, 438, w - 140, 56);
+            // 船の目標は Cr (その惑星で出荷して稼いだ額)。上の行に目標、下の行に稼いだ額と %
+            _complLabel = L(t, "ComplLabel", "船の目標", 22, S.Teal);
+            S.Place(_complLabel.rectTransform, 20, 434, w, 28);
+            S.Fit(_complLabel, 14);
+            _complValue = L(t, "ComplValue", "", 36, S.Text, TextAlignmentOptions.Right);
+            S.Place(_complValue.rectTransform, 20, 458, w, 40);
+            S.Fit(_complValue, 18);
             _complFill = Bar(t, "ComplBar", 20, 498, w, S.Orange);
             var el = L(t, "EtaLabel", "完成まで", 21, S.Sub);
             S.Place(el.rectTransform, 20, 516, 120, 32);
@@ -1015,7 +1019,7 @@ namespace WakuseiKojocho.UnitySide
             if (tier > 0) PlayMergeFx(stage, tier, pv, bnBefore); // LineGame.Fx.cs
         }
 
-        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、無ければ買い足す、買えなければスキルツリー。</summary>
+        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、空きがあれば次のショップを待つ、満杯ならスキルツリー。</summary>
         private void OnBottleneckAction()
         {
             string bn = LineAnalysis.Bottleneck(_s);
@@ -1178,11 +1182,10 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.Empty != null)
             {
-                bool can = sr.CanBuy;
-                v.EmptyText.text = $"＋ 空き\n<size=80%>{Num(sr.Price)} Cr</size>";
-                v.EmptyText.color = can ? S.Teal : S.Dim;
+                v.EmptyText.text = "空き\n<size=80%>ショップで買う</size>";
+                v.EmptyText.color = S.Dim;
                 v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
-                v.Empty.GetComponent<Image>().color = can ? S.TealDeep : S.EmptyDash;
+                v.Empty.GetComponent<Image>().color = S.EmptyDash;
             }
         }
 
@@ -1220,8 +1223,8 @@ namespace WakuseiKojocho.UnitySide
                 {
                     _bnText.text = $"{machine}を1台買い足す\nライン全体 {Num(now)}→{Num(LineScreen.LineAfterBuy(_s, bsr.Id))}/分";
                     _bnAction = "buy";
-                    S.SetLabel(_bnButton, bsr.CanBuy ? $"買い足す {Num(bsr.Price)} Cr" : $"{Num(bsr.Price)} Cr で買える");
-                    S.SetEnabled(_bnButton, bsr.CanBuy);
+                    S.SetLabel(_bnButton, $"ショップまで {ShopClock(LineStore.SecondsLeft(_s))}"); // 設備はショップで買う (Issue #89)
+                    S.SetEnabled(_bnButton, false);
                 }
                 else
                 {
@@ -1243,7 +1246,8 @@ namespace WakuseiKojocho.UnitySide
                 S.SetEnabled(_bnButton, true);
             }
 
-            _complValue.text = $"{Math.Floor(_s.Completion * 100):0}<size=50%>%</size>";
+            _complLabel.text = $"船の目標  <color=#E8F4F2>{Num(_s.ShipNeed)} Cr</color>";
+            _complValue.text = $"{Num(Math.Min(_s.Earned, _s.ShipNeed))}<size=60%> Cr</size>  <size=60%><color=#9BB6B4>{Math.Floor(_s.Completion * 100):0}%</color></size>";
             _complFill.anchorMax = new Vector2((float)_s.Completion, 1);
             _etaValue.text = _s.ShipComplete ? "完成" : LineScreen.EtaText(r.EtaSeconds);
             _etaAfter.text = _preview != null && !_s.ShipComplete ? $"マージ後  {LineScreen.EtaText(_preview.EtaAfterSeconds)}" : "";
