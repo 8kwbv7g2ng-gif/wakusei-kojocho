@@ -26,7 +26,8 @@ namespace WakuseiKojocho.Core.Line
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
                 foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult);
-            return def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s);
+            return def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s)
+                   * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage); // 天気と障害 (Issue #82 / #83)
         }
 
         /// <summary>この工程が出荷品何個/秒ぶんの速さか (工程どうしを比べる物差し)。</summary>
