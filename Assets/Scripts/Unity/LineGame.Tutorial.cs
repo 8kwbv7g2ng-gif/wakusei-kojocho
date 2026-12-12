@@ -143,8 +143,8 @@ namespace WakuseiKojocho.UnitySide
             float bottom = SideX + (_mergePanel != null && _mergePanel.activeSelf ? MergeH : BottomH) + 8;
             // スキルツリーを開いている間は、右の列 (説明と「購入」) に重ならないよう短くする
             bool treeOpen = _treePanel != null && _treePanel.activeSelf;
-            _tutBar.offsetMin = new Vector2(ChainX, bottom);
-            _tutBar.offsetMax = new Vector2(treeOpen ? -TutTreeRight : -ChainX, bottom + 64);
+            _tutBar.offsetMin = new Vector2(ChainL, bottom);
+            _tutBar.offsetMax = new Vector2(treeOpen ? -TutTreeRight : -ChainR, bottom + 64);
             _tutBar.SetAsLastSibling();
 
             var target = TutorialTarget(mergeReady);

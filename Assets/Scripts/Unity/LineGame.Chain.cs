@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
     /// 工程チェーン画面 (Issue #52、Claude Design のモック Tools/design-mock-chain)。1920x1080 を基準に、6つの区画に分ける:
     ///
     /// - 上: ヘッダー (y16 h72)。右に所持金・「ラインを広く」・スキルツリー・設定
-    /// - 左: 資源 (x24 w300)。置き場の物の在庫と増減。畳むと幅64の帯 (アイコンと▲▼だけ)
+    /// - 左の欄 (資源) は無くした (Issue #85)。置き場の在庫は枠の間のベルトの山で見せる
     /// - 中: 工程チェーン。工程ごとの縦の枠 (y120 h836) に設備のタイル、枠の間にベルト。
     ///   枠の見出しに 工程名・台数・大きな「NN /分」・状態の札、下に「マージできる」の札 (Issue #85)
     /// - 右: ステータス (w300)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・FEVER (まだ無い)。畳むと幅64の帯
@@ -34,11 +34,13 @@ namespace WakuseiKojocho.UnitySide
         private const float DimAlpha = 0.32f;
         private const string SidesPref = "line.sides.collapsed";
 
-        // 枠とタイルの大きさは、列の数と左右の欄を畳んでいるかで決まる (LayoutChain)
+        // 枠とタイルの大きさは、列の数と右の欄を畳んでいるかで決まる (LayoutChain)
         private float BlockW = 200, TileW = 180, TileH = 160, MiniW = 85, MiniH = 96;
         private bool _sidesCollapsed;
-        private float ChainX => SideX + (_sidesCollapsed ? RailW : SideW) + 16;
-        private RectTransform _resPanel, _statusPanel, _railL, _railR, _hintRt, _mergeRt;
+        // 左の欄 (資源) は無くした (Issue #85 の追加決定)。チェーンは左端から、右はステータスの欄 (畳むと帯) の手前まで
+        private float ChainL => SideX + 8;
+        private float ChainR => SideX + (_sidesCollapsed ? RailW : SideW) + 16;
+        private RectTransform _statusPanel, _railR, _hintRt, _mergeRt;
         private Button _sidesButton;
         private TextMeshProUGUI _railEff, _railShip;
         private RectTransform _railShipFill;
@@ -46,7 +48,6 @@ namespace WakuseiKojocho.UnitySide
         private string _railBnStage;
 
         private TextMeshProUGUI _hdrCredits;
-        private readonly Dictionary<string, ResRow> _resRows = new Dictionary<string, ResRow>();
         private readonly Dictionary<string, BlockView> _blocks = new Dictionary<string, BlockView>();
         private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
@@ -68,11 +69,6 @@ namespace WakuseiKojocho.UnitySide
         private LineMergePreview _preview;
         private int _bnColumn = -1;
         private bool _jam;
-
-        private sealed class ResRow
-        {
-            public TextMeshProUGUI Stock, Rate, RailArrow;
-        }
 
         private sealed class TileView
         {
@@ -152,7 +148,6 @@ namespace WakuseiKojocho.UnitySide
 
             _sidesCollapsed = PlayerPrefs.GetInt(SidesPref, 0) == 1;
             BuildHeader();
-            BuildResources();
             BuildChain();
             BuildStatus();
             BuildRails();
@@ -206,7 +201,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(line.rectTransform, 520, 22, 280, 32);
             S.Fit(line, 16);
 
-            // 左から: 所持金・「ラインを広く」(左右の欄を畳む)・スキルツリー・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
+            // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキルツリー・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
@@ -258,52 +253,6 @@ namespace WakuseiKojocho.UnitySide
 
         private Sprite ItemSprite(string item) => IconLibrary.LoadSprite(IconLibrary.IconFolder + "res_" + IconLibrary.ToSnake(item ?? ""));
 
-        private void BuildResources()
-        {
-            var p = S.Panel(_root, "Resources");
-            var rt = p.rectTransform;
-            _resPanel = rt;
-            rt.anchorMin = new Vector2(0, 0);
-            rt.anchorMax = new Vector2(0, 1);
-            rt.pivot = new Vector2(0, 1);
-            rt.offsetMin = new Vector2(SideX, SideX);
-            rt.offsetMax = new Vector2(SideX + SideW, -ColumnTop);
-            var title = L(p.transform, "Title", "資源", 32, S.Teal);
-            S.Place(title.rectTransform, 20, 18, 160, 44);
-            var head = L(p.transform, "Head", "在庫 / 増減", 18, S.Dim, TextAlignmentOptions.Right);
-            S.Place(head.rectTransform, 130, 28, SideW - 150, 28);
-            float y = 76;
-            const float rowH = 72;
-            foreach (var item in _s.Layout.BufferItems)
-            {
-                var row = S.Rect(p.transform, "Res-" + item);
-                S.Place(row, 16, y, SideW - 32, rowH);
-                var well = S.Image(row, "Well", S.Cut(6), S.Well);
-                S.Place(well.rectTransform, 2, 10, 52, 52);
-                var sp = ItemSprite(item);
-                if (sp != null)
-                {
-                    var icon = S.Image(well.transform, "Icon", sp, Color.white, false);
-                    icon.preserveAspect = true;
-                    S.Stretch(icon.rectTransform, 5, 5, 5, 5);
-                }
-                var name = L(row, "Name", _s.Layout.ItemName(item), 20, S.Sub);
-                S.Place(name.rectTransform, 66, 6, 150, 26);
-                S.Fit(name, 14);
-                var r = new ResRow();
-                r.Stock = L(row, "Stock", "", 30, S.Text);
-                S.Place(r.Stock.rectTransform, 66, 32, 130, 36);
-                S.Fit(r.Stock, 18);
-                r.Rate = L(row, "Rate", "", 20, S.Sub, TextAlignmentOptions.Right);
-                S.Place(r.Rate.rectTransform, 170, 22, SideW - 32 - 172, 32);
-                S.Fit(r.Rate, 13);
-                var sep = S.Image(row, "Sep", null, new Color(S.Line.r, S.Line.g, S.Line.b, 0.6f));
-                S.Place(sep.rectTransform, 0, rowH - 1, SideW - 32, 1);
-                _resRows[item] = r;
-                y += rowH;
-            }
-        }
-
         // ---- 工程チェーン ----
 
         private void BuildChain()
@@ -312,8 +261,8 @@ namespace WakuseiKojocho.UnitySide
             _chainArea = S.Rect(_root, "ChainArea");
             _chainArea.anchorMin = new Vector2(0, 0);
             _chainArea.anchorMax = new Vector2(1, 1);
-            _chainArea.offsetMin = new Vector2(ChainX, BlockBottom);
-            _chainArea.offsetMax = new Vector2(-ChainX, -BlockTop);
+            _chainArea.offsetMin = new Vector2(ChainL, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainR, -BlockTop);
             _chain = S.Rect(_chainArea, "Chain");
             S.Stretch(_chain);
             int cols = Math.Max(1, _s.Layout.Columns);
@@ -398,20 +347,20 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// 左右の欄の幅 (広い / 畳んだ帯) に合わせて、チェーンの範囲・枠とタイルの大きさ・ベルト・下の欄を置き直す。
+        /// 右の欄の幅 (広い / 畳んだ帯) に合わせて、チェーンの範囲・枠とタイルの大きさ・ベルト・下の欄を置き直す。
         /// 枠の幅は「1列ぶんの幅 − 56」を 150〜248 に収める (基準の 1920 幅で計算。横長の画面では間が広がる)。
         /// </summary>
         private void LayoutChain()
         {
             int cols = Math.Max(1, _s.Layout.Columns);
-            float chainW = 1920f - 2 * ChainX;
+            float chainW = 1920f - ChainL - ChainR;
             BlockW = Mathf.Clamp(chainW / cols - 56, 150, 248);
             TileW = BlockW - 20;
             TileH = Mathf.Clamp(TileW * 0.8f, 132, 172);
             MiniW = (TileW - TileGap) / 2f;
             MiniH = 96;
-            _chainArea.offsetMin = new Vector2(ChainX, BlockBottom);
-            _chainArea.offsetMax = new Vector2(-ChainX, -BlockTop);
+            _chainArea.offsetMin = new Vector2(ChainL, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainR, -BlockTop);
             foreach (var v in _blocks.Values)
             {
                 v.Root.sizeDelta = new Vector2(BlockW, v.Root.sizeDelta.y);
@@ -426,12 +375,10 @@ namespace WakuseiKojocho.UnitySide
             foreach (var rt in new[] { _hintRt, _mergeRt })
             {
                 if (rt == null) continue;
-                rt.offsetMin = new Vector2(ChainX, rt.offsetMin.y);
-                rt.offsetMax = new Vector2(-ChainX, rt.offsetMax.y);
+                rt.offsetMin = new Vector2(ChainL, rt.offsetMin.y);
+                rt.offsetMax = new Vector2(-ChainR, rt.offsetMax.y);
             }
-            if (_resPanel != null) _resPanel.gameObject.SetActive(!_sidesCollapsed);
             if (_statusPanel != null) _statusPanel.gameObject.SetActive(!_sidesCollapsed);
-            if (_railL != null) _railL.gameObject.SetActive(_sidesCollapsed);
             if (_railR != null) _railR.gameObject.SetActive(_sidesCollapsed);
             if (_sidesButton != null) S.SetLabel(_sidesButton, _sidesCollapsed ? "∧ 元に戻す" : "∨ ラインを広く");
         }
@@ -451,24 +398,6 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>畳んだときの左右の帯 (幅64)。タップで元に戻す。</summary>
         private void BuildRails()
         {
-            _railL = RailPanel("RailLeft", true);
-            float y = 16;
-            foreach (var item in _s.Layout.BufferItems)
-            {
-                if (!_resRows.TryGetValue(item, out var row)) continue;
-                var sp = ItemSprite(item);
-                if (sp != null)
-                {
-                    var icon = S.Image(_railL, "Icon-" + item, sp, Color.white, false);
-                    icon.preserveAspect = true;
-                    S.Place(icon.rectTransform, 12, y, 40, 40);
-                }
-                row.RailArrow = L(_railL, "Arrow-" + item, "", 16, S.Dim, TextAlignmentOptions.Center);
-                S.Place(row.RailArrow.rectTransform, 0, y + 40, RailW, 20);
-                y += 68;
-                if (y > 820) break;
-            }
-
             _railR = RailPanel("RailRight", false);
             var bnl = L(_railR, "BnLabel", "律速", 16, S.Orange, TextAlignmentOptions.Center);
             S.Place(bnl.rectTransform, 0, 14, RailW, 22);
@@ -890,8 +819,8 @@ namespace WakuseiKojocho.UnitySide
             rt.anchorMin = new Vector2(0, 0);
             rt.anchorMax = new Vector2(1, 0);
             rt.pivot = new Vector2(0.5f, 0);
-            rt.offsetMin = new Vector2(ChainX, bottom);
-            rt.offsetMax = new Vector2(-ChainX, bottom + h);
+            rt.offsetMin = new Vector2(ChainL, bottom);
+            rt.offsetMax = new Vector2(-ChainR, bottom + h);
             return rt;
         }
 
@@ -1126,18 +1055,6 @@ namespace WakuseiKojocho.UnitySide
             if (_selStage != null && _preview == null && _sel.Count == 2) UpdatePreview();
 
             _hdrCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
-
-            // ---- 資源 ----
-            foreach (var (item, stock, perSec) in LineScreen.ItemRates(_s))
-            {
-                if (!_resRows.TryGetValue(item, out var row)) continue;
-                row.Stock.text = Num(stock);
-                if (perSec > 0.005) row.Rate.text = $"<color=#46D6C8>▲ +{perSec:0.00}/秒</color>";
-                else if (perSec < -0.005) row.Rate.text = $"<color=#FF8F84>▼ {perSec:0.00}/秒</color>";
-                else row.Rate.text = "<color=#5D7A7B>± 0/秒</color>";
-                if (row.RailArrow != null)
-                    row.RailArrow.text = perSec > 0.005 ? "<color=#46D6C8>▲</color>" : perSec < -0.005 ? "<color=#FF8F84>▼</color>" : "<color=#5D7A7B>±</color>";
-            }
 
             // ---- 工程の枠 ----
             foreach (var sr in r.Stages)
