@@ -130,7 +130,7 @@ namespace WakuseiKojocho.UnitySide
             if (_treePanel != null) _treePanel.SetActive(false);
             CloseFrontier();
             ClearSelectionQuiet();
-            // 内訳 (Issue #80): 船の完成度・多く出荷した分・最高のマージ・残りの酸素ボーナス
+            // 内訳 (Issue #80): 船の完成度・多く稼いだ分・最高のマージ・残りの酸素ボーナス
             var parts = new System.Text.StringBuilder();
             foreach (var r in LineOxygen.Breakdown(_s, true))
                 parts.Append(parts.Length > 0 ? "・" : "").Append(r.Label).Append(" +").Append(Num(r.Points));

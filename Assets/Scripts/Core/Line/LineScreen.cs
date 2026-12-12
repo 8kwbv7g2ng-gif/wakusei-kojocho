@@ -121,8 +121,9 @@ namespace WakuseiKojocho.Core.Line
                 NextBottleneck = nb,
                 NextBottleneckPerMin = LineSim.ProductsPerSecond(after, nb) * 60,
             };
-            double left = Math.Max(0, s.ShipNeed - s.Shipped);
-            p.EtaAfterSeconds = left <= 0 ? 0 : p.LineAfter > 1e-9 ? left / (p.LineAfter / 60) : -1;
+            double left = Math.Max(0, s.ShipNeed - s.Earned);
+            double crPerSec = p.LineAfter / 60 * LineSim.SalePrice(after);
+            p.EtaAfterSeconds = left <= 0 ? 0 : crPerSec > 1e-9 ? left / crPerSec : -1;
             return p;
         }
 

@@ -62,7 +62,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>酸素切れでやり直した回数 (記録)。</summary>
         public int Retries;
 
-        // ---- 1分ごとのショップ (Issue #89。LineStore) ----
+        // ---- 45秒ごとのショップ (Issue #89。LineStore) ----
         /// <summary>次のショップまでの秒数 (遊んでいる時間で減る)。</summary>
         public double ShopIn = LineStore.FirstIn;
         /// <summary>この惑星で開いたショップの回数 (カードの引きに使う)。</summary>
@@ -106,11 +106,12 @@ namespace WakuseiKojocho.Core.Line
         public double Stock(ResourceId item) => Stock(item.ToString());
         public int TreeLevel(string id) => Tree.TryGetValue(id, out var v) ? v : 0;
 
-        /// <summary>船の必要数 (工場の表 × 2周目からの倍率 × 開拓ツリー。LineFrontier.ShipNeed)。</summary>
+        /// <summary>船の目標の Cr (工場の表 × 2周目からの倍率 × 開拓ツリー。LineFrontier.ShipNeed)。</summary>
         public double ShipNeed => LineFrontier.ShipNeed(this);
         /// <summary>船の完成度 0..1。</summary>
-        public double Completion => Math.Min(1.0, Shipped / ShipNeed);
-        public bool ShipComplete => Shipped >= ShipNeed - 1e-9;
+        /// <summary>船の完成度 (その惑星で出荷して稼いだ額 ÷ 目標の Cr)。ショップで使っても減らない。</summary>
+        public double Completion => Math.Min(1.0, Earned / ShipNeed);
+        public bool ShipComplete => Earned >= ShipNeed - 1e-9;
 
         public LineState Clone()
         {

@@ -23,7 +23,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(new[] { "IronOre", "Iron", "IronPlate", "Pipe", "FuelTank" }, LineLayouts.Iron.BufferItems);
             Assert.Equal("Ship", LineLayouts.Iron.ShipStage.Id);
             Assert.Equal("FuelTank", LineLayouts.Iron.Product);
-            Assert.Equal(300, LineLayouts.Iron.ShipRequirement);
+            Assert.Equal(8000, LineLayouts.Iron.ShipRequirement);
         }
 
         [Fact]

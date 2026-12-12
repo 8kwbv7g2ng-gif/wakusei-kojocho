@@ -877,7 +877,7 @@ async function core2EscapeCheck(browser, view, out) {
   const st = () => page.evaluate(() => {
     const p = window.__wkProbe;
     return p && p.core2 ? { planet: p.planet, frontier: p.frontier, escapes: p.escapes, escape: p.escape, canEscape: p.canEscape,
-      credits: p.credits, shipped: p.shipped, bgm: p.bgmPlaying, shipNeed: p.shipNeed,
+      credits: p.credits, shipped: p.shipped, earned: p.earned, bgm: p.bgmPlaying, shipNeed: p.shipNeed,
       frontierUnlocked: p.frontierUnlocked, frontierDot: p.frontierDot, frontierOpen: p.frontierOpen, frontierLv: p.frontierLv, disk: p.disk } : null;
   });
   const enter = async (c) => {

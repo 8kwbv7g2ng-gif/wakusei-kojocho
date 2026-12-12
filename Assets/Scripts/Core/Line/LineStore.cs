@@ -7,7 +7,7 @@ namespace WakuseiKojocho.Core.Line
     public sealed class LineOffer
     {
         public string Stage;
-        /// <summary>段位 (1 か 2)。</summary>
+        /// <summary>段位 (1 ふつう / 2 レア / 3 超レア)。</summary>
         public int Tier = 1;
         public double Price;
         /// <summary>このショップで買ったか。</summary>
@@ -18,10 +18,11 @@ namespace WakuseiKojocho.Core.Line
     public enum LineOfferState { CanBuy, Poor, Full, Sold }
 
     /// <summary>
-    /// 1分ごとのショップ (Issue #89 で設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
+    /// 45秒ごとのショップ (Issue #89 で設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
     /// - 惑星に着いて <see cref="FirstIn"/> 秒、その後は閉じてから <see cref="Interval"/> 秒ごとに開く。数えるのは酸素と同じ遊んでいる時間
-    /// - カードは <see cref="Cards"/> 枚。どれも設備1台 (工程はなるべく重ならない。<see cref="Tier2Chance"/> で Lv2)。
-    ///   値段はいまの直接購入の値段 (LineShop.Price) と同じ式。Lv2 は2台分
+    /// - カードは <see cref="Cards"/> 枚。どれも設備1台 (工程はなるべく重ならない)。段位はレア度で、高いほど出にくい
+    ///   (<see cref="TierWeights"/>: Lv1 ふつう 78% / Lv2 レア 18% / Lv3 超レア 4%)。
+    ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分)
     /// - 買える分だけ何枚でも買える。置き場 (台数の上限) が満杯の工程のカードは買えない
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
@@ -32,9 +33,10 @@ namespace WakuseiKojocho.Core.Line
     public static class LineStore
     {
         public const double FirstIn = 30;
-        public const double Interval = 60;
+        public const double Interval = 45;
         public const int Cards = 4;
-        public const double Tier2Chance = 0.2;
+        /// <summary>レア度ごとの出やすさ (段位, 割合)。合計 1。</summary>
+        public static readonly (int Tier, double Weight)[] TierWeights = { (1, 0.78), (2, 0.18), (3, 0.04) };
         public const double RerollBase = 20;
 
         public static bool IsOpen(LineState s) => s != null && s.Offers.Count > 0;
@@ -107,18 +109,36 @@ namespace WakuseiKojocho.Core.Line
             s.Credits -= o.Price;
             s.Units[o.Stage].Add(o.Tier);
             s.Units[o.Stage].Sort((a, b) => b.CompareTo(a));
-            s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + (o.Tier >= 2 ? 2 : 1);
+            s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
             s.BestTier = Math.Max(s.BestTier, o.Tier);
             o.Sold = true;
             return true;
         }
 
-        /// <summary>カードの値段: 直接購入の値段 (LineShop.Price) と同じ。Lv2 は 次の1台 + その次の1台。</summary>
+        /// <summary>段位 tier の1台が Lv1 の何台分か (Lv1 = 1、Lv2 = 2、Lv3 = 4)。買うと、その分だけ値段が上がる。</summary>
+        public static int UnitsOf(int tier) => 1 << (Math.Max(1, tier) - 1);
+
+        /// <summary>レア度の名前 (画面の表示)。</summary>
+        public static string RarityName(int tier) => tier >= 3 ? "超レア" : tier == 2 ? "レア" : "ふつう";
+
+        /// <summary>カードの値段: 直接購入の値段 (LineShop.Price) で、Lv1 を <see cref="UnitsOf"/> 台続けて買った合計。</summary>
         public static double PriceOf(LineState s, string stage, int tier)
         {
-            double p = LineShop.Price(s, stage);
-            if (tier < 2) return p;
-            return p + Math.Round(p * LineDefs.PriceGrowth);
+            int b0 = s.Bought.TryGetValue(stage ?? "", out var b) ? b : 0;
+            double p = 0;
+            for (int k = 0; k < UnitsOf(tier); k++) p += LineShop.PriceAt(s, stage, b0 + k);
+            return p;
+        }
+
+        /// <summary>0..1 の値からレア度を決める (TierWeights の順に区切る)。</summary>
+        public static int TierFor(double r)
+        {
+            foreach (var (tier, w) in TierWeights)
+            {
+                if (r < w) return tier;
+                r -= w;
+            }
+            return TierWeights[TierWeights.Length - 1].Tier;
         }
 
         private static void Deal(LineState s, int count)
@@ -141,7 +161,7 @@ namespace WakuseiKojocho.Core.Line
                 if (free.Count == 0) free = pool;
                 string stage = free[rng.Next(free.Count)];
                 used.Add(stage);
-                int tier = rng.NextDouble() < Tier2Chance ? 2 : 1;
+                int tier = TierFor(rng.NextDouble());
                 s.Offers.Add(Make(s, stage, tier));
             }
         }

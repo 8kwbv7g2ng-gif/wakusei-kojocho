@@ -88,7 +88,7 @@ namespace WakuseiKojocho.Core.Line
                 case Buy:
                     // 設備はショップでだけ手に入る (Issue #89)
                     if (s != null && LineStore.IsOpen(s)) return $"ショップで「{name}」のカードを買って、{name}にもう1台置く";
-                    return $"設備は1分ごとに来るショップで買う。次のショップまで {Math.Ceiling(LineStore.SecondsLeft(s)):0}秒";
+                    return $"設備は45秒ごとに来るショップで買う。次のショップまで {Math.Ceiling(LineStore.SecondsLeft(s)):0}秒";
                 case Merge:
                     return mergeReady ? "「マージ」を押すと、2台が1段上の1台になる"
                         : $"{name}の同じ Lv の設備を2台タップして、マージする";

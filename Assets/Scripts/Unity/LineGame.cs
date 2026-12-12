@@ -449,7 +449,7 @@ namespace WakuseiKojocho.UnitySide
                 case "disk": _probeDisk = ProbeDisk(); break;
                 case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
-                case "complete": _s.Shipped = Math.Max(_s.Shipped, _s.ShipNeed); break;
+                case "complete": _s.Earned = Math.Max(_s.Earned, _s.ShipNeed); break;
                 // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
                 case "frontier": RunFrontierProbe(p); break;
                 case "closecomplete": _completePanel.SetActive(false); break;
@@ -507,6 +507,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"core2\":true,\"demo\":").Append(_demo ? "true" : "false");
             sb.Append(",\"credits\":").Append(F(_s != null ? _s.Credits : 0));
             sb.Append(",\"shipped\":").Append(F(_s != null ? _s.Shipped : 0));
+            sb.Append(",\"earned\":").Append(F(_s != null ? _s.Earned : 0));
             sb.Append(",\"merges\":").Append(_s != null ? _s.Merges : 0);
             sb.Append(",\"bottleneck\":\"").Append(_s != null ? LineAnalysis.Bottleneck(_s) : "").Append('"');
             // 酸素 (Issue #80): 残り秒・止まっているか・酸素切れの結果が出ているか・やり直した回数

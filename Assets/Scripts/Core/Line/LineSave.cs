@@ -215,6 +215,7 @@ namespace WakuseiKojocho.Core.Line
             s.Bought["Pipe"] = 1; s.Bought["Assemble"] = 1; s.Bought["Ship"] = 1;
             s.Credits = 420;
             s.Shipped = 96;
+            s.Earned = 96 * s.Layout.ProductPrice;
             s.Tree[LineTree.SpeedSmelt] = 1;
             for (int i = 0; i < 240; i++) LineSim.Tick(s, 0.5);
             return s;
@@ -229,7 +230,8 @@ namespace WakuseiKojocho.Core.Line
                 s.Bought[def.Id] = 2;
             }
             s.Credits = 420;
-            s.Shipped = Math.Floor(s.Layout.ShipRequirement * 0.3);
+            s.Earned = Math.Floor(s.Layout.ShipRequirement * 0.3);
+            s.Shipped = Math.Floor(s.Earned / s.Layout.ProductPrice);
             for (int i = 0; i < 240; i++) LineSim.Tick(s, 0.5);
             return s;
         }

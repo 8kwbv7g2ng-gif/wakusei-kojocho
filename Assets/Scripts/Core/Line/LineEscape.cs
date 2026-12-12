@@ -17,7 +17,7 @@ namespace WakuseiKojocho.Core.Line
         // ---- 開拓データの量 (小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度。Issue #80 のコメント) ----
         // 惑星クリア = ClearBase + floor(ClearPerPlanet × 惑星番号) (惑星0・1 で 2、2・3 で 3、4 で 4)。
         // 船の完成度は LineOxygen.ShipPoints (100% で 2)。
-        // 100% を超えて出荷した分: floor(OverPoints × min(OverCap, OverStep × log2(出荷数 ÷ 必要数))) (4倍で +1)。
+        // 100% を超えて稼いだ分: floor(OverPoints × min(OverCap, OverStep × log2(稼いだ額 ÷ 目標))) (4倍で +1)。
         public const double ClearBase = 2;
         public const double ClearPerPlanet = 0.5;
         public const double OverStep = 0.5;
@@ -43,22 +43,22 @@ namespace WakuseiKojocho.Core.Line
         public static double ClearPoints(LineState s)
             => s == null ? 0 : ClearBase + Math.Floor(ClearPerPlanet * Math.Max(0, s.Planet) + 1e-9);
 
-        /// <summary>100% を超えて出荷した分の割増し (0..OverCap)。開拓データは <see cref="OverPointsOf"/>。</summary>
+        /// <summary>100% を超えて稼いだ分の割増し (0..OverCap)。開拓データは <see cref="OverPointsOf"/>。</summary>
         public static double OverBonus(LineState s)
         {
-            if (s == null || s.ShipNeed <= 0 || s.Shipped <= s.ShipNeed) return 0;
-            return Math.Min(OverCap, OverStep * Math.Log(s.Shipped / s.ShipNeed, 2));
+            if (s == null || s.ShipNeed <= 0 || s.Earned <= s.ShipNeed) return 0;
+            return Math.Min(OverCap, OverStep * Math.Log(s.Earned / s.ShipNeed, 2));
         }
 
-        /// <summary>「多く出荷した分」の開拓データ (整数 0..1)。</summary>
+        /// <summary>「多く稼いだ分」の開拓データ (整数 0..1)。</summary>
         public static double OverPointsOf(LineState s) => Math.Floor(OverPoints * OverBonus(s) + 1e-9);
 
-        /// <summary>100% で脱出したときの開拓データのうち、惑星クリア + 船の完成度 + 多く出荷した分 (整数)。</summary>
+        /// <summary>100% で脱出したときの開拓データのうち、惑星クリア + 船の完成度 + 多く稼いだ分 (整数)。</summary>
         public static double Reward(LineState s)
             => s == null ? 0 : ClearPoints(s) + LineOxygen.ShipPointsOf(s) + OverPointsOf(s);
 
         /// <summary>
-        /// 脱出でもらう開拓データの合計 (Issue #80): 上の <see cref="Reward"/> (船の完成度 + 多く出荷した分) に、
+        /// 脱出でもらう開拓データの合計 (Issue #80): 上の <see cref="Reward"/> (船の完成度 + 多く稼いだ分) に、
         /// 最高のマージと残りの酸素ボーナスを足したもの。内訳は <see cref="LineOxygen.Breakdown"/>。
         /// </summary>
         public static double EscapeTotal(LineState s) => s == null ? 0 : LineOxygen.Total(s, true);
@@ -87,7 +87,7 @@ namespace WakuseiKojocho.Core.Line
         public static string IntroTitle(int planet)
             => $"惑星{Math.Max(0, planet)} {PlanetSetup.PlanetNames[Math.Max(0, planet) % PlanetSetup.PlanetNames.Length]}";
 
-        /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の必要数・置ける台数)。</summary>
+        /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の目標・置ける台数)。</summary>
         public static string IntroBody(int planet) => IntroBody(planet, 0, 0);
 
         /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」と「増設の設計図」の段を入れて数を出す。</summary>
@@ -96,7 +96,7 @@ namespace WakuseiKojocho.Core.Line
             var l = LineLayouts.ForPlanet(planet);
             double need = LineFrontier.ShipNeedAt(l.ShipRequirement, planet, hullLevel);
             string twist = TwistOf(planet);
-            return $"{l.Name}。{twist}\n船の完成に{l.ItemName(l.Product)}が {need:0} 個要る。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
+            return $"{l.Name}。{twist}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }
 
         /// <summary>惑星ごとのひねり (docs/core2-slice.md の表)。</summary>

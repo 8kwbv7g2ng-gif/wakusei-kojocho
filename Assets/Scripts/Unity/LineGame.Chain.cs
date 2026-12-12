@@ -52,7 +52,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
         private RectTransform _chain, _chainArea, _tagRow;
-        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complValue, _etaValue, _etaAfter, _feverNote;
+        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complLabel, _complValue, _etaValue, _etaAfter, _feverNote;
         private RectTransform _effFill, _complFill;
         private Image _bnCard, _bnChip;
         private Button _bnButton;
@@ -158,7 +158,7 @@ namespace WakuseiKojocho.UnitySide
             BuildTreePanel();
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
-            BuildShopPanel(); // 1分ごとのショップ (完成の表示より手前。LineGame.Shop.cs)
+            BuildShopPanel(); // 45秒ごとのショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -768,10 +768,13 @@ namespace WakuseiKojocho.UnitySide
             _bnButton = S.Button(c, "BottleneckAction", "", S.ButtonKind.Normal, 24, OnBottleneckAction, _font);
             S.Place((RectTransform)_bnButton.transform, 16, 194, SideW - 64, 60);
 
-            var cl = L(t, "ComplLabel", "船の完成度", 22, S.Teal);
-            S.Place(cl.rectTransform, 20, 456, 160, 32);
-            _complValue = L(t, "ComplValue", "", 52, S.Text, TextAlignmentOptions.Right);
-            S.Place(_complValue.rectTransform, 160, 438, w - 140, 56);
+            // 船の目標は Cr (その惑星で出荷して稼いだ額)。上の行に目標、下の行に稼いだ額と %
+            _complLabel = L(t, "ComplLabel", "船の目標", 22, S.Teal);
+            S.Place(_complLabel.rectTransform, 20, 434, w, 28);
+            S.Fit(_complLabel, 14);
+            _complValue = L(t, "ComplValue", "", 36, S.Text, TextAlignmentOptions.Right);
+            S.Place(_complValue.rectTransform, 20, 458, w, 40);
+            S.Fit(_complValue, 18);
             _complFill = Bar(t, "ComplBar", 20, 498, w, S.Orange);
             var el = L(t, "EtaLabel", "完成まで", 21, S.Sub);
             S.Place(el.rectTransform, 20, 516, 120, 32);
@@ -1230,7 +1233,8 @@ namespace WakuseiKojocho.UnitySide
                 S.SetEnabled(_bnButton, true);
             }
 
-            _complValue.text = $"{Math.Floor(_s.Completion * 100):0}<size=50%>%</size>";
+            _complLabel.text = $"船の目標  <color=#E8F4F2>{Num(_s.ShipNeed)} Cr</color>";
+            _complValue.text = $"{Num(Math.Min(_s.Earned, _s.ShipNeed))}<size=60%> Cr</size>  <size=60%><color=#9BB6B4>{Math.Floor(_s.Completion * 100):0}%</color></size>";
             _complFill.anchorMax = new Vector2((float)_s.Completion, 1);
             _etaValue.text = _s.ShipComplete ? "完成" : LineScreen.EtaText(r.EtaSeconds);
             _etaAfter.text = _preview != null && !_s.ShipComplete ? $"マージ後  {LineScreen.EtaText(_preview.EtaAfterSeconds)}" : "";

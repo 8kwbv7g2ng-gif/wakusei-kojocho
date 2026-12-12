@@ -10,7 +10,7 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 1分ごとのショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
+    /// 45秒ごとのショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
     ///
     /// - 次のショップまでの時間はヘッダーの札に出す。0 になったら勝手に開く
     /// - 開いている間は工場も酸素も止まる (「停止中」)
@@ -76,7 +76,7 @@ namespace WakuseiKojocho.UnitySide
             _shopOx = L(ox.transform, "Value", "", 24, S.Text, TextAlignmentOptions.Center);
             S.Stretch(_shopOx.rectTransform, 10, 2, 10, 2);
             S.Fit(_shopOx, 14);
-            _shopNext = L(b, "Next", $"次のショップは {LineStore.Interval / 60:0} 分後", 22, S.Sub, TextAlignmentOptions.Right);
+            _shopNext = L(b, "Next", $"次のショップは {LineStore.Interval:0} 秒後", 22, S.Sub, TextAlignmentOptions.Right);
             S.Place(_shopNext.rectTransform, 840, 46, 568, 36);
             S.Fit(_shopNext, 14);
             var hr = S.Image(b, "Line", null, S.Line);
@@ -212,14 +212,15 @@ namespace WakuseiKojocho.UnitySide
                     v.IconStage = o.Stage;
                     v.IconTier = o.Tier;
                 }
-                v.Group.text = o.Tier >= 2 ? "設備 <color=#FFD36B>レア</color>" : "設備";
+                v.Group.text = o.Tier >= 3 ? $"設備 <color=#FF8AD8>{LineStore.RarityName(o.Tier)}</color>"
+                    : o.Tier == 2 ? $"設備 <color=#FFD36B>{LineStore.RarityName(o.Tier)}</color>" : "設備";
                 v.Name.text = $"{machine} Lv{o.Tier} を1台";
                 int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s);
                 v.Tag.text = st == LineOfferState.Full
                     ? $"<color=#FF8F84>{stage} {units}/{cap}台 満杯</color>"
                     : $"{stage} {units}/{cap}台";
                 v.Sub.text = st == LineOfferState.Full ? "マージで空けると買える"
-                    : o.Tier >= 2 ? "Lv1 の2台分の速さ" : "";
+                    : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
                 v.Desc.text = $"{stage}の空き枠に1台置く";
                 double now = sr?.CapacityPerMin ?? 0;
                 double after = now + LineScreen.UnitPerMin(_s, o.Stage, o.Tier);
@@ -312,7 +313,7 @@ namespace WakuseiKojocho.UnitySide
             ClearSelectionQuiet();
             Sound(Sfx.Click);
             Say(ShopOpen ? "ショップのカードで買う"
-                : $"設備は1分ごとに来るショップで買う。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒");
+                : $"設備は45秒ごとに来るショップで買う。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒");
             Refresh();
         }
 

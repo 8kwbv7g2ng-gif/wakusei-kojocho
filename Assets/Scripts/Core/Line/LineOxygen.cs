@@ -23,7 +23,7 @@ namespace WakuseiKojocho.Core.Line
     /// 開拓データの内訳 (<see cref="Breakdown"/>。小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度):
     ///   惑星クリア = <see cref="LineEscape.ClearPoints"/> (惑星0 で 2。脱出のときだけ)。
     ///   船の完成度 = floor(<see cref="ShipPoints"/> × 完成度) (100% で 2、50% で 1)。
-    ///   多く出荷した分 = <see cref="LineEscape.OverPointsOf"/> (0..1。脱出のときだけ)。
+    ///   多く稼いだ分 = <see cref="LineEscape.OverPointsOf"/> (0..1。脱出のときだけ)。
     ///   最高のマージ = (この惑星で作った最高の段位 − 1) ÷ <see cref="MergeTiersPerPoint"/> の切り捨て (Lv4 で 1、Lv7 で 2)。
     ///   残りの酸素ボーナス = 残り ÷ <see cref="OxygenSecondsPerPoint"/> 秒の切り捨て (3分ごとに 1。脱出のときだけ)。
     /// 数はたたき台 (PR の相談事項)。
@@ -80,7 +80,7 @@ namespace WakuseiKojocho.Core.Line
             if (escaped)
             {
                 double over = LineEscape.OverPointsOf(s);
-                if (over > 0) rows.Add(new LineFrontierRow { Label = "多く出荷した分", Value = $"{Math.Floor(s.Shipped):0} 個", Points = over });
+                if (over > 0) rows.Add(new LineFrontierRow { Label = "多く稼いだ分", Value = $"{Math.Floor(s.Earned):N0} Cr", Points = over });
             }
             double merge = Math.Floor(Math.Max(0, s.BestTier - 1) / MergeTiersPerPoint + 1e-9);
             if (merge > 0) rows.Add(new LineFrontierRow { Label = "最高のマージ", Value = $"Lv{s.BestTier}", Points = merge });

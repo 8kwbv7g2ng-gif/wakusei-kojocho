@@ -114,7 +114,7 @@ namespace WakuseiKojocho.Core.Tests
         public void SlotSummaryOfLine_ShowsPlanetAndShipCompletion()
         {
             var s = LineState.NewGame();
-            s.Shipped = s.Layout.ShipRequirement * 0.45;
+            s.Earned = s.Layout.ShipRequirement * 0.45;
             var sum = SlotSummary.OfLine(2, s, 0);
             Assert.True(sum.HasData && sum.Readable);
             Assert.Equal("スロット2　惑星0 プロメテウス　船の完成度 45%", sum.Headline());

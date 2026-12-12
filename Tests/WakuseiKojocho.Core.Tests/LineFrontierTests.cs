@@ -37,7 +37,7 @@ namespace WakuseiKojocho.Core.Tests
             cheapest.Sort();
             Assert.Equal(1, cheapest[0]);
             var s = LineState.NewGame(0);
-            s.Shipped = s.Layout.ShipRequirement;
+            s.Earned = s.Layout.ShipRequirement;
             s.OxygenLeft = 90;
             s.BestTier = 3;
             double first = LineEscape.EscapeTotal(s); // 惑星0 をふつうに脱出したとき (4)
@@ -182,7 +182,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(p0.Layout.ShipRequirement * 2.0, LineState.NewGame(8).ShipNeed);
             for (int i = 0; i < 10; i++) p4.FrontierTree[LineFrontier.Hull] = i + 1;
             Assert.True(p4.ShipNeed <= p0.ShipNeed); // 10段で 2周目の伸びを打ち消す
-            p4.Shipped = p4.ShipNeed;
+            p4.Earned = p4.ShipNeed;
             Assert.True(p4.ShipComplete);
         }
 
@@ -194,13 +194,13 @@ namespace WakuseiKojocho.Core.Tests
             LineFrontier.TryBuy(s, LineFrontier.Credits);
             LineFrontier.TryBuy(s, LineFrontier.Sale);
             LineFrontier.TryBuy(s, LineFrontier.Hull);
-            s.Shipped = s.ShipNeed;
+            s.Earned = s.ShipNeed;
             var n = LineEscape.Escape(s);
             Assert.Equal(2, LineFrontier.Level(n, LineFrontier.Credits));
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Hull));
             Assert.Equal(LineDefs.StartCredits + 100, n.Credits);
             Assert.Equal(2, n.Escapes);
-            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout.ShipRequirement, n.Planet, 1):0} 個", LineEscape.IntroBody(n.Planet, 1, 0));
+            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout.ShipRequirement, n.Planet, 1):N0} Cr", LineEscape.IntroBody(n.Planet, 1, 0));
         }
 
         [Fact]

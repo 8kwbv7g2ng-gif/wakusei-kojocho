@@ -28,9 +28,10 @@ def stage(sid, name, out, rate, price, speed, *inputs, out_count=1.0):
     return dict(id=sid, name=name, out=out, out_count=out_count, ins=list(inputs), rate=rate, price=price, speed=speed)
 
 
+# need は船の目標 (Cr: その惑星で出荷して稼ぐ額。C# の LineLayout.ShipRequirement)
 LAYOUTS = {
     # 惑星0 プロメテウス: 採掘 → 精錬 → 鉄板・パイプ → 組立 (燃料タンク) → 出荷
-    "iron": dict(product="FuelTank", price=35.0, need=300.0, stages=[
+    "iron": dict(product="FuelTank", price=35.0, need=8000.0, stages=[
         stage("Mine", "採掘", "IronOre", 1.0, 15, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
         stage("Plate", "鉄板", "IronPlate", 0.125, 60, "speed_process", ("Iron", 1)),
@@ -39,7 +40,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
-    "glacia": dict(product="CoolingUnit", price=35.0, need=600.0, stages=[
+    "glacia": dict(product="CoolingUnit", price=35.0, need=16000.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -49,7 +50,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=440.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=15000.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -60,7 +61,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=1200.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=52000.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
@@ -71,7 +72,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
     # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
-    "sample": dict(product="Bearing", price=60.0, need=200.0, stages=[
+    "sample": dict(product="Bearing", price=60.0, need=9000.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -383,13 +384,38 @@ def player_step_smart(s, use_tree):
     return "stuck", bn
 
 
-# ---- ショップ (C# の LineStore。Issue #84 / #89): 設備は1分ごとのショップでだけ買える ----
-SHOP_FIRST, SHOP_INTERVAL, SHOP_CARDS, SHOP_TIER2 = 30.0, 60.0, 4, 0.2
+# ---- ショップ (C# の LineStore。Issue #84 / #89): 設備は45秒ごとのショップでだけ買える ----
+SHOP_FIRST, SHOP_INTERVAL, SHOP_CARDS = 30.0, 45.0, 4
+# レア度ごとの出やすさ (Lv1 ふつう / Lv2 レア / Lv3 超レア。高いほど出にくい)
+SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
+
+
+def shop_tier(rng):
+    r = rng.random()
+    for tier, w in SHOP_TIER_WEIGHTS:
+        if r < w:
+            return tier
+        r -= w
+    return SHOP_TIER_WEIGHTS[-1][0]
+
+
+def shop_units(tier):
+    return 1 << (tier - 1)
 
 
 def shop_price(s, stage, tier):
-    p = price(s, stage)
-    return p if tier < 2 else p + csround(p * PRICE_GROWTH)
+    """C# の LineStore.PriceOf: その工程を直接 n 台続けて買う値段の合計 (Lv1 = 1台、Lv2 = 2台、Lv3 = 4台)。"""
+    return shop_price_n(s, stage, shop_units(tier))
+
+
+def shop_price_n(s, stage, n):
+    b0 = s.bought[stage]
+    total = 0
+    for k in range(n):
+        s.bought[stage] = b0 + k
+        total += price(s, stage)
+    s.bought[stage] = b0
+    return total
 
 
 def shop_visit(s, rng, visit):
@@ -401,7 +427,7 @@ def shop_visit(s, rng, visit):
         cards.append([first, 1])
     while len(cards) < SHOP_CARDS:
         free = [x for x in stages if x not in [c[0] for c in cards]] or stages
-        cards.append([rng.choice(free), 2 if rng.random() < SHOP_TIER2 else 1])
+        cards.append([rng.choice(free), shop_tier(rng)])
     for c in cards:
         c.append(shop_price(s, c[0], c[1]))
     bought = 0
@@ -416,7 +442,7 @@ def shop_visit(s, rng, visit):
         s.credits -= c[2]
         s.units[c[0]].append(c[1])
         s.units[c[0]].sort(reverse=True)
-        s.bought[c[0]] += 2 if c[1] >= 2 else 1
+        s.bought[c[0]] += shop_units(c[1])
         c[2] = None
         bought += 1
 
@@ -450,7 +476,7 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
     counts = {"buy": 0, "merge": 0, "tree": 0}
     stuck = poor = 0.0
     ceiling_at = None
-    while s.shipped < need and t < tmax:
+    while s.earned < need and t < tmax:  # 船の目標は Cr (その惑星で出荷して稼いだ額。C# の LineState.ShipComplete)
         tick(s, dt)
         t += dt
         if shop:
@@ -558,15 +584,15 @@ def parity_scenarios():
 
 
 # ---- 脱出の開拓データ (C# の LineEscape.Reward と同じ式。小さな整数。Issue #80) ----
-# 惑星クリア 2 + floor(惑星番号÷2)、船の完成度 2、多く出荷した分 0..1 (最高のマージ・残りの酸素は入れない)
+# 惑星クリア 2 + floor(惑星番号÷2)、船の完成度 2、多く稼いだ分 0..1 (最高のマージ・残りの酸素は入れない)
 ESC_CLEAR_BASE, ESC_CLEAR_PER_PLANET, ESC_SHIP_POINTS = 2.0, 0.5, 2.0
 ESC_OVER_STEP, ESC_OVER_CAP, ESC_OVER_POINTS = 0.5, 1.0, 1.0
 
 
-def frontier_reward(need, shipped, planet):
+def frontier_reward(need, earned, planet):
     clear = ESC_CLEAR_BASE + math.floor(ESC_CLEAR_PER_PLANET * max(0, planet) + 1e-9)
-    ship = math.floor(ESC_SHIP_POINTS * min(1.0, shipped / need) + 1e-9)
-    over = 0.0 if shipped <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(shipped / need))
+    ship = math.floor(ESC_SHIP_POINTS * min(1.0, earned / need) + 1e-9)
+    over = 0.0 if earned <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(earned / need))
     return float(clear + ship + math.floor(ESC_OVER_POINTS * over + 1e-9))
 
 
@@ -584,7 +610,7 @@ def escape_report(think=10.0, extras=(0, 5, 10, 20)):
                 if t >= nxt:
                     nxt = t + think
                     player_step_smart(s, True)
-            cells.append(f"{s.shipped:6.0f} {frontier_reward(need, s.shipped, planet):6.0f}")
+            cells.append(f"{s.earned:7.0f}Cr {frontier_reward(need, s.earned, planet):4.0f}")
         print(f"{planet}     {r['t'] / 60:5.1f}分  " + "      ".join(cells))
 
 

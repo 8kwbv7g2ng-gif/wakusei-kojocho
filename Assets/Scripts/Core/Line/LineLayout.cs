@@ -45,7 +45,7 @@ namespace WakuseiKojocho.Core.Line
     }
 
     /// <summary>
-    /// 惑星1つの工場の表。工程の並び・レシピ・速さ・値段・出荷品・船の必要数をここに書けば、
+    /// 惑星1つの工場の表。工程の並び・レシピ・速さ・値段・出荷品・船の目標 (Cr)をここに書けば、
     /// 置き場・「出荷品1個あたりに回る回数」・画面の列と段・速さのスキルは表から自動で決まる。
     /// 作るときに表を確かめ、おかしければ例外 (どこがおかしいかの説明つき) を投げる。
     /// </summary>
@@ -56,7 +56,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>出荷品の Id と1個の売値 (Cr)。</summary>
         public string Product { get; private set; }
         public double ProductPrice { get; private set; }
-        /// <summary>船の完成に要る出荷品の数 (完成度ゲージの分母)。</summary>
+        /// <summary>船の目標 (Cr)。その惑星で出荷して稼ぐ額で、完成度ゲージの分母。</summary>
         public double ShipRequirement { get; private set; }
         public IReadOnlyList<LineStageDef> Stages { get; private set; }
         public LineStageDef ShipStage { get; private set; }
@@ -114,7 +114,7 @@ namespace WakuseiKojocho.Core.Line
             if (stages == null || stages.Count == 0) { e.Add("工程が無い"); return e; }
             if (string.IsNullOrEmpty(product)) e.Add("出荷品が無い");
             if (!(productPrice > 0)) e.Add("出荷品の売値が 0 以下");
-            if (!(shipRequirement > 0)) e.Add("船の必要数が 0 以下");
+            if (!(shipRequirement > 0)) e.Add("船の目標が 0 以下");
             var ids = new HashSet<string>();
             var producer = new Dictionary<string, LineStageDef>();
             foreach (var s in stages)

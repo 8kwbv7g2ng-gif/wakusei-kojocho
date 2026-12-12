@@ -4,7 +4,7 @@ using Xunit;
 
 namespace WakuseiKojocho.Core.Tests
 {
-    /// <summary>1分ごとのショップ (Issue #89: 設備はショップでだけ手に入る)。</summary>
+    /// <summary>45秒ごとのショップ (Issue #89: 設備はショップでだけ手に入る)。</summary>
     public class LineStoreTests
     {
         [Fact]
@@ -60,6 +60,40 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains(2, s.Units["Mine"]);
             Assert.Equal(2, s.Bought["Mine"]);
             Assert.Equal(2, s.BestTier);
+        }
+
+        [Fact]
+        public void TierThreeCardCountsAsFourUnits()
+        {
+            var s = LineState.NewGame();
+            double sum = 0;
+            for (int k = 0; k < 4; k++) sum += LineShop.PriceAt(s, "Mine", k);
+            Assert.Equal(sum, LineStore.PriceOf(s, "Mine", 3));
+            s.Offers.Add(new LineOffer { Stage = "Mine", Tier = 3, Price = LineStore.PriceOf(s, "Mine", 3) });
+            s.Credits = 1e6;
+            Assert.True(LineStore.TryBuy(s, 0));
+            Assert.Contains(3, s.Units["Mine"]);
+            Assert.Equal(4, s.Bought["Mine"]);
+            Assert.Equal(3, s.BestTier);
+        }
+
+        [Fact]
+        public void HigherRarityShowsUpLessOften()
+        {
+            Assert.Equal(1.0, LineStore.TierWeights.Sum(w => w.Weight), 9);
+            Assert.Equal(1, LineStore.TierFor(0.0));
+            Assert.Equal(1, LineStore.TierFor(0.779));
+            Assert.Equal(2, LineStore.TierFor(0.78));
+            Assert.Equal(3, LineStore.TierFor(0.97));
+            Assert.Equal(3, LineStore.TierFor(0.999999));
+            // 実際に並べたカードでも Lv1 > Lv2 > Lv3 の順に多い
+            var count = new int[4];
+            for (int planet = 0; planet < 4; planet++)
+            {
+                var s = LineState.NewGame(planet);
+                for (int v = 0; v < 150; v++) { LineStore.Open(s); foreach (var o in s.Offers) count[o.Tier]++; LineStore.Close(s); }
+            }
+            Assert.True(count[1] > count[2] && count[2] > count[3] && count[3] > 0, $"{count[1]} {count[2]} {count[3]}");
         }
 
         [Fact]
@@ -129,7 +163,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             LineStore.Open(s);
-            s.Shipped = s.ShipNeed;
+            s.Earned = s.ShipNeed;
             var n = LineEscape.Escape(s);
             Assert.False(LineStore.IsOpen(n));
             Assert.Equal(LineStore.FirstIn, n.ShopIn);
