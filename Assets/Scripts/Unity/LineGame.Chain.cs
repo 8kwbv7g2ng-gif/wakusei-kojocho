@@ -106,6 +106,7 @@ namespace WakuseiKojocho.UnitySide
             public TextMeshProUGUI EmptyText;
             public string Signature = "";
             public bool Compact;
+            public Button FaultTag; // 障害のときの「直す」(LineGame.Events.cs)
         }
 
         private sealed class BeltView
@@ -168,6 +169,7 @@ namespace WakuseiKojocho.UnitySide
             BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)
             BuildUfoLayers(); // 交易UFO (Issue #81。LineGame.Ufo.cs)
+            BuildMiniPanel(); // 天気・障害のミニゲーム (Issue #82 / #83。LineGame.Events.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -206,9 +208,7 @@ namespace WakuseiKojocho.UnitySide
             var name = L(t, "PlanetName", PlanetSetup.PlanetNames[Math.Max(0, _s.Planet) % PlanetSetup.PlanetNames.Length], 36, S.Text);
             S.Place(name.rectTransform, 282, 12, 300, 48);
             S.Fit(name, 22);
-            var line = L(t, "LineName", _s.Layout.Name + (_demo ? "  (見本)" : ""), 22, S.Dim);
-            S.Place(line.rectTransform, 520, 22, 160, 32);
-            S.Fit(line, 16);
+            BuildWeatherChip(t); // 天気の札 (Issue #82。LineGame.Events.cs)
 
             // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキル (見るだけ。買うのはスキルショップ: Issue #84)・図鑑 (Issue #88)・
             // 設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
@@ -566,6 +566,7 @@ namespace WakuseiKojocho.UnitySide
             v.Pill = L(pill.transform, "Label", "", v.Compact ? 16 : 20, S.Sub, TextAlignmentOptions.Center);
             S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
             if (!v.Compact) S.Fit(v.Pill, 11); // 小さい札は縮めない (縮めると「ー」が欠けた)
+            BuildFaultTag(v, pillH); // 障害の「直す」(Issue #83。LineGame.Events.cs)
             _blocks[def.Id] = v;
         }
 
@@ -1096,7 +1097,8 @@ namespace WakuseiKojocho.UnitySide
             foreach (var sr in r.Stages)
             {
                 var v = _blocks[sr.Id];
-                string sig = string.Join(",", sr.UnitValues) + "|" + sr.SlotCap + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id);
+                string sig = string.Join(",", sr.UnitValues) + "|" + sr.SlotCap + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id)
+                             + "|" + LineEvents.WeatherMultiplier(_s, sr.Id) + "|" + LineEvents.FaultMultiplier(_s, sr.Id);
                 if (sig != v.Signature)
                 {
                     v.Signature = sig;
@@ -1206,6 +1208,7 @@ namespace WakuseiKojocho.UnitySide
                 v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
                 v.Empty.GetComponent<Image>().color = S.EmptyDash;
             }
+            RefreshEventTag(v); // 天気の ▼ と障害の「直す」(LineGame.Events.cs)
         }
 
         private void RefreshStatus(LineReport r, LineStageDef bnDef)
