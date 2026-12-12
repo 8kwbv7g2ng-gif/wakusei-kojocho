@@ -12,13 +12,14 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// - ステータスの列 (船の完成度の下) に「残り酸素」: 大きな残り時間と、1分ごとの目盛り10個。
     ///   スキルツリー・設定を開いている間は「停止中」(工場は動き続ける)。
-    /// - ラスト1分: 数字が赤く脈打ち、「♪ 速く」。上に警告の帯を4秒、BGM を 1.25 倍の速さに (112→140 BPM 相当)。
+    /// - ラスト1分: 数字が赤く脈打ち、「♪ 速く」。上に警告の帯を4秒、BGM を同じ音程のままテンポ 1.25 倍の急ぎ版に (Issue #123)。
     /// - ラスト10秒: チェーンの上に大きな数字で数える。
     /// - 酸素切れ: 工場を止めて結果の画面 (開拓データの内訳・持っている量の前後)。「もう一度挑む」で同じ惑星を最初から。
     /// </summary>
     public sealed partial class LineGame
     {
-        private const float BgmUrgentPitch = 140f / 112f;
+        /// <summary>急ぎ版の BGM を作り始める、ラスト1分の何秒前か (作るのに数秒かかる)。</summary>
+        private const double BgmPrepareAhead = 30;
 
         private TextMeshProUGUI _oxValue, _oxBadge, _oxCount;
         private readonly Image[] _oxTicks = new Image[10];
@@ -26,7 +27,6 @@ namespace WakuseiKojocho.UnitySide
         private float _oxWarnUntil = -1f;
         private bool _oxWarned;
         private int _oxLastCount = -1;
-        private float _bgmPitch = 1f;
         private TextMeshProUGUI _oxResultRows, _oxResultPoints, _oxResultTotal, _oxResultHave;
 
         /// <summary>買い物・メニューの画面を開いている間は酸素を止める (Issue #80 のコメント)。</summary>
@@ -36,6 +36,9 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>やり直したあと、作り直した画面で開拓ツリーを開く (「開拓ツリーを見る」)。</summary>
         private static bool s_frontierAfterRetry;
+
+        /// <summary>次に工場の画面を作ったとき、開拓ツリーを開く (タイトルの「開拓ツリー」から。Issue #122)。</summary>
+        public static void OpenFrontierOnStart() => s_frontierAfterRetry = true;
 
         /// <summary>ステータスの列の「残り酸素」(y600 から)。</summary>
         private void BuildOxygenBlock(Transform status, float w)
@@ -175,10 +178,12 @@ namespace WakuseiKojocho.UnitySide
                 if (n != _oxLastCount) { _oxLastCount = n; Sound(Sfx.Click); }
             }
 
-            // BGM: ラスト1分は 1.25 倍の速さへ (1秒かけて)。それ以外は元に戻す
-            float target = warn && !OxygenPaused ? BgmUrgentPitch : 1f;
-            _bgmPitch = Mathf.MoveTowards(_bgmPitch, target, Time.unscaledDeltaTime * (BgmUrgentPitch - 1f));
-            if (_audio != null) _audio.SetBgmPitch(_bgmPitch);
+            // BGM: ラスト1分は急ぎ版 (同じ音程でテンポだけ速い) へ。少し前から作っておく。止まっている間・それ以外は元の曲
+            if (_audio != null)
+            {
+                if (!_s.ShipComplete && left > 0 && left <= LineOxygen.WarnSeconds + BgmPrepareAhead) _audio.PrepareBgmUrgent();
+                _audio.SetBgmUrgent(warn && !OxygenPaused);
+            }
         }
 
         private void ShowOxygenResult()
@@ -214,7 +219,7 @@ namespace WakuseiKojocho.UnitySide
                 _s = next;
                 if (!Save()) { _s = before; Say("保存できなかったので、やり直せなかった"); return; }
             }
-            if (_audio != null) _audio.SetBgmPitch(1f);
+            if (_audio != null) _audio.SetBgmUrgent(false);
             if (_canvasRoot != null) Destroy(_canvasRoot.gameObject);
             enabled = false;
             var host = gameObject;

@@ -25,10 +25,14 @@ namespace WakuseiKojocho.Core.Bgm
         public double Seconds { get; }
         /// <summary>試聴を始める位置 (秒)。</summary>
         public double PreviewStart { get; }
+        /// <summary>テンポの倍率 (1 = 元の曲)。音の高さは変えず、拍の長さだけ縮める (Issue #123 の急ぎ版)。</summary>
+        public double Tempo { get; }
+        /// <summary>波形を覚えておくときの名前。元の曲は Id、急ぎ版は Id + <see cref="BgmCatalog.UrgentSuffix"/>。</summary>
+        public string Key => Tempo == 1 ? Id : Id + BgmCatalog.UrgentSuffix;
 
-        public BgmTrack(string id, string name, BgmUse use, bool loop, double seconds, double previewStart)
+        public BgmTrack(string id, string name, BgmUse use, bool loop, double seconds, double previewStart, double tempo = 1)
         {
-            Id = id; Name = name; Use = use; Loop = loop; Seconds = seconds; PreviewStart = previewStart;
+            Id = id; Name = name; Use = use; Loop = loop; Seconds = seconds; PreviewStart = previewStart; Tempo = tempo;
         }
 
         /// <summary>リストに出す名前「01 MERGELINE Main（プロメテウス）」。</summary>
@@ -77,6 +81,25 @@ namespace WakuseiKojocho.Core.Bgm
             var list = new List<BgmTrack>();
             foreach (var t in All) if (t.Use == BgmUse.Selectable) list.Add(t);
             return list;
+        }
+
+        /// <summary>
+        /// 酸素ラスト1分の急ぎ版のテンポ (Issue #123)。前は再生の速さを 1.25 倍にしていて音も高くなっていたので、
+        /// 同じ音程のまま拍だけ詰めて作り直す。Claude Design の版が来たら差し替える。
+        /// </summary>
+        public const double UrgentTempo = 1.25;
+        public const string UrgentSuffix = "@fast";
+
+        /// <summary>曲の急ぎ版 (同じ曲・同じ音程で、テンポだけ <see cref="UrgentTempo"/> 倍)。</summary>
+        public static BgmTrack Urgent(BgmTrack t)
+            => t == null ? null : new BgmTrack(t.Id, t.Name, t.Use, t.Loop, t.Seconds / UrgentTempo, t.PreviewStart / UrgentTempo, UrgentTempo);
+
+        /// <summary><see cref="BgmTrack.Key"/> から曲を引く (急ぎ版も)。</summary>
+        public static BgmTrack FindKey(string key)
+        {
+            if (key != null && key.EndsWith(UrgentSuffix, StringComparison.Ordinal))
+                return Urgent(Find(key.Substring(0, key.Length - UrgentSuffix.Length)));
+            return Find(key);
         }
 
         public static BgmTrack Find(string id)

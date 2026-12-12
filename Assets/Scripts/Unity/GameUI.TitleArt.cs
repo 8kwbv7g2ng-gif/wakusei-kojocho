@@ -67,6 +67,13 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<Graphic> _logoShines = new List<Graphic>(); // ロゴの1文字ずつの白い重ね (時々光る)
         private Image _continueGlow;
         private Button _titleNewButton, _titleSlotsButton;
+        // 「発進/再開」の中身 (Issue #122)
+        private const float LaunchW = 440f, LaunchH = 112f, TreeW = 300f, NewW = 300f, TitleGap = 24f, TitleRowW = 1200f;
+        private static readonly Color LaunchInk = ConsoleSkin.Hex(0x1B0E05);
+        private RectTransform _titleRow;
+        private TextMeshProUGUI _launchEn, _launchJp;
+        private Image _launchSweep;
+        private readonly List<RectTransform> _launchChevrons = new List<RectTransform>();
         private RectTransform _titleCorner;   // 右上の設定・実績 (ノッチで隠れないよう寄せる。Issue #71)
         private float _titleSafeCheckAt;
         private Vector2 _titleSafeMax = Vector2.one;
@@ -244,34 +251,75 @@ namespace WakuseiKojocho.UnitySide
             }
             AddReveal(copy, 1.5f, 0.6f, 12f);
 
-            // ---- ボタン (下の中央に横並び) ----
+            // ---- ボタン (下の中央に横並び。Issue #122 のモック: 大きい「発進/再開」・開拓ツリー・新しく発進) ----
             var row = ConsoleSkin.Rect(_titleStage, "TitleButtons");
             row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
             row.pivot = new Vector2(0.5f, 1f);
-            row.anchoredPosition = new Vector2(0f, -880f);
-            row.sizeDelta = new Vector2(1000f, 100f);
-
-            _titleNewButton = ConsoleSkin.Button(row, "TitleNew", "はじめから", ConsoleSkin.ButtonKind.Normal, 26, OnTitleNewPressed, fontAsset);
-            ConsoleSkin.Place((RectTransform)_titleNewButton.transform, 0f, 14f, 280f, 72f);
-            AddReveal((RectTransform)_titleNewButton.transform, 1.9f, 0.5f, 12f);
+            row.anchoredPosition = new Vector2(0f, -868f);
+            row.sizeDelta = new Vector2(TitleRowW, LaunchH);
+            _titleRow = row;
 
             _continueGlow = ConsoleSkin.Image(row, "ContinueGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.35f), sliced: false);
-            ConsoleSkin.Place(_continueGlow.rectTransform, 300f - 40f, -40f, 480f, 180f);
-            _continueButton = ConsoleSkin.Button(row, "TitleContinue", "続きから", ConsoleSkin.ButtonKind.Primary, 34, OnTitleContinuePressed, fontAsset);
+            _continueButton = ConsoleSkin.Button(row, "TitleContinue", "", ConsoleSkin.ButtonKind.Primary, 34, OnTitleContinuePressed, fontAsset);
             var crt = (RectTransform)_continueButton.transform;
-            ConsoleSkin.Place(crt, 300f, 0f, 400f, 100f);
-            var label = crt.Find("Label") as RectTransform;
-            if (label != null) ConsoleSkin.Stretch(label, 10, 6, 10, 34);
-            _continueSub = ConsoleSkin.Label(crt, "Sub", "", 16, ContinueSubColor, TextAlignmentOptions.Center, fontAsset);
-            ConsoleSkin.Stretch(_continueSub.rectTransform, 10, 62, 10, 8);
-            ConsoleSkin.Fit(_continueSub, 12);
+            crt.gameObject.AddComponent<RectMask2D>(); // 光の帯をボタンの中だけに
+            // 左の「>>>」(順に点く)
+            for (int i = 0; i < 3; i++)
+            {
+                var chev = ConsoleSkin.Rect(crt, "Chev" + i);
+                ConsoleSkin.Place(chev, 28f + i * 22f, 39f, 18f, 34f);
+                for (int k = 0; k < 2; k++)
+                {
+                    var bar = ConsoleSkin.Image(chev, k == 0 ? "Up" : "Down", null, LaunchInk);
+                    var brt = bar.rectTransform;
+                    brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
+                    brt.sizeDelta = new Vector2(6f, 21f);
+                    brt.anchoredPosition = new Vector2(0f, k == 0 ? 7.5f : -7.5f);
+                    brt.localRotation = Quaternion.Euler(0f, 0f, k == 0 ? 30f : -30f);
+                    bar.raycastTarget = false;
+                }
+                _launchChevrons.Add(chev);
+            }
+            _launchEn = ConsoleSkin.Label(crt, "En", "LAUNCH", 16, ConsoleSkin.Hex(0x5A2A08), TextAlignmentOptions.TopLeft, fontAsset);
+            _launchEn.characterSpacing = 30;
+            ConsoleSkin.Place(_launchEn.rectTransform, 116f, 12f, 300f, 20f);
+            _launchJp = ConsoleSkin.Label(crt, "Jp", "発進", 52, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
+            _launchJp.characterSpacing = 18;
+            ConsoleSkin.Place(_launchJp.rectTransform, 116f, 30f, 310f, 56f);
+            var jpShadow = _launchJp.gameObject.AddComponent<Shadow>();
+            jpShadow.effectColor = new Color(1f, 0.86f, 0.7f, 0.55f);
+            jpShadow.effectDistance = new Vector2(0f, -3f);
+            _continueSub = ConsoleSkin.Label(crt, "Sub", "惑星へ向けて出発", 15, ContinueSubColor, TextAlignmentOptions.TopLeft, fontAsset);
+            ConsoleSkin.Place(_continueSub.rectTransform, 116f, 86f, 310f, 20f);
+            ConsoleSkin.Fit(_continueSub, 11);
+            _launchSweep = ConsoleSkin.Image(crt, "Sweep", ConsoleSkin.Glow(), new Color(1f, 1f, 1f, 0f), sliced: false);
+            _launchSweep.raycastTarget = false;
+            ConsoleSkin.Place(_launchSweep.rectTransform, 0f, -40f, 120f, 192f);
+            _launchSweep.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -10f);
             AddReveal(crt, 1.75f, 0.5f, 12f);
             AddReveal(_continueGlow.rectTransform, 1.75f, 0.5f, 12f);
 
-            _titleSlotsButton = ConsoleSkin.Button(row, "TitleSlots", "スロットを選ぶ", ConsoleSkin.ButtonKind.Normal, 26,
+            BuildTitleTreeButton(row);
+
+            _titleNewButton = ConsoleSkin.Button(row, "TitleNew", "新しく発進", ConsoleSkin.ButtonKind.Normal, 28, OnTitleNewPressed, fontAsset);
+            var nrt0 = (RectTransform)_titleNewButton.transform;
+            var newLabel = nrt0.Find("Label") as RectTransform;
+            if (newLabel != null) ConsoleSkin.Stretch(newLabel, 10, 18, 10, 46);
+            var newSub = ConsoleSkin.Label(nrt0, "Sub", "スロットを選んで最初から", 16, ConsoleSkin.Sub, TextAlignmentOptions.Center, fontAsset);
+            ConsoleSkin.Stretch(newSub.rectTransform, 10, 66, 10, 16);
+            ConsoleSkin.Fit(newSub, 12);
+            AddReveal(nrt0, 2.05f, 0.5f, 12f);
+
+            // スロットを選んで続ける・消す (セーブには触らないので、スロット選択はそのまま残す。小さく下に)
+            _titleSlotsButton = ConsoleSkin.Button(_titleStage, "TitleSlots", "スロットを選ぶ", ConsoleSkin.ButtonKind.Ghost, 18,
                 () => OpenSlotPanel(resume: _titleHasSave), fontAsset);
-            ConsoleSkin.Place((RectTransform)_titleSlotsButton.transform, 720f, 14f, 280f, 72f);
-            AddReveal((RectTransform)_titleSlotsButton.transform, 2.05f, 0.5f, 12f);
+            var srt = (RectTransform)_titleSlotsButton.transform;
+            srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 1f);
+            srt.pivot = new Vector2(0.5f, 1f);
+            srt.anchoredPosition = new Vector2(0f, -1000f);
+            srt.sizeDelta = new Vector2(220f, 44f);
+            AddReveal(srt, 2.15f, 0.5f, 8f);
+            LayoutTitleRow(false, false);
 
             // ---- 右上: 設定・実績 ----
             var corner = ConsoleSkin.Rect(_titleStage, "TitleCorner");
@@ -433,35 +481,37 @@ namespace WakuseiKojocho.UnitySide
 
         private void OnTitleNewPressed()
         {
-            // セーブが無いときは真ん中の大きいボタンが「はじめから」で、左は押せない「続きから」
+            // 「新しく発進」: スロットを選んで最初から (セーブがあるときだけ出る)
             if (!_titleHasSave) return;
             OpenSlotPanel(resume: false);
         }
 
         private void OnTitleContinuePressed()
         {
-            if (!_titleHasSave) { OpenSlotPanel(resume: false); return; }
+            if (!_titleHasSave) { OpenSlotPanel(resume: false); return; } // 「発進」
             int slot = ContinueSlot(_slotSummaries, TitleLastSlot());
             if (slot > 0) StartSlot(slot, newGame: false);
             else OpenSlotPanel(resume: true);
         }
 
-        /// <summary>セーブの有無でボタンの並びを変える (RefreshTitle から)。</summary>
+        /// <summary>セーブの有無でボタンの並びを変える (RefreshTitle から)。セーブあり =「再開」、無し =「発進」。</summary>
         private void RefreshTitleButtons(bool any)
         {
             _titleHasSave = any;
             if (_continueButton == null) return;
             int slot = any ? ContinueSlot(_slotSummaries, TitleLastSlot()) : 0;
-            ConsoleSkin.SetLabel(_continueButton, any ? "続きから" : "はじめから");
+            if (_launchEn != null) _launchEn.text = any ? "CONTINUE" : "LAUNCH";
+            if (_launchJp != null) _launchJp.text = any ? "再開" : "発進";
             if (_continueSub != null)
-                _continueSub.text = !any ? "新しいデータで始める"
+                _continueSub.text = !any ? "惑星へ向けて出発"
                     : slot > 0 ? ContinueSubText(_slotSummaries[slot - 1])
                     : "続けるスロットを選ぶ";
-            ConsoleSkin.SetLabel(_titleNewButton, any ? "はじめから" : "続きから");
             ConsoleSkin.SetEnabled(_titleNewButton, any);
             if (_titleNewButton != null) _titleNewButton.interactable = any;
             ConsoleSkin.SetEnabled(_titleSlotsButton, any);
-            if (_titleSlotsButton != null) _titleSlotsButton.interactable = any;
+            if (_titleSlotsButton != null) { _titleSlotsButton.interactable = any; _titleSlotsButton.gameObject.SetActive(any); }
+            RefreshTitleTree(slot);
+            LayoutTitleRow(any, _treeShown);
         }
 
         // ================= 毎フレーム =================
@@ -499,14 +549,15 @@ namespace WakuseiKojocho.UnitySide
                 float k = p < 0.80f || p > 0.92f ? 0f : p < 0.86f ? (p - 0.80f) / 0.06f : (0.92f - p) / 0.06f;
                 _logoShines[i].color = new Color(1f, 1f, 1f, 0.45f * k);
             }
-            // 「続きから」の光 (2.4 秒で強く弱く)
+            // 「再開/発進」の光 (2.4 秒で強く弱く)
             if (_continueGlow != null)
             {
-                float k = fx && _titleHasSave ? 0.5f - 0.5f * Mathf.Cos(Mathf.Max(0f, now - 2.6f) / 2.4f * Mathf.PI * 2f) : 0f;
+                float k = fx ? 0.5f - 0.5f * Mathf.Cos(Mathf.Max(0f, now - 2.6f) / 2.4f * Mathf.PI * 2f) : 0f;
                 _continueGlow.color = new Color(1f, 0.54f, 0.24f, Mathf.Lerp(0.30f, 0.75f, k));
                 _continueGlow.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.92f, 1.08f, k);
             }
             foreach (var f in _titleFx) AnimateFx(f, fx ? now : 0f, fx);
+            AnimateTitleButtons(now, fx);
         }
 
         /// <summary>設計の座標の画面を、今の画面の大きさに合わせる (縦が足りなければ縮める・横長なら横に広げる)。</summary>

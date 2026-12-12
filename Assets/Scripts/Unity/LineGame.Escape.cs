@@ -163,7 +163,7 @@ namespace WakuseiKojocho.UnitySide
             _escapeShow.SetActive(true);
             _escapeShowAt = Time.unscaledTime;
             BeginEscapeShow(from);
-            if (_audio != null) { _audio.SetBgmPitch(1f); _audio.PlayEscape(); } // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
+            if (_audio != null) { _audio.SetBgmUrgent(false); _audio.PlayEscape(); } // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
             else Sound(Sfx.Fanfare);
         }
 
