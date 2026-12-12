@@ -60,8 +60,7 @@ namespace WakuseiKojocho.Core.Line
         public double oxygenLeft;
         public int bestTier;
         public int retries;
-        /// <summary>版6から (ショップ。Issue #89): 次のショップまでの秒数・この惑星で開いた回数・入れ替えた回数・開いているショップのカード。</summary>
-        public double shopIn;
+        /// <summary>版6から (ショップ。Issue #89): この惑星で開いた回数・入れ替えた回数・開いているショップのカード。次がいつかは酸素の残りで決まる。</summary>
         public int shopVisits;
         public int rerolls;
         public List<LineOfferEntry> offers = new List<LineOfferEntry>();
@@ -80,7 +79,7 @@ namespace WakuseiKojocho.Core.Line
         /// 版4: 開拓ツリー (frontierTree) を足した (Issue #77)。版3以前のセーブはそのまま読める (開拓ツリーは空)。
         /// 版5: 酸素 (残り・最高の段位・やり直した回数) を足した (Issue #80)。版4までのセーブは、酸素を満タン (10分) から始める。
         /// 版5 で開拓データを小さな整数にした (前の 1/<see cref="OldFrontierScale"/>)。版4までの開拓データは割って切り上げる。
-        /// 版6: ショップ (次までの秒数・回数・カード) を足した (Issue #89)。版5までは、次のショップまで <see cref="LineStore.FirstIn"/> 秒から。
+        /// 版6: ショップ (回数・カード) を足した (Issue #89)。ショップは酸素のラウンドの区切りで開くので、版5の途中のセーブは次の区切りを待たずに1回開く。
         /// 留守のノード (自律制御・留守番) は無くした (Issue #91): 残っていたら、その段の値段の合計を開拓データで返す。
         /// </summary>
         public const int CurrentVersion = 6;
@@ -98,7 +97,7 @@ namespace WakuseiKojocho.Core.Line
                 frontier = s.Frontier, frontierEarned = s.FrontierEarned, escapes = s.Escapes,
                 pastPlaySeconds = s.PastPlaySeconds, pastShipped = s.PastShipped,
                 oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries,
-                shopIn = s.ShopIn, shopVisits = s.ShopVisits, rerolls = s.Rerolls
+                shopVisits = s.ShopVisits, rerolls = s.Rerolls
             };
             foreach (var o in s.Offers) d.offers.Add(new LineOfferEntry { stage = o.Stage, tier = o.Tier, price = o.Price, sold = o.Sold });
             foreach (var def in s.Layout.Stages)
@@ -138,7 +137,6 @@ namespace WakuseiKojocho.Core.Line
                 PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped),
                 OxygenLeft = d.version < 5 ? LineOxygen.Full : Math.Min(LineOxygen.Full, Finite(d.oxygenLeft)),
                 BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries),
-                ShopIn = d.version < 6 ? LineStore.FirstIn : Math.Min(LineStore.Interval, Finite(d.shopIn)),
                 ShopVisits = Math.Max(0, d.shopVisits), Rerolls = Math.Max(0, Math.Min(16, d.rerolls))
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);

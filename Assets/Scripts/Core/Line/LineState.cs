@@ -62,10 +62,8 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>酸素切れでやり直した回数 (記録)。</summary>
         public int Retries;
 
-        // ---- 45秒ごとのショップ (Issue #89。LineStore) ----
-        /// <summary>次のショップまでの秒数 (遊んでいる時間で減る)。</summary>
-        public double ShopIn = LineStore.FirstIn;
-        /// <summary>この惑星で開いたショップの回数 (カードの引きに使う)。</summary>
+        // ---- ラウンドごとのショップ (Issue #84 / #89。LineStore。次がいつかは酸素の残りで決まる) ----
+        /// <summary>この惑星で開いたショップの回数 (= 済んだラウンドの区切り。カードの引きにも使う)。</summary>
         public int ShopVisits;
         /// <summary>いま開いているショップで入れ替えた回数。</summary>
         public int Rerolls;
@@ -122,7 +120,7 @@ namespace WakuseiKojocho.Core.Line
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
                 OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
-                ShopIn = ShopIn, ShopVisits = ShopVisits, Rerolls = Rerolls
+                ShopVisits = ShopVisits, Rerolls = Rerolls
             };
             foreach (var o in Offers) c.Offers.Add(new LineOffer { Stage = o.Stage, Tier = o.Tier, Price = o.Price, Sold = o.Sold });
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);

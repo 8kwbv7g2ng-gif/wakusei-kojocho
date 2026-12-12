@@ -4,23 +4,53 @@ using Xunit;
 
 namespace WakuseiKojocho.Core.Tests
 {
-    /// <summary>45秒ごとのショップ (Issue #89: 設備はショップでだけ手に入る)。</summary>
+    /// <summary>ラウンド (酸素の1分ごと) のショップ (Issue #89: 設備はショップでだけ手に入る)。</summary>
     public class LineStoreTests
     {
         [Fact]
-        public void OpensAfterTheFirstWait_ThenEveryMinuteAfterClosing()
+        public void OpensAtTheEndOfEachOxygenRound()
         {
             var s = LineState.NewGame();
+            Assert.Equal(60, LineStore.RoundSeconds);
             Assert.False(LineStore.IsOpen(s));
-            Assert.Equal(LineStore.FirstIn, LineStore.SecondsLeft(s));
-            Assert.False(LineStore.Advance(s, LineStore.FirstIn - 1));
-            Assert.True(LineStore.Advance(s, 1));
+            Assert.Equal(1, LineStore.Round(s));
+            Assert.Equal(60, LineStore.SecondsLeft(s));
+            LineOxygen.Tick(s, 59, false);
+            Assert.False(LineStore.Advance(s));
+            Assert.Equal(1, LineStore.SecondsLeft(s), 6);
+            LineOxygen.Tick(s, 1, false);   // 残り 9:00 = ラウンド1 の終わり
+            Assert.True(LineStore.Advance(s));
             Assert.True(LineStore.IsOpen(s));
+            Assert.Equal(2, LineStore.Round(s));
             Assert.Equal(LineStore.Cards, s.Offers.Count);
-            Assert.False(LineStore.Advance(s, 999)); // 開いている間は数えない
+            Assert.False(LineStore.Advance(s)); // 開いている間は開き直さない
             LineStore.Close(s);
-            Assert.False(LineStore.IsOpen(s));
-            Assert.Equal(LineStore.Interval, LineStore.SecondsLeft(s));
+            Assert.False(LineStore.Advance(s)); // 同じ区切りでは1回だけ
+            Assert.Equal(60, LineStore.SecondsLeft(s), 6);
+            // 区切りをいくつか飛ばしても1回だけ開く
+            LineOxygen.Tick(s, 150, false);  // 残り 6:30
+            Assert.True(LineStore.Advance(s));
+            Assert.Equal(3, s.ShopVisits);
+            LineStore.Close(s);
+            Assert.False(LineStore.Advance(s));
+            // 最後のラウンド (残り 1:00 から) の後はもう来ない
+            LineOxygen.Tick(s, 330, false);  // 残り 1:00
+            Assert.Equal(LineStore.Rounds, LineStore.Round(s));
+            Assert.True(LineStore.Advance(s));
+            LineStore.Close(s);
+            Assert.Equal(-1, LineStore.SecondsLeft(s));
+            LineOxygen.Tick(s, 59, false);
+            Assert.False(LineStore.Advance(s));
+            Assert.Equal(LineStore.Rounds - 1, s.ShopVisits);
+        }
+
+        [Fact]
+        public void NoShopAfterTheShipIsComplete()
+        {
+            var s = LineState.NewGame();
+            s.Earned = s.ShipNeed;
+            s.OxygenLeft = 480;
+            Assert.False(LineStore.Advance(s));
         }
 
         [Fact]
@@ -153,9 +183,12 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, back.ShopVisits);
             Assert.Equal(1, back.Rerolls);
 
-            var old = LineSave.FromData(new LineSaveData { version = 5, shopIn = 0 });
+            // 版5 の途中のセーブ (残り 6:30) は、次の区切りを待たずに1回だけ開く
+            var old = LineSave.FromData(new LineSaveData { version = 5, oxygenLeft = 390 });
             Assert.False(LineStore.IsOpen(old));
-            Assert.Equal(LineStore.FirstIn, old.ShopIn);
+            Assert.True(LineStore.Advance(old));
+            LineStore.Close(old);
+            Assert.False(LineStore.Advance(old));
         }
 
         [Fact]
@@ -166,7 +199,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Earned = s.ShipNeed;
             var n = LineEscape.Escape(s);
             Assert.False(LineStore.IsOpen(n));
-            Assert.Equal(LineStore.FirstIn, n.ShopIn);
+            Assert.Equal(60, LineStore.SecondsLeft(n));
             Assert.Equal(0, n.ShopVisits);
         }
     }

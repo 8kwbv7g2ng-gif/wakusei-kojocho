@@ -10,7 +10,7 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 45秒ごとのショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
+    /// ラウンド (酸素の1分ごと) のショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
     ///
     /// - 次のショップまでの時間はヘッダーの札に出す。0 になったら勝手に開く
     /// - 開いている間は工場も酸素も止まる (「停止中」)
@@ -76,7 +76,7 @@ namespace WakuseiKojocho.UnitySide
             _shopOx = L(ox.transform, "Value", "", 24, S.Text, TextAlignmentOptions.Center);
             S.Stretch(_shopOx.rectTransform, 10, 2, 10, 2);
             S.Fit(_shopOx, 14);
-            _shopNext = L(b, "Next", $"次のショップは {LineStore.Interval:0} 秒後", 22, S.Sub, TextAlignmentOptions.Right);
+            _shopNext = L(b, "Next", "", 22, S.Sub, TextAlignmentOptions.Right);
             S.Place(_shopNext.rectTransform, 840, 46, 568, 36);
             S.Fit(_shopNext, 14);
             var hr = S.Image(b, "Line", null, S.Line);
@@ -143,11 +143,11 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- 毎フレーム ----------------
 
-        /// <summary>工場が動いている間だけ次のショップまでの時間を減らし、0 で開く。表示もここで合わせる。</summary>
+        /// <summary>酸素がラウンドの区切り (1分ごと) を過ぎたら開く。表示もここで合わせる。</summary>
         private void UpdateShop(float dt, bool playing)
         {
             if (_s == null || _shopPanel == null) return;
-            if (playing && !OxygenPaused && !_s.ShipComplete && LineStore.Advance(_s, dt))
+            if (playing && !OxygenPaused && !_s.ShipComplete && LineStore.Advance(_s))
             {
                 ClearSelectionQuiet();
                 Sound(Sfx.Boost);
@@ -163,9 +163,11 @@ namespace WakuseiKojocho.UnitySide
             if (_hdrShop != null)
             {
                 double left = LineStore.SecondsLeft(_s);
-                bool soon = !ShopOpen && left <= 5;
-                _hdrShop.text = ShopOpen ? "<size=75%><color=#9BB6B4>ショップ</color></size> 開店中"
-                    : $"<size=75%><color={(soon ? "#FF8A3D" : "#9BB6B4")}>ショップ</color></size> {ShopClock(left)}";
+                bool soon = !ShopOpen && left >= 0 && left <= 5;
+                string round = $"<size=75%><color=#9BB6B4>R</color></size>{LineStore.Round(_s)}<size=60%><color=#9BB6B4>/{LineStore.Rounds}</color></size>  ";
+                _hdrShop.text = ShopOpen ? round + "<size=75%><color=#9BB6B4>ショップ</color></size> 開店中"
+                    : left < 0 ? round + "<size=75%><color=#9BB6B4>最後のラウンド</color></size>"
+                    : round + $"<size=75%><color={(soon ? "#FF8A3D" : "#9BB6B4")}>ショップ</color></size> {ShopClock(left)}";
             }
             if (open)
             {
@@ -189,6 +191,10 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_shopPanel == null || !ShopOpen) return;
             _shopCredits.text = $"{Num(_s.Credits)} <size=60%><color=#9BB6B4>Cr</color></size>";
+            int nextRound = LineStore.Round(_s);
+            _shopNext.text = nextRound >= LineStore.Rounds
+                ? $"ラウンド {nextRound - 1} 終了  <color=#FF8A3D>次は最後のラウンド</color>"
+                : $"ラウンド {nextRound - 1} 終了  次はラウンド {nextRound}/{LineStore.Rounds}";
             var report = LineAnalysis.Report(_s);
             for (int i = 0; i < _shopCards.Length; i++)
             {
@@ -313,7 +319,8 @@ namespace WakuseiKojocho.UnitySide
             ClearSelectionQuiet();
             Sound(Sfx.Click);
             Say(ShopOpen ? "ショップのカードで買う"
-                : $"設備は45秒ごとに来るショップで買う。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒");
+                : LineStore.SecondsLeft(_s) < 0 ? "最後のラウンド。ショップはもう来ない"
+                : $"設備は1分ごとのショップで買う。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒");
             Refresh();
         }
 
@@ -327,13 +334,14 @@ namespace WakuseiKojocho.UnitySide
             else if (a == "buy" && p.Length > 2 && int.TryParse(p[2], out int i)) OnShopBuy(i);
             else if (a == "reroll") OnShopReroll();
             else if (a == "close") OnShopClose();
-            else if (a == "in" && p.Length > 2) _s.ShopIn = Math.Max(0, double.Parse(p[2], CultureInfo.InvariantCulture));
+            else if (a == "in") _s.ShopVisits = LineStore.Rounds - 1; // 確かめ用: この惑星ではもう開かない (shop:in:秒 の秒は見ない)
         }
 
         private void AppendShopJson(StringBuilder sb)
         {
             sb.Append(",\"shop\":{\"open\":").Append(ShopOpen ? "true" : "false");
             sb.Append(",\"in\":").Append(LineStore.SecondsLeft(_s).ToString("0.###", CultureInfo.InvariantCulture));
+            sb.Append(",\"round\":").Append(LineStore.Round(_s)).Append(",\"visits\":").Append(_s.ShopVisits);
             sb.Append(",\"visits\":").Append(_s.ShopVisits);
             sb.Append(",\"offers\":[");
             for (int i = 0; i < _s.Offers.Count; i++)

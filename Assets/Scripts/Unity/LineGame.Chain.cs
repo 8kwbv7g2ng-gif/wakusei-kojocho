@@ -158,7 +158,7 @@ namespace WakuseiKojocho.UnitySide
             BuildTreePanel();
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
-            BuildShopPanel(); // 45秒ごとのショップ (完成の表示より手前。LineGame.Shop.cs)
+            BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)

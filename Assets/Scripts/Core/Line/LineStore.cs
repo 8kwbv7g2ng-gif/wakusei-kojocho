@@ -18,8 +18,9 @@ namespace WakuseiKojocho.Core.Line
     public enum LineOfferState { CanBuy, Poor, Full, Sold }
 
     /// <summary>
-    /// 45秒ごとのショップ (Issue #89 で設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
-    /// - 惑星に着いて <see cref="FirstIn"/> 秒、その後は閉じてから <see cref="Interval"/> 秒ごとに開く。数えるのは酸素と同じ遊んでいる時間
+    /// ラウンドごとのショップ (Issue #84 / #89。設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
+    /// - 酸素 (10分) の1分ごとを1ラウンドとみなす (<see cref="Rounds"/> ラウンド)。ラウンドの終わり (酸素の残り 9:00, 8:00 … 1:00) に開く。
+    ///   開いている間は酸素も止まるので、ラウンドの区切りは酸素の目盛りといつも同じ。最初のショップは着いて1分後
     /// - カードは <see cref="Cards"/> 枚。どれも設備1台 (工程はなるべく重ならない)。段位はレア度で、高いほど出にくい
     ///   (<see cref="TierWeights"/>: Lv1 ふつう 78% / Lv2 レア 18% / Lv3 超レア 4%)。
     ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分)
@@ -32,8 +33,10 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineStore
     {
-        public const double FirstIn = 30;
-        public const double Interval = 45;
+        /// <summary>1ラウンドの秒数 (酸素の目盛り1つ)。</summary>
+        public const double RoundSeconds = LineOxygen.Full / Rounds;
+        /// <summary>1惑星のラウンド数 (酸素 10分 ÷ 1分)。</summary>
+        public const int Rounds = 10;
         public const int Cards = 4;
         /// <summary>レア度ごとの出やすさ (段位, 割合)。合計 1。</summary>
         public static readonly (int Tier, double Weight)[] TierWeights = { (1, 0.78), (2, 0.18), (3, 0.04) };
@@ -41,15 +44,29 @@ namespace WakuseiKojocho.Core.Line
 
         public static bool IsOpen(LineState s) => s != null && s.Offers.Count > 0;
 
-        /// <summary>次のショップまでの秒数 (開いている間は 0)。</summary>
-        public static double SecondsLeft(LineState s) => s == null || IsOpen(s) ? 0 : Math.Max(0, s.ShopIn);
+        /// <summary>いまのラウンド (1..Rounds)。酸素の減り方で決まる。</summary>
+        public static int Round(LineState s)
+            => s == null ? 1 : Math.Min(Rounds, Elapsed(s) + 1);
 
-        /// <summary>遊んだ時間 dt だけ数え、0 になったら開く。開いたら true。</summary>
-        public static bool Advance(LineState s, double dt)
+        /// <summary>もう終わったラウンドの区切りのうち、ショップを開く分 (0..Rounds-1。最後のラウンドの後は酸素切れなので開かない)。</summary>
+        public static int ShopsDue(LineState s) => s == null ? 0 : Math.Min(Rounds - 1, Elapsed(s));
+
+        private static int Elapsed(LineState s)
+            => Math.Max(0, (int)Math.Floor((LineOxygen.Full - s.OxygenLeft) / RoundSeconds + 1e-6));
+
+        /// <summary>次のショップまでの秒数 (開いている間は 0。最後のラウンドで、もう来ないなら -1)。</summary>
+        public static double SecondsLeft(LineState s)
         {
-            if (s == null || IsOpen(s) || dt <= 0 || double.IsNaN(dt)) return false;
-            s.ShopIn -= dt;
-            if (s.ShopIn > 1e-9) return false;
+            if (s == null || IsOpen(s)) return 0;
+            double next = Math.Floor((s.OxygenLeft - 1e-6) / RoundSeconds) * RoundSeconds;
+            return next <= 0 ? -1 : s.OxygenLeft - next;
+        }
+
+        /// <summary>ラウンドの区切りを過ぎていたら開く (酸素を減らしたあとに呼ぶ)。開いたら true。</summary>
+        public static bool Advance(LineState s)
+        {
+            if (s == null || IsOpen(s) || s.ShipComplete || s.OxygenLeft <= 0) return false;
+            if (s.ShopVisits >= ShopsDue(s)) return false;
             Open(s);
             return true;
         }
@@ -58,20 +75,18 @@ namespace WakuseiKojocho.Core.Line
         public static void Open(LineState s)
         {
             if (s == null) return;
-            s.ShopVisits++;
+            s.ShopVisits = Math.Max(s.ShopVisits + 1, ShopsDue(s)); // 区切りをいくつか飛ばしても1回だけ開く
             s.Rerolls = 0;
-            s.ShopIn = 0;
             s.Offers.Clear();
             Deal(s, Cards);
         }
 
-        /// <summary>閉じる。残りのカードは消え、次まで Interval 秒。</summary>
+        /// <summary>閉じる。残りのカードは消え、次はラウンドの区切りで開く。</summary>
         public static void Close(LineState s)
         {
             if (s == null) return;
             s.Offers.Clear();
             s.Rerolls = 0;
-            s.ShopIn = Interval;
         }
 
         public static double RerollCost(LineState s) => Math.Round(RerollBase * Math.Pow(2, s == null ? 0 : s.Rerolls));

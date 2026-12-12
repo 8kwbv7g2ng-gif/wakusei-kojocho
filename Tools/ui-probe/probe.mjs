@@ -651,7 +651,7 @@ async function core2Check(page, view, out) {
   await frames(page, 2);
   await shot(page, view, 'core2-shop-bought');
   await press('', 'ShopReroll', (a, b) => b.shop.offers[0].state === 'Sold' && JSON.stringify(b.shop.offers.slice(1)) !== JSON.stringify(a.shop.offers.slice(1)));
-  await press('', 'ShopBack', (a, b) => !b.shop.open && b.shop.in > 50);
+  await press('', 'ShopBack', (a, b) => !b.shop.open && (b.shop.in > 0 || b.shop.in === -1));
   for (const x of r.taps.slice(-3)) x.stage = 'ショップ';
   r.shop.closed = (await probeState(page)).shop;
   await frames(page, 8);

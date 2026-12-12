@@ -31,7 +31,7 @@ def stage(sid, name, out, rate, price, speed, *inputs, out_count=1.0):
 # need は船の目標 (Cr: その惑星で出荷して稼ぐ額。C# の LineLayout.ShipRequirement)
 LAYOUTS = {
     # 惑星0 プロメテウス: 採掘 → 精錬 → 鉄板・パイプ → 組立 (燃料タンク) → 出荷
-    "iron": dict(product="FuelTank", price=35.0, need=8000.0, stages=[
+    "iron": dict(product="FuelTank", price=35.0, need=2500.0, stages=[
         stage("Mine", "採掘", "IronOre", 1.0, 15, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
         stage("Plate", "鉄板", "IronPlate", 0.125, 60, "speed_process", ("Iron", 1)),
@@ -40,7 +40,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
-    "glacia": dict(product="CoolingUnit", price=35.0, need=16000.0, stages=[
+    "glacia": dict(product="CoolingUnit", price=35.0, need=2500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -50,7 +50,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=15000.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=1500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -61,7 +61,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=52000.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=3000.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
@@ -72,7 +72,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
     # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
-    "sample": dict(product="Bearing", price=60.0, need=9000.0, stages=[
+    "sample": dict(product="Bearing", price=60.0, need=2500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -384,8 +384,9 @@ def player_step_smart(s, use_tree):
     return "stuck", bn
 
 
-# ---- ショップ (C# の LineStore。Issue #84 / #89): 設備は45秒ごとのショップでだけ買える ----
-SHOP_FIRST, SHOP_INTERVAL, SHOP_CARDS = 30.0, 45.0, 4
+# ---- ショップ (C# の LineStore。Issue #84 / #89): 設備はショップでだけ買える ----
+# 酸素 (10分) の1分ごとが1ラウンド。ラウンドの終わり (残り 9:00, 8:00 … 1:00) にショップが開く
+OXYGEN_FULL, ROUND_SECONDS, SHOP_CARDS = 600.0, 60.0, 4
 # レア度ごとの出やすさ (Lv1 ふつう / Lv2 レア / Lv3 超レア。高いほど出にくい)
 SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
 
@@ -465,7 +466,7 @@ def player_step_shop(s, use_tree):
 def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1):
     import random
     rng = random.Random(seed * 1000 + planet)
-    shop_in, visits = SHOP_FIRST, 0
+    visits = 0
     s = State(planet, layout)
     if frontier:
         s.frontier = dict(frontier)
@@ -479,12 +480,9 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
     while s.earned < need and t < tmax:  # 船の目標は Cr (その惑星で出荷して稼いだ額。C# の LineState.ShipComplete)
         tick(s, dt)
         t += dt
-        if shop:
-            shop_in -= dt
-            if shop_in <= 0:
-                visits += 1
-                counts["buy"] += shop_visit(s, rng, visits)
-                shop_in = SHOP_INTERVAL
+        if shop and visits < min(int(t / ROUND_SECONDS + 1e-9), int(OXYGEN_FULL / ROUND_SECONDS) - 1):
+            visits += 1
+            counts["buy"] += shop_visit(s, rng, visits)
         if t >= nxt:
             nxt = t + think
             act, what = (player_step_shop if shop else player_step_smart if smart else player_step)(s, use_tree)
@@ -519,7 +517,7 @@ def report(use_tree, think, layout="iron", planet=0, smart=False):
 
 
 # 惑星の順の工場と目標時間 (分)。2周目からは同じ4つを同じ順でくり返す (C# の LineLayouts.ForPlanet)
-PLANETS = [("iron", 13.5), ("glacia", 17.0), ("volcan", 21.0), ("tempest", 25.0)]
+PLANETS = [("iron", 9.0), ("glacia", 9.0), ("volcan", 9.0), ("tempest", 9.0)]  # 酸素10分の中で平均9分ほど (ショップ込み)
 
 
 # ---- C# との照合 ----
