@@ -73,6 +73,23 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>いま開いているショップのカード (空なら閉じている)。</summary>
         public List<LineOffer> Offers = new List<LineOffer>();
 
+        // ---- レア設備の図鑑 (Issue #88。LineCodex。脱出・やり直しでも消えない) ----
+        /// <summary>埋まった図鑑の枠 ("Miner:1" のように 設備の種類:レア度)。</summary>
+        public HashSet<string> Codex = new HashSet<string>();
+
+        // ---- 消費アイテムと交易UFO (Issue #81。LineItems / LineUfo) ----
+        /// <summary>持っている消費アイテム (品の Id → 数)。脱出で次の惑星へ持っていく。</summary>
+        public Dictionary<string, int> Items = new Dictionary<string, int>();
+        /// <summary>しばらく効く品の残り秒数 (品の Id → 秒)。</summary>
+        public Dictionary<string, double> Boosts = new Dictionary<string, double>();
+        /// <summary>交易UFOが来る酸素の残り (秒)。この惑星に来ないなら -1。</summary>
+        public double UfoAt = -1;
+        public LineUfoState UfoState;
+        /// <summary>交易の画面を開いているか (開いている間は工場も酸素も止まる)。</summary>
+        public bool UfoTrading;
+        /// <summary>この惑星の交易UFOで買った品。</summary>
+        public HashSet<string> UfoSold = new HashSet<string>();
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -86,6 +103,7 @@ namespace WakuseiKojocho.Core.Line
             s.EnsureShape();
             foreach (var def in s.Layout.Stages) s.Units[def.Id].Add(1);
             s.Credits = LineDefs.StartCredits; // 最初の案内で待たずに2台買える (Issue #72)
+            LineUfo.Plan(s);
             return s;
         }
 
@@ -123,9 +141,14 @@ namespace WakuseiKojocho.Core.Line
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
                 OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
-                ShopVisits = ShopVisits, Rerolls = Rerolls, Landing = Landing
+                ShopVisits = ShopVisits, Rerolls = Rerolls, Landing = Landing,
+                UfoAt = UfoAt, UfoState = UfoState, UfoTrading = UfoTrading
             };
-            foreach (var o in Offers) c.Offers.Add(new LineOffer { Stage = o.Stage, Tier = o.Tier, Price = o.Price, Sold = o.Sold });
+            foreach (var o in Offers) c.Offers.Add(o.Copy());
+            c.Codex.UnionWith(Codex);
+            c.UfoSold.UnionWith(UfoSold);
+            foreach (var kv in Items) c.Items[kv.Key] = kv.Value;
+            foreach (var kv in Boosts) c.Boosts[kv.Key] = kv.Value;
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in Bought) c.Bought[kv.Key] = kv.Value;
             foreach (var kv in Buffer) c.Buffer[kv.Key] = kv.Value;

@@ -50,7 +50,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=3800.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=4300.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -61,7 +61,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=9000.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=10500.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
@@ -192,7 +192,7 @@ FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
     "fr_slot": [40],
 }
 FR_CREDITS, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL, FR_SLOT = 50.0, 0.05, 0.05, 0.05, 0.96, 1
-LAP_STEP = 6.0
+LAP_STEP = 7.0
 
 
 def fr_cost(levels, node):
@@ -210,12 +210,29 @@ def merge_mult(s):
     return MERGE_MULT + (MERGE_TECH if s.lv("merge_tech") > 0 else 0)
 
 
+# ---- レア設備 (C# の LineUnit。Issue #88): 1台の値 = 段位 + 100 × レア度 (0 ふつう / 1 レア / 2 エピック / 3 伝説) ----
+RARE_STEP = 100
+RARE_MULT = {0: 1.0, 1: 1.5, 2: 2.0, 3: 3.0}
+
+
+def u_tier(u):
+    return u % RARE_STEP
+
+
+def u_rare(u):
+    return u // RARE_STEP
+
+
+def sort_units(lst):
+    lst.sort(key=lambda u: (u_tier(u), u_rare(u)), reverse=True)
+
+
 def capacity(s, stage):
     st = s.lay["by_id"][stage]
     m = merge_mult(s)
     total = 0.0
-    for t in s.units[stage]:
-        total += m ** max(0, t - 1)
+    for u in s.units[stage]:
+        total += m ** max(0, u_tier(u) - 1) * RARE_MULT[u_rare(u)]
     return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * s.fr("fr_speed"))
 
 
@@ -301,7 +318,8 @@ def try_buy(s, stage):
 
 def lowest_pair(s, stage):
     counts = {}
-    for t in s.units[stage]:
+    for u in s.units[stage]:
+        t = u_tier(u)
         counts[t] = counts.get(t, 0) + 1
     for t in sorted(counts):
         if counts[t] >= 2:
@@ -312,12 +330,15 @@ def lowest_pair(s, stage):
 def try_merge(s, stage, tier=0):
     if tier <= 0:
         tier = lowest_pair(s, stage)
-    if tier <= 0 or s.units[stage].count(tier) < 2:
+    same = sorted((u for u in s.units[stage] if u_tier(u) == tier), key=u_rare)
+    if tier <= 0 or len(same) < 2:
         return 0
-    s.units[stage].remove(tier)
-    s.units[stage].remove(tier)
-    s.units[stage].append(tier + 1)
-    s.units[stage].sort(reverse=True)
+    # レアは一番レアな1台と一番ふつうの1台を合わせ、レアが残る (C# の LineShop.TryMerge)
+    hi, lo = same[-1], same[0]
+    s.units[stage].remove(hi)
+    s.units[stage].remove(lo)
+    s.units[stage].append(tier + 1 + RARE_STEP * u_rare(hi))
+    sort_units(s.units[stage])
     s.merges += 1
     return tier + 1
 
@@ -397,7 +418,10 @@ def player_step_smart(s, use_tree):
 
 # ---- ショップ (C# の LineStore。Issue #84 / #89): 設備はショップでだけ買える ----
 # 酸素 (10分) の1分ごとが1ラウンド。ラウンドの終わり (残り 9:00, 8:00 … 1:00) にショップが開く
-OXYGEN_FULL, ROUND_SECONDS, SHOP_CARDS = 600.0, 60.0, 4
+OXYGEN_FULL, ROUND_SECONDS, SHOP_CARDS = 600.0, 60.0, 6
+SHOP_SKILL_CARDS = 2  # スキルのカード (Issue #84) は1回のショップで2枚まで。残りは設備
+# 設備のカードがレア設備になる割合 (レア度, 割合。Issue #88)。残りはふつう
+RARE_WEIGHTS = [(1, 0.06), (2, 0.02), (3, 0.005)]
 # レア度ごとの出やすさ (Lv1 ふつう / Lv2 レア / Lv3 超レア。高いほど出にくい)
 SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
 
@@ -430,18 +454,37 @@ def shop_price_n(s, stage, n):
     return total
 
 
-def shop_visit(s, rng, visit):
-    """カードを4枚配り、詰まりの工程 (とそれに近い工程) のカードを買えるだけ買う。乱数は C# と別 (傾向だけ見る)。"""
+def shop_rare(rng):
+    r = rng.random()
+    for rare, w in RARE_WEIGHTS:
+        if r < w:
+            return rare
+        r -= w
+    return 0
+
+
+def skill_nodes(s):
+    return list(s.lay["speed"]) + list(TREE)
+
+
+def shop_visit(s, rng, visit, skills=True):
+    """カードを配り、詰まりの工程 (とそれに近い工程) のカードを買えるだけ買い、スキルのカードも買える分だけ買う。
+    乱数は C# と別 (傾向だけ見る)。"""
     stages = [st["id"] for st in s.lay["stages"]]
     cards = []
     if visit == 1:
         first = min(s.lay["stages"], key=lambda st: st["price"])["id"]
         cards.append([first, 1])
-    while len(cards) < SHOP_CARDS:
+    avail = [n for n in skill_nodes(s) if tree_available(s, n)] if skills else []
+    rng.shuffle(avail)
+    picks = avail[:SHOP_SKILL_CARDS] if visit > 1 else []
+    while len(cards) < SHOP_CARDS - len(picks):
         free = [x for x in stages if x not in [c[0] for c in cards]] or stages
-        cards.append([rng.choice(free), shop_tier(rng)])
+        stg, tier = rng.choice(free), shop_tier(rng)
+        rare = shop_rare(rng)
+        cards.append([stg, tier + RARE_STEP * rare])
     for c in cards:
-        c.append(shop_price(s, c[0], c[1]))
+        c.append(shop_price(s, c[0], u_tier(c[1])) * RARE_MULT[u_rare(c[1])])
     bought = 0
     while True:
         bn = bottleneck(s)
@@ -449,22 +492,33 @@ def shop_visit(s, rng, visit):
         opts = [c for c in cards if c[2] is not None and len(s.units[c[0]]) < slot_cap(s) and s.credits >= c[2] - 1e-9
                 and (c[0] == bn or products_per_sec(s, c[0]) < 1.5 * flow_bn)]
         if not opts:
+            buy_skills(s, picks)
             return bought
         c = min(opts, key=lambda c: (c[0] != bn, products_per_sec(s, c[0])))
         s.credits -= c[2]
         s.units[c[0]].append(c[1])
-        s.units[c[0]].sort(reverse=True)
-        s.bought[c[0]] += shop_units(c[1])
+        sort_units(s.units[c[0]])
+        s.bought[c[0]] += shop_units(u_tier(c[1]))
         c[2] = None
         bought += 1
+        buy_skills(s, picks)
 
 
-def player_step_shop(s, use_tree):
-    """ショップの間は買えないので、マージかスキルだけ。"""
+def buy_skills(s, picks):
+    """並んだスキルのカードを、詰まりの工程の増速 → TREE_ORDER の順に、買える分だけ買う。"""
+    bn = bottleneck(s)
+    order = [s.lay["by_id"][bn]["speed"]] + list(s.lay["speed"]) + TREE_ORDER
+    for node in order:
+        if node in picks and try_tree(s, node):
+            picks.remove(node)
+
+
+def player_step_shop(s, use_tree, skills_in_shop=True):
+    """ショップの間は買えないので、マージだけ (スキルもショップで買う。Issue #84)。"""
     bn = bottleneck(s)
     if try_merge(s, bn):
         return "merge", bn
-    if use_tree:
+    if use_tree and not skills_in_shop:
         node = s.lay["by_id"][bn]["speed"]
         if tree_available(s, node):
             return ("tree", node) if try_tree(s, node) else ("wait_money", node)

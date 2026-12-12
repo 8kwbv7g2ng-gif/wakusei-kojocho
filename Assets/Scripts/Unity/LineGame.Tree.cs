@@ -10,10 +10,11 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// スキルツリー画面 (Issue #53、Claude Design のモック Tools/design-mock-skilltree)。チェーン画面の上に重ねるパネル
+    /// スキルの画面 (元はスキルツリー。Issue #53、モック Tools/design-mock-skilltree)。チェーン画面の上に重ねるパネル。
+    /// Issue #84 から見るだけ: スキルはスキルショップのカードでだけ買う (「購入」は押せない「スキルショップで買う」)
     /// (x96 y48 w1728 h984。横長は左右の余白 96 のまま広がり、広がった分は中央のツリー)。背面は暗くする。
     ///
-    /// - 見出し: 「スキルツリー」・惑星名の札・所持クレジット (オレンジの線。スクロールしても動かない)・閉じる
+    /// - 見出し: 「スキル」・惑星名の札・所持クレジット (オレンジの線。スクロールしても動かない)・閉じる
     /// - 左 (w240): 路線の一覧 (買った段 / 全段・進みバー)。押すとその路線へツリーをスクロール。下に4状態の凡例
     /// - 中: 路線ごとに見出し・説明・ノードの列 (間隔 152)。前提のつながりは線 (満たせばティール)
     /// - 右 (w420): 選んだノードの詳細。効き目の表 (割合と、今の工場の実際の数字)・値段・購入後の所持・「購入」
@@ -82,8 +83,12 @@ namespace WakuseiKojocho.UnitySide
             var t = panel.transform;
 
             // ---- 見出し ----
-            var title = L(t, "Title", "スキルツリー", 40, S.Text);
+            // 見るだけ (Issue #84: スキルはスキルショップのカードでだけ買える)
+            var title = L(t, "Title", "スキル", 40, S.Text);
             S.Place(title.rectTransform, TreePad, TreePad, 260, 64);
+            var buyNote = L(t, "BuyNote", "持っているスキル<color=#9BB6B4>（買うのはスキルショップで）</color>", 22, S.Text);
+            S.Place(buyNote.rectTransform, TreePad + 452, TreePad + 16, 520, 36);
+            S.Fit(buyNote, 13);
             var chip = S.Image(t, "Planet", S.Cut(6), S.Cell);
             S.Place(chip.rectTransform, TreePad + 268, TreePad + 8, 170, 48);
             var chipEdge = S.Image(chip.transform, "Edge", S.CutRing(6, 1), S.Line);
@@ -501,7 +506,7 @@ namespace WakuseiKojocho.UnitySide
                 var look = LineTreeScreen.Look(_s, n);
                 int lv = LineTree.Level(_s, n.Id);
                 double cost = LineTree.NextCost(_s, n);
-                v.Glow.enabled = look == LineTreeLook.CanBuy;
+                v.Glow.enabled = false; // ここでは買えないので光らせない
                 v.Group.alpha = look == LineTreeLook.Locked ? 0.42f : 1f;
                 v.Lock.SetActive(look == LineTreeLook.Locked);
                 v.Check.SetActive(look == LineTreeLook.Maxed);
@@ -509,8 +514,8 @@ namespace WakuseiKojocho.UnitySide
                 switch (look)
                 {
                     case LineTreeLook.CanBuy:
-                        v.Ring.color = S.Orange; v.Fill.color = S.Cell;
-                        v.Price.text = $"<color=#FF8A3D>{Num(cost)} Cr</color>";
+                        v.Ring.color = S.TealDeep; v.Fill.color = S.Cell;
+                        v.Price.text = $"{Num(cost)} Cr";
                         break;
                     case LineTreeLook.NeedMoney:
                         v.Ring.color = new Color(S.TealDeep.r, S.TealDeep.g, S.TealDeep.b, 0.7f); v.Fill.color = S.Cell;
@@ -606,17 +611,17 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case LineTreeLook.NeedMoney:
                     _dPrice.text = $"{Num(cost)} Cr";
-                    _dAfterLabel.text = "購入後の所持";
-                    _dAfter.text = $"<color=#FF8F84>あと {Num(cost - _s.Credits)} Cr</color>";
-                    S.SetLabel(_treeBuy, "お金が足りない");
+                    _dAfterLabel.text = "買える場所";
+                    _dAfter.text = "スキルショップのカード";
+                    S.SetLabel(_treeBuy, "スキルショップで買う");
                     S.SetEnabled(_treeBuy, false);
                     break;
                 default:
                     _dPrice.text = $"{Num(cost)} Cr";
-                    _dAfterLabel.text = "購入後の所持";
-                    _dAfter.text = $"{Num(_s.Credits)} → {Num(_s.Credits - cost)} Cr";
-                    S.SetLabel(_treeBuy, "購入");
-                    S.SetEnabled(_treeBuy, true);
+                    _dAfterLabel.text = "買える場所";
+                    _dAfter.text = "スキルショップのカード";
+                    S.SetLabel(_treeBuy, "スキルショップで買う");
+                    S.SetEnabled(_treeBuy, false);
                     break;
             }
         }

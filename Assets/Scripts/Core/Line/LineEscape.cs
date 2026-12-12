@@ -7,10 +7,11 @@ namespace WakuseiKojocho.Core.Line
     /// 脱出 (Issue #76): 船の完成度が 100% になったら、開拓データをもらって次の惑星へ移る。
     /// 100% になっても脱出は強制しない (続けて遊べる)。
     ///
-    /// 引き継ぐ: 工場 (設備・買った台数・惑星のスキルツリー・在庫・クレジット。LineCarry)・開拓データ・記録 (脱出回数・合計の遊んだ時間・合計の出荷数)。
-    /// 開拓ツリー・実績・装飾品・図鑑・解放済み要素・惑星名・設定は、新核にまだ無いか、セーブの外 (端末の設定) にあるので、
-    /// 何もしなくてもそのまま残る。
-    /// リセット: 稼いだ額・出荷数・マージ回数・酸素。目標の Cr は、工場を持っていく分だけ高くしてある (LineLayouts)。
+    /// 引き継ぐ: 工場 (設備・買った台数・惑星のスキルツリー・在庫・クレジット・消費アイテム。LineCarry)・開拓データ・開拓ツリー・
+    /// レア設備の図鑑 (Issue #88)・記録 (脱出回数・合計の遊んだ時間・合計の出荷数)。
+    /// 実績・装飾品・解放済み要素・惑星名・設定は、新核にまだ無いか、セーブの外 (端末の設定) にあるので、何もしなくてもそのまま残る。
+    /// リセット: 稼いだ額・出荷数・マージ回数・酸素・しばらく効く品の残り時間・交易UFO (惑星ごとに来るかを決め直す)。
+    /// 目標の Cr は、工場を持っていく分だけ高くしてある (LineLayouts)。
     /// </summary>
     public static class LineEscape
     {
@@ -27,7 +28,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>確認の画面に並べる「引き継ぐもの」。</summary>
         public static readonly IReadOnlyList<string> Kept = new[]
         {
-            "設備", "在庫", "クレジット", "惑星のスキルツリー", "開拓データ・開拓ツリー", "実績", "装飾品", "図鑑", "解放済みの要素", "惑星名", "記録", "設定",
+            "設備", "在庫", "クレジット", "アイテム", "惑星のスキルツリー", "開拓データ・開拓ツリー", "図鑑", "実績", "解放済みの要素", "惑星名", "記録", "設定",
         };
 
         /// <summary>確認の画面に並べる「リセットされるもの」。</summary>
@@ -81,6 +82,7 @@ namespace WakuseiKojocho.Core.Line
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
+            n.Codex.UnionWith(s.Codex);
             n.Credits += LineFrontier.StartCredits(n) - LineDefs.StartCredits; // 開拓ツリー「着陸資金」の分を足す
             n.Landing = LineCarry.From(n); // 着いたときの形 (酸素切れのやり直しで戻す)
             return n;

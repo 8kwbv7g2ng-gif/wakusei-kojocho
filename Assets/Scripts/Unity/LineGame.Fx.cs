@@ -75,7 +75,7 @@ namespace WakuseiKojocho.UnitySide
                 float k = shake ? (_shakeUntil - now) / 0.3f : 0;
                 _chain.anchoredPosition = shake ? new Vector2(Mathf.Sin(now * 90f) * 6f * k, Mathf.Cos(now * 70f) * 4f * k) : Vector2.zero;
             }
-            if (_fxQueue.Count > 0 && (_treePanel == null || !_treePanel.activeSelf))
+            if (_fxQueue.Count > 0 && !ShopOpen && (_treePanel == null || !_treePanel.activeSelf))
             {
                 var q = new List<Action>(_fxQueue);
                 _fxQueue.Clear();

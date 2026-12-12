@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace WakuseiKojocho.Core.Line
 {
-    /// <summary>設備の購入とマージ (同じ工程・同じ段位の2台 → 1段上の1台)。</summary>
+    /// <summary>設備の購入とマージ (同じ工程・同じ段位の2台 → 1段上の1台。レア設備はふつうともマージでき、レア度の高いほうが残る。LineUnit)。</summary>
     public static class LineShop
     {
         /// <summary>1工程に置ける台数の上限: 惑星0で3台、惑星が1つ進むごとに +1 (ツリー「増設」でさらに +1)。</summary>
@@ -43,7 +43,7 @@ namespace WakuseiKojocho.Core.Line
         {
             if (!s.Units.TryGetValue(stage ?? "", out var units)) return 0;
             var counts = new SortedDictionary<int, int>();
-            foreach (int t in units) counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1;
+            foreach (int u in units) { int t = LineUnit.Tier(u); counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1; }
             foreach (var kv in counts) if (kv.Value >= 2) return kv.Key;
             return 0;
         }
@@ -53,7 +53,7 @@ namespace WakuseiKojocho.Core.Line
             if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
             if (tier <= 0) return LowestMergeableTier(s, stage) > 0;
             int n = 0;
-            foreach (int t in units) if (t == tier) n++;
+            foreach (int u in units) if (LineUnit.Tier(u) == tier) n++;
             return n >= 2;
         }
 
@@ -65,20 +65,40 @@ namespace WakuseiKojocho.Core.Line
             if (tier <= 0) tier = LowestMergeableTier(s, stage);
             if (tier <= 0 || !CanMerge(s, stage, tier)) return 0;
             var units = s.Units[stage];
-            units.Remove(tier);
-            units.Remove(tier);
-            units.Add(tier + 1);
-            units.Sort((a, b) => b.CompareTo(a)); // 高い段位から並べる (表示の順)
+            // 一番レアな1台と一番ふつうの1台を合わせる (レアを無駄にしない)。できた1台には高いほうのレア度が残る
+            int hi = -1, lo = -1;
+            foreach (int u in units)
+            {
+                if (LineUnit.Tier(u) != tier) continue;
+                if (hi < 0 || LineUnit.Rarity(u) > LineUnit.Rarity(hi)) hi = u;
+            }
+            units.Remove(hi);
+            foreach (int u in units)
+            {
+                if (LineUnit.Tier(u) != tier) continue;
+                if (lo < 0 || LineUnit.Rarity(u) < LineUnit.Rarity(lo)) lo = u;
+            }
+            units.Remove(lo);
+            units.Add(LineUnit.Make(tier + 1, LineUnit.Rarity(hi)));
+            LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, tier + 1);
             return tier + 1;
         }
 
-        /// <summary>この工程の段位の並び (高い順)。</summary>
+        /// <summary>この工程の段位の並び (高い順。レア度は除く)。</summary>
         public static List<int> Tiers(LineState s, string stage)
         {
+            var list = new List<int>();
+            foreach (int u in UnitsOf(s, stage)) list.Add(LineUnit.Tier(u));
+            return list;
+        }
+
+        /// <summary>この工程の設備の値 (段位 + レア度。LineUnit) の並び (高い順)。</summary>
+        public static List<int> UnitsOf(LineState s, string stage)
+        {
             var list = s.Units.TryGetValue(stage ?? "", out var u) ? new List<int>(u) : new List<int>();
-            list.Sort((a, b) => b.CompareTo(a));
+            LineUnit.SortDesc(list);
             return list;
         }
     }

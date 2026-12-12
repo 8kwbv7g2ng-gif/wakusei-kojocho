@@ -147,17 +147,17 @@ namespace WakuseiKojocho.Core.Line
             return min >= 60 ? $"約 {min / 60}時間{min % 60}分" : $"約 {min}分";
         }
 
-        /// <summary>段位 tier の設備1台が1分に作る数 (個数で数える。ツリーの増速込み)。タイルの「24/分」。</summary>
         /// <summary>まとめて出る工程か (1回で何個も出て、1回に 20 秒以上かかる。例: 充電は60秒で4個)。画面で進み具合のゲージを出す。</summary>
         public static bool IsBatchStage(LineStageDef def)
             => def != null && def.OutputCount > 1 && def.BaseRate > 0 && 1.0 / def.BaseRate >= 20.0;
 
-        /// <summary>段位 tier の設備1台が1回 (まとめて OutputCount 個) にかかる秒数 (ツリーの増速込み)。</summary>
-        public static double CycleSeconds(LineState s, string stage, int tier)
+        /// <summary>設備1台 (unit は段位、またはレア度つきの値。LineUnit) が1回 (まとめて OutputCount 個) にかかる秒数 (ツリーの増速込み)。</summary>
+        public static double CycleSeconds(LineState s, string stage, int unit)
         {
             var def = s.Layout.Get(stage);
             if (def == null || def.BaseRate <= 0) return double.PositiveInfinity;
-            double r = def.BaseRate * LineDefs.TierMultiplier(tier, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage);
+            double r = def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage)
+                       * LineItems.SpeedMultiplier(s);
             return r > 0 ? 1.0 / r : double.PositiveInfinity;
         }
 
@@ -169,12 +169,13 @@ namespace WakuseiKojocho.Core.Line
             return Math.Max(0, Math.Min(1, st.Flow / cap));
         }
 
-        public static double UnitPerMin(LineState s, string stage, int tier)
+        /// <summary>設備1台 (unit は段位、またはレア度つきの値。LineUnit) が1分に作る数。</summary>
+        public static double UnitPerMin(LineState s, string stage, int unit)
         {
             var def = s.Layout.Get(stage);
             if (def == null) return 0;
-            return def.BaseRate * LineDefs.TierMultiplier(tier, LineTree.MergeMultiplier(s))
-                   * LineTree.StageSpeedMultiplier(s, stage) * 60 * def.OutputCount;
+            return def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s))
+                   * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s) * 60 * def.OutputCount;
         }
 
         /// <summary>
@@ -211,6 +212,6 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>設備のレベル色の段 (1..5。5 は Lv5 以上の虹)。</summary>
-        public static int LevelColorStep(int tier) => Math.Max(1, Math.Min(5, tier));
+        public static int LevelColorStep(int tier) => Math.Max(1, Math.Min(5, LineUnit.Tier(tier)));
     }
 }

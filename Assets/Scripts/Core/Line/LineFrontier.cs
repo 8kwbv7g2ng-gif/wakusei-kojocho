@@ -86,8 +86,8 @@ namespace WakuseiKojocho.Core.Line
         public const int SlotBonusPerLevel = 1;         // 増設の設計図: 1工程に置ける台数 +1
 
         // ---- 2周目からの船の目標 ----
-        /// <summary>1周 (4つの惑星) ごとに船の目標をいくつ増やすか。工場を持っていくので大きく: 2周目 ×7、3周目 ×13 (3周目は試算していない)。</summary>
-        public const double LapStep = 6.0;
+        /// <summary>1周 (4つの惑星) ごとに船の目標をいくつ増やすか。工場を持っていくので大きく: 2周目 ×8、3周目 ×15 (3周目は試算していない)。</summary>
+        public const double LapStep = 7.0;
 
         public static readonly IReadOnlyList<LineFrontierNode> Nodes = new[]
         {
@@ -274,7 +274,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>何周目か (惑星0〜3 が 0、惑星4〜7 が 1)。</summary>
         public static int Lap(int planet) => Math.Max(0, planet) / LineLayouts.PlanetOrder.Count;
 
-        /// <summary>周回による船の目標の倍率 (1周目 ×1、2周目 ×7)。</summary>
+        /// <summary>周回による船の目標の倍率 (1周目 ×1、2周目 ×8)。</summary>
         public static double LapMultiplier(int planet) => 1.0 + LapStep * Lap(planet);
 
         /// <summary>

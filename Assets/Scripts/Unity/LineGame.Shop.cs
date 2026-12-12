@@ -10,17 +10,18 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// ラウンド (酸素の1分ごと) のショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
+    /// ラウンド (酸素の1分ごと) のスキルショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
     ///
     /// - 次のショップまでの時間はヘッダーの札に出す。0 になったら勝手に開く
     /// - 開いている間は工場も酸素も止まる (「停止中」)
-    /// - カードは4枚 (今は設備のカードだけ。スキルのカードは #84 で足す)。買える分だけ何枚でも買える
+    /// - カードは6枚 (設備4枚 + スキル2枚。最初のショップは設備だけ)。買える分だけ何枚でも買える
+    /// - 設備のカードはまれにレア設備 (金の◆。Issue #88)。買うとレア設備の演出と図鑑の NEW (LineGame.Codex.cs)
     /// - 「入れ替え」で売れ残りのカードを配り直す (回すたびに値段が倍)
     /// - 「工場へ戻る」で閉じる。残りのカードは消え、次のショップまでの1分が始まる
     /// </summary>
     public sealed partial class LineGame
     {
-        private const float ShopW = 1440, ShopH = 800, ShopCardW = 316, ShopCardH = 520, ShopCardGap = 24;
+        private const float ShopW = 1720, ShopH = 800, ShopCardW = 258, ShopCardH = 520, ShopCardGap = 16;
 
         private sealed class ShopCardView
         {
@@ -28,8 +29,8 @@ namespace WakuseiKojocho.UnitySide
             public RectTransform Well;
             public TextMeshProUGUI Group, Name, Tag, Sub, Desc, Rate, Stamp;
             public Button Buy;
-            public string IconStage;
-            public int IconTier;
+            public TextMeshProUGUI Rare;
+            public string IconKey;
         }
 
         private GameObject _shopPanel;
@@ -64,20 +65,21 @@ namespace WakuseiKojocho.UnitySide
             Center(box.rectTransform, ShopW, ShopH);
             var b = box.transform;
 
-            var title = L(b, "Title", "ショップ", 40, S.Text);
-            S.Place(title.rectTransform, 32, 32, 220, 64);
+            var title = L(b, "Title", "<color=#FF8A3D>★</color> スキルショップ", 40, S.Text);
+            S.Place(title.rectTransform, 32, 32, 320, 64);
+            S.Fit(title, 24);
             var credits = S.Image(b, "Credits", S.Cut(8), S.Cell);
-            S.Place(credits.rectTransform, 260, 38, 220, 52);
+            S.Place(credits.rectTransform, 360, 38, 220, 52);
             _shopCredits = L(credits.transform, "Value", "", 32, S.Text, TextAlignmentOptions.Right);
             S.Stretch(_shopCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_shopCredits, 18);
             var ox = S.Image(b, "Oxygen", S.Cut(8), S.Cell);
-            S.Place(ox.rectTransform, 496, 38, 320, 52);
+            S.Place(ox.rectTransform, 596, 38, 320, 52);
             _shopOx = L(ox.transform, "Value", "", 24, S.Text, TextAlignmentOptions.Center);
             S.Stretch(_shopOx.rectTransform, 10, 2, 10, 2);
             S.Fit(_shopOx, 14);
             _shopNext = L(b, "Next", "", 22, S.Sub, TextAlignmentOptions.Right);
-            S.Place(_shopNext.rectTransform, 840, 46, 568, 36);
+            S.Place(_shopNext.rectTransform, 940, 46, ShopW - 972, 36);
             S.Fit(_shopNext, 14);
             var hr = S.Image(b, "Line", null, S.Line);
             S.Place(hr.rectTransform, 32, 110, ShopW - 64, 2);
@@ -92,9 +94,9 @@ namespace WakuseiKojocho.UnitySide
             S.Place(note.rectTransform, 32, 690, 640, 64);
             S.Fit(note, 14);
             _shopReroll = S.Button(b, "ShopReroll", "", S.ButtonKind.Normal, 24, OnShopReroll, _font);
-            S.Place((RectTransform)_shopReroll.transform, 880, 694, 260, 64);
+            S.Place((RectTransform)_shopReroll.transform, ShopW - 572, 694, 260, 64);
             var back = S.Button(b, "ShopBack", "工場へ戻る", S.ButtonKind.Primary, 28, OnShopClose, _font);
-            S.Place((RectTransform)back.transform, 1156, 688, 252, 76);
+            S.Place((RectTransform)back.transform, ShopW - 296, 688, 252, 76);
             _shopPanel.SetActive(false);
         }
 
@@ -110,8 +112,12 @@ namespace WakuseiKojocho.UnitySide
 
             v.Group = L(c, "Group", "設備", 16, S.Sub, TextAlignmentOptions.Center);
             S.Place(v.Group.rectTransform, 20, 20, w, 26);
+            S.Fit(v.Group, 11);
             var well = S.Image(c, "Well", null, S.Hex(0x0A1A22));
             S.Place(well.rectTransform, (ShopCardW - 132) / 2f, 52, 132, 132);
+            // レア設備の金の◆ (Issue #88)。アイコンの左上に重ねる
+            v.Rare = L(c, "Rare", "", 26, S.Gold, TextAlignmentOptions.Left);
+            S.Place(v.Rare.rectTransform, (ShopCardW - 132) / 2f + 6, 56, 120, 30);
             var wellEdge = S.Image(well.transform, "Edge", S.CutRing(1, 1), S.TealDeep);
             S.Stretch(wellEdge.rectTransform);
             v.Well = well.rectTransform;
@@ -134,7 +140,7 @@ namespace WakuseiKojocho.UnitySide
             int i = index;
             v.Buy = S.Button(c, "ShopBuy" + index, "", S.ButtonKind.Normal, 24, () => OnShopBuy(i), _font);
             S.Place((RectTransform)v.Buy.transform, 20, ShopCardH - 22 - 64, w, 64);
-            v.Stamp = L(c, "Stamp", "購入！", 44, S.Orange, TextAlignmentOptions.Center);
+            v.Stamp = L(c, "Stamp", "購入！", 40, S.Orange, TextAlignmentOptions.Center);
             S.Place(v.Stamp.rectTransform, 20, 120, w, 70);
             v.Stamp.rectTransform.localRotation = Quaternion.Euler(0, 0, 12);
             v.Stamp.gameObject.SetActive(false);
@@ -202,47 +208,23 @@ namespace WakuseiKojocho.UnitySide
                 if (i >= _s.Offers.Count) { v.Root.gameObject.SetActive(false); continue; }
                 v.Root.gameObject.SetActive(true);
                 var o = _s.Offers[i];
-                var def = _s.Layout.Get(o.Stage);
-                var sr = report.Stages.Find(x => x.Id == o.Stage);
                 var st = LineStore.StateOf(_s, o);
-                string machine = def != null ? LineScreen.MachineName(LineScreen.Machine(def)) : o.Stage;
-                string stage = def?.Name ?? o.Stage;
-
-                if (def != null && (v.IconStage != o.Stage || v.IconTier != o.Tier))
-                {
-                    for (int k = v.Well.childCount - 1; k >= 0; k--)
-                        if (v.Well.GetChild(k).name != "Edge") Destroy(v.Well.GetChild(k).gameObject);
-                    var icon = MachineIcon(v.Well, def, 108);
-                    icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(0.5f, 0.5f);
-                    icon.anchoredPosition = Vector2.zero;
-                    v.IconStage = o.Stage;
-                    v.IconTier = o.Tier;
-                }
-                v.Group.text = o.Tier >= 3 ? $"設備 <color=#FF8AD8>{LineStore.RarityName(o.Tier)}</color>"
-                    : o.Tier == 2 ? $"設備 <color=#FFD36B>{LineStore.RarityName(o.Tier)}</color>" : "設備";
-                v.Name.text = $"{machine} Lv{o.Tier} を1台";
-                int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s);
-                v.Tag.text = st == LineOfferState.Full
-                    ? $"<color=#FF8F84>{stage} {units}/{cap}台 満杯</color>"
-                    : $"{stage} {units}/{cap}台";
-                v.Sub.text = st == LineOfferState.Full ? "マージで空けると買える"
-                    : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
-                v.Desc.text = $"{stage}の空き枠に1台置く";
-                double now = sr?.CapacityPerMin ?? 0;
-                double after = now + LineScreen.UnitPerMin(_s, o.Stage, o.Tier);
-                v.Rate.text = $"<color=#9BB6B4><size=85%>{Num(now)}</size> →</color> {Num(after)}<size=50%><color=#9BB6B4> /分</color></size>";
+                if (o.IsSkill) RefreshSkillCard(v, o, st);
+                else RefreshUnitCard(v, o, st, report);
 
                 Color edge = st == LineOfferState.CanBuy ? S.Orange
                     : st == LineOfferState.Sold ? S.Teal
-                    : st == LineOfferState.Full ? S.Hex(0x2E5E66) : S.Line;
+                    : st == LineOfferState.Full || st == LineOfferState.Locked ? S.Hex(0x2E5E66)
+                    : !o.IsSkill && o.Rarity > 0 ? S.Gold : S.Line;
                 v.Edge.color = edge;
-                v.Edge.sprite = S.CutRing(14, st == LineOfferState.CanBuy ? 3 : 2);
-                v.Root.color = st == LineOfferState.Sold ? S.Hex(0x0C2229) : S.Hex(0x0F2A33);
+                v.Edge.sprite = S.CutRing(14, st == LineOfferState.CanBuy || (!o.IsSkill && o.Rarity > 0) ? 3 : 2);
+                v.Root.color = st == LineOfferState.Sold ? S.Hex(0x0C2229) : !o.IsSkill && o.Rarity > 0 ? S.Hex(0x2A2410) : S.Hex(0x0F2A33);
                 string label = st switch
                 {
                     LineOfferState.CanBuy => $"{Num(o.Price)} Cr で買う",
                     LineOfferState.Sold => "購入済み",
                     LineOfferState.Full => "置き場がない",
+                    LineOfferState.Locked => "買えない",
                     _ => $"{Num(o.Price)} Cr  <size=80%><color=#FF8F84>あと {Num(o.Price - _s.Credits)}</color></size>",
                 };
                 S.SetLabel(v.Buy, label);
@@ -251,6 +233,77 @@ namespace WakuseiKojocho.UnitySide
             double cost = LineStore.RerollCost(_s);
             S.SetLabel(_shopReroll, $"入れ替え {Num(cost)} Cr");
             S.SetEnabled(_shopReroll, LineStore.CanReroll(_s));
+        }
+
+        /// <summary>設備のカード (段位・レア度・置ける数・速さの変わり方)。</summary>
+        private void RefreshUnitCard(ShopCardView v, LineOffer o, LineOfferState st, LineReport report)
+        {
+            var def = _s.Layout.Get(o.Stage);
+            var sr = report.Stages.Find(x => x.Id == o.Stage);
+            string machine = def != null ? LineScreen.MachineName(LineScreen.Machine(def)) : o.Stage;
+            string stage = def?.Name ?? o.Stage;
+            string key = "u:" + o.Stage;
+            if (def != null && v.IconKey != key)
+            {
+                ClearWell(v);
+                var icon = MachineIcon(v.Well, def, 108);
+                icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(0.5f, 0.5f);
+                icon.anchoredPosition = Vector2.zero;
+                icon.sizeDelta = new Vector2(108, 108);
+                v.IconKey = key;
+            }
+            v.Rare.text = o.Rarity > 0 ? LineUnit.Diamonds(o.Rarity) : "";
+            v.Group.text = o.Rarity > 0
+                ? $"設備 <color=#FFD36B>{LineUnit.Diamonds(o.Rarity)} {LineUnit.RarityName(o.Rarity)}</color>"
+                : "設備";
+            v.Name.text = $"{machine} Lv{o.Tier} を1台";
+            int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s);
+            v.Tag.text = st == LineOfferState.Full
+                ? $"<color=#FF8F84>{stage} {units}/{cap}台 満杯</color>"
+                : $"{stage} {units}/{cap}台";
+            v.Sub.text = st == LineOfferState.Full ? "マージで空けると買える"
+                : o.Rarity > 0 ? $"<color=#FFD36B>速さ ×{LineUnit.RareMultiplier(o.Rarity):0.#}</color> (ふつうの{machine}の)"
+                : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
+            v.Desc.text = $"{stage}の空き枠に1台置く";
+            double now = sr?.CapacityPerMin ?? 0;
+            double after = now + LineScreen.UnitPerMin(_s, o.Stage, o.Unit);
+            v.Rate.text = $"<color=#9BB6B4><size=85%>{Num(now)}</size> →</color> {Num(after)}<size=50%><color=#9BB6B4> /分</color></size>";
+        }
+
+        /// <summary>スキルのカード (Issue #84。路線・段・効き目・今 → 買った後)。</summary>
+        private void RefreshSkillCard(ShopCardView v, LineOffer o, LineOfferState st)
+        {
+            var n = LineTree.Find(_s.Layout, o.Node);
+            if (n == null) return;
+            string key = "s:" + n.Id;
+            if (v.IconKey != key)
+            {
+                ClearWell(v);
+                var icon = NodeIcon(v.Well, n, 96);
+                S.Stretch(icon, 18, 18, 18, 18);
+                v.IconKey = key;
+            }
+            v.Rare.text = "";
+            v.Group.text = $"<color=#46D6C8>{LineTree.GroupName(n.Group)}</color>";
+            v.Name.text = n.Name;
+            int lv = LineTree.Level(_s, n.Id);
+            v.Tag.text = st == LineOfferState.Sold || lv >= n.MaxLevel
+                ? $"{lv}/{n.MaxLevel}段"
+                : $"{lv}/{n.MaxLevel}段 → <color=#FF8A3D>{lv + 1}段</color>";
+            v.Sub.text = st == LineOfferState.Locked ? $"<color=#FF8F84>{LineTree.MissingRequirementsText(_s, n)}</color>" : "";
+            v.Desc.text = n.EffectText?.Invoke(Math.Min(lv, n.MaxLevel - 1)) ?? "";
+            var rows = LineTreeScreen.Effect(_s, n);
+            var r = rows.Count > 1 ? rows[1] : rows.Count > 0 ? rows[0] : null;
+            string unit = r != null && r.Unit.Length > 0 ? $"<size=50%><color=#9BB6B4> {r.Unit}</color></size>" : "";
+            v.Rate.text = r == null ? ""
+                : string.IsNullOrEmpty(r.After) ? r.Now + unit
+                : $"<color=#9BB6B4><size=85%>{r.Now}</size> →</color> {r.After}{unit}";
+        }
+
+        private static void ClearWell(ShopCardView v)
+        {
+            for (int k = v.Well.childCount - 1; k >= 0; k--)
+                if (v.Well.GetChild(k).name != "Edge") Destroy(v.Well.GetChild(k).gameObject);
         }
 
         // ---------------- 操作 ----------------
@@ -262,10 +315,24 @@ namespace WakuseiKojocho.UnitySide
             string stage = o.Stage;
             double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
             var st = LineStore.StateOf(_s, o);
+            bool codexNew = !o.IsSkill && LineCodex.IsNew(_s, stage, o.Rarity);
+            double unitBefore = o.IsSkill ? 0 : LineScreen.UnitPerMin(_s, stage, LineUnit.Make(o.Tier, 0));
+            var skillBefore = SkillSnapshot();
             if (LineStore.TryBuy(_s, index))
             {
                 Sound(Sfx.Purchase);
-                Say($"{StageName(stage)}に Lv{o.Tier} の設備を1台置いた");
+                if (o.IsSkill)
+                {
+                    var n = LineTree.Find(_s.Layout, o.Node);
+                    Say($"スキル「{n?.Name}」を {LineTree.Level(_s, o.Node)}段にした");
+                    QueueSkillFx(n?.Name ?? "", LineTree.Level(_s, o.Node), skillBefore); // 閉じたら出す (LineGame.Fx.cs)
+                }
+                else if (o.Rarity > 0)
+                {
+                    Say($"{StageName(stage)}に{LineUnit.RarityName(o.Rarity)}設備 (Lv{o.Tier}) を1台置いた");
+                    ShowRareFx(stage, o.Tier, o.Rarity, unitBefore, codexNew); // レア設備の演出 (LineGame.Codex.cs)
+                }
+                else Say($"{StageName(stage)}に Lv{o.Tier} の設備を1台置いた");
                 if (_shopStampIndex >= 0) _shopCards[_shopStampIndex].Stamp.gameObject.SetActive(false);
                 _shopStampIndex = index;
                 _shopStampUntil = Time.unscaledTime + 1.2f;
@@ -273,14 +340,18 @@ namespace WakuseiKojocho.UnitySide
                 Save();
                 Refresh();
                 RefreshShop();
-                _pendingBuyFx = stage;
-                _pendingBuyLine = lineBefore;
+                if (!o.IsSkill)
+                {
+                    _pendingBuyFx = stage;
+                    _pendingBuyLine = lineBefore;
+                }
                 return;
             }
             Sound(Sfx.Fail);
             Say(st == LineOfferState.Full
                 ? $"{StageName(stage)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ Lv の2台をマージすると枠が空く"
                 : st == LineOfferState.Sold ? "そのカードはもう買った"
+                : st == LineOfferState.Locked ? "そのスキルは今は買えない"
                 : $"お金が足りない (あと {Num(o.Price - _s.Credits)} Cr)");
             RefreshShop();
         }
@@ -326,11 +397,29 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- 確かめ用 ----------------
 
-        /// <summary>shop:open / shop:buy:i / shop:reroll / shop:close / shop:in:秒。</summary>
+        /// <summary>
+        /// shop:open / shop:buy:i / shop:reroll / shop:close / shop:in:秒 /
+        /// shop:rare:i:レア度 (確かめ用: i 枚目の設備のカードをレア設備にする) / shop:skills (確かめ用: スキルのカードが出るショップを開く)。
+        /// </summary>
         private void ProbeShop(string[] p)
         {
             string a = p.Length > 1 ? p[1] : "";
             if (a == "open") { if (!ShopOpen) LineStore.Open(_s); RefreshShop(); }
+            else if (a == "skills")
+            {
+                if (ShopOpen) LineStore.Close(_s);
+                if (_s.ShopVisits < 1) _s.ShopVisits = 1; // 最初のショップ (設備だけ) は済ませた扱い
+                LineStore.Open(_s);
+                RefreshShop();
+            }
+            else if (a == "rare" && p.Length > 3 && int.TryParse(p[2], out int ri) && int.TryParse(p[3], out int rr)
+                     && ri >= 0 && ri < _s.Offers.Count && !_s.Offers[ri].IsSkill)
+            {
+                var o = _s.Offers[ri];
+                o.Rarity = Mathf.Clamp(rr, 0, LineUnit.MaxRarity);
+                o.Price = LineStore.PriceOf(_s, o.Stage, o.Tier, o.Rarity);
+                RefreshShop();
+            }
             else if (a == "buy" && p.Length > 2 && int.TryParse(p[2], out int i)) OnShopBuy(i);
             else if (a == "reroll") OnShopReroll();
             else if (a == "close") OnShopClose();
@@ -342,13 +431,14 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"shop\":{\"open\":").Append(ShopOpen ? "true" : "false");
             sb.Append(",\"in\":").Append(LineStore.SecondsLeft(_s).ToString("0.###", CultureInfo.InvariantCulture));
             sb.Append(",\"round\":").Append(LineStore.Round(_s)).Append(",\"visits\":").Append(_s.ShopVisits);
-            sb.Append(",\"visits\":").Append(_s.ShopVisits);
             sb.Append(",\"offers\":[");
             for (int i = 0; i < _s.Offers.Count; i++)
             {
                 var o = _s.Offers[i];
                 if (i > 0) sb.Append(',');
-                sb.Append("{\"stage\":\"").Append(o.Stage).Append("\",\"tier\":").Append(o.Tier)
+                sb.Append("{\"kind\":\"").Append(o.IsSkill ? "skill" : "unit").Append("\",\"node\":\"").Append(o.Node ?? "")
+                  .Append("\",\"rarity\":").Append(o.Rarity)
+                  .Append(",\"stage\":\"").Append(o.Stage ?? "").Append("\",\"tier\":").Append(o.Tier)
                   .Append(",\"price\":").Append(o.Price.ToString("0.###", CultureInfo.InvariantCulture))
                   .Append(",\"state\":\"").Append(LineStore.StateOf(_s, o)).Append("\"}");
             }
