@@ -46,7 +46,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void BadWeatherSlowsOnlyItsStages_AndMinigameClearsIt()
+        public void BadWeatherSlowsOnlyItsStages_AndPassesByItself()
         {
             var s = At(0, 600);
             var bad = LineEvents.Schedule(s).First(x => x.Weather == LineWeather.Sandstorm || x.Weather == LineWeather.MagStorm
@@ -56,11 +56,11 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(bad.Weather, LineEvents.Weather(s));
             double expectMine = LineEvents.WeatherMultiplier(bad.Weather, FacilityKind.Miner);
             Assert.Equal(clearCap * expectMine, LineSim.Capacity(s, "Mine"), 6);
-            Assert.True(LineEvents.ClearWeather(s));
+            Assert.Equal(bad.Start - 1 - bad.End, LineEvents.WeatherSecondsLeft(s), 6);
+            Assert.InRange(bad.Start - bad.End, LineEvents.BadMin - 1e-6, LineEvents.BadMax + 1e-6);
+            s.OxygenLeft = bad.End - 1; // 時間がたてば晴れる
             Assert.Equal(LineWeather.Clear, LineEvents.Weather(s));
-            Assert.True(LineEvents.WeatherClearedNow(s));
             Assert.Equal(clearCap, LineSim.Capacity(s, "Mine"), 6);
-            Assert.False(LineEvents.ClearWeather(s));
         }
 
         [Fact]
@@ -77,7 +77,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void TickAnnouncesWeatherChangeOnce_AndClearedWeatherResetsNextSpan()
+        public void TickAnnouncesWeatherChangeOnce()
         {
             var s = At(0, 600);
             var spans = LineEvents.Schedule(s);
@@ -85,23 +85,21 @@ namespace WakuseiKojocho.Core.Tests
             s.OxygenLeft = spans[1].Start - 1;
             Assert.True((LineEvents.Tick(s, 0.1) & LineEventFlags.WeatherChanged) != 0);
             Assert.Equal(LineEventFlags.None, LineEvents.Tick(s, 0.1) & LineEventFlags.WeatherChanged);
-            LineEvents.ClearWeather(s);
-            s.OxygenLeft = spans[3].Start - 1; // 次の悪天候
-            LineEvents.Tick(s, 0.1);
-            Assert.Equal(-1, s.WeatherCleared);
-            Assert.Equal(spans[3].Weather, LineEvents.Weather(s));
+            s.OxygenLeft = spans[2].Start - 1; // 晴れに戻ったことも知らせる
+            Assert.True((LineEvents.Tick(s, 0.1) & LineEventFlags.WeatherChanged) != 0);
+            Assert.Equal(LineWeather.Clear, LineEvents.Weather(s));
         }
 
         [Fact]
-        public void FaultHalvesOneStageUntilFixed()
+        public void FaultHalvesOneStageUntilItEnds()
         {
             var s = At(0, 600);
             double cap = LineSim.Capacity(s, "Smelt");
             LineEvents.StartFault(s, "Smelt", LineFaultKind.Overheat);
             Assert.True(LineEvents.HasFault(s));
             Assert.Equal(cap * 0.5, LineSim.Capacity(s, "Smelt"), 6);
-            Assert.Equal(LineMiniKind.Timing, LineEvents.MiniOf(s.FaultKind));
-            Assert.True(LineEvents.FixFault(s));
+            Assert.Equal(LineEvents.FaultNaturalSeconds, s.FaultLeft, 6);
+            Assert.True(LineEvents.EndFault(s));
             Assert.False(LineEvents.HasFault(s));
             Assert.Equal(cap, LineSim.Capacity(s, "Smelt"), 6);
             Assert.True(s.FaultNextAt < s.OxygenLeft);
@@ -140,14 +138,13 @@ namespace WakuseiKojocho.Core.Tests
             var s = At(1, 400);
             string stage = s.Layout.Stages[1].Id;
             LineEvents.StartFault(s, stage, LineFaultKind.Short);
-            s.FaultLeft = 33;
-            s.WeatherCleared = 2;
+            s.FaultLeft = 33.0 / 90 * LineEvents.FaultNaturalSeconds;
             s.WeatherSeen = 2;
             var back = LineSave.FromData(LineSave.ToData(s));
             Assert.Equal(stage, back.FaultStage);
             Assert.Equal(LineFaultKind.Short, back.FaultKind);
-            Assert.Equal(33, back.FaultLeft, 6);
-            Assert.Equal(2, back.WeatherCleared);
+            Assert.Equal(33.0 / 90 * LineEvents.FaultNaturalSeconds, back.FaultLeft, 6);
+            Assert.Equal(2, back.WeatherSeen);
             Assert.Equal(s.FaultCount, back.FaultCount);
 
             var old = LineSave.FromData(new LineSaveData { version = 7, oxygenLeft = 300 });
@@ -163,7 +160,7 @@ namespace WakuseiKojocho.Core.Tests
             LineEvents.StartFault(s, s.Layout.Stages[1].Id, LineFaultKind.Jam);
             var n = LineOxygen.Retry(s);
             Assert.False(LineEvents.HasFault(n));
-            Assert.Equal(-1, n.WeatherCleared);
+            Assert.Equal(0, n.WeatherSeen);
             Assert.True(n.FaultNextAt > 0);
         }
     }

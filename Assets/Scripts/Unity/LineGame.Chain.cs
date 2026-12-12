@@ -106,7 +106,8 @@ namespace WakuseiKojocho.UnitySide
             public TextMeshProUGUI EmptyText;
             public string Signature = "";
             public bool Compact;
-            public Button FaultTag; // 障害のときの「直す」(LineGame.Events.cs)
+            public GameObject FaultTag; // 障害の札 (LineGame.Events.cs)
+            public TextMeshProUGUI FaultText;
         }
 
         private sealed class BeltView
@@ -169,7 +170,6 @@ namespace WakuseiKojocho.UnitySide
             BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)
             BuildUfoLayers(); // 交易UFO (Issue #81。LineGame.Ufo.cs)
-            BuildMiniPanel(); // 天気・障害のミニゲーム (Issue #82 / #83。LineGame.Events.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -566,7 +566,7 @@ namespace WakuseiKojocho.UnitySide
             v.Pill = L(pill.transform, "Label", "", v.Compact ? 16 : 20, S.Sub, TextAlignmentOptions.Center);
             S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
             if (!v.Compact) S.Fit(v.Pill, 11); // 小さい札は縮めない (縮めると「ー」が欠けた)
-            BuildFaultTag(v, pillH); // 障害の「直す」(Issue #83。LineGame.Events.cs)
+            BuildFaultTag(v, pillH); // 障害の札 (Issue #83。LineGame.Events.cs)
             _blocks[def.Id] = v;
         }
 

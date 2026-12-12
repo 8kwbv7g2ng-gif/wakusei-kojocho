@@ -462,9 +462,8 @@ namespace WakuseiKojocho.UnitySide
                 case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
                 case "ufo": ProbeUfo(p); break; // ufo:arrive / later / open / buy:id / close (LineGame.Ufo.cs)
                 case "item": ProbeItem(p); break; // item:use:id / item:add:id:n
-                case "weather": ProbeWeather(p); break; // weather:bad / clear / open (LineGame.Events.cs)
-                case "fault": ProbeFault(p); break; // fault:start:工程:種類 / open / fix
-                case "mini": ProbeMini(p); break; // mini:win / fail / tap / pick:i / retry / close / time:秒
+                case "weather": ProbeWeather(p); break; // weather:bad (LineGame.Events.cs)
+                case "fault": ProbeFault(p); break; // fault:start:工程:種類 / left:秒 / end
                 case "codex": ProbeCodex(p); break; // codex:open / close / add:種類:レア度 (LineGame.Codex.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;

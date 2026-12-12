@@ -91,8 +91,6 @@ namespace WakuseiKojocho.Core.Line
         public HashSet<string> UfoSold = new HashSet<string>();
 
         // ---- 天気と障害 (Issue #82 / #83。LineEvents) ----
-        /// <summary>対処で晴らした天気の区間の番号 (無ければ -1)。天気の予定は惑星とやり直し回数で決まるので保存しない。</summary>
-        public int WeatherCleared = -1;
         /// <summary>最後に知らせた天気の区間の番号。</summary>
         public int WeatherSeen;
         /// <summary>障害の起きている工程 (無ければ null)・種類・自然に直るまでの秒数。</summary>
@@ -161,7 +159,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var o in Offers) c.Offers.Add(o.Copy());
             c.Codex.UnionWith(Codex);
             c.UfoSold.UnionWith(UfoSold);
-            c.WeatherCleared = WeatherCleared; c.WeatherSeen = WeatherSeen;
+            c.WeatherSeen = WeatherSeen;
             c.FaultStage = FaultStage; c.FaultKind = FaultKind; c.FaultLeft = FaultLeft;
             c.FaultNextAt = FaultNextAt; c.FaultCount = FaultCount;
             foreach (var kv in Items) c.Items[kv.Key] = kv.Value;

@@ -729,48 +729,25 @@ async function core2Check(page, view, out) {
   await frames(page, 6);
   await shot(page, view, 'core2-items');
   out.layout['core2-items'] = measureLayout(await full(page), rect);
-  // 天気 (Issue #82): 次の悪い天気まで進める → ヘッダーの札・工程の ▼ → 札をタップしてミニゲーム → 成功で晴れる
+  // 天気 (Issue #82): 次の悪い天気まで進める → ヘッダーの札・工程の ▼ (時間がたてば晴れる。ミニゲームは無い)
   await cmd(page, 'weather:bad', 4);
   await frames(page, 4);
   await shot(page, view, 'core2-weather');
   out.layout['core2-weather'] = measureLayout(await full(page), rect);
-  await press('', 'WeatherChip', (a, b) => b.mini.open && b.mini.source === 'Weather');
-  await cmd(page, 'mini:tap', 2);
-  await frames(page, 2);
-  await shot(page, view, 'core2-mini-weather');
-  out.layout['core2-mini-weather'] = measureLayout(await full(page), rect);
-  await cmd(page, 'mini:win', 3);
-  await press('', 'MiniClose', (a, b) => !b.mini.open && a.weather.now !== 'Clear' && b.weather.now === 'Clear' && b.weather.cleared);
-  // 障害 (Issue #83): 精錬に過熱 → 枠の「直す」→ 針を止める → 失敗 → もう一度 → 成功で元の速さ
+  r.weather = (await probeState(page)).weather;
+  // 障害 (Issue #83): 精錬に過熱 → 枠の下の「▲ 障害 −50% あと 0:45」→ 残り数秒にして自然に直るのを待つ
   await cmd(page, 'fault:start:Smelt:2', 4);
   await frames(page, 4);
   await shot(page, view, 'core2-fault');
   out.layout['core2-fault'] = measureLayout(await full(page), rect);
-  await press('', 'Fault-Smelt', (a, b) => b.mini.open && b.mini.kind === 'Timing' && b.mini.source === 'Fault');
-  await frames(page, 6);
-  await shot(page, view, 'core2-mini-timing');
-  await cmd(page, 'mini:fail', 3);
-  await frames(page, 2);
-  await shot(page, view, 'core2-mini-fail');
-  out.layout['core2-mini-fail'] = measureLayout(await full(page), rect);
-  await press('', 'MiniRetry', (a, b) => b.mini.open && !b.mini.done && b.fault.stage === 'Smelt');
-  await cmd(page, 'mini:win', 3);
-  await frames(page, 2);
-  await shot(page, view, 'core2-mini-win');
-  await press('', 'MiniClose', (a, b) => !b.mini.open && b.fault.stage === '');
-  // 詰まり (歯車を叩く) と ショート (同じ色をつなぐ)
-  await cmd(page, 'fault:start:Plate:1;fault:open', 4);
-  await press('', 'MashGear', (a, b) => b.mini.hits === a.mini.hits + 1);
-  await press('', 'MashGear', (a, b) => b.mini.hits === a.mini.hits + 1);
-  await frames(page, 2);
-  await shot(page, view, 'core2-mini-mash');
-  await cmd(page, 'mini:close;fault:fix;fault:start:Plate:3;fault:open', 4);
-  await cmd(page, 'mini:tap;mini:pick:1', 2);
-  await frames(page, 2);
-  await shot(page, view, 'core2-mini-match');
-  await cmd(page, 'mini:close;fault:fix', 3);
-  for (const x of r.taps.slice(-7)) x.stage = '天気・障害';
+  await cmd(page, 'fault:left:1.5', 3);
+  for (let i = 0; i < 20; i++) {
+    const st = await probeState(page);
+    if (!st.fault.stage) break;
+    await page.waitForTimeout(250);
+  }
   r.events = (await probeState(page)).fault;
+  r.taps.push({ stage: '天気・障害', label: '障害が自然に直る', ok: r.events.stage === '' });
   // 酸素 (Issue #80): ラスト1分の警告・ラスト10秒・酸素切れの結果。最後に満タンへ戻す
   await cmd(page, 'oxygen:58', 4);
   await frames(page, 3);

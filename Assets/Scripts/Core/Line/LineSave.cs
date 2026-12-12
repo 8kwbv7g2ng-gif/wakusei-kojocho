@@ -97,7 +97,6 @@ namespace WakuseiKojocho.Core.Line
         public int ufoState;
         public bool ufoTrading;
         // 天気と障害 (Issue #82 / #83)
-        public int weatherCleared = -1;
         public int weatherSeen;
         public string faultStage;
         public int faultKind;
@@ -153,7 +152,6 @@ namespace WakuseiKojocho.Core.Line
             var sold = new List<string>(s.UfoSold);
             sold.Sort(StringComparer.Ordinal);
             d.ufoSold.AddRange(sold);
-            d.weatherCleared = s.WeatherCleared;
             d.weatherSeen = s.WeatherSeen;
             d.faultStage = s.FaultStage ?? "";
             d.faultKind = (int)s.FaultKind;
@@ -222,7 +220,6 @@ namespace WakuseiKojocho.Core.Line
                 s.UfoState = d.ufoState >= 0 && d.ufoState <= 2 ? (LineUfoState)d.ufoState : LineUfoState.Gone;
                 s.UfoTrading = d.ufoTrading && s.UfoState == LineUfoState.Here;
                 if (d.ufoSold != null) foreach (var k in d.ufoSold) if (LineItems.Find(k) != null) s.UfoSold.Add(k);
-                s.WeatherCleared = Math.Max(-1, d.weatherCleared);
                 s.WeatherSeen = Math.Max(0, d.weatherSeen);
                 bool fault = !string.IsNullOrEmpty(d.faultStage) && s.Layout.Get(d.faultStage) != null
                              && d.faultKind >= 1 && d.faultKind <= 3;

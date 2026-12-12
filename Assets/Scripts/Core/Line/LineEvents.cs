@@ -9,9 +9,6 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>設備の障害 (Issue #83)。</summary>
     public enum LineFaultKind { None = 0, Jam = 1, Overheat = 2, Short = 3 }
 
-    /// <summary>対処のミニゲームの種類 (障害と悪天候で共用)。</summary>
-    public enum LineMiniKind { Mash = 0, Timing = 1, Match = 2 }
-
     /// <summary>天気と障害が起きたかどうか (LineEvents.Tick の結果)。</summary>
     [Flags]
     public enum LineEventFlags { None = 0, WeatherChanged = 1, FaultStarted = 2, FaultRecovered = 4 }
@@ -19,16 +16,19 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>
     /// 天気 (Issue #82) と設備の障害 (Issue #83)。Design 納品の要点に合わせる:
     /// - 天気: 晴れ / 砂嵐 (採掘 −40%) / 酸性雨 (精錬・出荷 −30%) / 磁気嵐 (加工・組立 −40%) / 寒波 (全工程 −20%)。
-    ///   数分ごとにランダムに変わり、予報は無い。悪天候のあいだは 10 秒のミニゲームで対処でき、成功するとその天気が晴れる。
-    /// - 障害: 詰まり / 過熱 / ショート。1つの工程の速さ −50%。ミニゲームで直せば元の速さ。成功のボーナスは無い。
-    ///   直さなくても 90 秒で自然に直る。失敗してもすぐにもう一度直せる。
+    ///   数分ごとにランダムに変わり、予報は無い。悪天候は時間がたてば晴れる (対処のミニゲームは入れない。2026-12-12 の指示)。
+    /// - 障害: 詰まり / 過熱 / ショート。1つの工程の速さ −50%。時間がたてば自然に直って元の速さ。
     /// 時刻は酸素の残り (遊んでいる間だけ減る。ショップなどの間は止まる) で決める。いつ・何が起きるかは惑星とやり直し回数で決まる。
     /// </summary>
     public static class LineEvents
     {
-        public const double MiniSeconds = 10;
         public const double FaultSlow = 0.5;
-        public const double FaultNaturalSeconds = 90;
+        /// <summary>障害が自然に直るまでの秒数 (遊んでいる間だけ減る)。</summary>
+        public const double FaultNaturalSeconds = 45;
+        /// <summary>障害が直ってから次の障害までの秒数 (酸素の残りで数える)。仮。</summary>
+        public const double FaultGapMin = 120, FaultGapMax = 180;
+        /// <summary>悪天候・晴れの長さ (秒)。仮。</summary>
+        public const double BadMin = 45, BadMax = 75, ClearMin = 120, ClearMax = 180;
         /// <summary>酸素の残りがこれより少ないときは障害を起こさない。</summary>
         public const double FaultLatestLeft = 30;
         /// <summary>最初の惑星の1周目は、案内のあいだ (着いてから3分) 晴れのまま・障害なし。</summary>
@@ -70,24 +70,6 @@ namespace WakuseiKojocho.Core.Line
             _ => 1.0,
         };
 
-        public static LineMiniKind MiniOf(LineWeather w) => w switch
-        {
-            LineWeather.AcidRain => LineMiniKind.Timing,
-            LineWeather.MagStorm => LineMiniKind.Match,
-            LineWeather.ColdSnap => LineMiniKind.Timing,
-            _ => LineMiniKind.Mash,
-        };
-
-        /// <summary>天気のミニゲームの言葉 (やること)。</summary>
-        public static string WeatherTask(LineWeather w) => w switch
-        {
-            LineWeather.Sandstorm => "防砂板の砂を払う",
-            LineWeather.AcidRain => "排水弁を止める",
-            LineWeather.MagStorm => "配線をつなぎ直す",
-            LineWeather.ColdSnap => "ヒーターの温度を合わせる",
-            _ => "",
-        };
-
         /// <summary>天気の予定の1区間 (酸素の残り Start 秒から End 秒まで)。</summary>
         public readonly struct WeatherSpan
         {
@@ -103,7 +85,7 @@ namespace WakuseiKojocho.Core.Line
             if (s == null) return list;
             var rng = new Random(Seed(s, 104729, 0));
             double t = LineOxygen.Full;
-            double first = Calm(s) ? TutorialCalm : 90 + rng.NextDouble() * 60;
+            double first = Calm(s) ? TutorialCalm : ClearMin + rng.NextDouble() * (ClearMax - ClearMin);
             list.Add(new WeatherSpan(t, t - first, LineWeather.Clear));
             t -= first;
             var prev = LineWeather.Clear;
@@ -112,11 +94,11 @@ namespace WakuseiKojocho.Core.Line
                 LineWeather w;
                 do w = BadWeathers[rng.Next(BadWeathers.Count)]; while (w == prev);
                 prev = w;
-                double bad = 60 + rng.NextDouble() * 30;
+                double bad = BadMin + rng.NextDouble() * (BadMax - BadMin);
                 list.Add(new WeatherSpan(t, Math.Max(0, t - bad), w));
                 t -= bad;
                 if (t <= 0) break;
-                double clear = 90 + rng.NextDouble() * 60;
+                double clear = ClearMin + rng.NextDouble() * (ClearMax - ClearMin);
                 list.Add(new WeatherSpan(t, Math.Max(0, t - clear), LineWeather.Clear));
                 t -= clear;
             }
@@ -133,30 +115,12 @@ namespace WakuseiKojocho.Core.Line
             return spans.Count - 1;
         }
 
-        /// <summary>予定の上の天気 (対処で晴らしたかは見ない)。</summary>
-        public static LineWeather ScheduledWeather(LineState s)
-        {
-            var spans = Schedule(s);
-            return spans.Count == 0 ? LineWeather.Clear : spans[SpanIndex(s, spans)].Weather;
-        }
-
-        /// <summary>いまの天気 (対処で晴らしたら晴れ)。</summary>
+        /// <summary>いまの天気。</summary>
         public static LineWeather Weather(LineState s)
         {
             if (s == null) return LineWeather.Clear;
             var spans = Schedule(s);
-            if (spans.Count == 0) return LineWeather.Clear;
-            int i = SpanIndex(s, spans);
-            return i == s.WeatherCleared ? LineWeather.Clear : spans[i].Weather;
-        }
-
-        /// <summary>悪天候を対処で晴らしたあとか (晴れの札に「対処で晴らした」と出す)。</summary>
-        public static bool WeatherClearedNow(LineState s)
-        {
-            if (s == null) return false;
-            var spans = Schedule(s);
-            int i = SpanIndex(s, spans);
-            return i == s.WeatherCleared && spans.Count > 0 && spans[i].Weather != LineWeather.Clear;
+            return spans.Count == 0 ? LineWeather.Clear : spans[SpanIndex(s, spans)].Weather;
         }
 
         /// <summary>いまの天気が変わるまでの秒数 (酸素の残りで数える)。</summary>
@@ -180,14 +144,6 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>天気がこの工程を遅くしているか。</summary>
         public static bool WeatherHits(LineState s, string stage) => WeatherMultiplier(s, stage) < 1.0 - 1e-9;
 
-        /// <summary>悪天候をミニゲームで対処できたとき: いまの区間は晴れにする。</summary>
-        public static bool ClearWeather(LineState s)
-        {
-            if (s == null || Weather(s) == LineWeather.Clear) return false;
-            s.WeatherCleared = SpanIndex(s);
-            return true;
-        }
-
         // ================= 障害 =================
 
         public static string FaultName(LineFaultKind k) => k switch
@@ -198,42 +154,26 @@ namespace WakuseiKojocho.Core.Line
             _ => "",
         };
 
-        /// <summary>障害のミニゲームの言葉 (やること)。</summary>
-        public static string FaultTask(LineFaultKind k) => k switch
-        {
-            LineFaultKind.Jam => "詰まりを叩いて外す",
-            LineFaultKind.Overheat => "冷却弁を止める",
-            LineFaultKind.Short => "配線をつなぎ直す",
-            _ => "",
-        };
-
-        public static LineMiniKind MiniOf(LineFaultKind k) => k switch
-        {
-            LineFaultKind.Overheat => LineMiniKind.Timing,
-            LineFaultKind.Short => LineMiniKind.Match,
-            _ => LineMiniKind.Mash,
-        };
-
         public static bool HasFault(LineState s) => s != null && !string.IsNullOrEmpty(s.FaultStage);
 
         /// <summary>障害がこの工程に掛ける速さの倍率。</summary>
         public static double FaultMultiplier(LineState s, string stage) => HasFault(s) && s.FaultStage == stage ? FaultSlow : 1.0;
 
-        /// <summary>障害で直すこと (成功したら元の速さ)。次の障害の時刻を決め直す。</summary>
-        public static bool FixFault(LineState s)
+        /// <summary>障害を終える (自然に直ったとき。確かめ用にも)。次の障害の時刻を決め直す。</summary>
+        public static bool EndFault(LineState s)
         {
             if (!HasFault(s)) return false;
-            EndFault(s);
+            EndFaultNow(s);
             return true;
         }
 
-        private static void EndFault(LineState s)
+        private static void EndFaultNow(LineState s)
         {
             s.FaultStage = null;
             s.FaultKind = LineFaultKind.None;
             s.FaultLeft = 0;
             var rng = new Random(Seed(s, 7907, s.FaultCount));
-            s.FaultNextAt = Math.Round(s.OxygenLeft - (90 + rng.NextDouble() * 60));
+            s.FaultNextAt = Math.Round(s.OxygenLeft - (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)));
         }
 
         /// <summary>確かめ用: 今すぐ障害を起こす。</summary>
@@ -252,7 +192,6 @@ namespace WakuseiKojocho.Core.Line
         public static void Plan(LineState s)
         {
             if (s == null) return;
-            s.WeatherCleared = -1;
             s.WeatherSeen = 0;
             s.FaultStage = null;
             s.FaultKind = LineFaultKind.None;
@@ -275,13 +214,12 @@ namespace WakuseiKojocho.Core.Line
             if (i != s.WeatherSeen)
             {
                 s.WeatherSeen = i;
-                if (s.WeatherCleared >= 0 && s.WeatherCleared != i) s.WeatherCleared = -1;
                 r |= LineEventFlags.WeatherChanged;
             }
             if (HasFault(s))
             {
                 s.FaultLeft -= dt;
-                if (s.FaultLeft <= 0) { EndFault(s); r |= LineEventFlags.FaultRecovered; }
+                if (s.FaultLeft <= 0) { EndFaultNow(s); r |= LineEventFlags.FaultRecovered; }
             }
             else if (s.FaultNextAt > 0 && s.OxygenLeft <= s.FaultNextAt && s.OxygenLeft > FaultLatestLeft && !s.ShipComplete)
             {
@@ -295,7 +233,7 @@ namespace WakuseiKojocho.Core.Line
                     StartFault(s, stages[rng.Next(stages.Count)], kinds[rng.Next(kinds.Length)]);
                     r |= LineEventFlags.FaultStarted;
                 }
-                else s.FaultNextAt = -1;
+                else s.FaultNextAt = Math.Round(s.OxygenLeft - 30); // 設備がまだ無い: 少しあとにもう一度
             }
             return r;
         }
