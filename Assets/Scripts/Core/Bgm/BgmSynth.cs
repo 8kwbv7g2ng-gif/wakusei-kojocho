@@ -58,6 +58,7 @@ namespace WakuseiKojocho.Core.Bgm
         private bool _done;
         private double _echo, _echoSec;
         private bool _crackle;
+        private readonly double _tempo; // 急ぎ版はテンポを上げる (どの曲も bpm にかける。音の高さはそのまま)
 
         /// <summary>出来上がった波形 (左右交互、-1..1)。Step が true を返すまでは null。</summary>
         public float[] Result { get; private set; }
@@ -70,6 +71,7 @@ namespace WakuseiKojocho.Core.Bgm
         internal BgmRender(BgmTrack track, int seed, bool noise, bool wrap)
         {
             _track = track;
+            _tempo = track.Tempo > 0 ? track.Tempo : 1;
             _rng = new NoiseRng(seed);
             _noise = noise;
             _wrap = wrap;
@@ -140,6 +142,7 @@ namespace WakuseiKojocho.Core.Bgm
         /// <summary>make_bgm.py の track(bpm, prog, 2, style)。</summary>
         private void Track1(double bpm, (int root, int[] tones)[] prog, string style)
         {
+            bpm *= _tempo;
             double beat = 60 / bpm, bar = beat * 4, total = bar * prog.Length * 2;
             Alloc(total);
             for (int rep = 0; rep < 2; rep++)
@@ -206,7 +209,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         private void TitleEpic()
         {
-            double bpm = 84, beat = 60 / bpm, bar = beat * 4;
+            double bpm = 84 * _tempo, beat = 60 / bpm, bar = beat * 4;
             var prog = new[] { (48, new[] { 48, 52, 55 }), (55, new[] { 55, 59, 62 }), (57, new[] { 57, 60, 64 }), (53, new[] { 53, 57, 60 }) };
             int[][] melody = { new[] { 72, 76, 79, 76 }, new[] { 74, 71, 74, 79 }, new[] { 76, 72, 76, 81 }, new[] { 77, 76, 72, 74 } };
             Alloc(bar * 4 * 3);
@@ -234,7 +237,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         private void NightChill()
         {
-            double bpm = 76, beat = 60 / bpm, bar = beat * 4, swing = beat * 0.12;
+            double bpm = 76 * _tempo, beat = 60 / bpm, bar = beat * 4, swing = beat * 0.12;
             var prog = new[] { (50, new[] { 53, 57, 60, 64 }), (55, new[] { 53, 59, 62, 64 }), (48, new[] { 52, 55, 59, 62 }), (57, new[] { 55, 60, 64, 67 }) };
             Alloc(bar * 4 * 3);
             _echo = 0.22; _echoSec = beat * 0.75; _crackle = true;
@@ -266,7 +269,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         private void Chiptune()
         {
-            double bpm = 144, beat = 60 / bpm, bar = beat * 4;
+            double bpm = 144 * _tempo, beat = 60 / bpm, bar = beat * 4;
             var prog = new[] { (48, new[] { 48, 52, 55 }), (57, new[] { 57, 60, 64 }), (53, new[] { 53, 57, 60 }), (55, new[] { 55, 59, 62 }) };
             Alloc(bar * 4 * 5);
             for (int rep = 0; rep < 5; rep++)
@@ -297,7 +300,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         private void JazzWork()
         {
-            double bpm = 100, beat = 60 / bpm, bar = beat * 4, swing = beat * 0.14;
+            double bpm = 100 * _tempo, beat = 60 / bpm, bar = beat * 4, swing = beat * 0.14;
             var prog = new[] { (50, new[] { 53, 57, 60 }), (55, new[] { 53, 59, 62 }), (48, new[] { 52, 55, 59 }), (57, new[] { 55, 61, 64 }) };
             Alloc(bar * 4 * 4);
             _echo = 0.15; _echoSec = beat * 0.5;
@@ -332,7 +335,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         private void SpaceAmbient()
         {
-            double bpm = 56, beat = 60 / bpm, bar = beat * 4;
+            double bpm = 56 * _tempo, beat = 60 / bpm, bar = beat * 4;
             var prog = new[] { (48, new[] { 52, 55, 59, 62 }), (57, new[] { 60, 64, 67, 71 }), (53, new[] { 57, 60, 64, 67 }), (55, new[] { 59, 62, 64, 67 }) };
             Alloc(bar * 4 * 2);
             _echo = 0.45; _echoSec = beat * 0.75;
@@ -357,7 +360,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         private void EscapeClear()
         {
-            double bpm = 132, beat = 60 / bpm, bar = beat * 4;
+            double bpm = 132 * _tempo, beat = 60 / bpm, bar = beat * 4;
             var prog = new[] { (48, new[] { 48, 52, 55 }), (55, new[] { 55, 59, 62 }), (57, new[] { 57, 60, 64 }), (53, new[] { 53, 57, 60 }) };
             int[][] melody = { new[] { 72, 72, 76, 79 }, new[] { 79, 74, 79, 83 }, new[] { 81, 76, 81, 84 }, new[] { 79, 77, 76, 74 } };
             Alloc(bar * 4 * 5);

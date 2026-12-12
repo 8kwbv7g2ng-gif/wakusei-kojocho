@@ -52,6 +52,13 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
         private RectTransform _chain, _chainArea, _tagRow;
+
+        // 惑星の背景を見せるため、パネルは透かす (Issue #122。Tools/design-mock-planets の値)
+        private static readonly Color HdrFill = new Color(8 / 255f, 24 / 255f, 32 / 255f, 0.7f);
+        private static readonly Color RailFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.7f);
+        private static readonly Color LaneFill = new Color(4 / 255f, 12 / 255f, 17 / 255f, 0.42f);
+        private static readonly Color ColFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.34f);
+        private static readonly Color ColFillSlow = new Color(0.16f, 0.10f, 0.07f, 0.62f);
         private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complLabel, _complValue, _etaValue, _etaAfter, _feverNote;
         private RectTransform _effFill, _complFill;
         private Image _bnCard, _bnChip;
@@ -133,7 +140,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 var raw = S.Rect(_root, "Backdrop").gameObject.AddComponent<RawImage>();
                 raw.texture = tex;
-                raw.color = new Color(0.55f, 0.6f, 0.62f, 1f);
+                raw.color = Color.white; // 背景はそのままの明るさ (Issue #122)。読みやすさはパネルの透け具合で取る
                 raw.raycastTarget = false;
                 var fit = raw.gameObject.AddComponent<AspectRatioFitter>();
                 fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
@@ -180,7 +187,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildHeader()
         {
-            var h = S.Panel(_root, "Header");
+            var h = S.Panel(_root, "Header", HdrFill);
             TopBand(h.rectTransform, HeaderY, HeaderH, SideX, SideX);
             var t = h.transform;
 
@@ -264,6 +271,12 @@ namespace WakuseiKojocho.UnitySide
             _chainArea.anchorMax = new Vector2(1, 1);
             _chainArea.offsetMin = new Vector2(ChainL, BlockBottom);
             _chainArea.offsetMax = new Vector2(-ChainR, -BlockTop);
+            // 枠の並ぶ帯の下敷き (枠より少し広く。揺れない)
+            var lane = S.Image(_chainArea, "Lane", S.Cut(16), LaneFill);
+            S.Stretch(lane.rectTransform);
+            lane.rectTransform.offsetMin = new Vector2(-14, -14);
+            lane.rectTransform.offsetMax = new Vector2(14, 14);
+            lane.raycastTarget = false;
             _chain = S.Rect(_chainArea, "Chain");
             S.Stretch(_chain);
             int cols = Math.Max(1, _s.Layout.Columns);
@@ -430,7 +443,7 @@ namespace WakuseiKojocho.UnitySide
 
         private RectTransform RailPanel(string name, bool left)
         {
-            var p = S.Panel(_root, name, null, null, 10);
+            var p = S.Panel(_root, name, RailFill, null, 10);
             var rt = p.rectTransform;
             rt.anchorMin = new Vector2(left ? 0 : 1, 0);
             rt.anchorMax = new Vector2(left ? 0 : 1, 1);
@@ -478,7 +491,7 @@ namespace WakuseiKojocho.UnitySide
             // 1列に工程が n 個なら、高さを n 等分 (間に 12)
             const float laneGap = 12;
             int n = Math.Max(1, def.LaneCount);
-            var fill = S.Image(_chain, "Stage-" + def.Id, S.Cut(12), S.PanelFill);
+            var fill = S.Image(_chain, "Stage-" + def.Id, S.Cut(12), ColFill);
             var rt = fill.rectTransform;
             rt.anchorMin = new Vector2(a, (float)(n - 1 - def.Lane) / n);
             rt.anchorMax = new Vector2(a, (float)(n - def.Lane) / n);
@@ -726,7 +739,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildStatus()
         {
-            var p = S.Panel(_root, "Status");
+            var p = S.Panel(_root, "Status", RailFill);
             var rt = p.rectTransform;
             _statusPanel = rt;
             rt.anchorMin = new Vector2(1, 0);
@@ -832,7 +845,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var rt = ChainBottom("HintBar", BottomH, SideX);
             _hintRt = rt;
-            var p = S.Panel(rt, "Panel", null, null, 10);
+            var p = S.Panel(rt, "Panel", RailFill, null, 10);
             S.Stretch(p.rectTransform);
             _hintBar = rt.gameObject;
             var q = L(rt, "Mark", "？", 30, S.Teal, TextAlignmentOptions.Center);
@@ -1103,7 +1116,7 @@ namespace WakuseiKojocho.UnitySide
             var st = LineScreen.FlowState(r, sr);
             v.Count.text = $"{sr.Units}/{sr.SlotCap}台";
             bool bn = st == LineFlowState.Bottleneck;
-            v.Fill.color = bn ? new Color(0.16f, 0.10f, 0.07f, 0.9f) : S.PanelFill;
+            v.Fill.color = bn ? ColFillSlow : ColFill;
             v.Edge.color = bn ? S.Orange : st == LineFlowState.Waiting ? S.WaitFill : S.Line;
             v.Name.color = bn ? S.Orange : S.Text;
 

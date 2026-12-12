@@ -683,6 +683,13 @@ async function core2Check(page, view, out) {
   await cmd(page, 'oxygen:58', 4);
   await frames(page, 3);
   await shot(page, view, 'core2-oxygen-warn');
+  // ラスト1分の BGM は急ぎ版 (同じ音程でテンポだけ速い。Issue #123)。作るのに数秒かかるので待って記録する (音が鳴らない環境なら false のまま)
+  for (let i = 0; i < 24; i++) {
+    const st = await probeState(page);
+    r.bgmUrgent = { playing: st.bgmPlaying, urgent: st.bgmUrgent };
+    if (st.bgmUrgent) break;
+    await page.waitForTimeout(500);
+  }
   await cmd(page, 'oxygen:6.5', 3);
   await shot(page, view, 'core2-oxygen-count');
   await cmd(page, 'oxygen:0', 4);
@@ -786,6 +793,19 @@ async function core2RealStart(browser, view, out, quiet = false) {
         await frames(page, 3);
         o.hasSave = await hasSave();
         if (!quiet) await shot(page, view, 'core2-title-' + (i + 1));
+        o.titleTree = await page.evaluate(() => window.__wkProbe && window.__wkProbe.titleTree).catch(() => null);
+        if (!quiet && i === 1 && view.dpr < 3) {
+          // 開拓ツリーのボタン (Issue #122): 解放したとき (NEW・知らせ) と、ふだん。見た目だけ切り替えて写す
+          // (重い 19.5:9 @3 では写さない。12 分の打ち切りに当たるので。ほかの画面で写す)
+          await send('title:tree:3');
+          await frames(page, 3);
+          await shot(page, view, 'core2-title-tree-new');
+          await send('title:tree:seen');
+          await frames(page, 3);
+          await shot(page, view, 'core2-title-tree');
+          await send('title:tree:off');
+          await frames(page, 2);
+        }
         // 1回目はセーブが無いので、スロット1で「はじめから」。開き直しは「続きから」(前回のスロット。Issue #75)
         await send(i === 0 ? 'core2:new:1' : 'core2:continue');
         o.core2 = await inCore2();

@@ -144,7 +144,10 @@ namespace WakuseiKojocho.UnitySide
                     else if (parts.Length > 1 && parts[1] == "slots") OpenSlotPanel(resume: false); // スロットの一覧 (撮影用)
                     else if (parts.Length > 1 && parts[1] == "closeslots") CloseSlotPanel();
                     break;
-                case "title": if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); break; // 登場の演出を飛ばす
+                case "title":
+                    if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); // 登場の演出を飛ばす
+                    else if (parts.Length > 2 && parts[1] == "tree") ProbeTitleTree(parts[2]); // 開拓ツリーのボタンの見た目 (写真用)
+                    break;
                 case "closename": if (IsNamePanelOpen()) CancelName(); break;
                 case "tutorial":
                     if (s != null) s.TutorialStep = TutorialStep.Done;
@@ -220,6 +223,9 @@ namespace WakuseiKojocho.UnitySide
             // タイトルを出しているか・「続きから」で続けられるデータがあるか (?core=2 のタイトルの確かめ。Issue #68)
             sb.Append(",\"onTitle\":").Append(State == null && _titleRoot != null && _titleRoot.activeInHierarchy ? "true" : "false");
             sb.Append(",\"titleHasSave\":").Append(_titleHasSave ? "true" : "false");
+            sb.Append(",\"titleTree\":{\"shown\":").Append(_treeShown ? "true" : "false")
+              .Append(",\"unlocked\":").Append(_treeUnlocked ? "true" : "false")
+              .Append(",\"isNew\":").Append(_treeIsNew ? "true" : "false").Append('}');
             sb.Append(",\"titleSlots\":[");
             for (int i = 0; i < _slotSummaries.Length; i++)
                 sb.Append(i > 0 ? "," : "").Append(_slotSummaries[i] != null && _slotSummaries[i].HasData ? "true" : "false");
