@@ -30,7 +30,7 @@ namespace WakuseiKojocho.Core.Line
             s.UfoSold.Clear();
             s.UfoTrading = false;
             var rng = new Random(Seed(s));
-            if (rng.NextDouble() >= VisitChance) { s.UfoAt = -1; return; }
+            if (rng.NextDouble() >= VisitChance * LineProtocols.UfoChanceMultiplier(s)) { s.UfoAt = -1; return; } // 幸運の星図で2倍 (Issue #132)
             double at = EarliestLeft + rng.NextDouble() * (LatestLeft - EarliestLeft);
             // 1分ごとのショップの区切りの前後 5秒は避ける
             double r = at % LineStore.RoundSeconds;
@@ -101,7 +101,7 @@ namespace WakuseiKojocho.Core.Line
             if (!IsTrading(s) || LineItems.Find(id) == null || StateOf(s, id) != LineOfferState.CanBuy) return false;
             s.Credits -= LineItems.PriceOf(s, id);
             s.UfoSold.Add(id);
-            LineItems.Add(s, id);
+            LineItems.Add(s, id, LineProtocols.CargoCount(s)); // 大きな荷台 (Issue #132)
             return true;
         }
 

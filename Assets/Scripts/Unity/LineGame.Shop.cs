@@ -34,7 +34,7 @@ namespace WakuseiKojocho.UnitySide
         }
 
         private GameObject _shopPanel;
-        private readonly ShopCardView[] _shopCards = new ShopCardView[LineStore.Cards];
+        private readonly ShopCardView[] _shopCards = new ShopCardView[LineStore.MaxCards]; // 枚数は着陸プロトコルで 3〜9 枚 (Issue #132)
         private TextMeshProUGUI _shopCredits, _shopOx, _shopNext, _hdrShop;
         private Button _shopReroll;
         private Image _hdrShopBox;
@@ -84,10 +84,9 @@ namespace WakuseiKojocho.UnitySide
             var hr = S.Image(b, "Line", null, S.Line);
             S.Place(hr.rectTransform, 32, 110, ShopW - 64, 2);
 
-            float total = LineStore.Cards * ShopCardW + (LineStore.Cards - 1) * ShopCardGap;
-            float x0 = (ShopW - total) / 2f;
-            for (int i = 0; i < LineStore.Cards; i++)
-                _shopCards[i] = BuildShopCard(b, i, x0 + i * (ShopCardW + ShopCardGap), 134);
+            for (int i = 0; i < LineStore.MaxCards; i++)
+                _shopCards[i] = BuildShopCard(b, i, 0, 134);
+            LayoutShopCards(LineStore.Cards);
 
             var note = L(b, "Note", "買える分だけ何枚でも買える。工場に戻ると、残りのカードは消える。", 20, S.Dim);
             note.textWrappingMode = TextWrappingModes.Normal;
@@ -192,6 +191,28 @@ namespace WakuseiKojocho.UnitySide
             return $"{n / 60}:{n % 60:00}";
         }
 
+        private int _shopLaidOut = -1;
+
+        /// <summary>
+        /// カードを n 枚ぶん横に並べる (6 枚より多いときは、横幅に収まるよう縮める。着陸プロトコルの
+        /// 品ぞろえの特権・黒字の賭けで 3〜9 枚になる。Issue #132)。
+        /// </summary>
+        private void LayoutShopCards(int n)
+        {
+            n = Mathf.Clamp(n, 1, LineStore.MaxCards);
+            if (n == _shopLaidOut) return;
+            _shopLaidOut = n;
+            float total = n * ShopCardW + (n - 1) * ShopCardGap;
+            float k = Mathf.Min(1f, (ShopW - 64) / total);
+            float x0 = (ShopW - total * k) / 2f;
+            for (int i = 0; i < _shopCards.Length; i++)
+            {
+                var rt = _shopCards[i].Root.rectTransform;
+                rt.anchoredPosition = new Vector2(x0 + i * (ShopCardW + ShopCardGap) * k, -134);
+                rt.localScale = Vector3.one * k;
+            }
+        }
+
         /// <summary>カードの中身を今の状態に合わせる (開いたとき・買ったとき・入れ替えたとき・お金が変わったとき)。</summary>
         private void RefreshShop()
         {
@@ -202,6 +223,7 @@ namespace WakuseiKojocho.UnitySide
                 ? $"ラウンド {nextRound - 1} 終了  <color=#FF8A3D>次は最後のラウンド</color>"
                 : $"ラウンド {nextRound - 1} 終了  次はラウンド {nextRound}/{LineStore.Rounds}";
             var report = LineAnalysis.Report(_s);
+            LayoutShopCards(_s.Offers.Count);
             for (int i = 0; i < _shopCards.Length; i++)
             {
                 var v = _shopCards[i];
@@ -256,17 +278,19 @@ namespace WakuseiKojocho.UnitySide
             v.Group.text = o.Rarity > 0
                 ? $"設備 <color=#FFD36B>{LineUnit.Diamonds(o.Rarity)} {LineUnit.RarityName(o.Rarity)}</color>"
                 : "設備";
-            v.Name.text = $"{machine} Lv{o.Tier} を1台";
-            int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s);
+            int tier = LineStore.TierOnBuy(_s, o); // 生まれつき Lv3 (着陸プロトコル) なら Lv3 で置く
+            v.Name.text = $"{machine} Lv{tier} を1台";
+            int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s, stage);
             v.Tag.text = st == LineOfferState.Full
                 ? $"<color=#FF8F84>{stage} {units}/{cap}台 満杯</color>"
                 : $"{stage} {units}/{cap}台";
             v.Sub.text = st == LineOfferState.Full ? "マージで空けると買える"
                 : o.Rarity > 0 ? $"<color=#FFD36B>速さ ×{LineUnit.RareMultiplier(o.Rarity):0.#}</color> (ふつうの{machine}の)"
+                : tier > o.Tier ? $"<color=#46D6C8>生まれつき Lv{tier}</color> (値段は Lv{o.Tier} のまま)"
                 : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
             v.Desc.text = $"{stage}の空き枠に1台置く";
             double now = sr?.CapacityPerMin ?? 0;
-            double after = now + LineScreen.UnitPerMin(_s, o.Stage, o.Unit);
+            double after = now + LineScreen.UnitPerMin(_s, o.Stage, LineUnit.Make(tier, o.Rarity));
             v.Rate.text = $"<color=#9BB6B4><size=85%>{Num(now)}</size> →</color> {Num(after)}<size=50%><color=#9BB6B4> /分</color></size>";
         }
 
@@ -316,7 +340,8 @@ namespace WakuseiKojocho.UnitySide
             double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
             var st = LineStore.StateOf(_s, o);
             bool codexNew = !o.IsSkill && LineCodex.IsNew(_s, stage, o.Rarity);
-            double unitBefore = o.IsSkill ? 0 : LineScreen.UnitPerMin(_s, stage, LineUnit.Make(o.Tier, 0));
+            int placed = LineStore.TierOnBuy(_s, o); // 置く段位 (生まれつき Lv3。着陸プロトコル)
+            double unitBefore = o.IsSkill ? 0 : LineScreen.UnitPerMin(_s, stage, LineUnit.Make(placed, 0));
             var skillBefore = SkillSnapshot();
             if (LineStore.TryBuy(_s, index))
             {
@@ -329,10 +354,10 @@ namespace WakuseiKojocho.UnitySide
                 }
                 else if (o.Rarity > 0)
                 {
-                    Say($"{StageName(stage)}に{LineUnit.RarityName(o.Rarity)}設備 (Lv{o.Tier}) を1台置いた");
-                    ShowRareFx(stage, o.Tier, o.Rarity, unitBefore, codexNew); // レア設備の演出 (LineGame.Codex.cs)
+                    Say($"{StageName(stage)}に{LineUnit.RarityName(o.Rarity)}設備 (Lv{placed}) を1台置いた");
+                    ShowRareFx(stage, placed, o.Rarity, unitBefore, codexNew); // レア設備の演出 (LineGame.Codex.cs)
                 }
-                else Say($"{StageName(stage)}に Lv{o.Tier} の設備を1台置いた");
+                else Say($"{StageName(stage)}に Lv{placed} の設備を1台置いた");
                 if (_shopStampIndex >= 0) _shopCards[_shopStampIndex].Stamp.gameObject.SetActive(false);
                 _shopStampIndex = index;
                 _shopStampUntil = Time.unscaledTime + 1.2f;
@@ -344,12 +369,13 @@ namespace WakuseiKojocho.UnitySide
                 {
                     _pendingBuyFx = stage;
                     _pendingBuyLine = lineBefore;
+                    _pendingBuyTier = placed;
                 }
                 return;
             }
             Sound(Sfx.Fail);
             Say(st == LineOfferState.Full
-                ? $"{StageName(stage)}は満杯 ({LineShop.SlotCap(_s)}台まで)。同じ Lv の2台をマージすると枠が空く"
+                ? $"{StageName(stage)}は満杯 ({LineShop.SlotCap(_s, stage)}台まで)。同じ Lv の2台をマージすると枠が空く"
                 : st == LineOfferState.Sold ? "そのカードはもう買った"
                 : st == LineOfferState.Locked ? "そのスキルは今は買えない"
                 : $"お金が足りない (あと {Num(o.Price - _s.Credits)} Cr)");
@@ -378,11 +404,12 @@ namespace WakuseiKojocho.UnitySide
             Save();
             Refresh();
             // 閉じたあとで、最後に買った設備の演出を出す (ショップの裏では見えないので)
-            if (_pendingBuyFx != null) { PlayBuyFx(_pendingBuyFx, _pendingBuyLine); _pendingBuyFx = null; }
+            if (_pendingBuyFx != null) { PlayBuyFx(_pendingBuyFx, _pendingBuyLine, _pendingBuyTier); _pendingBuyFx = null; }
         }
 
         private string _pendingBuyFx;
         private double _pendingBuyLine;
+        private int _pendingBuyTier = 1;
 
         /// <summary>工程の空き枠・律速のカードから: 設備はショップでだけ買える (Issue #89)。</summary>
         private void OnBuy(string id)

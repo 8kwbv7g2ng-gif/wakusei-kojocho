@@ -176,7 +176,9 @@ namespace WakuseiKojocho.Core.Line
             if (def == null) return 0;
             return def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s))
                    * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s)
-                   * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage) * 60 * def.OutputCount;
+                   * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage)
+                   * LineProtocols.SpeedMultiplier(s) * LineProtocols.StageMultiplier(s, stage) * LineProtocols.MomentaryMultiplier(s) // 着陸プロトコル (Issue #132)
+                   * LineRank.FullLineMultiplier(s) * LineSim.BottleneckFactor(s, stage) * 60 * def.OutputCount; // フルライン (Issue #129)
         }
 
         /// <summary>

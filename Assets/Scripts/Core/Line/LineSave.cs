@@ -104,6 +104,17 @@ namespace WakuseiKojocho.Core.Line
         public double faultNextAt = -1;
         public int faultCount;
         public List<string> ufoSold = new List<string>();
+        // 速さの段位とフルライン (Issue #129)
+        public double rankBase;
+        public int rankBest;
+        public double fullCalm;
+        public double fullLeft;
+        public int fullCount;
+        // 着陸プロトコル (Issue #132): 持っているもの (手に入れた順に id と段)・選んでいるカード・ランの種・段位の追い風の残り
+        public List<LineTreeEntry> protocols = new List<LineTreeEntry>();
+        public List<string> protocolOffer = new List<string>();
+        public int runSeed;
+        public double tailwindLeft;
     }
 
     public static class LineSave
@@ -158,6 +169,16 @@ namespace WakuseiKojocho.Core.Line
             d.faultLeft = s.FaultLeft;
             d.faultNextAt = s.FaultNextAt;
             d.faultCount = s.FaultCount;
+            d.rankBase = s.RankBase;
+            d.rankBest = s.RankBest;
+            d.fullCalm = s.FullCalm;
+            d.fullLeft = s.FullLeft;
+            d.fullCount = s.FullCount;
+            foreach (var id in s.ProtocolOrder)
+                if (s.Protocols.TryGetValue(id, out var lv) && lv > 0) d.protocols.Add(new LineTreeEntry { id = id, level = lv });
+            d.protocolOffer.AddRange(s.ProtocolOffer);
+            d.runSeed = s.RunSeed;
+            d.tailwindLeft = s.TailwindLeft;
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             if (s.Landing != null)
@@ -228,6 +249,28 @@ namespace WakuseiKojocho.Core.Line
                 s.FaultLeft = fault ? Math.Min(LineEvents.FaultNaturalSeconds, Math.Max(1, Finite(d.faultLeft))) : 0;
                 s.FaultNextAt = double.IsNaN(d.faultNextAt) || double.IsInfinity(d.faultNextAt) ? -1 : Math.Min(LineOxygen.Full, d.faultNextAt);
                 s.FaultCount = Math.Max(0, d.faultCount);
+                s.RankBase = Finite(d.rankBase);
+                s.RankBest = Math.Max(0, Math.Min(LineRank.Ranks.Count - 1, d.rankBest));
+                s.FullCalm = Math.Min(LineRank.CalmSeconds, Finite(d.fullCalm));
+                s.FullLeft = Math.Min(LineRank.BonusSeconds, Finite(d.fullLeft));
+                s.FullCount = Math.Max(0, d.fullCount);
+                if (d.protocols != null)
+                    foreach (var e in d.protocols)
+                    {
+                        var p = e == null ? null : LineProtocols.Find(e.id);
+                        if (p == null || e.level <= 0 || s.Protocols.ContainsKey(p.Id)) continue;
+                        s.Protocols[p.Id] = Math.Min(p.MaxLevel, e.level);
+                        s.ProtocolOrder.Add(p.Id);
+                    }
+                if (d.protocolOffer != null)
+                    foreach (var id in d.protocolOffer)
+                    {
+                        var p = LineProtocols.Find(id);
+                        if (p != null && LineProtocols.CanOffer(s, p) && !s.ProtocolOffer.Contains(id) && s.ProtocolOffer.Count < LineProtocols.Choices)
+                            s.ProtocolOffer.Add(id);
+                    }
+                s.RunSeed = d.runSeed;
+                s.TailwindLeft = Math.Min(60, Finite(d.tailwindLeft));
             }
             else
             {
@@ -248,7 +291,7 @@ namespace WakuseiKojocho.Core.Line
             if (d.offers != null)
                 foreach (var e in d.offers)
                 {
-                    if (e == null || s.Offers.Count >= LineStore.Cards) continue;
+                    if (e == null || s.Offers.Count >= LineStore.MaxCards) continue;
                     if (e.kind == (int)LineOfferKind.Skill)
                     {
                         if (LineTree.Find(s.Layout, e.node) == null) continue;

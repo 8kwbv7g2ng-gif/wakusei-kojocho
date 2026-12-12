@@ -57,6 +57,14 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>1回のショップのカードの枚数 (設備4枚 + スキル2枚。スキルが出せなければ設備で埋める)。</summary>
         public const int Cards = 6;
         public const int SkillCards = 2;
+        /// <summary>カードの枚数の上限・下限 (着陸プロトコルの品ぞろえの特権・黒字の賭けで増減する)。</summary>
+        public const int MaxCards = 9, MinCards = 3;
+
+        /// <summary>このショップで並べるカードの枚数 (6 + 着陸プロトコルの増減)。</summary>
+        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s)));
+
+        /// <summary>この設備のカードを買ったときの段位 (生まれつき Lv3 (プロトコル) で Lv3 から)。</summary>
+        public static int TierOnBuy(LineState s, LineOffer o) => o == null ? 1 : Math.Max(o.Tier, LineProtocols.MinShopTier(s));
         /// <summary>設備の段位ごとの出やすさ (段位, 割合)。合計 1。</summary>
         public static readonly (int Tier, double Weight)[] TierWeights = { (1, 0.78), (2, 0.18), (3, 0.04) };
         /// <summary>設備のカードがレア設備になる割合 (レア度, 割合)。残りはふつう。仮の値。</summary>
@@ -99,7 +107,7 @@ namespace WakuseiKojocho.Core.Line
             s.ShopVisits = Math.Max(s.ShopVisits + 1, ShopsDue(s)); // 区切りをいくつか飛ばしても1回だけ開く
             s.Rerolls = 0;
             s.Offers.Clear();
-            Deal(s, Cards);
+            Deal(s, CardCount(s));
         }
 
         /// <summary>閉じる。残りのカードは消え、次はラウンドの区切りで開く。</summary>
@@ -110,7 +118,13 @@ namespace WakuseiKojocho.Core.Line
             s.Rerolls = 0;
         }
 
-        public static double RerollCost(LineState s) => Math.Round(RerollBase * Math.Pow(2, s == null ? 0 : s.Rerolls));
+        /// <summary>入れ替えの値段 (1回ごとに倍。品ぞろえの特権 (プロトコル) の回数までは無料。無料の分は倍にしない)。</summary>
+        public static double RerollCost(LineState s)
+        {
+            if (s == null) return RerollBase;
+            int free = LineProtocols.FreeRerolls(s);
+            return s.Rerolls < free ? 0 : Math.Round(RerollBase * Math.Pow(2, s.Rerolls - free));
+        }
 
         public static bool CanReroll(LineState s) => IsOpen(s) && s.Credits >= RerollCost(s) - 1e-9 && s.Offers.Exists(o => !o.Sold);
 
@@ -126,7 +140,7 @@ namespace WakuseiKojocho.Core.Line
             // 入れ替えで、スキルは今買えるものから引き直す (買ったスキルのカードは残る)
             s.Offers.Clear();
             s.Offers.AddRange(kept);
-            Deal(s, Cards - keep);
+            Deal(s, CardCount(s) - keep);
             return true;
         }
 
@@ -138,7 +152,7 @@ namespace WakuseiKojocho.Core.Line
                 var n = LineTree.Find(s.Layout, o.Node);
                 if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
             }
-            else if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s)) return LineOfferState.Full;
+            else if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s, o.Stage)) return LineOfferState.Full;
             return s.Credits >= o.Price - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
         }
 
@@ -152,10 +166,11 @@ namespace WakuseiKojocho.Core.Line
             if (o.IsSkill) s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1;
             else
             {
-                s.Units[o.Stage].Add(o.Unit);
+                int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま
+                s.Units[o.Stage].Add(LineUnit.Make(tier, o.Rarity));
                 LineUnit.SortDesc(s.Units[o.Stage]);
                 s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
-                s.BestTier = Math.Max(s.BestTier, o.Tier);
+                s.BestTier = Math.Max(s.BestTier, tier);
                 LineCodex.Register(s, o.Stage, o.Rarity);
             }
             o.Sold = true;
@@ -189,12 +204,12 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>0..1 の値からレア度を決める (RareWeights の順に区切り、残りは 0 = ふつう)。</summary>
-        public static int RarityFor(double r)
+        public static int RarityFor(double r, double rareMultiplier = 1.0)
         {
             foreach (var (rarity, w) in RareWeights)
             {
-                if (r < w) return rarity;
-                r -= w;
+                if (r < w * rareMultiplier) return rarity;
+                r -= w * rareMultiplier;
             }
             return 0;
         }
@@ -248,7 +263,7 @@ namespace WakuseiKojocho.Core.Line
                 string stage = free[rng.Next(free.Count)];
                 used.Add(stage);
                 int tier = TierFor(rng.NextDouble());
-                int rarity = RarityFor(rng.NextDouble());
+                int rarity = RarityFor(rng.NextDouble(), LineProtocols.RareMultiplier(s)); // レアの導き (プロトコル)
                 s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
             s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる

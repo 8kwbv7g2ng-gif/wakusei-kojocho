@@ -228,9 +228,9 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= 購入 =================
 
-        private void PlayBuyFx(string stage, double linePerMinBefore)
+        private void PlayBuyFx(string stage, double linePerMinBefore, int tier = 1)
         {
-            var tile = NewestTile(stage, 1, true);
+            var tile = NewestTile(stage, tier, true);
             if (tile == null) return;
             if (_blocks.TryGetValue(stage, out var v) && v.Scroll.vertical) ScrollTo(v, v.Tiles.IndexOf(tile));
             if (!TileRect(tile.Rect, out var c, out var size)) return;
@@ -260,7 +260,7 @@ namespace WakuseiKojocho.UnitySide
                     }, 0.26f);
                 }
             }
-            double unit = LineScreen.UnitPerMin(_s, stage, 1);
+            double unit = LineScreen.UnitPerMin(_s, stage, tier);
             if (unit > 0.05) FloatText($"+{Num(unit)}/分", c + new Vector2(0, size.y * 0.1f), 30, S.Teal, 1.3f, 70, 0.3f);
             double after = LineAnalysis.Report(_s).LineProductsPerMin;
             if (after > linePerMinBefore + 1e-6)

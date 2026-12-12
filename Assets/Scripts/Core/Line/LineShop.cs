@@ -6,12 +6,16 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>設備の購入とマージ (同じ工程・同じ段位の2台 → 1段上の1台。レア設備はふつうともマージでき、レア度の高いほうが残る。LineUnit)。</summary>
     public static class LineShop
     {
-        /// <summary>1工程に置ける台数の上限: 惑星0で3台、惑星が1つ進むごとに +1 (ツリー「増設」でさらに +1)。</summary>
-        public static int SlotCap(LineState s) => LineDefs.BaseSlotCap + Math.Max(0, s.Planet) + LineTree.SlotBonus(s);
+        /// <summary>
+        /// 1工程に置ける台数の上限: 惑星0で3台、惑星が1つ進むごとに +1 (ツリー「増設」でさらに +1)。
+        /// 着陸プロトコルの増設許可で +、一点集中で採掘のほかの工程 −1 (stage を渡したとき。最低1台)。
+        /// </summary>
+        public static int SlotCap(LineState s, string stage = null)
+            => Math.Max(1, LineDefs.BaseSlotCap + Math.Max(0, s.Planet) + LineTree.SlotBonus(s) + LineProtocols.SlotBonus(s, stage));
 
         public static int Count(LineState s, string stage) => s.Units.TryGetValue(stage ?? "", out var u) ? u.Count : 0;
 
-        public static bool HasFreeSlot(LineState s, string stage) => Count(s, stage) < SlotCap(s);
+        public static bool HasFreeSlot(LineState s, string stage) => Count(s, stage) < SlotCap(s, stage);
 
         /// <summary>この工程の次の1台の値段 (Cr、1の位で丸め)。</summary>
         public static double Price(LineState s, string stage)
@@ -79,11 +83,20 @@ namespace WakuseiKojocho.Core.Line
                 if (lo < 0 || LineUnit.Rarity(u) < LineUnit.Rarity(lo)) lo = u;
             }
             units.Remove(lo);
-            units.Add(LineUnit.Make(tier + 1, LineUnit.Rarity(hi)));
+            int up = tier + 1;
+            // 大当たりマージ (着陸プロトコル): 決まった確率で2段上がる
+            double lucky = LineProtocols.LuckyMergeChance(s);
+            if (lucky > 0 && new Random(LuckySeed(s)).NextDouble() < lucky) up = tier + 2;
+            units.Add(LineUnit.Make(up, LineUnit.Rarity(hi)));
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
             s.Merges++;
-            s.BestTier = Math.Max(s.BestTier, tier + 1);
-            return tier + 1;
+            s.BestTier = Math.Max(s.BestTier, up);
+            return up;
+        }
+
+        private static int LuckySeed(LineState s)
+        {
+            unchecked { return ((15485863 * 31 + s.RunSeed) * 31 + s.Planet) * 31 + s.Merges; }
         }
 
         /// <summary>この工程の段位の並び (高い順。レア度は除く)。</summary>

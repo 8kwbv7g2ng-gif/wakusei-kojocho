@@ -83,6 +83,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var list = new List<WeatherSpan>();
             if (s == null) return list;
+            if (LineProtocols.NoBadEvents(s)) { list.Add(new WeatherSpan(LineOxygen.Full, 0, LineWeather.Clear)); return list; } // 幸運の星図 (Issue #132)
             var rng = new Random(Seed(s, 104729, 0));
             double t = LineOxygen.Full;
             double first = Calm(s) ? TutorialCalm : ClearMin + rng.NextDouble() * (ClearMax - ClearMin);
@@ -173,7 +174,8 @@ namespace WakuseiKojocho.Core.Line
             s.FaultKind = LineFaultKind.None;
             s.FaultLeft = 0;
             var rng = new Random(Seed(s, 7907, s.FaultCount));
-            s.FaultNextAt = Math.Round(s.OxygenLeft - (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)));
+            double gap = (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)) / LineProtocols.FaultRate(s); // ガラスの大砲で間が 1/3 (Issue #132)
+            s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : Math.Round(s.OxygenLeft - gap);
         }
 
         /// <summary>確かめ用: 今すぐ障害を起こす。</summary>
@@ -199,7 +201,7 @@ namespace WakuseiKojocho.Core.Line
             s.FaultCount = 0;
             var rng = new Random(Seed(s, 7907, -1));
             double first = Calm(s) ? TutorialCalm + 60 : 120 + rng.NextDouble() * 80;
-            s.FaultNextAt = Math.Round(LineOxygen.Full - first);
+            s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : Math.Round(LineOxygen.Full - first); // 幸運の星図なら起きない (Issue #132)
         }
 
         /// <summary>
@@ -221,7 +223,8 @@ namespace WakuseiKojocho.Core.Line
                 s.FaultLeft -= dt;
                 if (s.FaultLeft <= 0) { EndFaultNow(s); r |= LineEventFlags.FaultRecovered; }
             }
-            else if (s.FaultNextAt > 0 && s.OxygenLeft <= s.FaultNextAt && s.OxygenLeft > FaultLatestLeft && !s.ShipComplete)
+            else if (s.FaultNextAt > 0 && s.OxygenLeft <= s.FaultNextAt && s.OxygenLeft > FaultLatestLeft && !s.ShipComplete
+                     && !LineProtocols.NoBadEvents(s))
             {
                 var rng = new Random(Seed(s, 7919 * 3, s.FaultCount));
                 var stages = new List<string>();

@@ -85,6 +85,11 @@ namespace WakuseiKojocho.Core.Line
             n.Codex.UnionWith(s.Codex);
             n.Credits += LineFrontier.StartCredits(n) - LineDefs.StartCredits; // 開拓ツリー「着陸資金」の分を足す
             n.Landing = LineCarry.From(n); // 着いたときの形 (酸素切れのやり直しで戻す)
+            // 着陸プロトコル (Issue #132): 持っているものを引き継ぎ、次の惑星で3枚から1つ選ぶ
+            foreach (var kv in s.Protocols) n.Protocols[kv.Key] = kv.Value;
+            n.ProtocolOrder.AddRange(s.ProtocolOrder);
+            n.RunSeed = s.RunSeed;
+            LineProtocols.Deal(n);
             return n;
         }
 

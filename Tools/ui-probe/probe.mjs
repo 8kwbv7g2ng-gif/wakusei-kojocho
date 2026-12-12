@@ -774,6 +774,18 @@ async function core2Check(page, view, out) {
   r.bottleneck = (await probeState(page)).bottleneck;
   // 留守の進みは無くした (Issue #91)
   await cmd(page, 'closecomplete', 4);
+  // 速さの段位・フルライン (Issue #129) と、持っているプロトコルの札・カード 9 枚のショップ (Issue #132)
+  await cmd(page, 'protocol:add:P01;protocol:add:P01;protocol:add:P09;protocol:add:P26;protocol:add:P17;protocol:add:P18;protocol:add:P18;protocol:add:P18', 3);
+  await cmd(page, 'full:on', 6);
+  await shot(page, view, 'core2-fullline');
+  out.layout['core2-fullline'] = measureLayout(await full(page), rect);
+  await cmd(page, 'rank:set:3', 8);
+  await shot(page, view, 'core2-rank-up');
+  r.rank = { rank: (await probeState(page)).rank, full: (await probeState(page)).full, protocols: (await probeState(page)).protocols };
+  await cmd(page, 'full:off;rich;shop:open', 4);
+  await shot(page, view, 'core2-shop-9');
+  out.layout['core2-shop-9'] = measureLayout(await full(page), rect);
+  await cmd(page, 'shop:close', 3);
   // 設定 (#60): 歯車のボタンで開き、サウンド・試聴・システム・確認・画面の各ページ。最後に「タイトルへ戻る」
   await press('', 'OpenSettings', (a, b) => !!b.settings);
   await cmd(page, 'settings:cat:sound', 4);
@@ -978,6 +990,7 @@ async function core2EscapeCheck(browser, view, out) {
   try {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     res.entered = await enter('core2:new:1');
+    await send('protocol:pick:0'); // 着陸プロトコル (Issue #132)
     await send('tut:skip;shop:in:1800');
     res.beforeEscape = await st(); // 開拓ツリーは鍵付き (Issue #77)
     await frames(page, 5);
@@ -1007,6 +1020,17 @@ async function core2EscapeCheck(browser, view, out) {
     res.landed = await until(() => window.__wkProbe && window.__wkProbe.core2 && window.__wkProbe.planet === 1 && window.__wkProbe.escape === '', null, 30000);
     await frames(page, 10);
     res.afterLand = await st();
+    // 次の惑星でも着陸プロトコルを選ぶ (1 つ持っている。Issue #132)
+    res.protoAtLand = await page.evaluate(() => window.__wkProbe && window.__wkProbe.protocols);
+    await shot(page, view, 'core2-protocol-pick2');
+    await send('protocol:pick:0');
+    await frames(page, 6);
+    await shot(page, view, 'core2-protocol-got');
+    await send('protocol:list');
+    await frames(page, 4);
+    await shot(page, view, 'core2-protocol-list');
+    res.protoAfterPick = await page.evaluate(() => window.__wkProbe && window.__wkProbe.protocols);
+    await send('protocol:close');
     await send('shop:in:1800');
     await shot(page, view, 'core2-escape-planet1');
     // 開拓ツリー (Issue #77): 開く → 着陸資金を買う → 閉じる。開き直しても段が残ること
@@ -1087,6 +1111,12 @@ async function core2TutorialCheck(browser, view, out) {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     res.entered = await enter('core2:new:1');
     await frames(page, 10);
+    // はじめから: まず着陸プロトコルを選ぶ (Issue #132)。案内は選んでから
+    res.pickOpen = await page.evaluate(() => window.__wkProbe && window.__wkProbe.protocols ? window.__wkProbe.protocols.picking : null);
+    res.tutBeforePick = await tut();
+    await shot(page, view, 'core2-protocol-pick');
+    await send('protocol:pick:0');
+    await frames(page, 10);
     const note = async (label) => { res.steps.push({ label, ...(await tut()) }); await shot(page, view, 'core2-tut-' + label); };
     await note('1-buy');
     // 設備はショップで買う (Issue #89): 最初のショップの1枚目は案内の工程の Lv1
@@ -1132,6 +1162,8 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 3);
     await shot(page, view, 'core2-title-restart');
     res.newSlot2 = await enter('core2:restart');
+    await frames(page, 5);
+    await send('protocol:pick:0');
     await frames(page, 10);
     res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, ring: window.__wkProbe.tutRing } : null);
     await shot(page, view, 'core2-tut-slot2');
