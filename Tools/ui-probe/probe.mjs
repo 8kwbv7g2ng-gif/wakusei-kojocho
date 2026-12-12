@@ -780,8 +780,9 @@ async function core2RealStart(browser, view, out, quiet = false) {
         o.hasSave = await hasSave();
         if (!quiet) await shot(page, view, 'core2-title-' + (i + 1));
         o.titleTree = await page.evaluate(() => window.__wkProbe && window.__wkProbe.titleTree).catch(() => null);
-        if (!quiet && i === 1) {
+        if (!quiet && i === 1 && view.dpr < 3) {
           // 開拓ツリーのボタン (Issue #122): 解放したとき (NEW・知らせ) と、ふだん。見た目だけ切り替えて写す
+          // (重い 19.5:9 @3 では写さない。12 分の打ち切りに当たるので。ほかの画面で写す)
           await send('title:tree:3');
           await frames(page, 3);
           await shot(page, view, 'core2-title-tree-new');
