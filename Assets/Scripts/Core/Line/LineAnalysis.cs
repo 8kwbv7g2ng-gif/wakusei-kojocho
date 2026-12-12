@@ -102,7 +102,7 @@ namespace WakuseiKojocho.Core.Line
                     Starved = st.Starved, Blocked = st.Blocked,
                     IsBottleneck = def.Id == r.Bottleneck,
                     GainIfFixed = def.Id == r.Bottleneck ? GainIfFixed(s, def.Id) : 1.0,
-                    Units = LineShop.Count(s, def.Id), SlotCap = LineShop.SlotCap(s),
+                    Units = LineShop.Count(s, def.Id), SlotCap = LineShop.SlotCap(s, def.Id),
                     Tiers = LineShop.Tiers(s, def.Id),
                     UnitValues = LineShop.UnitsOf(s, def.Id),
                     Price = LineShop.Price(s, def.Id), CanBuy = LineShop.CanBuy(s, def.Id),

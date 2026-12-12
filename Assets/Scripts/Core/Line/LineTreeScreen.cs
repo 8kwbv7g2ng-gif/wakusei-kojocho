@@ -84,11 +84,12 @@ namespace WakuseiKojocho.Core.Line
             var after = s.Clone();
             if (!maxed) after.Tree[n.Id] = lv + 1;
             string A(string v) => maxed ? "" : v;
+            string Cap(double v) => v >= LineTree.NoBufferCap ? "上限なし" : LineNumbers.Format(v);
             var rows = new List<LineTreeEffectRow>();
             switch (n.Id)
             {
                 case LineTree.BufferNode:
-                    rows.Add(new LineTreeEffectRow { Label = "置き場の上限", Now = $"{LineNumbers.Format(LineTree.BufferCap(s))}", After = A($"{LineNumbers.Format(LineTree.BufferCap(after))}"), Unit = "個" });
+                    rows.Add(new LineTreeEffectRow { Label = "置き場の上限", Now = Cap(LineTree.BufferCap(s)), After = A(Cap(LineTree.BufferCap(after))), Unit = LineProtocols.UnlimitedBuffer(s) ? "" : "個" });
                     break;
                 case LineTree.SaleNode:
                     rows.Add(new LineTreeEffectRow { Label = "売値", Now = Pct(LineTree.SaleMultiplier(s) - 1), After = A(Pct(LineTree.SaleMultiplier(after) - 1)) });

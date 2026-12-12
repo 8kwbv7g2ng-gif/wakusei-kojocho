@@ -108,6 +108,7 @@ namespace WakuseiKojocho.UnitySide
             public bool Compact;
             public GameObject FaultTag; // 障害の札 (LineGame.Events.cs)
             public TextMeshProUGUI FaultText;
+            public TextMeshProUGUI Calm; // 「待ちなし」(フルライン。LineGame.Rank.cs)
         }
 
         private sealed class BeltView
@@ -170,6 +171,7 @@ namespace WakuseiKojocho.UnitySide
             BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)
             BuildUfoLayers(); // 交易UFO (Issue #81。LineGame.Ufo.cs)
+            BuildProtocolLayers(); // 着陸プロトコルを選ぶ・一覧 (Issue #132。LineGame.Protocol.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -200,15 +202,12 @@ namespace WakuseiKojocho.UnitySide
             var ring = S.Image(planet.transform, "Ring", S.Glow(), new Color(1, 1, 1, 0.25f));
             S.Stretch(ring.rectTransform, -10, -10, -10, -10);
 
-            var brand = L(t, "Brand", GameBrand.Name, 24, S.Sub);
-            S.Place(brand.rectTransform, 86, 20, 170, 32);
-            S.Fit(brand, 16);
-            var div = S.Image(t, "Divider", null, S.Line);
-            S.Place(div.rectTransform, 264, 20, 2, 32);
-            var name = L(t, "PlanetName", PlanetSetup.PlanetNames[Math.Max(0, _s.Planet) % PlanetSetup.PlanetNames.Length], 36, S.Text);
-            S.Place(name.rectTransform, 282, 12, 228, 48); // 右は天気の札 (LineGame.Events.cs)
-            S.Fit(name, 22);
+            // ゲームの名前と区切りは、速さの段位の札 (Issue #129) を置くために外した
+            var name = L(t, "PlanetName", PlanetSetup.PlanetNames[Math.Max(0, _s.Planet) % PlanetSetup.PlanetNames.Length], 34, S.Text);
+            S.Place(name.rectTransform, 86, 12, 190, 48); // 右は天気の札 (LineGame.Events.cs)
+            S.Fit(name, 20);
             BuildWeatherChip(t); // 天気の札 (Issue #82。LineGame.Events.cs)
+            BuildRankChip(t); // 速さの段位 (Issue #129。LineGame.Rank.cs)
 
             // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキル (見るだけ。買うのはスキルショップ: Issue #84)・図鑑 (Issue #88)・
             // 設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
@@ -567,6 +566,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
             if (!v.Compact) S.Fit(v.Pill, 11); // 小さい札は縮めない (縮めると「ー」が欠けた)
             BuildFaultTag(v, pillH); // 障害の札 (Issue #83。LineGame.Events.cs)
+            BuildCalmTag(v, pillH); // 「待ちなし」(Issue #129。LineGame.Rank.cs)
             _blocks[def.Id] = v;
         }
 
@@ -865,26 +865,9 @@ namespace WakuseiKojocho.UnitySide
             _hintText.textWrappingMode = TextWrappingModes.Normal;
             S.Fit(_hintText, 15);
 
-            // 凡例: レベルの色
-            var legend = S.Rect(rt, "Legend");
-            legend.anchorMin = legend.anchorMax = legend.pivot = new Vector2(1, 0.5f);
-            legend.anchoredPosition = new Vector2(-16, 0);
-            legend.sizeDelta = new Vector2(540, 40);
-            var ll = L(legend, "Label", "レベルの色", 18, S.Dim, TextAlignmentOptions.Right);
-            S.Place(ll.rectTransform, 0, 6, 96, 28);
-            string[] names = { "鉄", "青", "紫", "桃", "虹" };
-            for (int i = 0; i < 5; i++)
-            {
-                var look = S.Level(i + 1);
-                float x = 108 + i * 86;
-                var badge = S.Image(legend, "Lv" + (i + 1), S.Cut(4), look.Frame);
-                S.Place(badge.rectTransform, x, 7, 46, 26);
-                var bt = L(badge.transform, "T", "Lv" + (i + 1), 17, look.BadgeText, TextAlignmentOptions.Center);
-                S.Stretch(bt.rectTransform);
-                if (look.Rainbow) badge.gameObject.AddComponent<RainbowTint>();
-                var nt = L(legend, "N", names[i], 18, S.Sub);
-                S.Place(nt.rectTransform, x + 50, 6, 32, 28);
-            }
+            // 右: フルラインの札 (Issue #129) と、持っているプロトコル (Issue #132)。レベルの色の凡例はここから外した
+            BuildFullChip(rt); // LineGame.Rank.cs
+            BuildProtocolStrip(rt); // LineGame.Protocol.cs
         }
 
         private void BuildMergePanel()
@@ -1085,7 +1068,8 @@ namespace WakuseiKojocho.UnitySide
             {
                 var v = _blocks[sr.Id];
                 string sig = string.Join(",", sr.UnitValues) + "|" + sr.SlotCap + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id)
-                             + "|" + LineEvents.WeatherMultiplier(_s, sr.Id) + "|" + LineEvents.FaultMultiplier(_s, sr.Id);
+                             + "|" + LineEvents.WeatherMultiplier(_s, sr.Id) + "|" + LineEvents.FaultMultiplier(_s, sr.Id)
+                             + "|" + LineScreen.UnitPerMin(_s, sr.Id, 1).ToString("G4"); // フルライン・プロトコルの倍率 (Issue #129 / #132)
                 if (sig != v.Signature)
                 {
                     v.Signature = sig;

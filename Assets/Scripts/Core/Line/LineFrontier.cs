@@ -282,7 +282,12 @@ namespace WakuseiKojocho.Core.Line
         /// 開拓ツリーで買った分は、遊んでいる途中の惑星にもすぐ効く。
         /// </summary>
         public static double ShipNeed(LineState s)
-            => s == null ? 0 : ShipNeedAt(s.Layout.ShipRequirement, s.Planet, Level(s, Hull));
+        {
+            if (s == null) return 0;
+            double need = ShipNeedAt(s.Layout.ShipRequirement, s.Planet, Level(s, Hull));
+            double m = LineProtocols.ShipNeedMultiplier(s); // 軽量船体 (Issue #132)
+            return m >= 1.0 ? need : Math.Max(1, Math.Round(need * m));
+        }
 
         public static double ShipNeedAt(double layoutNeed, int planet, int hullLevel)
             => Math.Max(1, Math.Round(layoutNeed * LapMultiplier(planet) * HullMultiplierAt(hullLevel)));

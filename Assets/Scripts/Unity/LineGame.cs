@@ -101,7 +101,9 @@ namespace WakuseiKojocho.UnitySide
             BuildChainScreen();
             Refresh();
             if (!_demo) Save();
-            StartTutorial(); // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)
+            // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)。着陸プロトコルを選んでいる間は、選んだあとに
+            if (ProtocolOpen) _tutorialAfterPick = true;
+            else StartTutorial();
         }
 
         private static long NowUnix() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -159,7 +161,9 @@ namespace WakuseiKojocho.UnitySide
             {
                 Debug.LogWarning("新核のセーブを読めなかった。最初から始める: " + e.Message);
             }
-            return LineState.NewGame();
+            var n = LineState.NewGame();
+            LineProtocols.StartRun(n, UnityEngine.Random.Range(1, int.MaxValue)); // 惑星0 の着陸プロトコル (Issue #132)
+            return n;
         }
 
         private static LineState ParseSave(string json)
@@ -213,14 +217,16 @@ namespace WakuseiKojocho.UnitySide
             UpdateEscapeShow(); // 脱出の演出 (工場を止めている間も。LineGame.Escape.cs)
             if (_s == null) return;
             // 裏に回っていた間 (ブラウザが止めたフレーム) は進めない (留守の進みは無し。Issue #91)
-            // 酸素切れ (Issue #80) の間と、ショップ (Issue #84 / #89)・交易UFO (Issue #81) を開いている間は工場を止める
+            // 酸素切れ (Issue #80) の間と、ショップ (Issue #84 / #89)・交易UFO (Issue #81)・着陸プロトコル (Issue #132) を
+            // 開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen)
+            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen)
             {
                 LineSim.Tick(_s, dt);
                 playing = true;
             }
+            UpdateRank(dt, playing); // プロトコルの時間の効き目・速さの段位・フルライン (LineGame.Rank.cs)
             UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
             UpdateUfo(playing); // 交易UFO が来る・去る (LineGame.Ufo.cs)
             UpdateEvents(dt, playing); // 天気・障害・ミニゲーム (LineGame.Events.cs)
@@ -302,6 +308,9 @@ namespace WakuseiKojocho.UnitySide
             RefreshCodexButton(); // 図鑑 n/15 (LineGame.Codex.cs)
             if (UfoTradeOpen) RefreshUfo();
             if (CodexOpen) RefreshCodex();
+            RefreshRank(); // 速さの段位・フルライン (LineGame.Rank.cs)
+            RefreshProtocolPick(); // 着陸プロトコルを選ぶ (LineGame.Protocol.cs)
+            RefreshProtocolStrip();
             if (_s.ShipComplete && !_completeShown)
             {
                 _completeShown = true;
@@ -491,6 +500,11 @@ namespace WakuseiKojocho.UnitySide
                 // 設定 (Issue #60): settings:open / settings:close / settings:cat:sound|system|video / settings:preview:<曲> /
                 // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
                 case "settings": RunSettingsProbe(p); break;
+                // 着陸プロトコル (Issue #132): protocol:deal / pick:i / add:<id> / list / close / clear
+                case "protocol": ProbeProtocol(p); break;
+                // 速さの段位・フルライン (Issue #129): rank:set:<段位の番号> / full:on / full:calm:<秒>
+                case "rank": ProbeRank(p); break;
+                case "full": ProbeFull(p); break;
                 case "tut": // 案内 (Issue #72): tut:next / tut:skip
                     if (p.Length > 1 && p[1] == "next") OnTutorialNext();
                     else if (p.Length > 1 && p[1] == "skip") OnTutorialSkip();
@@ -548,6 +562,7 @@ namespace WakuseiKojocho.UnitySide
             AppendShopJson(sb); // LineGame.Shop.cs
             AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
             AppendEventsJson(sb); // 天気・障害・ミニゲーム (LineGame.Events.cs)
+            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");

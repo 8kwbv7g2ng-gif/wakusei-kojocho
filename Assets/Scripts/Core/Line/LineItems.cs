@@ -82,7 +82,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 case LineBoost:
                 case SaleBoost:
-                    s.Boosts[id] = BoostLeft(s, id) + Find(id).Seconds; // 効いている間に使うと延びる
+                    s.Boosts[id] = BoostLeft(s, id) + Find(id).Seconds * LineProtocols.ItemSecondsMultiplier(s); // 効いている間に使うと延びる。効果の持続 (Issue #132)
                     break;
                 case Oxygen:
                     s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + OxygenSeconds);

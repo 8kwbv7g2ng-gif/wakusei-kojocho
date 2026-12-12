@@ -30,7 +30,7 @@ namespace WakuseiKojocho.UnitySide
         private void BuildWeatherChip(Transform header)
         {
             var chip = S.Image(header, "WeatherChip", S.Cut(10), S.Cell);
-            S.Place(chip.rectTransform, 520, 8, 156, 56);
+            S.Place(chip.rectTransform, 284, 8, 150, 56); // 右は速さの段位の札 (Issue #129)
             _wxChipEdge = S.Image(chip.transform, "WxEdge", S.CutRing(10, 2), S.Line);
             S.Stretch(_wxChipEdge.rectTransform);
             _wxChipEdge.raycastTarget = false;

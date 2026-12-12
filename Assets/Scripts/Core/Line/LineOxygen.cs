@@ -52,7 +52,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool Tick(LineState s, double dt, bool paused)
         {
             if (s == null || paused || dt <= 0 || s.ShipComplete || s.OxygenLeft <= 0) return false;
-            s.OxygenLeft = Math.Max(0, s.OxygenLeft - dt);
+            s.OxygenLeft = Math.Max(0, s.OxygenLeft - dt * LineProtocols.OxygenDrain(s)); // 節約呼吸・背水の陣 (Issue #132)
             return s.OxygenLeft <= 0;
         }
 
@@ -126,6 +126,11 @@ namespace WakuseiKojocho.Core.Line
             LineUfo.Plan(n); // やり直し回数が変わったので、交易UFOが来るかを決め直す
             LineEvents.Plan(n); // 天気と障害の予定も
             if (s.Landing == null) n.Credits = LineFrontier.StartCredits(n); // 惑星0: 開拓ツリー「着陸資金」込みの始めのお金
+            // 着陸プロトコル (Issue #132): 持っているものはそのまま (選び直さない)。高利貸しの Cr は着くたびにもらう
+            foreach (var kv in s.Protocols) n.Protocols[kv.Key] = kv.Value;
+            n.ProtocolOrder.AddRange(s.ProtocolOrder);
+            n.RunSeed = s.RunSeed;
+            LineProtocols.Land(n);
             return n;
         }
     }

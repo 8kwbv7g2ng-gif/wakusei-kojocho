@@ -17,8 +17,20 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineSim
     {
-        /// <summary>工程の最大の速さ (サイクル/秒): 設備の段位の倍率の合計 x 基本 x ツリーの増速。</summary>
-        public static double Capacity(LineState s, string stage)
+        /// <summary>
+        /// 工程の最大の速さ (サイクル/秒): 設備の段位の倍率の合計 x 基本 x ツリーの増速 x プロトコル。
+        /// momentary = false なら、しばらくだけの増減 (効果アイテム・天気・障害・フルライン・始動ブースト・段位の追い風) を入れない
+        /// (速さの段位 LineRank はこちらで比べる)。律速の自動補正 (プロトコル) は、いちばん遅い工程に掛かる。
+        /// </summary>
+        public static double Capacity(LineState s, string stage, bool momentary = true)
+        {
+            double c = BaseCapacity(s, stage, momentary);
+            if (c > 0 && LineProtocols.Has(s, LineProtocols.BottleneckFix) && stage == SlowestBase(s, momentary))
+                c *= LineProtocols.BottleneckMultiplier(s);
+            return c;
+        }
+
+        private static double BaseCapacity(LineState s, string stage, bool momentary)
         {
             var def = s.Layout.Get(stage);
             if (def == null) return 0;
@@ -26,27 +38,49 @@ namespace WakuseiKojocho.Core.Line
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
                 foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult);
-            return def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s)
-                   * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage); // 天気と障害 (Issue #82 / #83)
+            double c = def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage)
+                       * LineProtocols.SpeedMultiplier(s) * LineProtocols.StageMultiplier(s, stage); // 着陸プロトコル (Issue #132)
+            if (!momentary) return c;
+            return c * LineItems.SpeedMultiplier(s)
+                   * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage) // 天気と障害 (Issue #82 / #83)
+                   * LineRank.FullLineMultiplier(s) * LineProtocols.MomentaryMultiplier(s); // フルライン (Issue #129)・始動ブーストなど
+        }
+
+        /// <summary>律速の自動補正 (着陸プロトコル) でその工程に掛かる倍率 (掛からなければ 1)。</summary>
+        public static double BottleneckFactor(LineState s, string stage, bool momentary = true)
+            => LineProtocols.Has(s, LineProtocols.BottleneckFix) && stage == SlowestBase(s, momentary) ? LineProtocols.BottleneckMultiplier(s) : 1.0;
+
+        /// <summary>律速の自動補正より前の速さで、いちばん遅い工程 (並んだら上流)。</summary>
+        private static string SlowestBase(LineState s, bool momentary)
+        {
+            string best = null;
+            double min = double.MaxValue;
+            foreach (var def in s.Layout.Stages)
+            {
+                double v = BaseCapacity(s, def.Id, momentary) / def.CyclesPerProduct;
+                if (v < min - 1e-12) { min = v; best = def.Id; }
+            }
+            return best;
         }
 
         /// <summary>この工程が出荷品何個/秒ぶんの速さか (工程どうしを比べる物差し)。</summary>
-        public static double ProductsPerSecond(LineState s, string stage)
+        public static double ProductsPerSecond(LineState s, string stage, bool momentary = true)
         {
             var def = s.Layout.Get(stage);
-            return def == null ? 0 : Capacity(s, stage) / def.CyclesPerProduct;
+            return def == null ? 0 : Capacity(s, stage, momentary) / def.CyclesPerProduct;
         }
 
         /// <summary>チェーン全体の最大の速さ (出荷品/秒) = 一番遅い工程の速さ。</summary>
-        public static double LineProductsPerSecond(LineState s)
+        public static double LineProductsPerSecond(LineState s, bool momentary = true)
         {
             double min = double.MaxValue;
-            foreach (var def in s.Layout.Stages) min = Math.Min(min, ProductsPerSecond(s, def.Id));
+            foreach (var def in s.Layout.Stages) min = Math.Min(min, ProductsPerSecond(s, def.Id, momentary));
             return min == double.MaxValue ? 0 : min;
         }
 
         /// <summary>出荷品1個の売値 (ツリーの値上げ込み)。</summary>
-        public static double SalePrice(LineState s) => s.Layout.ProductPrice * LineTree.SaleMultiplier(s) * LineItems.SaleMultiplier(s);
+        public static double SalePrice(LineState s) => s.Layout.ProductPrice * LineTree.SaleMultiplier(s) * LineItems.SaleMultiplier(s)
+                                                    * LineProtocols.SaleMultiplier(s);
 
         /// <summary>dt 秒進める。出荷で得たクレジットを返す。</summary>
         public static double Tick(LineState s, double dt)

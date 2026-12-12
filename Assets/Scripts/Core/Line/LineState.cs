@@ -101,6 +101,28 @@ namespace WakuseiKojocho.Core.Line
         public double FaultNextAt = -1;
         public int FaultCount;
 
+        // ---- 速さの段位とフルライン (Issue #129。LineRank。惑星ごと) ----
+        /// <summary>この惑星で工場が動き出したときのラインの速さ (出荷品/秒。0 ならまだ覚えていない)。</summary>
+        public double RankBase;
+        /// <summary>この惑星で届いた一番上の段位 (LineRank.Ranks の番号)。</summary>
+        public int RankBest;
+        /// <summary>全工程が材料待ちなしで続いた秒数・フルラインのごほうびの残り秒数・この惑星でフルラインになった回数。</summary>
+        public double FullCalm;
+        public double FullLeft;
+        public int FullCount;
+
+        // ---- 着陸プロトコル (Issue #132。LineProtocols。ランが終わるまで持っている) ----
+        /// <summary>持っているプロトコル (Id → 段 1〜3)。</summary>
+        public Dictionary<string, int> Protocols = new Dictionary<string, int>();
+        /// <summary>手に入れた順 (表示の並び)。</summary>
+        public List<string> ProtocolOrder = new List<string>();
+        /// <summary>いま選んでいるカード (空なら選んでいない)。</summary>
+        public List<string> ProtocolOffer = new List<string>();
+        /// <summary>このランの引きの種 (はじめからで決める)。</summary>
+        public int RunSeed;
+        /// <summary>段位の追い風の残り秒数 (惑星ごと)。</summary>
+        public double TailwindLeft;
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -162,6 +184,11 @@ namespace WakuseiKojocho.Core.Line
             c.WeatherSeen = WeatherSeen;
             c.FaultStage = FaultStage; c.FaultKind = FaultKind; c.FaultLeft = FaultLeft;
             c.FaultNextAt = FaultNextAt; c.FaultCount = FaultCount;
+            c.RankBase = RankBase; c.RankBest = RankBest; c.FullCalm = FullCalm; c.FullLeft = FullLeft; c.FullCount = FullCount;
+            c.RunSeed = RunSeed; c.TailwindLeft = TailwindLeft;
+            foreach (var kv in Protocols) c.Protocols[kv.Key] = kv.Value;
+            c.ProtocolOrder.AddRange(ProtocolOrder);
+            c.ProtocolOffer.AddRange(ProtocolOffer);
             foreach (var kv in Items) c.Items[kv.Key] = kv.Value;
             foreach (var kv in Boosts) c.Boosts[kv.Key] = kv.Value;
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);
