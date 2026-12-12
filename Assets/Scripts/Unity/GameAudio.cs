@@ -545,6 +545,7 @@ namespace WakuseiKojocho.UnitySide
         private bool _previewPlaying;
         private float _previewStartedAt;
         private bool _mainPausedForPreview;
+        private bool _urgent;              // 酸素ラスト1分: 本編の曲を急ぎ版 (同じ音程でテンポだけ速い) にする
 
         /// <summary>BGM を鳴らす場面。</summary>
         public enum BgmScene { Title, Game, Escape }
@@ -556,7 +557,9 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>今の場面。</summary>
         public BgmScene Scene => _scene;
         /// <summary>本編の AudioSource で今流している曲 (まだ無ければ null)。</summary>
-        public string PlayingBgm => _bgmStarted && _bgmSource != null && _bgmSource.isPlaying ? _mainId : null;
+        public string PlayingBgm => _bgmStarted && _bgmSource != null && _bgmSource.isPlaying ? BgmCatalog.FindKey(_mainId)?.Id : null;
+        /// <summary>本編の曲を急ぎ版 (酸素ラスト1分。同じ音程でテンポだけ速い) で流しているか。</summary>
+        public bool PlayingUrgent => PlayingBgm != null && _mainId.EndsWith(BgmCatalog.UrgentSuffix, StringComparison.Ordinal);
         /// <summary>試聴している曲 (準備中も含む。していなければ null)。</summary>
         public string PreviewBgm => _previewId;
         /// <summary>試聴の波形を作っている途中か。</summary>
@@ -710,7 +713,7 @@ namespace WakuseiKojocho.UnitySide
         {
             BgmScene.Title => BgmCatalog.TitleId,
             BgmScene.Escape => BgmCatalog.EscapeId,
-            _ => SelectedBgm,
+            _ => _urgent ? SelectedBgm + BgmCatalog.UrgentSuffix : SelectedBgm,
         };
 
         /// <summary>場面を変える (タイトル・本編・脱出)。曲が変わるなら頭から流し直す。</summary>
@@ -724,12 +727,25 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// 本編の曲の速さ (再生の速さ。1 = そのまま)。酸素のラスト1分で 1.25 倍にする (Issue #80)。
-        /// 再生の速さを変えるので、音の高さも少し上がる。
+        /// 酸素のラスト1分 (Issue #80・#123): 本編の曲を、同じ音程のままテンポだけ 1.25 倍にした版へ。
+        /// 前は再生の速さを上げていたので音も高くなっていた。急ぎ版は別に作るので、出来るまでは元の曲のまま。
+        /// 入れ替えるときは曲の同じ所から続ける (頭に戻さない)。
         /// </summary>
-        public void SetBgmPitch(float pitch)
+        public void SetBgmUrgent(bool on)
         {
-            if (_bgmSource != null) _bgmSource.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+            Setup();
+            if (_urgent == on) return;
+            _urgent = on;
+            if (_scene != BgmScene.Game) return;
+            Want(SceneTrack(), front: true);
+            SwitchMainIfReady();
+        }
+
+        /// <summary>急ぎ版を先に作っておく (ラスト1分の少し前から。作るのに数秒かかるため)。</summary>
+        public void PrepareBgmUrgent()
+        {
+            Setup();
+            Want(SelectedBgm + BgmCatalog.UrgentSuffix);
         }
 
         /// <summary>脱出の演出の曲 (10) を1回だけ流す。終わったら本編の曲へ戻る。</summary>
@@ -832,7 +848,7 @@ namespace WakuseiKojocho.UnitySide
         private void Want(string id, bool front)
         {
             if (string.IsNullOrEmpty(id) || _songClips.ContainsKey(id)) return;
-            if (_render != null && _render.Track.Id == id) return;
+            if (_render != null && _render.Track.Key == id) return;
             _renderWanted.Remove(id);
             if (front) _renderWanted.Insert(0, id); else _renderWanted.Add(id);
         }
@@ -847,7 +863,7 @@ namespace WakuseiKojocho.UnitySide
                 if (!_bgmStarted && _previewId == null) return;
                 while (_renderWanted.Count > 0 && _songClips.ContainsKey(_renderWanted[0])) _renderWanted.RemoveAt(0);
                 if (_renderWanted.Count == 0) return;
-                var t = BgmCatalog.Find(_renderWanted[0]);
+                var t = BgmCatalog.FindKey(_renderWanted[0]);
                 _renderWanted.RemoveAt(0);
                 if (t == null) return;
                 _render = BgmSynth.Begin(t);
@@ -856,10 +872,10 @@ namespace WakuseiKojocho.UnitySide
             var done = _render;
             _render = null;
             var data = done.Result;
-            var clip = AudioClip.Create("bgm_" + done.Track.Id, data.Length / 2, 2, BgmSynth.Rate, false);
+            var clip = AudioClip.Create("bgm_" + done.Track.Key, data.Length / 2, 2, BgmSynth.Rate, false);
             if (clip == null) return;
             clip.SetData(data, 0);
-            Remember(done.Track.Id, clip);
+            Remember(done.Track.Key, clip);
             TryStartPreview();
             SwitchMainIfReady();
         }
@@ -887,12 +903,21 @@ namespace WakuseiKojocho.UnitySide
             string want = SceneTrack();
             if (want == _mainId && _bgmSource.clip != null) return;
             if (!_songClips.TryGetValue(want, out var clip) || clip == null) { Want(want); return; }
-            var t = BgmCatalog.Find(want);
+            var t = BgmCatalog.FindKey(want);
+            var was = BgmCatalog.FindKey(_mainId);
+            // 同じ曲の急ぎ版⇔元の曲の入れ替えは、曲の同じ所から続ける (フェードもしない)
+            bool sameSong = t != null && was != null && t.Id == was.Id && t.Key != was.Key && _bgmSource.clip != null && _bgmSource.isPlaying;
+            float at = sameSong ? (float)(_bgmSource.time * was.Tempo / t.Tempo) : 0f; // 元の 10 秒目 = 急ぎ版の 8 秒目
             _mainId = want;
             _bgmSource.Stop();
             _bgmSource.clip = clip;
             _bgmSource.loop = t == null || t.Loop;
-            if (_bgmStarted)
+            if (sameSong)
+            {
+                _bgmSource.time = Mathf.Clamp(at, 0f, Mathf.Max(0f, clip.length - 0.05f));
+                _bgmSource.Play();
+            }
+            else if (_bgmStarted)
             {
                 _fade = 0f;
                 _bgmSource.volume = 0f;

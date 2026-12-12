@@ -70,6 +70,43 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void UrgentVersionIsFasterWithTheSamePitch()
+        {
+            foreach (var t in BgmCatalog.Selectable)
+            {
+                var u = BgmCatalog.Urgent(t);
+                Assert.Equal(t.Id + BgmCatalog.UrgentSuffix, u.Key);
+                Assert.Equal(t.Id, t.Key);
+                Assert.Same(BgmCatalog.Find(t.Id), BgmCatalog.Find(BgmCatalog.FindKey(t.Key).Id));
+                Assert.Equal(u.Seconds, BgmCatalog.FindKey(u.Key).Seconds, 6);
+                var r = BgmSynth.Begin(u);
+                while (!r.StepFor(50)) { }
+                Assert.InRange(r.Result.Length / 2 / (double)BgmSynth.Rate - t.Seconds / BgmCatalog.UrgentTempo, -0.001, 0.001);
+            }
+            // 音の高さはそのまま: 曲の頭 (最初の和音が鳴っている所) の波の周期が元の曲と同じ (再生を速めると 1/1.25 になる)
+            foreach (var id in new[] { "01", "03", "09" })
+            {
+                var t = BgmCatalog.Find(id);
+                int a = Period(BgmSynth.RenderAll(t, noise: false)), b = Period(BgmSynth.RenderAll(BgmCatalog.Urgent(t), noise: false));
+                Assert.InRange(b / (double)a, 0.97, 1.03);
+            }
+        }
+
+        /// <summary>頭の 0.02〜0.1 秒の波がいちばんよく重なるずれ (サンプル数) = 波の周期。</summary>
+        private static int Period(float[] wave)
+        {
+            int from = (int)(0.02 * BgmSynth.Rate), len = (int)(0.08 * BgmSynth.Rate);
+            int best = 0; double bestScore = double.MinValue;
+            for (int lag = 40; lag < 1200; lag++)
+            {
+                double sum = 0;
+                for (int i = from; i < from + len; i++) sum += (wave[2 * i] + wave[2 * i + 1]) * (wave[2 * (i + lag)] + wave[2 * (i + lag) + 1]);
+                if (sum > bestScore) { bestScore = sum; best = lag; }
+            }
+            return best;
+        }
+
+        [Fact]
         public void SameSeedSameSongAndPeakIsNormalized()
         {
             var t = BgmCatalog.Find("04");

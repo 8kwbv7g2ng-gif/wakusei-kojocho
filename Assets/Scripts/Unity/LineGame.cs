@@ -554,6 +554,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");
             sb.Append(",\"bgm\":\"").Append(_audio != null ? _audio.SelectedBgm : "").Append('"');
             sb.Append(",\"bgmPlaying\":\"").Append(_audio != null ? _audio.PlayingBgm ?? "" : "").Append('"');
+            sb.Append(",\"bgmUrgent\":").Append(_audio != null && _audio.PlayingUrgent ? "true" : "false");
             sb.Append(",\"bgmPreview\":\"").Append(_audio != null ? _audio.PreviewBgm ?? "" : "").Append('"');
             sb.Append(",\"bgmPreviewSec\":").Append(F(_audio != null ? _audio.PreviewElapsed : 0));
             sb.Append(",\"numbers\":\"").Append(LineNumbers.Current.ToString()).Append('"');
