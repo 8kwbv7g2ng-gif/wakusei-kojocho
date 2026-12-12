@@ -149,7 +149,7 @@ namespace WakuseiKojocho.UnitySide
 
             var target = TutorialTarget(mergeReady);
             bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || (ShopOpen && _tutStep != LineTutorial.Buy) || FrontierOpen
-                           || (_completePanel != null && _completePanel.activeSelf)
+                           || (_completePanel != null && _completePanel.activeSelf) || CodexOpen || UfoTradeOpen
                            || (_treePanel != null && _treePanel.activeSelf && _tutStep != LineTutorial.Tree);
             bool show = target != null && target.gameObject.activeInHierarchy && !overlay;
             _tutRing.gameObject.SetActive(show);

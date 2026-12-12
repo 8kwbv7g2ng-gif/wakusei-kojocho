@@ -20,6 +20,8 @@ namespace WakuseiKojocho.Core.Line
         public List<LineStageEntry> stages = new List<LineStageEntry>();
         public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
+        /// <summary>版8から: 持っていた消費アイテム (id と数)。</summary>
+        public List<LineTreeEntry> items = new List<LineTreeEntry>();
     }
 
     [Serializable]
@@ -37,6 +39,10 @@ namespace WakuseiKojocho.Core.Line
         public int tier;
         public double price;
         public bool sold;
+        /// <summary>版8から: 0 設備 / 1 スキル (Issue #84)、スキルのノード、設備のレア度 (Issue #88)。</summary>
+        public int kind;
+        public string node;
+        public int rarity;
     }
 
     [Serializable]
@@ -82,6 +88,15 @@ namespace WakuseiKojocho.Core.Line
         public List<LineTreeEntry> frontierTree = new List<LineTreeEntry>();
         /// <summary>版7から: 着いたときの工場。</summary>
         public LineLandingData landing = new LineLandingData();
+        /// <summary>版8から (Issue #88): 埋まった図鑑の枠。</summary>
+        public List<string> codex = new List<string>();
+        /// <summary>版8から (Issue #81): 持っている消費アイテム・しばらく効く品の残り秒数・交易UFO。</summary>
+        public List<LineTreeEntry> items = new List<LineTreeEntry>();
+        public List<LineAmountEntry> boosts = new List<LineAmountEntry>();
+        public double ufoAt = -1;
+        public int ufoState;
+        public bool ufoTrading;
+        public List<string> ufoSold = new List<string>();
     }
 
     public static class LineSave
@@ -94,9 +109,11 @@ namespace WakuseiKojocho.Core.Line
         /// 版5 で開拓データを小さな整数にした (前の 1/<see cref="OldFrontierScale"/>)。版4までの開拓データは割って切り上げる。
         /// 版6: ショップ (回数・カード) を足した (Issue #89)。ショップは酸素のラウンドの区切りで開くので、版5の途中のセーブは次の区切りを待たずに1回開く。
         /// 版7: 脱出で工場 (設備・台数・スキルツリー・在庫・クレジット) を持っていくようにした。今の工場に無い工程・物・ノードも保存し、着いたときの工場 (landing) も保存する。版6までのやり直しは、まっさらから。
+        /// 版8: スキルショップ・レア設備・図鑑・消費アイテム・交易UFO (Issue #81 #84 #88)。設備の段位にレア度を足した値 (LineUnit) を tiers に書く
+        /// (ふつうの設備は段位のまま)。ショップのカードに種類・ノード・レア度。版7までのセーブは、交易UFOが来るかをその場で決める。
         /// 留守のノード (自律制御・留守番) は無くした (Issue #91): 残っていたら、その段の値段の合計を開拓データで返す。
         /// </summary>
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
@@ -113,7 +130,21 @@ namespace WakuseiKojocho.Core.Line
                 oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries,
                 shopVisits = s.ShopVisits, rerolls = s.Rerolls
             };
-            foreach (var o in s.Offers) d.offers.Add(new LineOfferEntry { stage = o.Stage, tier = o.Tier, price = o.Price, sold = o.Sold });
+            foreach (var o in s.Offers)
+                d.offers.Add(new LineOfferEntry { kind = (int)o.Kind, stage = o.Stage, tier = o.Tier, rarity = o.Rarity, node = o.Node, price = o.Price, sold = o.Sold });
+            var codex = new List<string>(s.Codex);
+            codex.Sort(StringComparer.Ordinal);
+            d.codex.AddRange(codex);
+            WriteItems(s.Items, d.items);
+            var boosts = new List<string>(s.Boosts.Keys);
+            boosts.Sort(StringComparer.Ordinal);
+            foreach (var k in boosts) d.boosts.Add(new LineAmountEntry { id = k, amount = s.Boosts[k] });
+            d.ufoAt = s.UfoAt;
+            d.ufoState = (int)s.UfoState;
+            d.ufoTrading = s.UfoTrading;
+            var sold = new List<string>(s.UfoSold);
+            sold.Sort(StringComparer.Ordinal);
+            d.ufoSold.AddRange(sold);
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             if (s.Landing != null)
@@ -121,6 +152,7 @@ namespace WakuseiKojocho.Core.Line
                 d.landing.has = true;
                 d.landing.credits = s.Landing.Credits;
                 WriteFactory(s.Landing.Units, s.Landing.Bought, s.Landing.Buffer, s.Landing.Tree, d.landing.stages, d.landing.buffer, d.landing.tree);
+                WriteItems(s.Landing.Items, d.landing.items);
             }
             foreach (var n in LineFrontier.Nodes)
             {
@@ -155,12 +187,31 @@ namespace WakuseiKojocho.Core.Line
             ReadFactory(d.stages, d.buffer, d.tree, s.Units, s.Bought, s.Buffer, s.Tree, true);
             s.EnsureShape();
             foreach (var def in s.Layout.Stages)
-                foreach (int t in s.Units[def.Id]) s.BestTier = Math.Max(s.BestTier, t);
+                foreach (int u in s.Units[def.Id]) s.BestTier = Math.Max(s.BestTier, LineUnit.Tier(u));
             if (d.version >= 7 && d.landing != null && d.landing.has)
             {
                 var c = new LineCarry { Credits = Finite(d.landing.credits) };
                 ReadFactory(d.landing.stages, d.landing.buffer, d.landing.tree, c.Units, c.Bought, c.Buffer, c.Tree, false);
+                ReadItems(d.landing.items, c.Items);
                 s.Landing = c;
+            }
+            if (d.version >= 8)
+            {
+                if (d.codex != null) foreach (var k in d.codex) if (LineCodex.IsKnownKey(k)) s.Codex.Add(k);
+                ReadItems(d.items, s.Items);
+                if (d.boosts != null)
+                    foreach (var e in d.boosts)
+                        if (e != null && LineItems.Find(e.id) != null && Finite(e.amount) > 0)
+                            s.Boosts[e.id] = Math.Min(LineItems.BoostSeconds * 16, Finite(e.amount));
+                s.UfoAt = double.IsNaN(d.ufoAt) || double.IsInfinity(d.ufoAt) ? -1 : Math.Min(LineOxygen.Full, d.ufoAt);
+                s.UfoState = d.ufoState >= 0 && d.ufoState <= 2 ? (LineUfoState)d.ufoState : LineUfoState.Gone;
+                s.UfoTrading = d.ufoTrading && s.UfoState == LineUfoState.Here;
+                if (d.ufoSold != null) foreach (var k in d.ufoSold) if (LineItems.Find(k) != null) s.UfoSold.Add(k);
+            }
+            else
+            {
+                LineUfo.Plan(s);
+                if (s.UfoAt > 0 && s.OxygenLeft < s.UfoAt) s.UfoState = LineUfoState.Gone; // もう過ぎた時刻なら、この惑星には来ない
             }
             if (d.frontierTree != null)
                 foreach (var e in d.frontierTree)
@@ -173,8 +224,19 @@ namespace WakuseiKojocho.Core.Line
             if (d.offers != null)
                 foreach (var e in d.offers)
                 {
-                    if (e == null || !s.Layout.HasStage(e.stage) || s.Offers.Count >= LineStore.Cards) continue;
-                    s.Offers.Add(new LineOffer { Stage = e.stage, Tier = Math.Max(1, Math.Min(2, e.tier)), Price = Finite(e.price), Sold = e.sold });
+                    if (e == null || s.Offers.Count >= LineStore.Cards) continue;
+                    if (e.kind == (int)LineOfferKind.Skill)
+                    {
+                        if (LineTree.Find(s.Layout, e.node) == null) continue;
+                        s.Offers.Add(new LineOffer { Kind = LineOfferKind.Skill, Node = e.node, Price = Finite(e.price), Sold = e.sold });
+                        continue;
+                    }
+                    if (!s.Layout.HasStage(e.stage)) continue;
+                    s.Offers.Add(new LineOffer
+                    {
+                        Stage = e.stage, Tier = Math.Max(1, Math.Min(LineStore.TierWeights.Length, e.tier)),
+                        Rarity = Math.Max(0, Math.Min(LineUnit.MaxRarity, e.rarity)), Price = Finite(e.price), Sold = e.sold
+                    });
                 }
             return s;
         }
@@ -219,9 +281,14 @@ namespace WakuseiKojocho.Core.Line
                     if (e == null || !KnownStage(e.stage)) continue;
                     var list = new List<int>();
                     if (e.tiers != null)
-                        foreach (int t in e.tiers)
-                            if (t >= 1 && list.Count < MaxUnitsPerStage) list.Add(Math.Min(t, MaxTier));
-                    list.Sort((a, b) => b.CompareTo(a));
+                        foreach (int u in e.tiers)
+                        {
+                            if (u < 1 || list.Count >= MaxUnitsPerStage) continue;
+                            // レア度の範囲を超える値は壊れた段位として上限で切る (版7までと同じ)
+                            if (u / LineUnit.RareStep > LineUnit.MaxRarity || u % LineUnit.RareStep < 1) list.Add(Math.Min(u, MaxTier));
+                            else list.Add(LineUnit.Make(Math.Min(LineUnit.Tier(u), MaxTier), LineUnit.Rarity(u)));
+                        }
+                    LineUnit.SortDesc(list);
                     if (list.Count > 0 || emptyStagesToo) units[e.stage] = list;
                     if (e.bought > 0 || emptyStagesToo) bought[e.stage] = Math.Max(0, e.bought);
                 }
@@ -234,6 +301,20 @@ namespace WakuseiKojocho.Core.Line
                     var n = e == null ? null : FindTreeNode(e.id);
                     if (n != null && e.level > 0) tree[n.Id] = Math.Min(e.level, n.MaxLevel);
                 }
+        }
+
+        private static void WriteItems(Dictionary<string, int> items, List<LineTreeEntry> into)
+        {
+            var keys = new List<string>(items.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            foreach (var k in keys) if (items[k] > 0) into.Add(new LineTreeEntry { id = k, level = items[k] });
+        }
+
+        private static void ReadItems(List<LineTreeEntry> from, Dictionary<string, int> items)
+        {
+            if (from == null) return;
+            foreach (var e in from)
+                if (e != null && LineItems.Find(e.id) != null && e.level > 0) items[e.id] = Math.Min(99, e.level);
         }
 
         private static bool KnownStage(string id)

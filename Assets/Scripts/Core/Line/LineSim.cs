@@ -25,8 +25,8 @@ namespace WakuseiKojocho.Core.Line
             double mult = LineTree.MergeMultiplier(s);
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
-                foreach (int tier in units) sum += LineDefs.TierMultiplier(tier, mult);
-            return def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage);
+                foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult);
+            return def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s);
         }
 
         /// <summary>この工程が出荷品何個/秒ぶんの速さか (工程どうしを比べる物差し)。</summary>
@@ -45,7 +45,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>出荷品1個の売値 (ツリーの値上げ込み)。</summary>
-        public static double SalePrice(LineState s) => s.Layout.ProductPrice * LineTree.SaleMultiplier(s);
+        public static double SalePrice(LineState s) => s.Layout.ProductPrice * LineTree.SaleMultiplier(s) * LineItems.SaleMultiplier(s);
 
         /// <summary>dt 秒進める。出荷で得たクレジットを返す。</summary>
         public static double Tick(LineState s, double dt)
@@ -103,6 +103,7 @@ namespace WakuseiKojocho.Core.Line
             s.Credits += earned;
             s.Earned += earned;
             s.PlaySeconds += dt;
+            LineItems.Tick(s, dt); // しばらく効く品の残り時間 (Issue #81)
 
             // 表示用の様子 (フレームごとの tick では平滑化してチラつきを抑える)
             double a = dt <= 1.0 ? Math.Min(1.0, dt * 2.0) : 1.0;

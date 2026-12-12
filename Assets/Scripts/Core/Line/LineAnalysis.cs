@@ -29,6 +29,8 @@ namespace WakuseiKojocho.Core.Line
         public int Units;
         public int SlotCap;
         public List<int> Tiers;
+        /// <summary>設備の値 (段位 + 100×レア度。LineUnit。Tiers と同じ並び)。</summary>
+        public List<int> UnitValues;
         public double Price;
         public bool CanBuy;
         public bool CanMerge;
@@ -102,6 +104,7 @@ namespace WakuseiKojocho.Core.Line
                     GainIfFixed = def.Id == r.Bottleneck ? GainIfFixed(s, def.Id) : 1.0,
                     Units = LineShop.Count(s, def.Id), SlotCap = LineShop.SlotCap(s),
                     Tiers = LineShop.Tiers(s, def.Id),
+                    UnitValues = LineShop.UnitsOf(s, def.Id),
                     Price = LineShop.Price(s, def.Id), CanBuy = LineShop.CanBuy(s, def.Id),
                     CanMerge = LineShop.CanMerge(s, def.Id), HasFreeSlot = LineShop.HasFreeSlot(s, def.Id)
                 };

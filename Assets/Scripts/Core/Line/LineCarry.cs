@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace WakuseiKojocho.Core.Line
 {
     /// <summary>
-    /// 次の惑星へ持っていく工場 (設備・買った台数・惑星のスキルツリー・在庫・クレジット)。
+    /// 次の惑星へ持っていく工場 (設備・買った台数・惑星のスキルツリー・在庫・クレジット・消費アイテム)。
     /// 脱出したときの工場をそのまま次の惑星に置き、着いたときの形として覚えておく
     /// (酸素切れのやり直しは、この形に戻す)。
     /// 次の工場に無い工程・物・ノードも捨てずに持つ (くり返しで同じ工場に戻ったときに使う)。
@@ -17,6 +17,8 @@ namespace WakuseiKojocho.Core.Line
         public Dictionary<string, int> Bought = new Dictionary<string, int>();
         public Dictionary<string, int> Tree = new Dictionary<string, int>();
         public Dictionary<string, double> Buffer = new Dictionary<string, double>();
+        /// <summary>持っている消費アイテム (Issue #81)。</summary>
+        public Dictionary<string, int> Items = new Dictionary<string, int>();
         public double Credits;
 
         /// <summary>今の工場を写す (元の状態は変えない)。</summary>
@@ -29,6 +31,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in s.Bought) if (kv.Value > 0) c.Bought[kv.Key] = kv.Value;
             foreach (var kv in s.Tree) if (kv.Value > 0) c.Tree[kv.Key] = kv.Value;
             foreach (var kv in s.Buffer) if (kv.Value > 0) c.Buffer[kv.Key] = kv.Value;
+            foreach (var kv in s.Items) if (kv.Value > 0) c.Items[kv.Key] = kv.Value;
             return c;
         }
 
@@ -39,13 +42,15 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in Units)
             {
                 var list = new List<int>(kv.Value);
-                list.Sort((a, b) => b.CompareTo(a));
+                LineUnit.SortDesc(list);
                 n.Units[kv.Key] = list;
-                foreach (int t in list) n.BestTier = Math.Max(n.BestTier, t);
+                foreach (int u in list) n.BestTier = Math.Max(n.BestTier, LineUnit.Tier(u));
             }
             foreach (var kv in Bought) n.Bought[kv.Key] = kv.Value;
             foreach (var kv in Tree) n.Tree[kv.Key] = kv.Value;
             foreach (var kv in Buffer) n.Buffer[kv.Key] = kv.Value;
+            n.Items.Clear();
+            foreach (var kv in Items) n.Items[kv.Key] = kv.Value;
             n.Credits = Credits;
             n.EnsureShape();
         }

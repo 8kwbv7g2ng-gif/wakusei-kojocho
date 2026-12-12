@@ -13,11 +13,11 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 工程チェーン画面 (Issue #52、Claude Design のモック Tools/design-mock-chain)。1920x1080 を基準に、6つの区画に分ける:
     ///
-    /// - 上: ヘッダー (y16 h72)。右に所持金・「ラインを広く」・スキルツリー・設定
+    /// - 上: ヘッダー (y16 h72)。右に所持金・「ラインを広く」・スキル・図鑑・設定
     /// - 左の欄 (資源) は無くした (Issue #85)。置き場の在庫は枠の間のベルトの山で見せる
     /// - 中: 工程チェーン。工程ごとの縦の枠 (y120 h836) に設備のタイル、枠の間にベルト。
     ///   枠の見出しに 工程名・台数・大きな「NN /分」・状態の札、下に「マージできる」の札 (Issue #85)
-    /// - 右: ステータス (w300)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・FEVER (まだ無い)。畳むと幅64の帯
+    /// - 右: ステータス (w300)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・アイテム・FEVER (まだ無い)。畳むと幅64の帯
     /// - 下: ひとことと色の凡例 (y976 h80)。2台を選ぶと、ここがマージの確認 (y856 h200) に変わる
     ///
     /// 色は役割で分ける: オレンジ = 律速 (直す場所) と押すボタン、ティール = 情報・選択中、
@@ -166,6 +166,8 @@ namespace WakuseiKojocho.UnitySide
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
             BuildCompletePanel();
             BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
+            BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)
+            BuildUfoLayers(); // 交易UFO (Issue #81。LineGame.Ufo.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
             BuildOxygenLayers(); // 酸素の警告・数え・酸素切れ (Issue #80。LineGame.Oxygen.cs)
@@ -208,19 +210,21 @@ namespace WakuseiKojocho.UnitySide
             S.Place(line.rectTransform, 520, 22, 160, 32);
             S.Fit(line, 16);
 
-            // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキルツリー・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
+            // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキル (見るだけ。買うのはスキルショップ: Issue #84)・図鑑 (Issue #88)・
+            // 設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
             right.anchoredPosition = new Vector2(-12, 0);
             right.sizeDelta = new Vector2(990, 56);
             _sidesButton = S.Button(right, "ToggleSides", "", S.ButtonKind.Normal, 24, ToggleSides, _font);
-            S.Place((RectTransform)_sidesButton.transform, 240, 2, 210, 52);
-            var tree = S.Button(right, "OpenTree", "スキルツリー", S.ButtonKind.Normal, 24, OpenTree, _font);
+            S.Place((RectTransform)_sidesButton.transform, 240, 2, 170, 52);
+            var tree = S.Button(right, "OpenTree", "スキル", S.ButtonKind.Normal, 24, OpenTree, _font);
             _treeButton = tree; // 案内で光らせる (LineGame.Tutorial.cs)
-            S.Place((RectTransform)tree.transform, 458, 2, 180, 52);
+            S.Place((RectTransform)tree.transform, 418, 2, 110, 52);
+            BuildCodexButton(right, 536, 140); // 図鑑 n/15 (LineGame.Codex.cs)
             var settings = S.Button(right, "OpenSettings", "", S.ButtonKind.Normal, 24, OpenSettings, _font);
-            S.Place((RectTransform)settings.transform, 646, 2, 64, 52);
+            S.Place((RectTransform)settings.transform, 684, 2, 64, 52);
             var gear = S.Image(settings.transform, "Icon", MaskSprite("hdr-gear", IconGear), S.Text, false);
             S.Place(gear.rectTransform, 16, 10, 32, 32);
             var credits = S.Image(right, "Credits", S.Cut(8), S.Cell);
@@ -230,7 +234,7 @@ namespace WakuseiKojocho.UnitySide
             _hdrCredits = L(credits.transform, "Value", "", 38, S.Text, TextAlignmentOptions.Right);
             S.Stretch(_hdrCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_hdrCredits, 22);
-            BuildFrontierButton(right, 718, 272); // LineGame.Frontier.cs
+            BuildFrontierButton(right, 756, 234); // LineGame.Frontier.cs
             BuildShopChip(right); // 次のショップまで (LineGame.Shop.cs)
         }
 
@@ -576,7 +580,8 @@ namespace WakuseiKojocho.UnitySide
             int cols = v.Compact ? 2 : 1;
             for (int i = 0; i < sr.Tiers.Count; i++)
             {
-                var tile = MakeTile(v.Content, $"Tile-{v.Id}-{i}", v.Def, sr.Tiers[i], v.Compact, LineScreen.UnitPerMin(_s, v.Id, sr.Tiers[i]));
+                int unit = i < sr.UnitValues.Count ? sr.UnitValues[i] : sr.Tiers[i];
+                var tile = MakeTile(v.Content, $"Tile-{v.Id}-{i}", v.Def, sr.Tiers[i], v.Compact, LineScreen.UnitPerMin(_s, v.Id, unit), LineUnit.Rarity(unit));
                 S.Place(tile.Rect, (i % cols) * (tw + TileGap), (i / cols) * (th + TileGap), tw, th);
                 string id = v.Id;
                 int idx = i;
@@ -611,7 +616,7 @@ namespace WakuseiKojocho.UnitySide
             v.Content.anchoredPosition = Vector2.zero;
         }
 
-        private TileView MakeTile(Transform parent, string name, LineStageDef def, int tier, bool compact, double perMin)
+        private TileView MakeTile(Transform parent, string name, LineStageDef def, int tier, bool compact, double perMin, int rarity = 0)
         {
             var look = S.Level(tier);
             var t = new TileView { Tier = tier, Rainbow = look.Rainbow };
@@ -649,6 +654,19 @@ namespace WakuseiKojocho.UnitySide
             t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, compact ? 14 : 20, look.BadgeText, TextAlignmentOptions.Center);
             S.Stretch(t.BadgeText.rectTransform);
             S.Fit(t.BadgeText, compact ? 10 : 12);
+
+            if (rarity > 0)
+            {
+                // レア設備 (Issue #88): 金の枠と、左上に金の◆ (◆の数がレア度)
+                var gold = S.Image(hit.transform, "RareRing", S.CutRing(10, 2), S.Gold);
+                S.Stretch(gold.rectTransform, 3, 3, 3, 3);
+                gold.raycastTarget = false;
+                var dia = L(hit.transform, "Rare", LineUnit.Diamonds(rarity), compact ? 14 : 20, S.Gold, TextAlignmentOptions.Left);
+                var drt = dia.rectTransform;
+                drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(0, 1);
+                drt.anchoredPosition = compact ? new Vector2(4, -2) : new Vector2(8, -6);
+                drt.sizeDelta = new Vector2(compact ? 50 : 80, compact ? 18 : 26);
+            }
 
             t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", compact ? 17 : 26, S.Text, TextAlignmentOptions.Right);
             var rrt = t.Rate.rectTransform;
@@ -799,6 +817,7 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_etaAfter, 13);
             BuildEscapeButton(t, w); // 完成したら「脱出する」(Issue #76)
             BuildOxygenBlock(t, w); // 残り酸素 (Issue #80。LineGame.Oxygen.cs)
+            BuildItemsBlock(t, w); // 消費アイテム (Issue #81。LineGame.Ufo.cs)
 
             // FEVER (まだ無い仕組み。先の惑星で使えるようになる場所だけ見せる)
             var fever = S.Rect(t, "Fever");
@@ -1019,7 +1038,7 @@ namespace WakuseiKojocho.UnitySide
             if (tier > 0) PlayMergeFx(stage, tier, pv, bnBefore); // LineGame.Fx.cs
         }
 
-        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、空きがあれば次のショップを待つ、満杯ならスキルツリー。</summary>
+        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、空きがあれば次のショップを待つ、満杯ならスキルの画面。</summary>
         private void OnBottleneckAction()
         {
             string bn = LineAnalysis.Bottleneck(_s);
@@ -1077,7 +1096,7 @@ namespace WakuseiKojocho.UnitySide
             foreach (var sr in r.Stages)
             {
                 var v = _blocks[sr.Id];
-                string sig = string.Join(",", sr.Tiers) + "|" + sr.SlotCap + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id);
+                string sig = string.Join(",", sr.UnitValues) + "|" + sr.SlotCap + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id);
                 if (sig != v.Signature)
                 {
                     v.Signature = sig;
@@ -1228,9 +1247,9 @@ namespace WakuseiKojocho.UnitySide
                 }
                 else
                 {
-                    _bnText.text = $"{machine}は満杯で、同じ Lv の組が無い\nスキルツリーで{bsr.Name}を速くする";
+                    _bnText.text = $"{machine}は満杯で、同じ Lv の組が無い\nスキルショップのスキルで{bsr.Name}を速くする";
                     _bnAction = "tree";
-                    S.SetLabel(_bnButton, "スキルツリーを開く");
+                    S.SetLabel(_bnButton, "スキルを見る");
                     S.SetEnabled(_bnButton, true);
                 }
             }
@@ -1242,7 +1261,7 @@ namespace WakuseiKojocho.UnitySide
                 _bnGain.text = "<size=40%><color=#9BB6B4>どの工程も</color></size> ほぼ同じ速さ";
                 _bnText.text = "設備を足すかマージして、\nライン全体を上げよう";
                 _bnAction = "tree";
-                S.SetLabel(_bnButton, "スキルツリーを開く");
+                S.SetLabel(_bnButton, "スキルを見る");
                 S.SetEnabled(_bnButton, true);
             }
 

@@ -26,7 +26,7 @@ namespace WakuseiKojocho.Core.Line
     public enum LineTreeNodeState { Locked, Available, Maxed }
 
     /// <summary>
-    /// 新核のスキルツリー。クレジットで買い、惑星ごと (脱出で空になる想定。脱出はまだ無い)。
+    /// 新核のスキルツリー。スキルショップのスキルのカードでクレジットを払って上げる (Issue #84。いつでも上げられる強化は無くした)。脱出で次の惑星へ持っていく。
     /// 工程の増速のノードは惑星の工場の表 (LineLayout.SpeedGroups) から作り、ほかのノードはどの工場でも同じ。
     /// 旧核のスキルツリー (UpgradeTree) とは別。効き目は LineSim と LineShop が参照する。
     /// 値を変えたら Tools/line_sim.py も合わせる。

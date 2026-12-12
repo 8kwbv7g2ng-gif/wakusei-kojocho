@@ -3,31 +3,48 @@ using System.Collections.Generic;
 
 namespace WakuseiKojocho.Core.Line
 {
-    /// <summary>ショップのカード1枚 (設備1台)。値段はカードが出たときに決まる。</summary>
+    /// <summary>ショップのカードの種類。</summary>
+    public enum LineOfferKind { Unit = 0, Skill = 1 }
+
+    /// <summary>ショップのカード1枚 (設備1台、またはスキル1段)。値段はカードが出たときに決まる。</summary>
     public sealed class LineOffer
     {
+        public LineOfferKind Kind;
+        /// <summary>設備のカード: 置く工程。</summary>
         public string Stage;
-        /// <summary>段位 (1 ふつう / 2 レア / 3 超レア)。</summary>
+        /// <summary>設備のカード: 段位 (Lv1..3。高いほど出にくい)。</summary>
         public int Tier = 1;
+        /// <summary>設備のカード: レア度 (0 ふつう / 1 レア / 2 エピック / 3 伝説。Issue #88)。</summary>
+        public int Rarity;
+        /// <summary>スキルのカード: スキルツリーのノードの Id (Issue #84)。</summary>
+        public string Node;
         public double Price;
         /// <summary>このショップで買ったか。</summary>
         public bool Sold;
+
+        public bool IsSkill => Kind == LineOfferKind.Skill;
+        /// <summary>設備のカードの1台の値 (LineUnit)。</summary>
+        public int Unit => LineUnit.Make(Tier, Rarity);
+
+        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Node = Node, Price = Price, Sold = Sold };
     }
 
-    /// <summary>カードを買えない理由 (画面の表示)。</summary>
-    public enum LineOfferState { CanBuy, Poor, Full, Sold }
+    /// <summary>カードを買えない理由 (画面の表示)。Locked はスキルの前提が足りない・上げきった。</summary>
+    public enum LineOfferState { CanBuy, Poor, Full, Sold, Locked }
 
     /// <summary>
-    /// ラウンドごとのショップ (Issue #84 / #89。設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
+    /// ラウンドごとのスキルショップ (Issue #84 / #89。設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
     /// - 酸素 (10分) の1分ごとを1ラウンドとみなす (<see cref="Rounds"/> ラウンド)。ラウンドの終わり (酸素の残り 9:00, 8:00 … 1:00) に開く。
     ///   開いている間は酸素も止まるので、ラウンドの区切りは酸素の目盛りといつも同じ。最初のショップは着いて1分後
-    /// - カードは <see cref="Cards"/> 枚。どれも設備1台 (工程はなるべく重ならない)。段位はレア度で、高いほど出にくい
-    ///   (<see cref="TierWeights"/>: Lv1 ふつう 78% / Lv2 レア 18% / Lv3 超レア 4%)。
+    /// - カードは <see cref="Cards"/> 枚。スキルのカードが <see cref="SkillCards"/> 枚まで (今買えるノードから。Issue #84)、残りは設備1台
+    ///   (工程はなるべく重ならない)。スキルは常時のアップグレードをやめ、ここでだけ買う。惑星に着いて最初のショップは設備だけ
+    /// - 設備の段位は高いほど出にくい (<see cref="TierWeights"/>: Lv1 78% / Lv2 18% / Lv3 4%)。
     ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分)
+    /// - 設備のカードは低い確率でレア設備になる (<see cref="RareWeights"/>。Issue #88)。値段は速さの倍率 (×1.5 / ×2 / ×3) だけ高い
+    /// - スキルのカードの値段はスキルツリーの次の段の値段
     /// - 買える分だけ何枚でも買える。置き場 (台数の上限) が満杯の工程のカードは買えない
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
-    /// スキルのカードと、惑星5つ・10分クリアに合わせた調整は Issue #84 (ここは設備のカードだけ)。
     /// 引きは惑星番号・何回目のショップか・入れ替え回数・やり直し回数から決める (乱数の状態はセーブしない)。
     /// 値を変えたら Tools/line_sim.py の --shop も合わせる。
     /// </summary>
@@ -37,9 +54,13 @@ namespace WakuseiKojocho.Core.Line
         public const double RoundSeconds = LineOxygen.Full / Rounds;
         /// <summary>1惑星のラウンド数 (酸素 10分 ÷ 1分)。</summary>
         public const int Rounds = 10;
-        public const int Cards = 4;
-        /// <summary>レア度ごとの出やすさ (段位, 割合)。合計 1。</summary>
+        /// <summary>1回のショップのカードの枚数 (設備4枚 + スキル2枚。スキルが出せなければ設備で埋める)。</summary>
+        public const int Cards = 6;
+        public const int SkillCards = 2;
+        /// <summary>設備の段位ごとの出やすさ (段位, 割合)。合計 1。</summary>
         public static readonly (int Tier, double Weight)[] TierWeights = { (1, 0.78), (2, 0.18), (3, 0.04) };
+        /// <summary>設備のカードがレア設備になる割合 (レア度, 割合)。残りはふつう。仮の値。</summary>
+        public static readonly (int Rarity, double Weight)[] RareWeights = { (1, 0.06), (2, 0.02), (3, 0.005) };
         public const double RerollBase = 20;
 
         public static bool IsOpen(LineState s) => s != null && s.Offers.Count > 0;
@@ -102,6 +123,7 @@ namespace WakuseiKojocho.Core.Line
             int keep = 0;
             var kept = new List<LineOffer>();
             foreach (var o in s.Offers) if (o.Sold) { kept.Add(o); keep++; }
+            // 入れ替えで、スキルは今買えるものから引き直す (買ったスキルのカードは残る)
             s.Offers.Clear();
             s.Offers.AddRange(kept);
             Deal(s, Cards - keep);
@@ -111,21 +133,31 @@ namespace WakuseiKojocho.Core.Line
         public static LineOfferState StateOf(LineState s, LineOffer o)
         {
             if (o.Sold) return LineOfferState.Sold;
-            if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s)) return LineOfferState.Full;
+            if (o.IsSkill)
+            {
+                var n = LineTree.Find(s.Layout, o.Node);
+                if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
+            }
+            else if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s)) return LineOfferState.Full;
             return s.Credits >= o.Price - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
         }
 
-        /// <summary>i 枚目のカードを買う。設備はその工程の空き枠に入る。</summary>
+        /// <summary>i 枚目のカードを買う。設備はその工程の空き枠に入り、スキルは1段上がる。レア設備は図鑑に載る。</summary>
         public static bool TryBuy(LineState s, int index)
         {
             if (!IsOpen(s) || index < 0 || index >= s.Offers.Count) return false;
             var o = s.Offers[index];
             if (StateOf(s, o) != LineOfferState.CanBuy) return false;
             s.Credits -= o.Price;
-            s.Units[o.Stage].Add(o.Tier);
-            s.Units[o.Stage].Sort((a, b) => b.CompareTo(a));
-            s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
-            s.BestTier = Math.Max(s.BestTier, o.Tier);
+            if (o.IsSkill) s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1;
+            else
+            {
+                s.Units[o.Stage].Add(o.Unit);
+                LineUnit.SortDesc(s.Units[o.Stage]);
+                s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
+                s.BestTier = Math.Max(s.BestTier, o.Tier);
+                LineCodex.Register(s, o.Stage, o.Rarity);
+            }
             o.Sold = true;
             return true;
         }
@@ -133,19 +165,19 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>段位 tier の1台が Lv1 の何台分か (Lv1 = 1、Lv2 = 2、Lv3 = 4)。買うと、その分だけ値段が上がる。</summary>
         public static int UnitsOf(int tier) => 1 << (Math.Max(1, tier) - 1);
 
-        /// <summary>レア度の名前 (画面の表示)。</summary>
-        public static string RarityName(int tier) => tier >= 3 ? "超レア" : tier == 2 ? "レア" : "ふつう";
-
-        /// <summary>カードの値段: 直接購入の値段 (LineShop.Price) で、Lv1 を <see cref="UnitsOf"/> 台続けて買った合計。</summary>
-        public static double PriceOf(LineState s, string stage, int tier)
+        /// <summary>
+        /// 設備のカードの値段: 直接購入の値段 (LineShop.Price) で、Lv1 を <see cref="UnitsOf"/> 台続けて買った合計。
+        /// レア設備は速さの倍率だけ高い (Cr 単位で丸め)。
+        /// </summary>
+        public static double PriceOf(LineState s, string stage, int tier, int rarity = 0)
         {
             int b0 = s.Bought.TryGetValue(stage ?? "", out var b) ? b : 0;
             double p = 0;
             for (int k = 0; k < UnitsOf(tier); k++) p += LineShop.PriceAt(s, stage, b0 + k);
-            return p;
+            return rarity > 0 ? Math.Round(p * LineUnit.RareMultiplier(rarity)) : p;
         }
 
-        /// <summary>0..1 の値からレア度を決める (TierWeights の順に区切る)。</summary>
+        /// <summary>0..1 の値から段位を決める (TierWeights の順に区切る)。</summary>
         public static int TierFor(double r)
         {
             foreach (var (tier, w) in TierWeights)
@@ -156,6 +188,27 @@ namespace WakuseiKojocho.Core.Line
             return TierWeights[TierWeights.Length - 1].Tier;
         }
 
+        /// <summary>0..1 の値からレア度を決める (RareWeights の順に区切り、残りは 0 = ふつう)。</summary>
+        public static int RarityFor(double r)
+        {
+            foreach (var (rarity, w) in RareWeights)
+            {
+                if (r < w) return rarity;
+                r -= w;
+            }
+            return 0;
+        }
+
+        /// <summary>今ショップに出せるスキル (前提を満たしていて、上げきっていない)。</summary>
+        public static List<LineTreeNode> SkillPool(LineState s)
+        {
+            var list = new List<LineTreeNode>();
+            if (s?.Layout == null) return list;
+            foreach (var n in LineTree.Nodes(s))
+                if (LineTree.StateOf(s, n) == LineTreeNodeState.Available) list.Add(n);
+            return list;
+        }
+
         private static void Deal(LineState s, int count)
         {
             if (count <= 0 || s.Layout == null) return;
@@ -163,13 +216,31 @@ namespace WakuseiKojocho.Core.Line
             var pool = new List<string>();
             foreach (var def in s.Layout.Stages) pool.Add(def.Id);
             var used = new HashSet<string>();
-            foreach (var o in s.Offers) used.Add(o.Stage);
-            // 惑星に着いて最初のショップは、案内 (手順1) の工程を必ず1枚入れる
-            if (s.ShopVisits == 1 && s.Rerolls == 0)
+            var usedNodes = new HashSet<string>();
+            int skillsHeld = 0;
+            foreach (var o in s.Offers)
             {
-                string first = LineTutorial.TargetStage(s);
-                if (first != null && !used.Contains(first)) { s.Offers.Add(Make(s, first, 1)); used.Add(first); count--; }
+                if (o.IsSkill) { usedNodes.Add(o.Node); skillsHeld++; }
+                else used.Add(o.Stage);
             }
+            // 惑星に着いて最初のショップは設備だけ。案内 (手順1) の工程を必ず1枚入れる
+            bool first = s.ShopVisits <= 1;
+            if (first && s.Rerolls == 0)
+            {
+                string target = LineTutorial.TargetStage(s);
+                if (target != null && !used.Contains(target)) { s.Offers.Add(MakeUnit(s, target, 1, 0)); used.Add(target); count--; }
+            }
+            // スキルのカード (今買えるノードから、重ならないように SkillCards 枚まで)
+            var skills = first ? new List<LineTreeNode>() : SkillPool(s).FindAll(n => !usedNodes.Contains(n.Id));
+            int wantSkills = Math.Min(Math.Min(count, SkillCards - skillsHeld), skills.Count);
+            var newSkills = new List<LineOffer>();
+            for (int i = 0; i < wantSkills; i++)
+            {
+                var n = skills[rng.Next(skills.Count)];
+                skills.Remove(n);
+                newSkills.Add(new LineOffer { Kind = LineOfferKind.Skill, Node = n.Id, Price = LineTree.NextCost(s, n) });
+            }
+            count -= newSkills.Count;
             for (int i = 0; i < count; i++)
             {
                 var free = pool.FindAll(id => !used.Contains(id));
@@ -177,12 +248,14 @@ namespace WakuseiKojocho.Core.Line
                 string stage = free[rng.Next(free.Count)];
                 used.Add(stage);
                 int tier = TierFor(rng.NextDouble());
-                s.Offers.Add(Make(s, stage, tier));
+                int rarity = RarityFor(rng.NextDouble());
+                s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
+            s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる
         }
 
-        private static LineOffer Make(LineState s, string stage, int tier)
-            => new LineOffer { Stage = stage, Tier = tier, Price = PriceOf(s, stage, tier) };
+        private static LineOffer MakeUnit(LineState s, string stage, int tier, int rarity)
+            => new LineOffer { Stage = stage, Tier = tier, Rarity = rarity, Price = PriceOf(s, stage, tier, rarity) };
 
         private static int Seed(LineState s)
         {
