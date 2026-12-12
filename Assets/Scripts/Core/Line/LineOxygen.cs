@@ -104,7 +104,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
-        /// 酸素切れのあと、同じ惑星を最初からやり直した状態 (集めた開拓データと記録は持っていく)。
+        /// 酸素切れのあと、同じ惑星を最初からやり直した状態 (集めた開拓データと記録は持っていく。工場とクレジットは着いたときに戻す)。
         /// 酸素切れでなければ null。元の状態は変えない。
         /// </summary>
         public static LineState Retry(LineState s)
@@ -112,6 +112,9 @@ namespace WakuseiKojocho.Core.Line
             if (!Out(s)) return null;
             double reward = Total(s, false);
             var n = LineState.NewGame(s.Planet);
+            // 着いたときの工場とクレジットに戻す (前の惑星から持ってきた分は残り、この惑星で買った分は無くなる)
+            n.Credits = LineFrontier.StartCredits(n); // 開拓ツリー「着陸資金」
+            if (s.Landing != null) { s.Landing.ApplyTo(n); n.Landing = s.Landing; }
             n.Frontier = s.Frontier + reward;
             n.FrontierEarned = s.FrontierEarned + reward;
             n.Escapes = s.Escapes;
@@ -119,7 +122,7 @@ namespace WakuseiKojocho.Core.Line
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
-            n.Credits = LineFrontier.StartCredits(n); // 開拓ツリー「着陸資金」
+            if (s.Landing == null) n.Credits = LineFrontier.StartCredits(n); // 惑星0: 開拓ツリー「着陸資金」込みの始めのお金
             return n;
         }
     }

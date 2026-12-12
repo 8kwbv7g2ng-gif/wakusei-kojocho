@@ -42,6 +42,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージした回数 (表示と確かめ用)。</summary>
         public int Merges;
 
+        /// <summary>この惑星に着いたときの工場 (前の惑星から持ってきたもの)。酸素切れのやり直しはこれに戻す。惑星0 の始めは null。</summary>
+        public LineCarry Landing;
+
         // ---- 脱出しても引き継ぐもの (Issue #76。LineEscape) ----
         /// <summary>持っている開拓データ (脱出でもらう。開拓ツリーで使う予定)。</summary>
         public double Frontier;
@@ -120,7 +123,7 @@ namespace WakuseiKojocho.Core.Line
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
                 OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
-                ShopVisits = ShopVisits, Rerolls = Rerolls
+                ShopVisits = ShopVisits, Rerolls = Rerolls, Landing = Landing
             };
             foreach (var o in Offers) c.Offers.Add(new LineOffer { Stage = o.Stage, Tier = o.Tier, Price = o.Price, Sold = o.Sold });
             foreach (var kv in Units) c.Units[kv.Key] = new List<int>(kv.Value);

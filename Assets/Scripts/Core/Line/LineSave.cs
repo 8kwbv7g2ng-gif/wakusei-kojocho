@@ -11,6 +11,17 @@ namespace WakuseiKojocho.Core.Line
         public int bought;
     }
 
+    /// <summary>版7から: この惑星に着いたときの工場 (LineCarry。酸素切れのやり直しで戻す形)。</summary>
+    [Serializable]
+    public sealed class LineLandingData
+    {
+        public bool has;
+        public double credits;
+        public List<LineStageEntry> stages = new List<LineStageEntry>();
+        public List<LineAmountEntry> buffer = new List<LineAmountEntry>();
+        public List<LineTreeEntry> tree = new List<LineTreeEntry>();
+    }
+
     [Serializable]
     public sealed class LineAmountEntry
     {
@@ -69,6 +80,8 @@ namespace WakuseiKojocho.Core.Line
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
         /// <summary>版4から (開拓ツリー。Issue #77): ノードの Id と段。版3以前は空。</summary>
         public List<LineTreeEntry> frontierTree = new List<LineTreeEntry>();
+        /// <summary>版7から: 着いたときの工場。</summary>
+        public LineLandingData landing = new LineLandingData();
     }
 
     public static class LineSave
@@ -80,9 +93,10 @@ namespace WakuseiKojocho.Core.Line
         /// 版5: 酸素 (残り・最高の段位・やり直した回数) を足した (Issue #80)。版4までのセーブは、酸素を満タン (10分) から始める。
         /// 版5 で開拓データを小さな整数にした (前の 1/<see cref="OldFrontierScale"/>)。版4までの開拓データは割って切り上げる。
         /// 版6: ショップ (回数・カード) を足した (Issue #89)。ショップは酸素のラウンドの区切りで開くので、版5の途中のセーブは次の区切りを待たずに1回開く。
+        /// 版7: 脱出で工場 (設備・台数・スキルツリー・在庫・クレジット) を持っていくようにした。今の工場に無い工程・物・ノードも保存し、着いたときの工場 (landing) も保存する。版6までのやり直しは、まっさらから。
         /// 留守のノード (自律制御・留守番) は無くした (Issue #91): 残っていたら、その段の値段の合計を開拓データで返す。
         /// </summary>
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = 32;
@@ -100,17 +114,14 @@ namespace WakuseiKojocho.Core.Line
                 shopVisits = s.ShopVisits, rerolls = s.Rerolls
             };
             foreach (var o in s.Offers) d.offers.Add(new LineOfferEntry { stage = o.Stage, tier = o.Tier, price = o.Price, sold = o.Sold });
-            foreach (var def in s.Layout.Stages)
+            // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
+            WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
+            if (s.Landing != null)
             {
-                var units = s.Units.TryGetValue(def.Id, out var u) ? u : new List<int>();
-                d.stages.Add(new LineStageEntry
-                {
-                    stage = def.Id, tiers = units.ToArray(),
-                    bought = s.Bought.TryGetValue(def.Id, out var b) ? b : 0
-                });
+                d.landing.has = true;
+                d.landing.credits = s.Landing.Credits;
+                WriteFactory(s.Landing.Units, s.Landing.Bought, s.Landing.Buffer, s.Landing.Tree, d.landing.stages, d.landing.buffer, d.landing.tree);
             }
-            foreach (var r in s.Layout.BufferItems) d.buffer.Add(new LineAmountEntry { id = r, amount = s.Stock(r) });
-            foreach (var kv in s.Tree) if (kv.Value > 0) d.tree.Add(new LineTreeEntry { id = kv.Key, level = kv.Value });
             foreach (var n in LineFrontier.Nodes)
             {
                 int lv = LineFrontier.Level(s, n.Id);
@@ -141,31 +152,16 @@ namespace WakuseiKojocho.Core.Line
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
-            if (d.stages != null)
-                foreach (var e in d.stages)
-                {
-                    if (e == null || !s.Layout.HasStage(e.stage)) continue;
-                    string id = e.stage;
-                    var list = s.Units[id];
-                    list.Clear();
-                    if (e.tiers != null)
-                        foreach (int t in e.tiers)
-                            if (t >= 1 && list.Count < MaxUnitsPerStage) list.Add(Math.Min(t, MaxTier));
-                    list.Sort((a, b) => b.CompareTo(a));
-                    s.Bought[id] = Math.Max(0, e.bought);
-                }
-            foreach (var list in s.Units.Values)
-                foreach (int t in list) s.BestTier = Math.Max(s.BestTier, t);
-            if (d.buffer != null)
-                foreach (var e in d.buffer)
-                    if (e != null && e.id != null && s.Buffer.ContainsKey(e.id))
-                        s.Buffer[e.id] = Finite(e.amount);
-            if (d.tree != null)
-                foreach (var e in d.tree)
-                {
-                    var n = e == null ? null : LineTree.Find(s.Layout, e.id);
-                    if (n != null && e.level > 0) s.Tree[n.Id] = Math.Min(e.level, n.MaxLevel);
-                }
+            ReadFactory(d.stages, d.buffer, d.tree, s.Units, s.Bought, s.Buffer, s.Tree, true);
+            s.EnsureShape();
+            foreach (var def in s.Layout.Stages)
+                foreach (int t in s.Units[def.Id]) s.BestTier = Math.Max(s.BestTier, t);
+            if (d.version >= 7 && d.landing != null && d.landing.has)
+            {
+                var c = new LineCarry { Credits = Finite(d.landing.credits) };
+                ReadFactory(d.landing.stages, d.landing.buffer, d.landing.tree, c.Units, c.Bought, c.Buffer, c.Tree, false);
+                s.Landing = c;
+            }
             if (d.frontierTree != null)
                 foreach (var e in d.frontierTree)
                 {
@@ -188,6 +184,81 @@ namespace WakuseiKojocho.Core.Line
 
         private static double OldFrontier(LineSaveData d, double v)
             => d.version < 5 ? Math.Ceiling(Finite(v) / OldFrontierScale - 1e-9) : Finite(v);
+
+        private static void WriteFactory(Dictionary<string, List<int>> units, Dictionary<string, int> bought, Dictionary<string, double> buffer,
+            Dictionary<string, int> tree, List<LineStageEntry> stages, List<LineAmountEntry> amounts, List<LineTreeEntry> nodes)
+        {
+            var ids = new List<string>(units.Keys);
+            foreach (var k in bought.Keys) if (!units.ContainsKey(k)) ids.Add(k);
+            ids.Sort(StringComparer.Ordinal);
+            foreach (var id in ids)
+                stages.Add(new LineStageEntry
+                {
+                    stage = id, tiers = units.TryGetValue(id, out var u) ? u.ToArray() : Array.Empty<int>(),
+                    bought = bought.TryGetValue(id, out var b) ? b : 0
+                });
+            var items = new List<string>(buffer.Keys);
+            items.Sort(StringComparer.Ordinal);
+            foreach (var r in items) amounts.Add(new LineAmountEntry { id = r, amount = buffer[r] });
+            var keys = new List<string>(tree.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            foreach (var k in keys) if (tree[k] > 0) nodes.Add(new LineTreeEntry { id = k, level = tree[k] });
+        }
+
+        /// <summary>
+        /// 工程・物・ノードを読む。どの工場にも無い Id は読み捨てる (前の惑星から持ってきた、今の工場に無いものは残す)。
+        /// emptyStagesToo: 台数 0 の工程も入れ物を作る (今の状態のとき。着いたときの形では作らない)。
+        /// </summary>
+        private static void ReadFactory(List<LineStageEntry> stages, List<LineAmountEntry> amounts, List<LineTreeEntry> nodes,
+            Dictionary<string, List<int>> units, Dictionary<string, int> bought, Dictionary<string, double> buffer, Dictionary<string, int> tree,
+            bool emptyStagesToo)
+        {
+            if (stages != null)
+                foreach (var e in stages)
+                {
+                    if (e == null || !KnownStage(e.stage)) continue;
+                    var list = new List<int>();
+                    if (e.tiers != null)
+                        foreach (int t in e.tiers)
+                            if (t >= 1 && list.Count < MaxUnitsPerStage) list.Add(Math.Min(t, MaxTier));
+                    list.Sort((a, b) => b.CompareTo(a));
+                    if (list.Count > 0 || emptyStagesToo) units[e.stage] = list;
+                    if (e.bought > 0 || emptyStagesToo) bought[e.stage] = Math.Max(0, e.bought);
+                }
+            if (amounts != null)
+                foreach (var e in amounts)
+                    if (e != null && KnownItem(e.id)) buffer[e.id] = Finite(e.amount);
+            if (nodes != null)
+                foreach (var e in nodes)
+                {
+                    var n = e == null ? null : FindTreeNode(e.id);
+                    if (n != null && e.level > 0) tree[n.Id] = Math.Min(e.level, n.MaxLevel);
+                }
+        }
+
+        private static bool KnownStage(string id)
+        {
+            if (id == null) return false;
+            foreach (var l in LineLayouts.All) if (l.HasStage(id)) return true;
+            return false;
+        }
+
+        private static bool KnownItem(string id)
+        {
+            if (id == null) return false;
+            foreach (var l in LineLayouts.All) foreach (var r in l.BufferItems) if (r == id) return true;
+            return false;
+        }
+
+        private static LineTreeNode FindTreeNode(string id)
+        {
+            foreach (var l in LineLayouts.All)
+            {
+                var n = LineTree.Find(l, id);
+                if (n != null) return n;
+            }
+            return null;
+        }
 
         private static double Finite(double v) => double.IsNaN(v) || double.IsInfinity(v) || v < 0 ? 0 : v;
     }

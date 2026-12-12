@@ -50,7 +50,7 @@ namespace WakuseiKojocho.Core.Line
     /// 惑星ごとのスキルツリー (LineTree・クレジット) とは別で、脱出しても消えない。「はじめから」で消える (セーブごと消すので)。
     /// 旧核の開拓ツリー (FrontierTree) とは別。新核の経済・マージに合わせて作り直した (Issue #77 のコメント)。
     ///
-    /// 2周目から船の目標 (Cr)が伸びる (ShipNeed)。開拓ツリーの「船体設計の最適化」と「生産ライン高速化」で、それを打ち消せる量にした。
+    /// 2周目から船の目標 (Cr) が大きく伸びる (ShipNeed。工場を持っていくので)。開拓ツリーの「船体設計の最適化」で少し縮む。
     /// 値を変えたら Tools/line_sim.py も合わせる。
     /// </summary>
     public static class LineFrontier
@@ -86,8 +86,8 @@ namespace WakuseiKojocho.Core.Line
         public const int SlotBonusPerLevel = 1;         // 増設の設計図: 1工程に置ける台数 +1
 
         // ---- 2周目からの船の目標 ----
-        /// <summary>1周 (4つの惑星) ごとに船の目標を何割増やすか。2周目 ×1.5、3周目 ×2.0。</summary>
-        public const double LapStep = 0.5;
+        /// <summary>1周 (4つの惑星) ごとに船の目標をいくつ増やすか。工場を持っていくので大きく: 2周目 ×7、3周目 ×13 (3周目は試算していない)。</summary>
+        public const double LapStep = 6.0;
 
         public static readonly IReadOnlyList<LineFrontierNode> Nodes = new[]
         {
@@ -274,7 +274,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>何周目か (惑星0〜3 が 0、惑星4〜7 が 1)。</summary>
         public static int Lap(int planet) => Math.Max(0, planet) / LineLayouts.PlanetOrder.Count;
 
-        /// <summary>周回による船の目標の倍率 (1周目 ×1、2周目 ×1.5)。</summary>
+        /// <summary>周回による船の目標の倍率 (1周目 ×1、2周目 ×7)。</summary>
         public static double LapMultiplier(int planet) => 1.0 + LapStep * Lap(planet);
 
         /// <summary>

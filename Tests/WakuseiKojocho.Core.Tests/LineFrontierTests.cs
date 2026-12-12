@@ -178,10 +178,11 @@ namespace WakuseiKojocho.Core.Tests
             var p4 = LineState.NewGame(4); // 2周目のプロメテウス
             Assert.Equal(p0.Layout, p4.Layout);
             Assert.Equal(p0.Layout.ShipRequirement, p0.ShipNeed);
-            Assert.Equal(p0.Layout.ShipRequirement * 1.5, p4.ShipNeed);
-            Assert.Equal(p0.Layout.ShipRequirement * 2.0, LineState.NewGame(8).ShipNeed);
+            Assert.Equal(p0.Layout.ShipRequirement * 7, p4.ShipNeed);   // 工場を持っていくので2周目は大きく
+            Assert.Equal(p0.Layout.ShipRequirement * 13, LineState.NewGame(8).ShipNeed);
+            double before = p4.ShipNeed;
             for (int i = 0; i < 10; i++) p4.FrontierTree[LineFrontier.Hull] = i + 1;
-            Assert.True(p4.ShipNeed <= p0.ShipNeed); // 10段で 2周目の伸びを打ち消す
+            Assert.True(p4.ShipNeed < before); // 船体設計で縮む
             p4.Earned = p4.ShipNeed;
             Assert.True(p4.ShipComplete);
         }
@@ -195,10 +196,11 @@ namespace WakuseiKojocho.Core.Tests
             LineFrontier.TryBuy(s, LineFrontier.Sale);
             LineFrontier.TryBuy(s, LineFrontier.Hull);
             s.Earned = s.ShipNeed;
+            double had = s.Credits;
             var n = LineEscape.Escape(s);
             Assert.Equal(2, LineFrontier.Level(n, LineFrontier.Credits));
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Hull));
-            Assert.Equal(LineDefs.StartCredits + 100, n.Credits);
+            Assert.Equal(had + 100, n.Credits); // クレジットは全部持っていき、着陸資金の分を足す
             Assert.Equal(2, n.Escapes);
             Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout.ShipRequirement, n.Planet, 1):N0} Cr", LineEscape.IntroBody(n.Planet, 1, 0));
         }

@@ -125,6 +125,28 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void RetryGoesBackToTheFactoryYouLandedWith()
+        {
+            var s = LineState.NewGame(0);
+            s.Units["Mine"] = new System.Collections.Generic.List<int> { 2, 2 };
+            s.Credits = 777;
+            s.Earned = s.ShipNeed;
+            var n = LineEscape.Escape(s);       // 惑星1 に、採掘 Lv2×2 と 777 Cr で着く
+            n.Units["Mine"].Add(1);             // 惑星1 で買った分
+            n.Credits = 5;
+            n.OxygenLeft = 0;
+            var r = LineOxygen.Retry(n);
+            Assert.Equal(1, r.Planet);
+            Assert.Equal(new System.Collections.Generic.List<int> { 2, 2 }, r.Units["Mine"]);
+            Assert.Equal(777, r.Credits);
+            Assert.NotNull(r.Landing);
+            // セーブして読み直しても、着いたときの形は残る
+            var back = LineSave.FromData(LineSave.ToData(n));
+            Assert.Equal(777, back.Landing.Credits);
+            Assert.Equal(new System.Collections.Generic.List<int> { 2, 2 }, back.Landing.Units["Mine"]);
+        }
+
+        [Fact]
         public void MergeRaisesBestTier()
         {
             var s = LineState.NewGame(0);

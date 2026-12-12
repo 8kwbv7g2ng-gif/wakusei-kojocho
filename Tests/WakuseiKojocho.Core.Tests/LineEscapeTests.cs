@@ -33,18 +33,26 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void EscapeMovesToTheNextPlanet_ResetsTheFactory()
+        public void EscapeMovesToTheNextPlanet_CarryingTheWholeFactory()
         {
             var s = Completed();
+            s.Buffer["Iron"] = 12;
+            s.Buffer["IronPlate"] = 7; // 次の工場 (冷却ライン) では使わない物も持っていく
             var n = LineEscape.Escape(s);
             Assert.Equal(1, n.Planet);
             Assert.Equal(LineLayouts.ForPlanet(1).Id, n.Layout.Id);
-            Assert.All(n.Layout.Stages, d => Assert.Equal(new List<int> { 1 }, n.Units[d.Id])); // 設備
-            Assert.All(n.Layout.Stages, d => Assert.Equal(0, n.Bought[d.Id]));
-            Assert.All(n.Layout.BufferItems, r => Assert.Equal(0, n.Stock(r)));                  // 在庫
-            Assert.Equal(LineDefs.StartCredits, n.Credits);                                       // クレジットは始めのお金に
-            Assert.Empty(n.Tree);                                                                 // 惑星のスキルツリー
-            Assert.Equal(0, n.Shipped);                                                           // 出荷数
+            Assert.Equal(new List<int> { 3, 2 }, n.Units["Mine"]);                     // 設備はそのまま
+            Assert.Equal(3, n.Bought["Mine"]);                                         // 買った台数 (値段) もそのまま
+            Assert.Equal(new List<int> { 1 }, n.Units["Cool"]);                        // 新しい工程は段位1を1台
+            Assert.Equal(s.Units["Plate"], n.Units["Plate"]);                          // 次の工場に無い工程も持っておく
+            Assert.Equal(12, n.Stock("Iron"));                                         // 在庫
+            Assert.Equal(7, n.Stock("IronPlate"));
+            Assert.Equal(5000, n.Credits);                                             // クレジットも全部
+            Assert.Equal(2, n.TreeLevel(LineTree.SpeedSmelt));                         // 惑星のスキルツリー
+            Assert.Equal(3, n.BestTier);
+            Assert.NotNull(n.Landing);
+            Assert.Equal(0, n.Earned);                                                 // 稼いだ額・出荷数は0から
+            Assert.Equal(0, n.Shipped);
             Assert.Equal(0, n.Merges);
             Assert.Equal(0, n.PlaySeconds);
             // 元の状態は変えない
@@ -151,11 +159,13 @@ namespace WakuseiKojocho.Core.Tests
         public void ConfirmListsAndIntroText()
         {
             Assert.Contains("開拓データ・開拓ツリー", LineEscape.Kept);
-            Assert.Contains("設備", LineEscape.Reset);
+            Assert.Contains("設備", LineEscape.Kept);
+            Assert.Contains("クレジット", LineEscape.Kept);
+            Assert.Contains("稼いだ額・出荷数", LineEscape.Reset);
             Assert.Equal("惑星1 グレイシア", LineEscape.IntroTitle(1));
             string body = LineEscape.IntroBody(1);
             Assert.Contains("合流", body);
-            Assert.Contains("2,500 Cr", body);
+            Assert.Contains("6,500 Cr", body);
         }
     }
 }

@@ -40,7 +40,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
-    "glacia": dict(product="CoolingUnit", price=35.0, need=2500.0, stages=[
+    "glacia": dict(product="CoolingUnit", price=35.0, need=6500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -50,7 +50,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=1500.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=3800.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
@@ -61,7 +61,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=3000.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=9000.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
@@ -164,6 +164,17 @@ class State:
         self.tree = {}
         self.frontier = {}  # 開拓ツリー (C# の LineState.FrontierTree。Issue #77)
 
+    def carry_from(self, prev):
+        """C# の LineCarry: 脱出で、設備・買った台数・惑星のスキルツリー・在庫・クレジットをそのまま次の惑星へ持っていく。
+        次の工場に無い工程・物も残しておく (くり返しで同じ工場に戻ったときに使う)。"""
+        for k, v in prev.units.items():
+            if v:
+                self.units[k] = list(v)
+        self.bought.update(prev.bought)
+        self.buffer.update(prev.buffer)
+        self.tree = dict(prev.tree)
+        self.credits = prev.credits + (self.credits - START_CREDITS)  # クレジットも全部 (着陸資金の分は足す)
+
     def lv(self, node):
         return self.tree.get(node, 0)
 
@@ -181,7 +192,7 @@ FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
     "fr_slot": [40],
 }
 FR_CREDITS, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL, FR_SLOT = 50.0, 0.05, 0.05, 0.05, 0.96, 1
-LAP_STEP = 0.5
+LAP_STEP = 6.0
 
 
 def fr_cost(levels, node):
@@ -463,7 +474,8 @@ def player_step_shop(s, use_tree):
     return "wait_shop", bn
 
 
-def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1):
+def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1,
+         carry=None):
     import random
     rng = random.Random(seed * 1000 + planet)
     visits = 0
@@ -471,6 +483,8 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
     if frontier:
         s.frontier = dict(frontier)
         s.credits = START_CREDITS + FR_CREDITS * s.fr("fr_credits")
+    if carry is not None:
+        s.carry_from(carry)
     need = ship_need(s.lay["need"], planet, s.fr("fr_hull")) if need is None else need
     t, nxt = 0.0, 0.0
     hist, last_bn = [], None
@@ -510,7 +524,7 @@ def report(use_tree, think, layout="iron", planet=0, smart=False):
           f"買う {r['counts']['buy']} / マージ {r['counts']['merge']} / ツリー {r['counts']['tree']}  "
           f"お金待ち {r['poor'] / 60:.1f}分  手が無い {r['stuck'] / 60:.1f}分  "
           f"詰まりの移動 {len(r['hist'])}回 (最長 {r['gap_max'] / 60:.1f}分)")
-    print("   最終の設備:", "  ".join(f"{s.lay['by_id'][k]['name']}{sorted(v, reverse=True)}" for k, v in s.units.items()))
+    print("   最終の設備:", "  ".join(f"{s.lay['by_id'][k]['name']}{sorted(v, reverse=True)}" for k, v in s.units.items() if k in s.lay['by_id']))
     if use_tree:
         print("   ツリー:", ", ".join(f"{k}{v}" for k, v in s.tree.items()) or "なし")
     return r
