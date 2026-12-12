@@ -210,7 +210,8 @@ jobs:
           - { name: tablet-touch-mining, views: tablet-1180x820@2, parts: 'touch,pinch', labels: 'Mining-min,Mining-default,Mining-max' }
           - { name: tablet-touch-smelting, views: tablet-1180x820@2, parts: 'touch,portrait', labels: 'Smelting-min,Smelting-max' }
           # 新核の縦切り (?core=2) の画面とボタンのタップ
-          - { name: core2-a, views: 'pc-1280x800,phone-16x9-732x412@2', parts: core2, labels: '' }
+          - { name: core2-a, views: 'pc-1280x800', parts: core2, labels: '' }
+          - { name: core2-a2, views: 'phone-16x9-732x412@2', parts: core2, labels: '' }
           # 1つの画面で 5〜10 分かかるので、19.5:9 と 21:9 は別のジョブにする (12 分の打ち切りに当たらないように)
           # 19.5:9 (@3) はさらに遅いので、入口・案内・脱出 (core2-flow) と本編の画面 (core2-main) に分ける
           - { name: core2-b, views: 'phone-19.5x9-844x390@3', parts: core2-flow, labels: '' }

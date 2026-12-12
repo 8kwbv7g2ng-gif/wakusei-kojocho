@@ -206,7 +206,7 @@ namespace WakuseiKojocho.UnitySide
             var div = S.Image(t, "Divider", null, S.Line);
             S.Place(div.rectTransform, 264, 20, 2, 32);
             var name = L(t, "PlanetName", PlanetSetup.PlanetNames[Math.Max(0, _s.Planet) % PlanetSetup.PlanetNames.Length], 36, S.Text);
-            S.Place(name.rectTransform, 282, 12, 300, 48);
+            S.Place(name.rectTransform, 282, 12, 228, 48); // 右は天気の札 (LineGame.Events.cs)
             S.Fit(name, 22);
             BuildWeatherChip(t); // 天気の札 (Issue #82。LineGame.Events.cs)
 

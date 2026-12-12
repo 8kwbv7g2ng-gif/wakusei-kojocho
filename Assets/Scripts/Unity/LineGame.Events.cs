@@ -13,7 +13,7 @@ namespace WakuseiKojocho.UnitySide
     /// 天気 (Issue #82) と設備の障害 (Issue #83)。決まりは Core の LineEvents。
     ///
     /// - 天気: ヘッダーの札に今の天気と効き目。悪い天気のときに札をタップすると10秒のミニゲーム。成功でその天気は晴れる
-    /// - 障害: 工程の枠の下に「⚠ 障害 −50% タップして直す」。タップで10秒のミニゲーム。成功で元の速さ。失敗してもすぐもう一度
+    /// - 障害: 工程の枠の下に「▲ 障害 −50% タップして直す」。タップで10秒のミニゲーム。成功で元の速さ。失敗してもすぐもう一度
     /// - ミニゲームの間も工場と酸素は動いたまま (モック Tools/design-mock-fault の時計が進んでいる)
     /// </summary>
     public sealed partial class LineGame
@@ -70,13 +70,14 @@ namespace WakuseiKojocho.UnitySide
         private void BuildWeatherChip(Transform header)
         {
             _wxChip = S.Button(header, "WeatherChip", "", S.ButtonKind.Normal, 22, OnWeatherChip, _font);
-            S.Place((RectTransform)_wxChip.transform, 596, 10, 270, 52);
+            S.Place((RectTransform)_wxChip.transform, 520, 8, 156, 56); // 惑星名 (282〜510) とショップの札の間
             _wxChipEdge = S.Image(_wxChip.transform, "WxEdge", S.CutRing(10, 2), S.Line);
             S.Stretch(_wxChipEdge.rectTransform);
             _wxChipEdge.raycastTarget = false;
             _wxChipLabel = L(_wxChip.transform, "WxLabel", "", 22, S.Text, TextAlignmentOptions.Center);
-            S.Stretch(_wxChipLabel.rectTransform, 10, 2, 10, 2);
-            S.Fit(_wxChipLabel, 13);
+            S.Stretch(_wxChipLabel.rectTransform, 6, 2, 6, 2);
+            _wxChipLabel.lineSpacing = -18;
+            S.Fit(_wxChipLabel, 12);
             _wxChipLabel.raycastTarget = false;
             var label = _wxChip.transform.Find("Label");
             if (label != null) label.gameObject.SetActive(false);
@@ -96,7 +97,7 @@ namespace WakuseiKojocho.UnitySide
             var edge = S.Image(rt, "FaultEdge", S.CutRing(10, 2), S.SlowRed);
             S.Stretch(edge.rectTransform);
             edge.raycastTarget = false;
-            S.SetLabel(v.FaultTag, v.Compact ? "<color=#FF8F84>⚠ 障害 −50%</color>  直す" : "<color=#FF8F84>⚠ 障害 −50%</color>  タップして直す");
+            S.SetLabel(v.FaultTag, v.Compact ? "<color=#FF8F84>▲ 障害 −50%</color>  直す" : "<color=#FF8F84>▲ 障害 −50%</color>  タップして直す");
             v.FaultTag.gameObject.SetActive(false);
         }
 
@@ -310,7 +311,7 @@ namespace WakuseiKojocho.UnitySide
             if ((f & LineEventFlags.FaultStarted) != 0)
             {
                 Sound(Sfx.Fail);
-                ShowToast($"⚠ 障害：{StageName(_s.FaultStage)}の設備", $"{LineEvents.FaultName(_s.FaultKind)}で速さ −50%。工程の「直す」をタップ", null, S.SlowRed, 3f);
+                ShowToast($"▲ 障害：{StageName(_s.FaultStage)}の設備", $"{LineEvents.FaultName(_s.FaultKind)}で速さ −50%。工程の「直す」をタップ", null, S.SlowRed, 3f);
             }
             if ((f & LineEventFlags.FaultRecovered) != 0) Say("障害が自然に直った。元の速さに戻った");
             Save();
@@ -323,9 +324,9 @@ namespace WakuseiKojocho.UnitySide
             var w = LineEvents.Weather(_s);
             string text;
             if (w == LineWeather.Clear)
-                text = LineEvents.WeatherClearedNow(_s) ? "晴れ <size=72%><color=#46D6C8>対処ずみ</color></size>" : "晴れ";
+                text = LineEvents.WeatherClearedNow(_s) ? "晴れ\n<size=72%><color=#46D6C8>対処ずみ</color></size>" : "晴れ";
             else
-                text = $"<color=#FF8F84>▼</color> {LineEvents.WeatherName(w)} <size=72%><color=#FF8F84>{LineEvents.WeatherEffect(w).Replace(" ", "")}</color> <color=#9BB6B4>{ShopClock(LineEvents.WeatherSecondsLeft(_s))}</color></size>";
+                text = $"<color=#FF8F84>▼</color> {LineEvents.WeatherName(w)} <size=80%><color=#9BB6B4>{ShopClock(LineEvents.WeatherSecondsLeft(_s))}</color></size>\n<size=72%><color=#FF8F84>{LineEvents.WeatherEffect(w).Replace(" ", "")}</color></size>";
             if (text == _wxChipText) return;
             _wxChipText = text;
             _wxChipLabel.text = text;
@@ -632,7 +633,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 var c = MatchColors[_matchColor[i]];
                 _matchFills[i].color = _matchDone[i] ? new Color(c.r, c.g, c.b, 0.35f) : c;
-                _matchMarks[i].text = _matchDone[i] ? "✓" : i == _matchPick ? "●" : "";
+                _matchMarks[i].text = _matchDone[i] ? "OK" : i == _matchPick ? "●" : "";
                 _matchFills[i].transform.localScale = i == _matchPick ? new Vector3(1.08f, 1.08f, 1) : Vector3.one;
             }
         }
