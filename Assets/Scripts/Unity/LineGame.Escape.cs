@@ -30,7 +30,7 @@ namespace WakuseiKojocho.UnitySide
         private void BuildEscapeButton(Transform status, float w)
         {
             _escapeButton = S.Button(status, "Escape", "脱出する", S.ButtonKind.Primary, 28, () => { Sound(Sfx.Click); OpenEscapeConfirm(); }, _font);
-            S.Place((RectTransform)_escapeButton.transform, 20, 514, w, 72);
+            S.Place((RectTransform)_escapeButton.transform, 20, 526, w, 72);
             _escapeButton.gameObject.SetActive(false);
         }
 

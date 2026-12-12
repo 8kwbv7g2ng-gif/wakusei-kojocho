@@ -45,7 +45,7 @@ namespace WakuseiKojocho.UnitySide
         private void BuildOxygenBlock(Transform status, float w)
         {
             var box = S.Rect(status, "Oxygen");
-            S.Place(box, 20, 598, w, 112);
+            S.Place(box, 20, 610, w, 112);
             var label = L(box, "Label", "残り酸素", 22, S.Teal);
             S.Place(label.rectTransform, 0, 0, 140, 30);
             _oxBadge = L(box, "Badge", "", 19, S.Sub, TextAlignmentOptions.Right);
