@@ -141,6 +141,7 @@ namespace WakuseiKojocho.UnitySide
                 case "core2": // ?core=2 のタイトル (Issue #68・#75): core2:continue (「続きから」) / core2:new:N (スロットNで はじめから)
                     if (parts.Length > 1 && parts[1] == "continue") OnTitleContinuePressed();
                     else if (parts.Length > 2 && parts[1] == "new") StartSlot(int.Parse(parts[2], CultureInfo.InvariantCulture), newGame: true);
+                    else if (parts.Length > 1 && parts[1] == "restart") OnTitleNewPressed(); // 「はじめから」(1回目は確認、2回目で消して始める)
                     else if (parts.Length > 1 && parts[1] == "slots") OpenSlotPanel(resume: false); // スロットの一覧 (撮影用)
                     else if (parts.Length > 1 && parts[1] == "closeslots") CloseSlotPanel();
                     break;

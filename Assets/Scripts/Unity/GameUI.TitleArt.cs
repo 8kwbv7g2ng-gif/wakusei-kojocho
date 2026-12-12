@@ -86,9 +86,16 @@ namespace WakuseiKojocho.UnitySide
         internal static float TitleStageScale(float w, float h)
             => Mathf.Max(0.01f, Mathf.Min(h / TitleH, w / TitleW));
 
-        /// <summary>「続きから」の2行目 (スロット・惑星の名前・船の完成度)。</summary>
+        /// <summary>セーブは1データだけ (スロットは選ばない)。タイトルからはいつもこのスロットで始める・再開する。</summary>
+        internal const int TitleDataSlot = 1;
+
+        /// <summary>「はじめから」の確認待ち (この時刻までにもう一度押すと、データを消して始める)。0 なら待っていない。</summary>
+        private float _titleNewArmUntil;
+        private TextMeshProUGUI _titleNewSub;
+
+        /// <summary>「再開」の2行目 (惑星の名前・船の完成度)。</summary>
         internal static string ContinueSubText(SlotSummary s)
-            => s == null ? "" : $"スロット{s.Slot}　{s.PlanetName}　船 {SlotSummary.Percent(s.Development)}";
+            => s == null ? "" : $"{s.PlanetName}　船 {SlotSummary.Percent(s.Development)}";
 
         /// <summary>「続きから」でそのまま再開するスロット: 最後に遊んだスロットが読めればそれ、無ければ 0 (スロット選択を開く)。</summary>
         internal static int ContinueSlot(IReadOnlyList<SlotSummary> slots, int lastSlot)
@@ -251,7 +258,7 @@ namespace WakuseiKojocho.UnitySide
             }
             AddReveal(copy, 1.5f, 0.6f, 12f);
 
-            // ---- ボタン (下の中央に横並び。Issue #122 のモック: 大きい「発進/再開」・開拓ツリー・新しく発進) ----
+            // ---- ボタン (下の中央に横並び)。データあり: はじめから → 再開 (大) → 開拓ツリー。無し: 発進 (大) → 開拓ツリー (鍵付き) ----
             var row = ConsoleSkin.Rect(_titleStage, "TitleButtons");
             row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
             row.pivot = new Vector2(0.5f, 1f);
@@ -301,16 +308,18 @@ namespace WakuseiKojocho.UnitySide
 
             BuildTitleTreeButton(row);
 
-            _titleNewButton = ConsoleSkin.Button(row, "TitleNew", "新しく発進", ConsoleSkin.ButtonKind.Normal, 28, OnTitleNewPressed, fontAsset);
+            _titleNewButton = ConsoleSkin.Button(row, "TitleNew", "はじめから", ConsoleSkin.ButtonKind.Normal, 28, OnTitleNewPressed, fontAsset);
             var nrt0 = (RectTransform)_titleNewButton.transform;
             var newLabel = nrt0.Find("Label") as RectTransform;
             if (newLabel != null) ConsoleSkin.Stretch(newLabel, 10, 18, 10, 46);
-            var newSub = ConsoleSkin.Label(nrt0, "Sub", "スロットを選んで最初から", 16, ConsoleSkin.Sub, TextAlignmentOptions.Center, fontAsset);
+            var newSub = ConsoleSkin.Label(nrt0, "Sub", "", 16, ConsoleSkin.Sub, TextAlignmentOptions.Center, fontAsset);
             ConsoleSkin.Stretch(newSub.rectTransform, 10, 66, 10, 16);
             ConsoleSkin.Fit(newSub, 12);
+            _titleNewSub = newSub;
+            SetTitleNewArmed(false);
             AddReveal(nrt0, 2.05f, 0.5f, 12f);
 
-            // スロットを選んで続ける・消す (セーブには触らないので、スロット選択はそのまま残す。小さく下に)
+            // スロットは選ばない (1データだけ)。ボタンは作るが出さない (Esc の階層などの古い道のため)
             _titleSlotsButton = ConsoleSkin.Button(_titleStage, "TitleSlots", "スロットを選ぶ", ConsoleSkin.ButtonKind.Ghost, 18,
                 () => OpenSlotPanel(resume: _titleHasSave), fontAsset);
             var srt = (RectTransform)_titleSlotsButton.transform;
@@ -481,17 +490,30 @@ namespace WakuseiKojocho.UnitySide
 
         private void OnTitleNewPressed()
         {
-            // 「新しく発進」: スロットを選んで最初から (セーブがあるときだけ出る)
+            // 「はじめから」(データがあるときだけ出る): 1回目で確認、確認中にもう一度でデータを消して最初から
             if (!_titleHasSave) return;
-            OpenSlotPanel(resume: false);
+            if (_titleNewArmUntil > 0f && Time.unscaledTime < _titleNewArmUntil)
+            {
+                SetTitleNewArmed(false);
+                StartSlot(TitleDataSlot, newGame: true);
+                return;
+            }
+            SetTitleNewArmed(true);
+        }
+
+        private void SetTitleNewArmed(bool on)
+        {
+            _titleNewArmUntil = on ? Time.unscaledTime + SlotConfirmSeconds : 0f;
+            if (_titleNewButton != null) ConsoleSkin.SetLabel(_titleNewButton, on ? "もう一度で始める" : "はじめから");
+            if (_titleNewSub != null)
+                _titleNewSub.text = on ? "<color=#FF8F84>今のデータは消える</color>" : "データを消して最初から";
         }
 
         private void OnTitleContinuePressed()
         {
-            if (!_titleHasSave) { OpenSlotPanel(resume: false); return; } // 「発進」
-            int slot = ContinueSlot(_slotSummaries, TitleLastSlot());
-            if (slot > 0) StartSlot(slot, newGame: false);
-            else OpenSlotPanel(resume: true);
+            if (!_titleHasSave) { StartSlot(TitleDataSlot, newGame: true); return; } // 「発進」
+            if (ContinueSlot(_slotSummaries, TitleDataSlot) > 0) StartSlot(TitleDataSlot, newGame: false);
+            else SetTitleNewArmed(true); // 読めないデータ: 「はじめから」の確認を出す
         }
 
         /// <summary>セーブの有無でボタンの並びを変える (RefreshTitle から)。セーブあり =「再開」、無し =「発進」。</summary>
@@ -499,17 +521,17 @@ namespace WakuseiKojocho.UnitySide
         {
             _titleHasSave = any;
             if (_continueButton == null) return;
-            int slot = any ? ContinueSlot(_slotSummaries, TitleLastSlot()) : 0;
+            int slot = any ? ContinueSlot(_slotSummaries, TitleDataSlot) : 0;
             if (_launchEn != null) _launchEn.text = any ? "CONTINUE" : "LAUNCH";
             if (_launchJp != null) _launchJp.text = any ? "再開" : "発進";
             if (_continueSub != null)
                 _continueSub.text = !any ? "惑星へ向けて出発"
                     : slot > 0 ? ContinueSubText(_slotSummaries[slot - 1])
-                    : "続けるスロットを選ぶ";
+                    : "データが読めない";
             ConsoleSkin.SetEnabled(_titleNewButton, any);
             if (_titleNewButton != null) _titleNewButton.interactable = any;
-            ConsoleSkin.SetEnabled(_titleSlotsButton, any);
-            if (_titleSlotsButton != null) { _titleSlotsButton.interactable = any; _titleSlotsButton.gameObject.SetActive(any); }
+            if (_titleSlotsButton != null) _titleSlotsButton.gameObject.SetActive(false);
+            if (!any) SetTitleNewArmed(false);
             RefreshTitleTree(slot);
             LayoutTitleRow(any, _treeShown);
         }
@@ -533,6 +555,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_titleStage == null || _titleRoot == null || !_titleRoot.activeInHierarchy) return;
             FitTitleStage();
+            if (_titleNewArmUntil > 0f && Time.unscaledTime >= _titleNewArmUntil) SetTitleNewArmed(false); // 確認の待ちが切れた
 #if ENABLE_LEGACY_INPUT_MANAGER
             // 登場の途中で押したら最後まで飛ばす (その1回はボタンに届かない: まだ押せない状態)
             if (TitleIntroRunning && (Input.GetMouseButtonDown(0) || Input.touchCount > 0)) SkipTitleIntro();

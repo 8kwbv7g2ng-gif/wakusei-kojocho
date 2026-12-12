@@ -153,10 +153,11 @@ namespace WakuseiKojocho.UnitySide
         private void LayoutTitleRow(bool any, bool tree)
         {
             if (_titleRow == null) return;
+            // 左から: はじめから (データがあるときだけ) → 発進/再開 → 開拓ツリー
             var items = new List<(RectTransform rt, float w)>();
+            if (_titleNewButton != null) { _titleNewButton.gameObject.SetActive(any); if (any) items.Add(((RectTransform)_titleNewButton.transform, NewW)); }
             if (_continueButton != null) items.Add(((RectTransform)_continueButton.transform, LaunchW));
             if (_treeBtn != null) { _treeBtn.gameObject.SetActive(tree); if (tree) items.Add((_treeBtn, TreeW)); }
-            if (_titleNewButton != null) { _titleNewButton.gameObject.SetActive(any); if (any) items.Add(((RectTransform)_titleNewButton.transform, NewW)); }
             float total = -TitleGap;
             foreach (var it in items) total += it.w + TitleGap;
             float x = (TitleRowW - total) / 2f;

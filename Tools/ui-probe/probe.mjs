@@ -1100,17 +1100,19 @@ async function core2TutorialCheck(browser, view, out) {
     res.reEntered = await enter('core2:continue');
     await frames(page, 10);
     res.afterReload = await tut();
-    // タイトルへ戻り、スロット2で「はじめから」: 案内を終えていても手順1から出す (Issue #75)
+    // タイトルへ戻り「はじめから」(1回目は確認、もう一度で今のデータを消して始める): 案内を終えていても手順1から出す (Issue #75)
     await send('settings:open;settings:cat:system;settings:confirm:title');
     await frames(page, 4);
     await send('settings:yes');
     res.slotsOnTitle = await until(() => window.__wkProbe && window.__wkProbe.onTitle && !window.__wkProbe.core2, null, 60000)
       ? await page.evaluate(() => window.__wkProbe.titleSlots) : null;
-    await send('title:skip;core2:slots');
+    await send('title:skip');
     await frames(page, 5);
-    await shot(page, view, 'core2-slots');
-    await send('core2:closeslots');
-    res.newSlot2 = await enter('core2:new:2');
+    await shot(page, view, 'core2-title-data');
+    await send('core2:restart');
+    await frames(page, 3);
+    await shot(page, view, 'core2-title-restart');
+    res.newSlot2 = await enter('core2:restart');
     await frames(page, 10);
     res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, ring: window.__wkProbe.tutRing } : null);
     await shot(page, view, 'core2-tut-slot2');
