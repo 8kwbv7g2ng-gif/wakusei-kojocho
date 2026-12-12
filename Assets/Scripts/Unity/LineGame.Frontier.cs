@@ -435,12 +435,14 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
             v.Label = L(v.Rect, "Label", n?.Name ?? "開拓本部", 18, S.Text, TextAlignmentOptions.Top);
-            v.Label.textWrappingMode = TextWrappingModes.NoWrap;
+            // 隣の節の名前と重ならないよう、幅は1マスより少し狭く。長い名前は2行に折って縮める
+            v.Label.textWrappingMode = TextWrappingModes.Normal;
+            v.Label.lineSpacing = -12;
             var lrt = v.Label.rectTransform;
             lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0);
             lrt.pivot = new Vector2(0.5f, 1);
             lrt.anchoredPosition = new Vector2(0, -6);
-            lrt.sizeDelta = new Vector2(FrUnit + 10, 48);
+            lrt.sizeDelta = new Vector2(FrUnit - 14, 46);
             S.Fit(v.Label, 12);
             var sh = v.Label.gameObject.AddComponent<Shadow>();
             sh.effectColor = new Color(0, 0, 0, 0.9f);

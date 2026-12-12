@@ -21,7 +21,7 @@
 //  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
 //  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指) /
 //                  portrait (縦画面の表示) / early (起動直後のタップ) /
-//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ)。既定は core2 以外の全部
+//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ。core2-flow / core2-main で半分ずつ)。既定は core2 以外の全部
 //  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
 //  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
 //  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
@@ -1055,11 +1055,22 @@ async function core2TutorialCheck(browser, view, out) {
 
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
+  // core2 = 全部。重い画面 (19.5:9 @3) は core2-flow (入口・案内・脱出) と core2-main (本編の画面) の2つのジョブに分ける
+  const flow = PARTS.has('core2') || PARTS.has('core2-flow');
+  const main = PARTS.has('core2') || PARTS.has('core2-main');
+  if (flow) await runCore2Flow(browser, view, out);
+  if (main) await runCore2Main(browser, view, errors, out);
+}
+
+async function runCore2Flow(browser, view, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   if (view.touch) { try { await core2TutorialCheck(browser, view, out); } catch (e) { out.core2Tutorial = { failure: String(e).slice(0, 300) }; } }
   // 脱出はスマホの大きさだけ (ジョブの時間の上限に収める)
   if (view.touch && view.width < 1000) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
+}
+
+async function runCore2Main(browser, view, errors, out) {
   const { context, page } = await openPage(browser, view, errors);
   const boot = out.bootSeconds;
   try {
@@ -1080,7 +1091,7 @@ async function runView(browser, view) {
   const parts = [...PARTS];
   const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
   const t0 = Date.now();
-  if (PARTS.has('core2')) await runCore2(browser, view, errors, out);
+  if (['core2', 'core2-flow', 'core2-main'].some((x) => PARTS.has(x))) await runCore2(browser, view, errors, out);
   if (MAIN_PARTS.some((x) => PARTS.has(x))) await runMain(browser, view, errors, out, t0);
   for (const [part, fn] of [['portrait', portraitCheck], ['early', earlyCheck]]) {
     if (!PARTS.has(part)) continue;

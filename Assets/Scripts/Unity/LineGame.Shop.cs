@@ -13,7 +13,7 @@ namespace WakuseiKojocho.UnitySide
     /// 1分ごとのショップ (Issue #84 のモック design-mock-skillshop。設備はここでだけ買える: Issue #89)。
     ///
     /// - 次のショップまでの時間はヘッダーの札に出す。0 になったら勝手に開く
-    /// - 開いている間は工場も酸素も止まる (「❚❚ 停止中」)
+    /// - 開いている間は工場も酸素も止まる (「停止中」)
     /// - カードは4枚 (今は設備のカードだけ。スキルのカードは #84 で足す)。買える分だけ何枚でも買える
     /// - 「入れ替え」で売れ残りのカードを配り直す (回すたびに値段が倍)
     /// - 「工場へ戻る」で閉じる。残りのカードは消え、次のショップまでの1分が始まる
@@ -169,7 +169,7 @@ namespace WakuseiKojocho.UnitySide
             }
             if (open)
             {
-                _shopOx.text = $"<color=#46D6C8>O₂</color>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>❚❚ 停止中</color></size>";
+                _shopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>"; // O₂・❚❚ はフォントに無い
                 if (_shopStampIndex >= 0 && Time.unscaledTime >= _shopStampUntil)
                 {
                     _shopCards[_shopStampIndex].Stamp.gameObject.SetActive(false);
