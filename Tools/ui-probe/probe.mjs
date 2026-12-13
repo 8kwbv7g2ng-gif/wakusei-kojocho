@@ -1166,8 +1166,70 @@ async function core2SpecialCheck(browser, view, out) {
 }
 
 /**
- * 最初の案内 (Issue #72。作り直しの 8 手順): 新しいデータ (まっさらなページ) で ?core=2 を始め、
- * 着陸プロトコル → ショップ → Cr → マージ → 酸素 → 障害 → 災害 → 特殊イベント → 案内おわり (3 秒) を順に進める。
+ * 施設ブースト (モック Tools/design-mock-facility-boost): タイルの札 → 確認 → ミニゲーム 5 種 → 成功 (金の枠と ×3) / 失敗のお知らせ。
+ * 1 ラウンド 1 回 (成功のあとは札が消える)・ミニゲーム中は止まることも見る。19.5:9 の core2-sp ジョブ。
+ */
+async function core2BoostCheck(browser, view, out) {
+  const errs = [];
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
+    isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errs.push(String(e).slice(0, 500)));
+  const res = {};
+  const send = async (c) => {
+    await page.evaluate((x) => { window.__wkProbeCmd = x; }, c);
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+  };
+  const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
+  const fb = async (c, n, label) => { await send(c); await frames(page, n); if (label) await shot(page, view, label); };
+  const boost = () => page.evaluate(() => window.__wkProbe && window.__wkProbe.boost);
+  try {
+    await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+    res.entered = await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000);
+    await send('title:skip');
+    await send('core2:new:1');
+    res.entered = res.entered && await until(() => window.__wkProbe && window.__wkProbe.core2, null, 30000);
+    await send('protocol:pick:0');
+    await send('tut:skip;shop:in:1800');
+    await fb('rich', 5, 'core2-fb-tiles');
+    res.start = await boost();
+    await fb('fb:pick', 3, 'core2-fb-pick');
+    await fb('fb:go:weld', 3, 'core2-fb-ready');
+    res.ready = await boost();
+    await fb('fb:start;fb:at:1.3', 2, 'core2-fb-weld');
+    // 撮るのに時間がかかり、溶接の制限時間が切れていることがある。挑戦し直してすぐ測る・クリアする
+    await send('fb:lose;fb:reset;fb:pick;fb:go:weld;fb:start');
+    // ミニゲームの間は止まっている (酸素が減らない)
+    const ox0 = await page.evaluate(() => window.__wkProbe && window.__wkProbe.oxygen && window.__wkProbe.oxygen.left);
+    await frames(page, 10);
+    const ox1 = await page.evaluate(() => window.__wkProbe && window.__wkProbe.oxygen && window.__wkProbe.oxygen.left);
+    res.pausedOxygen = [ox0, ox1];
+    res.openWhileMeasured = (await boost() || {}).open;
+    await fb('fb:win', 4, 'core2-fb-win');
+    res.win = await boost();
+    if (!res.win || !(res.win.left > 0)) res.failure = 'クリアしてもブーストが効いていない';
+    await fb('fb:tick:6', 3, 'core2-fb-active');
+    for (const [g, at] of [['wire', 1.2], ['press', 1.5], ['seq', 0.9], ['catch', 2.6]]) {
+      await fb('fb:reset;fb:pick;fb:go:' + g + ';fb:start;fb:at:' + at, 3, 'core2-fb-' + g);
+      await send('fb:lose');
+    }
+    await frames(page, 3);
+    await shot(page, view, 'core2-fb-lose');
+    res.lose = await boost();
+  } catch (e) {
+    res.failure = String(e).slice(0, 300);
+  }
+  res.errors = errs.slice(0, 4);
+  out.core2Boost = res;
+  log('CORE2FB ' + JSON.stringify(res));
+  await context.close();
+}
+
+/**
+ * 最初の案内 (Issue #72。作り直しの手順。施設ブーストを足して 9 手順): 新しいデータ (まっさらなページ) で ?core=2 を始め、
+ * 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素 → 障害 → 災害 → 特殊イベント → 案内おわり (3 秒) を順に進める。
  * スキップの確認、開き直して「続きから」では出ないこと、別のスロットの「はじめから」ではまた出ること (Issue #75)、
  * 設定の「案内をもう一度見る」も見る。
  */
@@ -1224,17 +1286,20 @@ async function core2TutorialCheck(browser, view, out) {
     res.toMerge = await waitStep(4);
     await note('4-merge');
     await send('merge:Mine');
-    res.toOxygen = await waitStep(5);
-    await note('5-oxygen');
+    res.toBoost = await waitStep(5);
+    await note('5-boost');
     await send('tut:next');
-    res.toFault = await waitStep(6);
-    await note('6-fault');
+    res.toOxygen = await waitStep(6);
+    await note('6-oxygen');
     await send('tut:next');
-    res.toWeather = await waitStep(7);
-    await note('7-weather');
+    res.toFault = await waitStep(7);
+    await note('7-fault');
     await send('tut:next');
-    res.toSpecial = await waitStep(8);
-    await note('8-special');
+    res.toWeather = await waitStep(8);
+    await note('8-weather');
+    await send('tut:next');
+    res.toSpecial = await waitStep(9);
+    await note('9-special');
     // スキップの確認 →「案内を続ける」
     await send('tut:ask');
     await note('skip-ask');
@@ -1242,7 +1307,7 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 2);
     res.afterStay = await tut();
     await send('tut:next');
-    res.done = await waitStep(9);
+    res.done = await waitStep(10);
     await note('done');
     // 3 秒数えてから酸素が動き出す
     res.started = await until(() => window.__wkProbe && window.__wkProbe.oxygen && !window.__wkProbe.oxygen.paused && !window.__wkProbe.tutCountdown, null, 8000);
@@ -1301,6 +1366,7 @@ async function runCore2(browser, view, errors, out) {
   if (main) await runCore2Main(browser, view, errors, out);
   // 特殊イベントの写真は 19.5:9 の core2-sp ジョブだけ
   if (PARTS.has('core2-sp')) { try { await core2SpecialCheck(browser, view, out); } catch (e) { out.core2Special = { failure: String(e).slice(0, 300) }; } }
+  if (PARTS.has('core2-sp')) { try { await core2BoostCheck(browser, view, out); } catch (e) { out.core2Boost = { failure: String(e).slice(0, 300) }; } }
 }
 
 async function runCore2Flow(browser, view, out) {

@@ -46,7 +46,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Done, LineTutorial.Initial(LineTutorial.Done, s));
             Assert.False(LineTutorial.Active(LineTutorial.Skipped));
             Assert.False(LineTutorial.Active(LineTutorial.Done));
-            Assert.Equal(8, LineTutorial.StepCount);
+            Assert.Equal(9, LineTutorial.StepCount);
             for (int i = LineTutorial.Protocol; i <= LineTutorial.Special; i++) Assert.True(LineTutorial.Active(i));
         }
 
@@ -78,9 +78,9 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineTutorial.CanMerge(s));
             Assert.Equal(LineTutorial.Merge, LineTutorial.Advance(LineTutorial.Merge, s));
             Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
-            Assert.Equal(LineTutorial.Oxygen, LineTutorial.Advance(LineTutorial.Merge, s));
-            // 5〜8 は「次へ」
-            for (int i = LineTutorial.Oxygen; i <= LineTutorial.Special; i++) Assert.Equal(i, LineTutorial.Advance(i, s));
+            Assert.Equal(LineTutorial.Boost, LineTutorial.Advance(LineTutorial.Merge, s));
+            // 5〜9 は「次へ」
+            for (int i = LineTutorial.Boost; i <= LineTutorial.Special; i++) Assert.Equal(i, LineTutorial.Advance(i, s));
         }
 
         [Fact]
@@ -182,6 +182,12 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("「採掘」", LineTutorial.Text(LineTutorial.Shop, s).Action);
             Assert.Null(LineTutorial.Text(LineTutorial.Credits, s).Action);
             Assert.Contains("酸素", LineTutorial.Text(LineTutorial.Oxygen, s).Body);
+            var boost = LineTutorial.Text(LineTutorial.Boost, s);
+            Assert.Equal("施設ブースト", boost.Title);
+            Assert.Contains("1 分のラウンドで 1 回", boost.Body);
+            Assert.Contains("ミニゲーム", boost.Body);
+            Assert.Contains("1 台が 30 秒間 ×3", boost.Body);
+            Assert.Null(boost.Action);
             Assert.Contains("特殊イベント", LineTutorial.Text(LineTutorial.Special, s).Body);
             Assert.Contains("はじめる", LineTutorial.NextLabel(LineTutorial.Special, false));
             Assert.Equal("次へ", LineTutorial.NextLabel(LineTutorial.Fault, false));
@@ -215,6 +221,17 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(sum.HasData && sum.Readable);
             Assert.Equal("スロット2　惑星0 プロメテウス　船の完成度 45%", sum.Headline());
             Assert.False(SlotSummary.OfLine(1, null, 0).Readable);
+        }
+
+        [Fact]
+        public void OldEightStepNumbersMoveOneBack_DoneAndSkippedStay()
+        {
+            Assert.Equal(LineTutorial.Undecided, LineTutorial.FromEightSteps(0));
+            Assert.Equal(LineTutorial.Skipped, LineTutorial.FromEightSteps(-1));
+            Assert.Equal(LineTutorial.Merge, LineTutorial.FromEightSteps(4));
+            Assert.Equal(LineTutorial.Oxygen, LineTutorial.FromEightSteps(5));
+            Assert.Equal(LineTutorial.Special, LineTutorial.FromEightSteps(8));
+            Assert.Equal(LineTutorial.Done, LineTutorial.FromEightSteps(9)); // 終えた人に施設ブーストの手順は出さない
         }
     }
 }

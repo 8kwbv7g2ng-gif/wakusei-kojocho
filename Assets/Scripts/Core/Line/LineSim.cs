@@ -37,7 +37,15 @@ namespace WakuseiKojocho.Core.Line
             double mult = LineTree.MergeMultiplier(s) + (momentary ? LineSpecial.MergeBonus(s) : 0); // 流星群・合成の触媒 (特殊イベント)
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
-                foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult); // 開拓ツリー (合成の技術など)
+            {
+                bool boost = momentary && LineFacilityBoost.Active(s) && stage == s.BoostStage; // 施設ブースト: 1 台ぶんだけ ×3
+                foreach (int u in units)
+                {
+                    double f = LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult); // 開拓ツリー (合成の技術など)
+                    if (boost && u == s.BoostUnit) { f *= LineFacilityBoost.Multiplier; boost = false; }
+                    sum += f;
+                }
+            }
             double c = def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage)
                        * LineProtocols.SpeedMultiplier(s) * LineProtocols.StageMultiplier(s, stage); // 着陸プロトコル (Issue #132)
             if (!momentary) return c;
@@ -156,6 +164,7 @@ namespace WakuseiKojocho.Core.Line
             }
             s.PlaySeconds += dt;
             LineItems.Tick(s, dt); // しばらく効く品の残り時間 (Issue #81)
+            LineFacilityBoost.Tick(s, dt); // 施設ブーストの残り時間
 
             // 表示用の様子 (フレームごとの tick では平滑化してチラつきを抑える)
             double a = dt <= 1.0 ? Math.Min(1.0, dt * 2.0) : 1.0;

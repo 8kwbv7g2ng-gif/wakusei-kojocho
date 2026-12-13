@@ -221,6 +221,7 @@ namespace WakuseiKojocho.UnitySide
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
             if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen // 特殊イベントの店・ミニゲームも止める
+                && !BoostOpen // 施設ブーストのミニゲームも (LineGame.Boost.cs)
                 && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {
                 LineSim.Tick(_s, dt);
@@ -232,6 +233,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateEvents(dt, playing); // 天気・障害・ミニゲーム (LineGame.Events.cs)
             UpdateSpecial(dt, playing); // 特殊イベント (Issue #94〜#117。LineGame.Special.cs)
             UpdateShop(dt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
+            UpdateBoost(Mathf.Min(Time.unscaledDeltaTime, 0.1f)); // 施設ブーストのミニゲームと札 (LineGame.Boost.cs)
 
             _saveTimer -= Time.unscaledDeltaTime;
             if (_saveTimer <= 0) { _saveTimer = AutoSaveSeconds; Save(); }
@@ -479,6 +481,7 @@ namespace WakuseiKojocho.UnitySide
                 case "item": ProbeItem(p); break; // item:use:id / item:add:id:n
                 case "weather": ProbeWeather(p); break; // weather:bad (LineGame.Events.cs)
                 case "fault": ProbeFault(p); break; // fault:start:工程:種類 / left:秒 / end
+                case "fb": ProbeBoost(p); break; // 施設ブースト fb:pick:工程[:番号] / go[:ミニゲーム] / start / at:秒 / win / lose / reset (LineGame.Boost.cs)
                 case "sp": ProbeSpecial(p); break; // 特殊イベント sp:start:id / accept / later / game:ok|ng / buy:id / held / use:id / close (LineGame.Special.cs)
                 case "codex": ProbeCodex(p); break; // codex:open / close / add:種類:レア度 (LineGame.Codex.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
@@ -573,7 +576,7 @@ namespace WakuseiKojocho.UnitySide
             AppendShopJson(sb); // LineGame.Shop.cs
             AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
             AppendEventsJson(sb); // 天気・障害・ミニゲーム (LineGame.Events.cs)
-            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); AppendAchievementsProbe(sb); AppendSpecialProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
+            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); AppendAchievementsProbe(sb); AppendSpecialProbe(sb); AppendBoostProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");

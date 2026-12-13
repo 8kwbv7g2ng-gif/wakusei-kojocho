@@ -91,8 +91,10 @@ namespace WakuseiKojocho.Core.Line
             double lucky = LineProtocols.LuckyMergeChance(s) + LineFrontier.SkipChance(s);
             lucky += LineSpecial.LuckyBonus(s, lucky); // 闇市: くじ引き炉・勝負師の血
             if (lucky > 0 && new Random(LuckySeed(s)).NextDouble() < lucky) up = tier + 2;
-            units.Add(LineUnit.Make(up, LineUnit.Rarity(hi)));
+            int made = LineUnit.Make(up, LineUnit.Rarity(hi));
+            units.Add(made);
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
+            LineFacilityBoost.OnMerge(s, stage, hi, lo, made); // 施設ブーストはできた 1 台に移る
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
             LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)

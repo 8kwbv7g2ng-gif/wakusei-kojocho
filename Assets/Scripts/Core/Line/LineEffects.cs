@@ -67,6 +67,10 @@ namespace WakuseiKojocho.Core.Line
             if (s.TailwindLeft > 0)
                 rows.Add(R("tailwind", "段位の追い風", "全工程の速さ ×2", "×2", "speed", s.TailwindLeft, LineProtocols.TailwindSeconds(s), false));
 
+            if (LineFacilityBoost.Active(s))
+                rows.Add(R("facboost", "設備ブースト", $"{StageName(s, s.BoostStage)}の設備 1 台の速さ ×{LineFacilityBoost.Multiplier:0}", $"×{LineFacilityBoost.Multiplier:0}", "speed",
+                    s.BoostLeft, LineFacilityBoost.Seconds, false));
+
             // ---- 天気・障害 (困る効果) ----
             var w = LineEvents.Weather(s);
             if (w != LineWeather.Clear)
