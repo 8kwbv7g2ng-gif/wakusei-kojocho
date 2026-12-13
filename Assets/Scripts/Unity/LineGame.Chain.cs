@@ -48,7 +48,6 @@ namespace WakuseiKojocho.UnitySide
         private string _railBnStage;
 
         private TextMeshProUGUI _hdrCredits;
-        private RectTransform _complArea;
         private readonly Dictionary<string, BlockView> _blocks = new Dictionary<string, BlockView>();
         private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
@@ -60,11 +59,6 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color LaneFill = new Color(4 / 255f, 12 / 255f, 17 / 255f, 0.42f);
         private static readonly Color ColFill = new Color(9 / 255f, 26 / 255f, 34 / 255f, 0.34f);
         private static readonly Color ColFillSlow = new Color(0.16f, 0.10f, 0.07f, 0.62f);
-        private TextMeshProUGUI _effValue, _bnTitle, _bnRate, _bnGain, _bnText, _complLabel, _complValue, _etaValue, _etaAfter;
-        private RectTransform _effFill, _complFill;
-        private Image _bnCard, _bnChip;
-        private Button _bnButton;
-        private string _bnAction = "";
         private GameObject _hintBar, _mergePanel;
         private TextMeshProUGUI _hintText;
         private TextMeshProUGUI _mpStage, _mpLine, _mpGain, _mpNext;
@@ -757,77 +751,6 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        // ---- 右: ステータス ----
-
-        private void BuildStatus()
-        {
-            var p = S.Panel(_root, "Status", RailFill);
-            var rt = p.rectTransform;
-            _statusPanel = rt;
-            rt.anchorMin = new Vector2(1, 0);
-            rt.anchorMax = new Vector2(1, 1);
-            rt.pivot = new Vector2(1, 1);
-            rt.offsetMin = new Vector2(-(SideX + SideW), SideX);
-            rt.offsetMax = new Vector2(-SideX, -ColumnTop);
-            var t = p.transform;
-            const float w = SideW - 40;
-            var title = L(t, "Title", "ステータス", 32, S.Teal);
-            S.Place(title.rectTransform, 20, 18, 220, 44);
-
-            var effL = L(t, "EffLabel", "ライン効率", 22, S.Teal);
-            S.Place(effL.rectTransform, 20, 84, 160, 32);
-            _effValue = L(t, "EffValue", "", 52, S.Text, TextAlignmentOptions.Right);
-            S.Place(_effValue.rectTransform, 160, 66, w - 140, 56);
-            _effFill = Bar(t, "EffBar", 20, 126, w, S.Teal);
-
-            _bnCard = S.Panel(t, "BottleneckCard", S.OrangeFill, S.Orange, 10);
-            S.Place(_bnCard.rectTransform, 16, 158, SideW - 32, 282);
-            var c = _bnCard.transform;
-            _bnChip = S.Image(c, "Chip", S.Cut(4), new Color(0, 0, 0, 0.2f));
-            S.Place(_bnChip.rectTransform, 16, 16, 160, 34);
-            var chipEdge = S.Image(_bnChip.transform, "Edge", S.CutRing(4, 2), S.Orange);
-            S.Stretch(chipEdge.rectTransform);
-            _bnTitle = L(_bnChip.transform, "Label", "", 21, S.Orange, TextAlignmentOptions.Center);
-            S.Stretch(_bnTitle.rectTransform, 6, 0, 6, 0);
-            S.Fit(_bnTitle, 13);
-            _bnRate = L(c, "Rate", "", 19, S.Sub, TextAlignmentOptions.Right);
-            S.Place(_bnRate.rectTransform, 180, 20, SideW - 32 - 196, 28);
-            S.Fit(_bnRate, 12);
-            _bnGain = L(c, "Gain", "", 54, S.Teal);
-            S.Place(_bnGain.rectTransform, 16, 56, SideW - 64, 60);
-            S.Fit(_bnGain, 22);
-            _bnText = L(c, "Text", "", 21, S.Sub);
-            _bnText.textWrappingMode = TextWrappingModes.Normal;
-            S.Place(_bnText.rectTransform, 16, 120, SideW - 64, 62);
-            S.Fit(_bnText, 13);
-            _bnButton = S.Button(c, "BottleneckAction", "", S.ButtonKind.Normal, 24, OnBottleneckAction, _font);
-            S.Place((RectTransform)_bnButton.transform, 16, 194, SideW - 64, 72);
-
-            // 船の目標は Cr (その惑星で出荷して稼いだ額)。上の行に目標、下の行に稼いだ額と %
-            _complArea = S.Rect(t, "ComplArea"); // 案内の手順5で囲む (船の目標・稼いだ額・棒)
-            S.Place(_complArea, 20, 444, w, 76);
-            _complLabel = L(t, "ComplLabel", "船の目標", 22, S.Teal);
-            S.Place(_complLabel.rectTransform, 20, 446, w, 28);
-            S.Fit(_complLabel, 14);
-            _complValue = L(t, "ComplValue", "", 36, S.Text, TextAlignmentOptions.Right);
-            S.Place(_complValue.rectTransform, 20, 470, w, 40);
-            S.Fit(_complValue, 18);
-            _complFill = Bar(t, "ComplBar", 20, 510, w, S.Orange);
-            var el = L(t, "EtaLabel", "完成まで", 21, S.Sub);
-            S.Place(el.rectTransform, 20, 528, 120, 32);
-            _etaValue = L(t, "EtaValue", "", 24, S.Text, TextAlignmentOptions.Right);
-            S.Place(_etaValue.rectTransform, 130, 528, w - 110, 32);
-            S.Fit(_etaValue, 14);
-            _etaAfter = L(t, "EtaAfter", "", 21, S.Teal);
-            S.Place(_etaAfter.rectTransform, 20, 566, w, 30);
-            S.Fit(_etaAfter, 13);
-            BuildEscapeButton(t, w); // 完成したら「脱出する」(Issue #76)
-            BuildOxygenBlock(t, w); // 残り酸素 (Issue #80。LineGame.Oxygen.cs)
-            BuildItemsBlock(t, w); // 消費アイテム (Issue #81。LineGame.Ufo.cs)
-
-            // FEVER の見せ場所 (まだ無い仕組み) は、アイテムのボタンを大きくするために外した
-        }
-
         private RectTransform Bar(Transform parent, string name, float x, float y, float w, Color color)
         {
             var back = S.Image(parent, name, null, S.WaitFill);
@@ -1014,30 +937,6 @@ namespace WakuseiKojocho.UnitySide
             if (tier > 0) PlayMergeFx(stage, tier, pv, bnBefore); // LineGame.Fx.cs
         }
 
-        /// <summary>律速のカードのボタン: マージできる2台があれば選ぶ、空きがあれば次のショップを待つ、満杯ならスキルの画面。</summary>
-        private void OnBottleneckAction()
-        {
-            string bn = LineAnalysis.Bottleneck(_s);
-            switch (_bnAction)
-            {
-                case "select":
-                {
-                    int tier = LineScreen.SuggestMergeTier(_s, bn);
-                    var tiers = LineShop.Tiers(_s, bn);
-                    ClearSelectionQuiet();
-                    _selStage = bn;
-                    for (int i = 0; i < tiers.Count && _sel.Count < 2; i++) if (tiers[i] == tier) _sel.Add(i);
-                    UpdatePreview();
-                    Sound(Sfx.Click);
-                    if (_blocks.TryGetValue(bn, out var v)) ScrollTo(v, _sel.Count > 0 ? _sel[0] : 0);
-                    Refresh();
-                    break;
-                }
-                case "buy": OnBuy(bn); break;
-                case "tree": OpenTree(); break;
-            }
-        }
-
         private void ScrollTo(BlockView v, int idx)
         {
             if (!v.Scroll.vertical) return;
@@ -1103,7 +1002,7 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
 
-            RefreshStatus(r, bnDef);
+            RefreshStatus(r); // 右のステータス (LineGame.Status.cs)
             RefreshRails(r, bnDef);
             RefreshBottom();
         }
@@ -1115,6 +1014,7 @@ namespace WakuseiKojocho.UnitySide
             bool bn = st == LineFlowState.Bottleneck;
             v.Fill.color = bn ? ColFillSlow : ColFill;
             v.Edge.color = bn ? S.Orange : st == LineFlowState.Waiting ? S.WaitFill : S.Line;
+            v.Edge.sprite = bn ? S.CutRing(12, 4) : S.CutRing(12, 2); // 律速の工程は太いオレンジの枠
             v.Name.color = bn ? S.Orange : S.Text;
 
             v.Rate.text = Num(sr.FlowPerMin) + "<size=40%><color=#9BB6B4> /分</color></size>";
@@ -1124,7 +1024,7 @@ namespace WakuseiKojocho.UnitySide
             switch (st)
             {
                 case LineFlowState.Bottleneck:
-                    v.Chip.text = sr.GainIfFixed > 1.005 ? $"律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "律速";
+                    v.Chip.text = sr.GainIfFixed > 1.005 ? $"▼ 律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "▼ 律速";
                     v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
                 case LineFlowState.Slowed:
                     v.Chip.text = "▼ 減速中"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.SlowFill; v.ChipEdge.color = S.SlowRed; break;
@@ -1185,71 +1085,6 @@ namespace WakuseiKojocho.UnitySide
                 v.Empty.GetComponent<Image>().color = S.EmptyDash;
             }
             RefreshEventTag(v); // 天気の ▼ と障害の「直す」(LineGame.Events.cs)
-        }
-
-        private void RefreshStatus(LineReport r, LineStageDef bnDef)
-        {
-            double eff = LineScreen.Efficiency(r);
-            _effValue.text = $"{eff * 100:0}<size=50%>%</size>";
-            _effFill.anchorMax = new Vector2((float)eff, 1);
-
-            var bsr = r.Stages.Find(x => x.IsBottleneck);
-            string machine = bnDef != null ? LineScreen.MachineName(LineScreen.Machine(bnDef)) : "";
-            var cardEdge = _bnCard.transform.Find("Edge").GetComponent<Image>();
-            var cardCorner = _bnCard.transform.Find("Corner").GetComponent<Image>();
-            var chipEdge = _bnChip.transform.Find("Edge").GetComponent<Image>();
-            Color tone = _jam && bsr != null ? S.Orange : S.TealDeep;
-            cardEdge.color = cardCorner.color = chipEdge.color = tone;
-            _bnTitle.color = _jam && bsr != null ? S.Orange : S.Teal;
-            if (_jam && bsr != null)
-            {
-                _bnCard.color = S.OrangeFill;
-                _bnTitle.text = $"律速：{bsr.Name}";
-                _bnRate.text = $"{Num(bsr.FlowPerMin)}/分";
-                _bnGain.text = $"<size=40%><color=#9BB6B4>改善率 </color></size>+{(bsr.GainIfFixed - 1) * 100:0}<size=50%> %</size>";
-                double now = r.LineProductsPerMin;
-                if (bsr.CanMerge)
-                {
-                    int tier = LineScreen.SuggestMergeTier(_s, bsr.Id);
-                    var p = LineScreen.PreviewMerge(_s, bsr.Id, tier);
-                    _bnText.text = $"{machine}をマージで強化\nライン全体 {Num(now)}→{Num(p?.LineAfter ?? now)}/分";
-                    _bnAction = "select";
-                    S.SetLabel(_bnButton, $"{machine}を選ぶ");
-                    S.SetEnabled(_bnButton, true);
-                }
-                else if (bsr.HasFreeSlot)
-                {
-                    _bnText.text = $"{machine}を1台買い足す\nライン全体 {Num(now)}→{Num(LineScreen.LineAfterBuy(_s, bsr.Id))}/分";
-                    _bnAction = "buy";
-                    S.SetLabel(_bnButton, $"ショップまで {ShopClock(LineStore.SecondsLeft(_s))}"); // 設備はショップで買う (Issue #89)
-                    S.SetEnabled(_bnButton, false);
-                }
-                else
-                {
-                    _bnText.text = $"{machine}は満杯で、同じ Lv の組が無い\nスキルショップのスキルで{bsr.Name}を速くする";
-                    _bnAction = "tree";
-                    S.SetLabel(_bnButton, "スキルを見る");
-                    S.SetEnabled(_bnButton, true);
-                }
-            }
-            else
-            {
-                _bnCard.color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.06f);
-                _bnTitle.text = "詰まりなし";
-                _bnRate.text = "";
-                _bnGain.text = "<size=40%><color=#9BB6B4>どの工程も</color></size> ほぼ同じ速さ";
-                _bnText.text = "設備を足すかマージして、\nライン全体を上げよう";
-                _bnAction = "tree";
-                S.SetLabel(_bnButton, "スキルを見る");
-                S.SetEnabled(_bnButton, true);
-            }
-
-            _complLabel.text = $"船の目標  <color=#E8F4F2>{Num(_s.ShipNeed)} Cr</color>";
-            _complValue.text = $"{Num(Math.Min(_s.Earned, _s.ShipNeed))}<size=60%> Cr</size>  <size=60%><color=#9BB6B4>{Math.Floor(_s.Completion * 100):0}%</color></size>";
-            _complFill.anchorMax = new Vector2((float)_s.Completion, 1);
-            _etaValue.text = _s.ShipComplete ? "完成" : LineScreen.EtaText(r.EtaSeconds);
-            _etaAfter.text = _preview != null && !_s.ShipComplete ? $"マージ後  {LineScreen.EtaText(_preview.EtaAfterSeconds)}" : "";
-            RefreshEscapeButton();
         }
 
         private void RefreshBottom()

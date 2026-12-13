@@ -27,10 +27,11 @@ namespace WakuseiKojocho.UnitySide
                                    || (_escapeIntro != null && _escapeIntro.activeSelf);
 
         /// <summary>ステータスの列の「脱出する」(完成したときだけ。完成まで の欄の上に出す)。</summary>
-        private void BuildEscapeButton(Transform status, float w)
+        /// <summary>船の箱の「脱出する」(完成したら、目標・完成までの2行に重ねて出す)。</summary>
+        private void BuildEscapeButton(Transform ship, float iw)
         {
-            _escapeButton = S.Button(status, "Escape", "脱出する", S.ButtonKind.Primary, 28, () => { Sound(Sfx.Click); OpenEscapeConfirm(); }, _font);
-            S.Place((RectTransform)_escapeButton.transform, 20, 526, w, 72);
+            _escapeButton = S.Button(ship, "Escape", "脱出する", S.ButtonKind.Primary, 28, () => { Sound(Sfx.Click); OpenEscapeConfirm(); }, _font);
+            S.Place((RectTransform)_escapeButton.transform, BoxPad, 100, iw, 66);
             _escapeButton.gameObject.SetActive(false);
         }
 
@@ -39,10 +40,9 @@ namespace WakuseiKojocho.UnitySide
             if (_escapeButton == null) return;
             bool on = LineEscape.CanEscape(_s);
             if (_escapeButton.gameObject.activeSelf != on) _escapeButton.gameObject.SetActive(on);
-            // 完成したら「完成まで」の欄は脱出のボタンに譲る
-            if (_etaValue != null) _etaValue.transform.parent.Find("EtaLabel")?.gameObject.SetActive(!on);
-            if (_etaValue != null) _etaValue.gameObject.SetActive(!on);
-            if (_etaAfter != null) _etaAfter.gameObject.SetActive(!on);
+            // 完成したら「目標」「完成まで」の2行は脱出のボタンに譲る
+            foreach (var t in new[] { _shipGoal, _shipNow, _etaLabel, _etaValue })
+                if (t != null && t.gameObject.activeSelf == on) t.gameObject.SetActive(!on);
         }
 
         private void BuildEscapeLayers()
