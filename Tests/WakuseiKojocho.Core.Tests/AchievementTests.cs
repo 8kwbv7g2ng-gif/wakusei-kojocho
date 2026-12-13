@@ -35,7 +35,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.Same(a, Achievements.Find(a.Id));
             }
             Assert.Contains("テンペスト", Achievements.Find(Achievements.ReachPlanet3).Condition);
-            Assert.Contains("テンペスト III", Achievements.Find(Achievements.ReachPlanet5).Condition);
+            Assert.Contains("エリュシオン II", Achievements.Find(Achievements.ReachPlanet5).Condition);
             Assert.Equal(FrontierTree.TotalLevels, Achievements.Find(Achievements.FrontierComplete).Target);
         }
 

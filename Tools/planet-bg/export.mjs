@@ -1,12 +1,12 @@
 // 惑星の背景 (Tools/design-mock-planets の <symbol id="bgN">) を 1920x1080 の PNG に書き出す (Issue #122)
-// 使い方: node Tools/planet-bg/export.mjs   → Assets/Resources/Backgrounds/bg_planet.png, bg_planet_1..3.png
+// 使い方: node Tools/planet-bg/export.mjs   → Assets/Resources/Backgrounds/bg_planet.png, bg_planet_1..4.png
 // ゲームの惑星は PlanetSetup.PlanetNames の数だけ。増えたら COUNT を増やす
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const COUNT = 4;
+const COUNT = 5;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const html = readFileSync(path.join(root, 'Tools/design-mock-planets/index.html'), 'utf8');
 const start = html.indexOf('<symbol id="bg0"');
