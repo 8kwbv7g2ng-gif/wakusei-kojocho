@@ -804,6 +804,42 @@ namespace WakuseiKojocho.UnitySide
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
         }
 
+        private readonly Dictionary<string, AudioClip> _wavClips = new Dictionary<string, AudioClip>();
+
+        /// <summary>確かめ用: 鳴らしたカウントダウンの音の名前 (新しい順に 8 つまで。音量 0 でも記録する)。</summary>
+        public readonly List<string> CountdownLog = new List<string>();
+
+        /// <summary>
+        /// ショップのあとのカウントダウンの音 (Design のカウントダウン音、Core の CountdownSound)。n = 3・2・1、0 = 発進。
+        /// 効果音の音量で鳴らす。数字は1秒に1回なので鳴らしすぎ防止 (SfxGate) は通さない。
+        /// </summary>
+        public void PlayCountdown(int n)
+        {
+            Setup();
+            StartBgm();
+            string cue = WakuseiKojocho.Core.CountdownSound.Cue(n);
+            CountdownLog.Insert(0, cue);
+            if (CountdownLog.Count > 8) CountdownLog.RemoveAt(CountdownLog.Count - 1);
+            if (_seSource == null || SeVolume <= 0f || !SeEnabled) return;
+            var clip = WavClip(cue);
+            if (clip != null) _seSource.PlayOneShot(clip, 1f);
+        }
+
+        /// <summary>Resources/Sounds の WAV (.bytes) を AudioClip にする (読めなければ null。1度作ったら覚えておく)。</summary>
+        private AudioClip WavClip(string name)
+        {
+            if (_wavClips.TryGetValue(name, out var clip)) return clip;
+            var asset = Resources.Load<TextAsset>(WakuseiKojocho.Core.CountdownSound.Folder + name);
+            if (asset != null && WakuseiKojocho.Core.WavPcm.TryDecode(asset.bytes, out var data, out int ch, out int rate) && data.Length > 0)
+            {
+                clip = AudioClip.Create(name, data.Length / ch, ch, rate, false);
+                if (clip != null) clip.SetData(data, 0);
+            }
+            if (asset != null) Resources.UnloadAsset(asset);
+            _wavClips[name] = clip;
+            return clip;
+        }
+
         private AudioClip Clip(Sfx id)
         {
             int key = (int)id;

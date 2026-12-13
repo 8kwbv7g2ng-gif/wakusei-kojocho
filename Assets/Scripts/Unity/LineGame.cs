@@ -658,6 +658,9 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"tutCoach\":").Append(_tutCoach != null && _tutCoach.gameObject.activeInHierarchy ? "true" : "false");
             sb.Append(",\"tutAsk\":").Append(_tutAsk != null && _tutAsk.activeInHierarchy ? "true" : "false");
             sb.Append(",\"tutCountdown\":").Append(_tutCountdown > 0 ? "true" : "false");
+            sb.Append(",\"shopHold\":{\"left\":").Append(F(_shopHold)).Append(",\"go\":").Append(_shopGo > 0 ? "true" : "false")
+              .Append(",\"text\":\"").Append(_shopHoldCount != null && _shopHoldLayer.gameObject.activeSelf ? _shopHoldCount.text : "").Append("\",\"sounds\":\"")
+              .Append(_audio != null ? string.Join(",", _audio.CountdownLog) : "").Append("\"}");
             sb.Append(",\"tutReplay\":").Append(_tutReplay ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");

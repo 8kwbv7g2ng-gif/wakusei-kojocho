@@ -1359,6 +1359,22 @@ async function core2TutorialCheck(browser, view, out) {
     // 3 秒数えてから酸素が動き出す
     res.started = await until(() => window.__wkProbe && window.__wkProbe.oxygen && !window.__wkProbe.oxygen.paused && !window.__wkProbe.tutCountdown, null, 8000);
     res.afterDone = await tut();
+    // ショップのあとのカウントダウン: Design のカウントダウン音 (Tools/countdown) で 3・2・1・発進。
+    // sounds は鳴らした音の名前 (新しい順)。発進のあとは countdown_go,countdown_1,countdown_3,countdown_3 になる
+    {
+      const cd = () => page.evaluate(() => (window.__wkProbe && window.__wkProbe.shopHold) || null);
+      const cdIs = (k) => until((x) => window.__wkProbe && window.__wkProbe.shopHold && window.__wkProbe.shopHold.text === x, k, 4000);
+      await send('shop:open');
+      await until(() => window.__wkProbe && window.__wkProbe.shop && window.__wkProbe.shop.open, null, 5000);
+      await send('shop:close');
+      res.cd3 = (await cdIs('3')) ? await cd() : null;
+      await shot(page, view, 'core2-countdown-3');
+      res.cdGo = (await until(() => window.__wkProbe && window.__wkProbe.shopHold && window.__wkProbe.shopHold.go, null, 6000)) ? await cd() : null;
+      await shot(page, view, 'core2-countdown-go');
+      await until(() => window.__wkProbe && window.__wkProbe.shopHold && !window.__wkProbe.shopHold.go, null, 4000);
+      res.cdEnd = await cd();
+      res.cdOk = !!(res.cdEnd && res.cdEnd.sounds.startsWith('countdown_go,countdown_1,countdown_3,countdown_3'));
+    }
     // 設定の「案内をもう一度見る」(全部「次へ」。スキップで終える)
     await send('tut:replay');
     await frames(page, 3);
