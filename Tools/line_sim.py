@@ -18,6 +18,22 @@ import sys
 
 # ---- LineDefs (どの工場にも共通) ----
 MERGE_MULT = 2.5
+# 設備の Lv30 化 (C# の LineDefs。docs/shared-decisions.md の案1): マージは Lv5 まで、その先は同じ工程の設備を素材にして強化
+MAX_TIER, MERGE_MAX_TIER, HIGH_MULT, HIGH_UP_TO, TOP_MULT = 30, 5, 1.3, 15, 1.18
+
+
+def tier_mult(tier, m):
+    """段位の速さの倍率 (C# の LineDefs.TierMultiplier): Lv5 まで m/段、Lv6〜15 は ×1.3/段、Lv16〜30 は ×1.18/段。"""
+    tier = min(max(1, tier), MAX_TIER)
+    return (m ** (min(tier, MERGE_MAX_TIER) - 1) * HIGH_MULT ** max(0, min(tier, HIGH_UP_TO) - MERGE_MAX_TIER)
+            * TOP_MULT ** max(0, tier - HIGH_UP_TO))
+
+
+def upgrade_materials(to_tier):
+    """Lv to_tier へ強化するときに消える台数 (C# の LineDefs.UpgradeMaterials): Lv6〜10 は1台、Lv11〜20 は2台、Lv21〜30 は3台。"""
+    if to_tier <= MERGE_MAX_TIER or to_tier > MAX_TIER:
+        return 0
+    return 1 if to_tier <= 10 else 2 if to_tier <= 20 else 3
 PRICE_GROWTH = 1.35
 BUFFER_CAP = 60.0
 BASE_SLOT_CAP = 3
@@ -245,7 +261,7 @@ def capacity(s, stage):
     m = merge_mult(s)
     total = 0.0
     for u in s.units[stage]:
-        total += m ** max(0, u_tier(u) - 1) * RARE_MULT[u_rare(u)]
+        total += tier_mult(u_tier(u), m) * RARE_MULT[u_rare(u)]
     return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * (s.fr("ln_speed") + s.fr("ln_speed2")))
 
 
@@ -335,7 +351,7 @@ def lowest_pair(s, stage):
         t = u_tier(u)
         counts[t] = counts.get(t, 0) + 1
     for t in sorted(counts):
-        if counts[t] >= 2:
+        if counts[t] >= 2 and t < MERGE_MAX_TIER:  # マージは Lv5 まで
             return t
     return 0
 
@@ -344,7 +360,7 @@ def try_merge(s, stage, tier=0):
     if tier <= 0:
         tier = lowest_pair(s, stage)
     same = sorted((u for u in s.units[stage] if u_tier(u) == tier), key=u_rare)
-    if tier <= 0 or len(same) < 2:
+    if tier <= 0 or tier >= MERGE_MAX_TIER or len(same) < 2:
         return 0
     # レアは一番レアな1台と一番ふつうの1台を合わせ、レアが残る (C# の LineShop.TryMerge)
     hi, lo = same[-1], same[0]
@@ -354,6 +370,45 @@ def try_merge(s, stage, tier=0):
     sort_units(s.units[stage])
     s.merges += 1
     return tier + 1
+
+
+TIER_CAP_NODES = ["mg_cap1", "mg_cap2", "mg_cap3", "mg_cap4", "mg_cap5"]
+
+
+def tier_cap(s):
+    """設備の最高 Lv (C# の LineFrontier.TierCap): Lv5 + 職人の上限 I〜V の段の合計 (最高 Lv30)。"""
+    return min(MAX_TIER, MERGE_MAX_TIER + sum(s.fr(n) for n in TIER_CAP_NODES))
+
+
+def try_upgrade(s, stage, tier):
+    """Lv5 以上の1台を、同じ工程の Lv の低い設備を素材にして1段上げる (C# の LineShop.TryUpgrade)。
+    職人の上限より上へは上げない。レア設備はレア設備の強化 (rr_upgrade) を取るまで強化しない。"""
+    cost = upgrade_materials(tier + 1) if tier >= MERGE_MAX_TIER else 0
+    units = s.units[stage]
+    rare_ok = s.fr("rr_upgrade") > 0
+    same = sorted((u for u in units if u_tier(u) == tier and (rare_ok or u_rare(u) == 0)), key=u_rare)
+    if tier + 1 > tier_cap(s) or cost <= 0 or not same or len(units) - 1 < cost:
+        return 0
+    target = same[-1]
+    units.remove(target)
+    for m in sorted(units, key=lambda u: (u_tier(u), u_rare(u)))[:cost]:
+        units.remove(m)
+    units.append(tier + 1 + RARE_STEP * u_rare(target))
+    sort_units(units)
+    s.merges += 1
+    return tier + 1
+
+
+def best_upgrade(s, stage):
+    """強化して、その工程が速くなる一番よい段位 (無ければ 0)。素材に高い Lv が混じって遅くなるなら選ばない。"""
+    import copy
+    before, best, gain = capacity(s, stage), 0, 1e-9
+    for t in sorted({u_tier(u) for u in s.units[stage] if MERGE_MAX_TIER <= u_tier(u) < tier_cap(s)}):
+        trial = copy.copy(s)
+        trial.units = {k: list(v) for k, v in s.units.items()}
+        if try_upgrade(trial, stage, t) and capacity(trial, stage) - before > gain:
+            best, gain = t, capacity(trial, stage) - before
+    return best
 
 
 def tree_cost(s, node):
@@ -531,6 +586,9 @@ def player_step_shop(s, use_tree, skills_in_shop=True):
     bn = bottleneck(s)
     if try_merge(s, bn):
         return "merge", bn
+    up = best_upgrade(s, bn)
+    if up and try_upgrade(s, bn, up):
+        return "merge", bn  # 強化 (Lv5 から先)
     if use_tree and not skills_in_shop:
         node = s.lay["by_id"][bn]["speed"]
         if tree_available(s, node):

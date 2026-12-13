@@ -10,7 +10,7 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineDefs
     {
-        /// <summary>マージで1段上がるごとの速さの倍率。2台 (1+1) を1台 (2.5) にするので、合計は 1.25 倍になり枠が1つ空く。</summary>
+        /// <summary>マージで1段上がるごとの速さの倍率 (Lv5 まで)。2台 (1+1) を1台 (2.5) にするので、合計は 1.25 倍になり枠が1つ空く。</summary>
         public const double MergeMultiplier = 2.5;
         /// <summary>設備を買うたびに、その工程の次の値段が何倍になるか。</summary>
         public const double PriceGrowth = 1.35;
@@ -24,8 +24,31 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public const double StartCredits = 35;
 
-        /// <summary>段位 tier の設備1台の速さの倍率 (段位1 = 1)。</summary>
+        /// <summary>設備の最高 Lv (Lv30 化。docs/shared-decisions.md の案1)。</summary>
+        public const int MaxTier = 30;
+        /// <summary>同じ Lv の2台マージで届く最高の Lv。ここから先は同じ工程の設備を素材にして強化する (LineShop.TryUpgrade)。</summary>
+        public const int MergeMaxTier = 5;
+        /// <summary>強化1段の速さの倍率: Lv6〜<see cref="HighUpTo"/> は ×1.3、その先 Lv30 までは ×1.18。</summary>
+        public const double HighMultiplier = 1.3, TopMultiplier = 1.18;
+        public const int HighUpTo = 15;
+
+        /// <summary>
+        /// 段位 tier の設備1台の速さの倍率 (段位1 = 1)。Lv5 まではマージの倍率 (ふつう ×2.5) を段の数だけ、
+        /// Lv6〜15 は1段 ×1.3、Lv16〜30 は1段 ×1.18 を掛ける。
+        /// </summary>
         public static double TierMultiplier(int tier, double mergeMultiplier = MergeMultiplier)
-            => Math.Pow(mergeMultiplier, Math.Max(0, tier - 1));
+        {
+            tier = Math.Min(Math.Max(1, tier), MaxTier);
+            return Math.Pow(mergeMultiplier, Math.Min(tier, MergeMaxTier) - 1)
+                   * Math.Pow(HighMultiplier, Math.Max(0, Math.Min(tier, HighUpTo) - MergeMaxTier))
+                   * Math.Pow(TopMultiplier, Math.Max(0, tier - HighUpTo));
+        }
+
+        /// <summary>
+        /// Lv toTier へ強化するときに素材として消える、同じ工程の設備の台数 (案1): Lv6〜10 は1台、Lv11〜20 は2台、Lv21〜30 は3台。
+        /// Lv5 まで (マージで上げる) と Lv30 より上は 0。
+        /// </summary>
+        public static int UpgradeMaterials(int toTier)
+            => toTier <= MergeMaxTier || toTier > MaxTier ? 0 : toTier <= 10 ? 1 : toTier <= 20 ? 2 : 3;
     }
 }
