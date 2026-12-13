@@ -492,6 +492,7 @@ namespace WakuseiKojocho.UnitySide
         {
             // 「はじめから」(データがあるときだけ出る): 1回目で確認、確認中にもう一度でデータを消して最初から
             if (!_titleHasSave) return;
+            if (LineEntry.Requested) { AskTitleNewRun(); return; } // ?core=2:「新しく発進」は確認のダイアログ (GameUI.TitleSettings.cs)
             if (_titleNewArmUntil > 0f && Time.unscaledTime < _titleNewArmUntil)
             {
                 SetTitleNewArmed(false);
@@ -504,15 +505,17 @@ namespace WakuseiKojocho.UnitySide
         private void SetTitleNewArmed(bool on)
         {
             _titleNewArmUntil = on ? Time.unscaledTime + SlotConfirmSeconds : 0f;
-            if (_titleNewButton != null) ConsoleSkin.SetLabel(_titleNewButton, on ? "もう一度で始める" : "はじめから");
+            bool line = LineEntry.Requested; // ?core=2:「新しく発進」(開拓ツリー・実績・記録は残る)
+            if (_titleNewButton != null) ConsoleSkin.SetLabel(_titleNewButton, line ? "新しく発進" : on ? "もう一度で始める" : "はじめから");
             if (_titleNewSub != null)
-                _titleNewSub.text = on ? "<color=#FF8F84>今のデータは消える</color>" : "データを消して最初から";
+                _titleNewSub.text = line ? "いまのランは消える" : on ? "<color=#FF8F84>今のデータは消える</color>" : "データを消して最初から";
         }
 
         private void OnTitleContinuePressed()
         {
             if (!_titleHasSave) { StartSlot(TitleDataSlot, newGame: true); return; } // 「発進」
             if (ContinueSlot(_slotSummaries, TitleDataSlot) > 0) StartSlot(TitleDataSlot, newGame: false);
+            else if (LineEntry.Requested) AskTitleNewRun(); // 読めないデータ: 「新しく発進」の確認を出す
             else SetTitleNewArmed(true); // 読めないデータ: 「はじめから」の確認を出す
         }
 
@@ -532,7 +535,7 @@ namespace WakuseiKojocho.UnitySide
             if (_titleNewButton != null) _titleNewButton.interactable = any;
             if (_titleSlotsButton != null) _titleSlotsButton.gameObject.SetActive(false);
             if (!any) SetTitleNewArmed(false);
-            RefreshTitleTree(slot);
+            RefreshTitleTree(slot > 0 ? slot : _titleRunOver ? TitleDataSlot : 0); // 終えたランでも開拓ツリーは見られる
             LayoutTitleRow(any, _treeShown);
         }
 

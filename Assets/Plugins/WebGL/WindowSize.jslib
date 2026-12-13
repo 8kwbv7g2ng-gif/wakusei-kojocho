@@ -6,6 +6,26 @@
 //   置き直し、大きさが変わるたびに置き直す (WakuseiViewportInit の pin)
 // - URL に sizelog=1 を付けたときの、大きさとタッチの位置の記録 (WakuseiViewportInfo)
 mergeInto(LibraryManager.library, {
+  // 設定「アプリを裏にしたら音を止める」: on=1 なら、ページが隠れている間 (ほかのアプリ・タブ) は音の出口 (WebAudio) を止める
+  WakuseiSetPageMute: function (on) {
+    try {
+      window.__wkBgMute = !!on;
+      if (window.__wkBgMuteHooked) return;
+      window.__wkBgMuteHooked = true;
+      document.addEventListener('visibilitychange', function () {
+        try {
+          var ctx = (typeof WEBAudio !== 'undefined' && WEBAudio) ? WEBAudio.audioContext : null;
+          if (!ctx) return;
+          if (document.hidden && window.__wkBgMute) ctx.suspend();
+          else if (!document.hidden && ctx.state === 'suspended') ctx.resume();
+        } catch (e) { }
+      });
+    } catch (e) { }
+  },
+  // 設定「振動」: ms ミリ秒だけ震わせる (対応していない端末・ブラウザでは何もしない)
+  WakuseiVibrate: function (ms) {
+    try { if (ms > 0 && navigator.vibrate) navigator.vibrate(ms | 0); } catch (e) { }
+  },
   // 端末の「視差効果を減らす」(prefers-reduced-motion) が有効なら 1 (設定の「演出の動き」の初期値。Issue #60)
   WakuseiPrefersReducedMotion: function () {
     try { return (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 1 : 0; } catch (e) { return 0; }

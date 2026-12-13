@@ -4,8 +4,23 @@ using WakuseiKojocho.Core.Bgm;
 
 namespace WakuseiKojocho.Core
 {
-    /// <summary>設定のカテゴリ (Issue #60。左カラムの並び順)。</summary>
-    public enum SettingsCategory { System = 0, Video = 1, Sound = 2 }
+    /// <summary>設定のグループ (左カラムの並び順。設定の見直しで 4 つに: ゲーム・画面・サウンドと振動・データ)。</summary>
+    public enum SettingsCategory { Game = 0, Screen = 1, Sound = 2, Data = 3 }
+
+    /// <summary>「ショップのあとのカウントダウン」(酸素が動き出す前の 3・2・1)。</summary>
+    public enum ShopCountdown { Three = 0, One = 1, None = 2 }
+
+    /// <summary>「画面のゆれ」。</summary>
+    public enum ShakeLevel { Normal = 0, Weak = 1, Off = 2 }
+
+    /// <summary>「光の点滅」。</summary>
+    public enum FlashLevel { Normal = 0, Weak = 1 }
+
+    /// <summary>「文字の大きさ」。</summary>
+    public enum TextSize { Normal = 0, Large = 1 }
+
+    /// <summary>「振動」(スマホ)。</summary>
+    public enum VibrationLevel { Strong = 0, Weak = 1, Off = 2 }
 
     /// <summary>「演出の動き」。</summary>
     public enum MotionLevel { Standard = 0, Reduced = 1 }
@@ -25,12 +40,56 @@ namespace WakuseiKojocho.Core
     /// </summary>
     public static class GameSettings
     {
-        /// <summary>初めて開いたときのカテゴリ (Issue: 初回はサウンド)。</summary>
-        public const SettingsCategory DefaultCategory = SettingsCategory.Sound;
+        /// <summary>初めて開いたときのグループ (モックの最初の画面: ゲーム)。</summary>
+        public const SettingsCategory DefaultCategory = SettingsCategory.Game;
 
-        /// <summary>保存されていた数 → カテゴリ (範囲外なら既定)。</summary>
+        /// <summary>保存されていた数 → グループ (範囲外なら既定)。</summary>
         public static SettingsCategory Category(int saved)
-            => saved >= 0 && saved <= 2 ? (SettingsCategory)saved : DefaultCategory;
+            => saved >= 0 && saved <= 3 ? (SettingsCategory)saved : DefaultCategory;
+
+        /// <summary>警告音の音量の初期値 (ラスト1分・障害・マイナスの特殊イベントの知らせ)。</summary>
+        public const float DefaultAlarmVolume = 0.9f;
+
+        /// <summary>保存されていた数 → ショップのあとのカウントダウン (範囲外なら 3 秒)。</summary>
+        public static ShopCountdown Countdown(int saved)
+            => saved >= 0 && saved <= 2 ? (ShopCountdown)saved : ShopCountdown.Three;
+
+        /// <summary>カウントダウンの秒数 (3・1・0)。</summary>
+        public static int CountdownSeconds(ShopCountdown c) => c == ShopCountdown.Three ? 3 : c == ShopCountdown.One ? 1 : 0;
+
+        /// <summary>保存されていた数 → 画面のゆれ (範囲外なら ふつう)。</summary>
+        public static ShakeLevel Shake(int saved) => saved >= 0 && saved <= 2 ? (ShakeLevel)saved : ShakeLevel.Normal;
+
+        /// <summary>ゆれの大きさの倍率。演出の動き「控えめ」ならゆらさない。</summary>
+        public static float ShakeScale(ShakeLevel level, bool reducedMotion)
+            => reducedMotion || level == ShakeLevel.Off ? 0f : level == ShakeLevel.Weak ? 0.4f : 1f;
+
+        /// <summary>保存されていた数 → 光の点滅 (範囲外なら ふつう)。</summary>
+        public static FlashLevel Flash(int saved) => saved == 1 ? FlashLevel.Weak : FlashLevel.Normal;
+
+        /// <summary>点滅の強さの倍率 (明るさの振れ幅)。演出の動き「控えめ」なら弱く。</summary>
+        public static float FlashScale(FlashLevel level, bool reducedMotion)
+            => reducedMotion || level == FlashLevel.Weak ? 0.35f : 1f;
+
+        /// <summary>保存されていた数 → 文字の大きさ。</summary>
+        public static TextSize Text(int saved) => saved == 1 ? TextSize.Large : TextSize.Normal;
+
+        /// <summary>「大きい」で文字をどこまで大きくするか (枠に収まる範囲で)。</summary>
+        public const float LargeTextScale = 1.2f;
+
+        /// <summary>保存されていた数 → フレームレート (30 か 60。ほかは 60)。</summary>
+        public static int FrameRate(int saved) => saved == 30 ? 30 : 60;
+
+        /// <summary>保存されていた数 → 振動 (範囲外なら 弱い)。</summary>
+        public static VibrationLevel Vibration(int saved)
+            => saved >= 0 && saved <= 2 ? (VibrationLevel)saved : VibrationLevel.Weak;
+
+        /// <summary>1 回の振動の長さ (ミリ秒)。大きな出来事 (発進) は strong で長め。切るなら 0。</summary>
+        public static int VibrateMs(VibrationLevel level, bool big)
+            => level == VibrationLevel.Off ? 0 : level == VibrationLevel.Strong ? (big ? 120 : 40) : (big ? 50 : 15);
+
+        /// <summary>保存されていた 0/1 → bool (それ以外は fallback)。</summary>
+        public static bool Flag(int saved, bool fallback) => saved == 1 ? true : saved == 0 ? false : fallback;
 
         /// <summary>
         /// 保存されていた数 → 演出の動き。まだ一度も選んでいない (-1) なら、端末の「視差効果を減らす」(reduce motion) に合わせる。

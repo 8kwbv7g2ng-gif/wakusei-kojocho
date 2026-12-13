@@ -62,6 +62,7 @@ namespace WakuseiKojocho.Core.Line
             n.Frontier = s.Frontier + reward;
             n.FrontierEarned = s.FrontierEarned + reward;
             n.Escapes = s.Escapes + 1;
+            n.BestPlanet = Math.Max(LineRun.Farthest(s), n.Planet);
             n.Retries = s.Retries;
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;

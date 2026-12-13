@@ -43,6 +43,7 @@ namespace WakuseiKojocho.UnitySide
         private TMP_FontAsset _font;
         private GameAudio _audio;
         private float _saveTimer = AutoSaveSeconds;
+        private float _savedAt = -1; // 最後に保存した時刻 (設定のデータ「最後の保存 N 秒前」)
         private float _refreshTimer;
         private int _slot = 1;      // 遊んでいるスロット (1〜3)
         private bool _newGame;      // タイトルの「はじめから」で入った (案内を手順1から出す。Issue #75)
@@ -61,13 +62,12 @@ namespace WakuseiKojocho.UnitySide
         public static LineGame Attach(GameObject host) => Attach(host, 1, false);
 
         /// <summary>
-        /// タイトルから: slot のスロットで新しい工場の画面を付ける (Issue #75)。newGame ならそのスロットのセーブを消して始める
-        /// (案内も手順1から)。
+        /// タイトルから: slot のスロットで新しい工場の画面を付ける (Issue #75)。newGame (タイトルの「発進」「新しく発進」) なら
+        /// いまのランを終わりにして惑星0 から始める。開拓ツリー・実績・記録は残す (<see cref="LineRun.Abandon"/>。設定の見直し)。
         /// </summary>
         public static LineGame Attach(GameObject host, int slot, bool newGame)
         {
             slot = ValidSlot(slot) ? slot : 1;
-            if (newGame) DeleteSave(slot);
             PlayerPrefs.SetInt(LastSlotKey, slot);
             PlayerPrefs.Save();
             var g = host.AddComponent<LineGame>(); // Start は次のフレーム。ここで決めた値を使う
@@ -91,6 +91,12 @@ namespace WakuseiKojocho.UnitySide
         {
             _demo = LineEntry.Demo;
             _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load(_slot);
+            // 新しいラン: タイトルの「発進」「新しく発進」・やめたランのデータで入った (開拓ポイントは足さない)
+            if (!_demo && _s != null && (_newGame || _s.RunOver))
+            {
+                if (HasSave(_slot)) _s = LineRun.Abandon(_s, UnityEngine.Random.Range(1, int.MaxValue));
+                _newGame = true;
+            }
             _font = GameUI.LoadRuntimeFont();
             _ = MotionPrefs.Numbers; // 設定の「数値の表記」を読み込む (最初の表示から効かせる)
             // スマホのページのずれを戻す見張り (旧核の画面と同じもの。ホーム画面から開いたときの置き直しも含む)
@@ -183,6 +189,7 @@ namespace WakuseiKojocho.UnitySide
                 // WebGL ではファイルはメモリ上にあり、PlayerPrefs.Save() が IndexedDB への書き出しの引き金になる (SaveSystem と同じ)。
                 // 呼ばないと、買った直後に開き直したとき直前の保存が消える (Issue #77 のプローブで見つけた)
                 PlayerPrefs.Save();
+                _savedAt = Time.unscaledTime;
                 return true;
             }
             catch (Exception e)
@@ -220,7 +227,7 @@ namespace WakuseiKojocho.UnitySide
             // 開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen // 特殊イベントの店・ミニゲームも止める
+            if (!LineOxygen.Out(_s) && !ShopOpen && !ShopHolding && !DangerConfirmOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen // 特殊イベントの店・ミニゲームも止める
                 && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {
                 LineSim.Tick(_s, dt);
@@ -241,7 +248,8 @@ namespace WakuseiKojocho.UnitySide
             AnimateChain();
             AnimateFx(); // マージ・購入・スキルの演出 (LineGame.Fx.cs)
             HandleFrPinch(); // 開拓ツリーのピンチ (LineGame.Frontier.cs)
-            UpdateSettings(); // 設定が開いていれば試聴の進みとイコライザー (LineGame.Settings.cs)
+            UpdateSettings(); // 文字の大きさ (LineGame.Settings.cs)
+            UpdateShopHold(); // ショップのあとのカウントダウン (LineGame.Prefs.cs)
             UpdateTutorial(); // 最初の案内の帯と光る枠 (LineGame.Tutorial.cs)
         }
 
@@ -253,6 +261,7 @@ namespace WakuseiKojocho.UnitySide
             if (tier > 0)
             {
                 Sound(Sfx.Boost);
+                Haptics.Buzz(); // 設定「振動」
                 Say($"{StageName(id)}: 2台をマージして段位{tier}にした (速さ x{LineTree.MergeMultiplier(_s):0.##})");
                 Save();
             }
@@ -295,6 +304,9 @@ namespace WakuseiKojocho.UnitySide
         }
 
         private void Sound(Sfx id) { if (_audio != null) _audio.Play(id); }
+
+        /// <summary>警告の音 (酸素ラスト1分・障害・天気・悪い特殊イベント)。設定「警告音」の音量で鳴らす。</summary>
+        private void Alarm(Sfx id) { if (_audio != null) _audio.PlayAlarm(id); }
 
         // ================= 表示の更新 =================
 
@@ -507,6 +519,7 @@ namespace WakuseiKojocho.UnitySide
                 // 設定 (Issue #60): settings:open / settings:close / settings:cat:sound|system|video / settings:preview:<曲> /
                 // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
                 case "settings": RunSettingsProbe(p); break;
+                case "danger": RunDangerProbe(p); break;
                 // 着陸プロトコル (Issue #132): protocol:deal / pick:i / add:<id> / list / close / clear
                 case "protocol": ProbeProtocol(p); break;
                 // 速さの段位・フルライン (Issue #129): rank:set:<段位の番号> / full:on / full:calm:<秒>
@@ -574,9 +587,11 @@ namespace WakuseiKojocho.UnitySide
             AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
             AppendEventsJson(sb); // 天気・障害・ミニゲーム (LineGame.Events.cs)
             if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); AppendAchievementsProbe(sb); AppendSpecialProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
-            sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
-            sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
-            sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");
+            sb.Append(",\"settings\":").Append(SettingsOpen ? "true" : "false");
+            sb.Append(",\"settingsCat\":\"").Append(_settings != null ? _settings.Category.ToString() : "").Append('"');
+            sb.Append(",\"confirm\":").Append(_settings != null && _settings.ConfirmOpen ? "true" : "false");
+            sb.Append(",\"danger\":").Append(DangerConfirmOpen ? "true" : "false");
+            if (_settings != null) sb.Append(",\"set\":").Append(_settings.ProbeJson());
             sb.Append(",\"bgm\":\"").Append(_audio != null ? _audio.SelectedBgm : "").Append('"');
             sb.Append(",\"bgmPlaying\":\"").Append(_audio != null ? _audio.PlayingBgm ?? "" : "").Append('"');
             sb.Append(",\"bgmUrgent\":").Append(_audio != null && _audio.PlayingUrgent ? "true" : "false");

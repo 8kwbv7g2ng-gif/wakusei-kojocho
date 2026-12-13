@@ -119,6 +119,10 @@ namespace WakuseiKojocho.Core.Line
         public List<string> achievements = new List<string>();
         public int pastMerges;
         public int planetRetries;
+        // いちばん遠くまで行った惑星 (設定の「記録」。ランが終わっても残る)
+        public int bestPlanet;
+        // 設定の「いまのランをやめる」で終えたラン (続きからは遊べない)
+        public bool runOver;
         // 特殊イベント (Issue #94〜#117): いま起きているもの・次の時刻・持ち越し・信号塔・宇宙ゴミ・闇市
         public string specialId;
         public int specialPhase;
@@ -207,6 +211,8 @@ namespace WakuseiKojocho.Core.Line
             foreach (var a in LineAchievements.All) if (s.Achievements.Contains(a.Id)) d.achievements.Add(a.Id);
             d.pastMerges = s.PastMerges;
             d.planetRetries = s.PlanetRetries;
+            d.bestPlanet = LineRun.Farthest(s);
+            d.runOver = s.RunOver;
             d.specialId = s.SpecialId ?? "";
             d.specialPhase = (int)s.SpecialPhase;
             d.specialLeft = s.SpecialLeft;
@@ -322,6 +328,8 @@ namespace WakuseiKojocho.Core.Line
                 if (d.achievements != null) foreach (var id in d.achievements) if (LineAchievements.Find(id) != null) s.Achievements.Add(id);
                 s.PastMerges = Math.Max(0, d.pastMerges);
                 s.PlanetRetries = Math.Max(0, d.planetRetries);
+                s.BestPlanet = Math.Max(0, Math.Min(LineRun.MaxPlanetRecord, d.bestPlanet));
+                s.RunOver = d.runOver;
                 ReadSpecial(d, s);
             }
             else

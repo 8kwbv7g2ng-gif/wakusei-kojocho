@@ -419,7 +419,7 @@ namespace WakuseiKojocho.UnitySide
             if (id != null && was != id)
             {
                 ClearSelectionQuiet();
-                Sound(def.Plus ? Sfx.Star : Sfx.Countdown);
+                if (def.Plus) Sound(Sfx.Star); else Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)
                 // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせだけ
                 if (phase == LineSpecialPhase.Active)
                     ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
@@ -697,6 +697,23 @@ namespace WakuseiKojocho.UnitySide
         }
 
         private void OnSpecialCard(int index)
+        {
+            var v = _spCards[index];
+            if (v?.Id == null) return;
+            // 設定「危ない操作の確認」: 副作用 (困りごと) のある品を買う・使う前に確かめる
+            var risky = _spHeldOpen ? LineSpecial.FindShady(v.Id) : LineSpecial.FindGood(_s, v.Id);
+            if (risky != null && !string.IsNullOrEmpty(risky.Minus))
+            {
+                string id = v.Id;
+                ConfirmDanger(_spHeldOpen ? $"{risky.Name}を使いますか？" : $"{risky.Name}を買いますか？", risky.Plus ?? "",
+                    $"{(string.IsNullOrEmpty(risky.MinusWhen) ? "困りごと" : risky.MinusWhen)}：{risky.Minus}", _spHeldOpen ? "使う" : "買う",
+                    () => { if (index < _spCards.Length && _spCards[index]?.Id == id) SpecialCard(index); });
+                return;
+            }
+            SpecialCard(index);
+        }
+
+        private void SpecialCard(int index)
         {
             var v = _spCards[index];
             if (v?.Id == null) return;

@@ -77,6 +77,17 @@ namespace WakuseiKojocho.Core.Line
             return Active(saved) ? Advance(saved, s) : (saved == Skipped ? Skipped : Done);
         }
 
+        /// <summary>
+        /// 新しいラン (タイトルの「発進」「新しく発進」・ランをやめたあと) を始めたときの手順。
+        /// 案内を終えた・スキップしたことがあれば出さない。設定の「案内をもう一度見る」(次のランで見る) を選んでいれば again で、手順1から出す。
+        /// </summary>
+        public static int OnNewRun(bool again, int saved, LineState s)
+        {
+            bool finished = saved == Skipped || saved >= Done;
+            if (finished && !again) return saved;
+            return IsFresh(s) ? First(s) : Done;
+        }
+
         /// <summary>最初の手順 (着陸プロトコルを選び終えていればショップから)。</summary>
         private static int First(LineState s) => Advance(Protocol, s);
 

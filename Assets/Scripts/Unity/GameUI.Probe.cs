@@ -141,7 +141,9 @@ namespace WakuseiKojocho.UnitySide
                 case "core2": // ?core=2 のタイトル (Issue #68・#75): core2:continue (「続きから」) / core2:new:N (スロットNで はじめから)
                     if (parts.Length > 1 && parts[1] == "continue") OnTitleContinuePressed();
                     else if (parts.Length > 2 && parts[1] == "new") StartSlot(int.Parse(parts[2], CultureInfo.InvariantCulture), newGame: true);
-                    else if (parts.Length > 1 && parts[1] == "restart") OnTitleNewPressed(); // 「はじめから」(1回目は確認、2回目で消して始める)
+                    else if (parts.Length > 1 && parts[1] == "restart") OnTitleNewPressed(); // 「新しく発進」(確認のダイアログを出す)
+                    else if (parts.Length > 1 && parts[1] == "restartyes") { if (_titleNewConfirm != null) _titleNewConfirm.Yes(); }
+                    else if (parts.Length > 1 && parts[1] == "restartno") { if (_titleNewConfirm != null) _titleNewConfirm.Hide(); }
                     else if (parts.Length > 1 && parts[1] == "slots") OpenSlotPanel(resume: false); // スロットの一覧 (撮影用)
                     else if (parts.Length > 1 && parts[1] == "closeslots") CloseSlotPanel();
                     break;
@@ -149,6 +151,7 @@ namespace WakuseiKojocho.UnitySide
                     if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); // 登場の演出を飛ばす
                     else if (parts.Length > 2 && parts[1] == "tree") ProbeTitleTree(parts[2]); // 開拓ツリーのボタンの見た目 (写真用)
                     break;
+                case "tset": RunTitleSettingsProbe(parts); break; // タイトルの設定 (GameUI.TitleSettings.cs)
                 case "closename": if (IsNamePanelOpen()) CancelName(); break;
                 case "tutorial":
                     if (s != null) s.TutorialStep = TutorialStep.Done;
@@ -224,6 +227,9 @@ namespace WakuseiKojocho.UnitySide
             // タイトルを出しているか・「続きから」で続けられるデータがあるか (?core=2 のタイトルの確かめ。Issue #68)
             sb.Append(",\"onTitle\":").Append(State == null && _titleRoot != null && _titleRoot.activeInHierarchy ? "true" : "false");
             sb.Append(",\"titleHasSave\":").Append(_titleHasSave ? "true" : "false");
+            sb.Append(",\"titleRunOver\":").Append(_titleRunOver ? "true" : "false");
+            sb.Append(",\"titleNewConfirm\":").Append(TitleNewConfirmOpen ? "true" : "false");
+            if (_titleSettings != null) sb.Append(",\"tset\":").Append(_titleSettings.ProbeJson());
             sb.Append(",\"titleTree\":{\"shown\":").Append(_treeShown ? "true" : "false")
               .Append(",\"unlocked\":").Append(_treeUnlocked ? "true" : "false")
               .Append(",\"isNew\":").Append(_treeIsNew ? "true" : "false").Append('}');

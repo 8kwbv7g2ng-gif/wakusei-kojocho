@@ -274,7 +274,7 @@ namespace WakuseiKojocho.UnitySide
             }
             v.Icon.color = row.Bad ? S.SlowRed : EffectIconColor(row.Icon);
             v.Badge.text = row.Badge;
-            v.Name.text = row.Name;
+            v.Name.text = (MotionPrefs.ColorAssist ? (row.Bad ? "▲ " : "＋ ") : "") + row.Name; // 設定「色を見分けるサポート」: 色のほかに記号でも分ける
             v.Time.text = ShopClock(row.Left);
             v.Time.color = row.Bad ? S.SlowRed : S.Teal;
             v.Detail.text = row.Detail;

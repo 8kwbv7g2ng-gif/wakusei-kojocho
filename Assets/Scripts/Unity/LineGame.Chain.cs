@@ -1093,6 +1093,7 @@ namespace WakuseiKojocho.UnitySide
             _mergePanel.SetActive(merging);
             _hintBar.SetActive(!merging);
             _hintText.text = Time.unscaledTime < _messageUntil ? _message
+                : !MotionPrefs.Hints ? "" // 設定「ヒントの表示: 出さない」(知らせのひとことは出す)
                 : _jam ? "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
                 : "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。点線の空き枠をタップで1台買う";
             if (!merging) return;

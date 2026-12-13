@@ -320,8 +320,9 @@ namespace WakuseiKojocho.UnitySide
             float scale = Mathf.Max(area.width / StageW, area.height / StageH);
             float visibleW = area.width / scale;
             float cx = Mathf.Clamp(StageFocusX, visibleW / 2f, StageW - visibleW / 2f);
-            bool shake = !reduced;
-            float sx = shake ? Key(p, ShakeT, ShakeX) : 0, sy = shake ? Key(p, ShakeT, ShakeY) : 0;
+            float amp = reduced ? 0f : MotionPrefs.ShakeScale; // 設定「画面のゆれ」
+            bool shake = amp > 0;
+            float sx = shake ? Key(p, ShakeT, ShakeX) * amp : 0, sy = shake ? Key(p, ShakeT, ShakeY) * amp : 0;
             _esStage.localScale = new Vector3(scale, scale, 1);
             _esStage.anchoredPosition = new Vector2((StageW / 2f - cx + sx) * scale, -sy * scale);
 
@@ -410,7 +411,7 @@ namespace WakuseiKojocho.UnitySide
                 if (Crossed(last, p, 0)) Sound(Sfx.Countdown);
                 if (Crossed(last, p, 7)) Sound(Sfx.Countdown);
                 if (Crossed(last, p, 14)) Sound(Sfx.Countdown);
-                if (Crossed(last, p, 20)) Sound(Sfx.Liftoff);
+                if (Crossed(last, p, 20)) { Sound(Sfx.Liftoff); Haptics.Buzz(true); }
                 if (Crossed(last, p, 60)) Sound(Sfx.Separate);
                 if (Crossed(last, p, 88)) Sound(Sfx.Warp);
             }

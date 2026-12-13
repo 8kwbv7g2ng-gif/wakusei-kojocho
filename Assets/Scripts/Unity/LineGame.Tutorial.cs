@@ -73,8 +73,16 @@ namespace WakuseiKojocho.UnitySide
         private void StartTutorial()
         {
             if (_demo || _s == null) return;
-            // 「はじめから」は毎回手順1から、「続きから」は途中だった案内だけ (Issue #75)
-            SetTutorialStep(LineTutorial.OnStart(_newGame, SavedTutorial(_slot), _s));
+            // 新しいラン: 案内を終えた・スキップしたことがあれば出さない。設定の「案内をもう一度見る」(次のランで見る) を選んでいれば手順1から。
+            // 「再開」は途中だった案内だけ (Issue #75)
+            int saved = SavedTutorial(_slot);
+            if (_newGame)
+            {
+                bool again = PlayerPrefs.GetInt(MotionPrefs.TutorialNextKey, 0) == 1;
+                if (again) MotionPrefs.SetInt(MotionPrefs.TutorialNextKey, 0);
+                SetTutorialStep(LineTutorial.OnNewRun(again, saved, _s));
+            }
+            else SetTutorialStep(LineTutorial.OnStart(false, saved, _s));
         }
 
         /// <summary>設定の「案内をもう一度見る」: 全部「次へ」で 8 つの手順を見せる (ショップは開かない・覚えない)。</summary>
@@ -385,7 +393,7 @@ namespace WakuseiKojocho.UnitySide
             }
 
             // ほかの画面が上に開いている間は隠す (手順1のプロトコル・手順2のショップは除く)
-            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen
+            bool overlay = SettingsOpen || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen
                            || EscapeOpen || (_completePanel != null && _completePanel.activeSelf) || (_treePanel != null && _treePanel.activeSelf)
                            || (ShopOpen && _tutStep != LineTutorial.Shop) || (ProtocolOpen && _tutStep != LineTutorial.Protocol);
             bool show = active && !overlay;

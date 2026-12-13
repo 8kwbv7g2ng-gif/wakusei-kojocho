@@ -112,7 +112,7 @@ namespace WakuseiKojocho.UnitySide
             if (_rankEdge != null)
             {
                 bool flash = now < _rankFlashUntil;
-                float k = flash ? Mathf.PingPong(now * 6f, 1f) : 0f;
+                float k = flash ? Mathf.PingPong(now * 6f, 1f) * MotionPrefs.FlashScale : 0f; // 設定「光の点滅」
                 _rankEdge.color = flash ? Color.Lerp(S.Teal, Color.white, k) : S.Line;
             }
             if (_fullGlow != null && _fullGlow.gameObject.activeSelf)

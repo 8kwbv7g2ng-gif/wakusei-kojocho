@@ -786,33 +786,41 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-shop-9');
   out.layout['core2-shop-9'] = measureLayout(await full(page), rect);
   await cmd(page, 'shop:close', 3);
-  // 設定 (#60): 歯車のボタンで開き、サウンド・試聴・システム・確認・画面の各ページ。最後に「タイトルへ戻る」
+  // 設定 (見直し版。モック Tools/design-mock-settings): 歯車のボタンで開き、ゲーム・画面・サウンドと振動 (曲のリスト)・データと確認 2 種。
+  // 最後に「タイトルへ戻る」
   await press('', 'OpenSettings', (a, b) => !!b.settings);
-  await cmd(page, 'settings:cat:sound', 4);
-  await frames(page, 2);
-  await shot(page, view, 'core2-settings-sound');
-  out.layout['core2-settings-sound'] = measureLayout(await full(page), rect);
+  for (const cat of ['game', 'screen', 'sound']) {
+    await cmd(page, 'settings:cat:' + cat, 4);
+    await frames(page, 2);
+    await shot(page, view, 'core2-settings-' + cat);
+    out.layout['core2-settings-' + cat] = measureLayout(await full(page), rect);
+  }
+  await cmd(page, 'settings:songs', 4);
   await cmd(page, 'settings:preview:04', 3);
   await frames(page, 30);
-  await shot(page, view, 'core2-settings-preview');
-  await cmd(page, 'settings:choose:06', 3);
-  await cmd(page, 'settings:cat:system', 4);
+  await shot(page, view, 'core2-settings-songs');
+  out.layout['core2-settings-songs'] = measureLayout(await full(page), rect);
+  await cmd(page, 'settings:choose:06;settings:back;settings:cat:data', 4);
   await frames(page, 2);
-  await shot(page, view, 'core2-settings-system');
-  out.layout['core2-settings-system'] = measureLayout(await full(page), rect);
-  await cmd(page, 'settings:confirm:title', 4);
+  await shot(page, view, 'core2-settings-data');
+  out.layout['core2-settings-data'] = measureLayout(await full(page), rect);
+  await cmd(page, 'settings:ask:quit', 4);
   await frames(page, 2);
-  await shot(page, view, 'core2-settings-confirm');
-  await cmd(page, 'settings:cancel;settings:cat:video;settings:numbers:comma', 4);
+  await shot(page, view, 'core2-settings-quit');
+  const quitAsk = (await probeState(page)).set;
+  await cmd(page, 'settings:cancel;settings:ask:wipe', 4);
   await frames(page, 2);
-  await shot(page, view, 'core2-settings-video');
-  out.layout['core2-settings-video'] = measureLayout(await full(page), rect);
+  await shot(page, view, 'core2-settings-wipe');
+  // 文字の大きさ「大きい」・数値の表記「12,000」(枠からはみ出さないか)
+  await cmd(page, 'settings:cancel;settings:set:text:1;settings:set:numbers:1;settings:cat:screen', 4);
+  await frames(page, 3);
+  await shot(page, view, 'core2-settings-large');
   const st = await probeState(page);
-  r.settings = { open: !!st.settings, cat: st.settingsCat, bgm: st.bgm, bgmPlaying: st.bgmPlaying, preview: st.bgmPreview, numbers: st.numbers, motion: st.motion };
-  await cmd(page, 'settings:numbers:man;settings:cat:system;settings:confirm:title', 4);
+  r.settings = { open: !!st.settings, cat: st.settingsCat, set: st.set, quitAsk: quitAsk && quitAsk.confirm, bgm: st.bgm, bgmPlaying: st.bgmPlaying, preview: st.bgmPreview, numbers: st.numbers, motion: st.motion };
+  await cmd(page, 'settings:set:text:0;settings:set:numbers:0;settings:cat:data', 4);
   // 「タイトルへ戻る」は新核の画面を消すので、命令が受け取られるのだけ待つ (フレームの数は数えない)
   try {
-    await page.evaluate(() => { window.__wkProbeCmd = 'settings:yes'; });
+    await page.evaluate(() => { window.__wkProbeCmd = 'settings:totitle'; });
     await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
     await sleep(4000);
     await shot(page, view, 'core2-to-title');
@@ -895,9 +903,9 @@ async function core2RealStart(browser, view, out, quiet = false) {
       if (!quiet) await shot(page, view, 'core2-real-' + (i + 1));
       if (o.core2 && i === 0) {
         // 設定 →「タイトルへ戻る」→ タイトル (セーブありの並び) →「続きから」でまた新核へ
-        await send('settings:open;settings:cat:system;settings:confirm:title');
+        await send('settings:open;settings:cat:data');
         await frames(page, 4);
-        await send('settings:yes');
+        await send('settings:totitle');
         o.backTitle = await onTitle();
         if (o.backTitle) {
           await frames(page, 3);
@@ -1262,27 +1270,51 @@ async function core2TutorialCheck(browser, view, out) {
     res.reEntered = await enter('core2:continue');
     await frames(page, 10);
     res.afterReload = await tut(); // 終えたデータでは 3 秒の数えも出さない (count:false)
-    // タイトルへ戻り「はじめから」(1回目は確認、もう一度で今のデータを消して始める): 案内を終えていても手順1から出す (Issue #75)
-    await send('settings:open;settings:cat:system;settings:confirm:title');
+    // 設定で「案内をもう一度見る」(次のランで見る) を選び、タイトルへ戻る
+    await send('settings:open;settings:set:tutnext:1;settings:cat:data');
     await frames(page, 4);
-    await send('settings:yes');
+    await send('settings:totitle');
     res.slotsOnTitle = await until(() => window.__wkProbe && window.__wkProbe.onTitle && !window.__wkProbe.core2, null, 60000)
       ? await page.evaluate(() => window.__wkProbe.titleSlots) : null;
     await send('title:skip');
     await frames(page, 5);
     await shot(page, view, 'core2-title-data');
+    // タイトルの設定 (タイトル版): データのグループに「保存中のラン」(見るだけ)
+    await send('tset:open;tset:cat:data');
+    await frames(page, 4);
+    await shot(page, view, 'core2-title-settings-data');
+    res.titleSettings = await page.evaluate(() => window.__wkProbe.tset || null);
+    await send('tset:close');
+    await frames(page, 2);
+    // 「新しく発進」: 確認のダイアログ →「消して新しく発進」。開拓ツリー・記録は残り、選んでおいたので案内は手順1から
     await send('core2:restart');
     await frames(page, 3);
     await shot(page, view, 'core2-title-restart');
-    res.newSlot2 = await enter('core2:restart');
+    res.newConfirm = await page.evaluate(() => !!(window.__wkProbe && window.__wkProbe.titleNewConfirm));
+    res.newSlot2 = await enter('core2:restartyes');
     await frames(page, 10);
-    res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, coach: window.__wkProbe.tutCoach } : null);
+    res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, coach: window.__wkProbe.tutCoach, planet: window.__wkProbe.planet } : null);
     // スキップ (確認つき)
     await send('tut:ask');
     await frames(page, 2);
     await send('tut:yes');
     await frames(page, 3);
     res.skipped = await tut();
+    // 設定のデータ「いまのランをやめる」→ タイトルは「発進」(続きは無い)・タイトルの設定は「保存中のランはありません」
+    await send('settings:ask:quit');
+    await frames(page, 3);
+    res.quitAsk = await page.evaluate(() => window.__wkProbe && window.__wkProbe.set ? window.__wkProbe.set.confirm : null);
+    await send('settings:yes');
+    res.quitTitle = await until(() => window.__wkProbe && window.__wkProbe.onTitle && !window.__wkProbe.core2, null, 60000)
+      ? await page.evaluate(() => ({ hasSave: window.__wkProbe.titleHasSave, runOver: window.__wkProbe.titleRunOver, tree: window.__wkProbe.titleTree })) : null;
+    await send('title:skip;tset:open;tset:cat:data');
+    await frames(page, 4);
+    await shot(page, view, 'core2-title-settings-none');
+    await send('tset:close');
+    // 「発進」で新しいラン (惑星0)。案内は終えた (スキップした) ので出さない
+    res.relaunch = await enter('core2:continue');
+    await frames(page, 10);
+    res.relaunched = await page.evaluate(() => window.__wkProbe ? { planet: window.__wkProbe.planet, step: window.__wkProbe.tut } : null);
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }
