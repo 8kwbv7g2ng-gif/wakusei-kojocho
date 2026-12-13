@@ -1473,8 +1473,8 @@ async function runCore2(browser, view, errors, out) {
   const main = PARTS.has('core2') || PARTS.has('core2-main');
   if (flow) await runCore2Flow(browser, view, out);
   if (main) await runCore2Main(browser, view, errors, out);
-  // オープニングムービーは core2 (全部) か core2-op (19.5:9 の別ジョブ。core2-flow に入れると 12 分を超える)
-  if ((PARTS.has('core2') || PARTS.has('core2-op')) && view.touch) {
+  // オープニングムービーは core2-op (19.5:9 の別ジョブ) だけ。core2-flow や core2 (全部) の画面に入れると 12 分を超える
+  if (PARTS.has('core2-op')) {
     try { await core2OpeningCheck(browser, view, out); } catch (e) { out.core2Opening = { failure: String(e).slice(0, 300) }; }
   }
   // 特殊イベントの写真は 19.5:9 の core2-sp ジョブだけ
