@@ -85,7 +85,7 @@ namespace WakuseiKojocho.UnitySide
             if (_titleRoot == null) return;
             if (_titleNewConfirm == null) _titleNewConfirm = ConfirmDialog.Build(_titleRoot.transform, fontAsset);
             var s = LineGame.PeekSlot(TitleDataSlot);
-            string run = s == null ? "" : $"（{PlanetSetup.PlanetNames[Math.Max(0, s.Planet) % PlanetSetup.PlanetNames.Length]}・{Math.Max(0, s.Planet) + 1} つ目の惑星）";
+            string run = s == null ? "" : $"（{LineLayouts.PlanetName(s.Planet)}・{Math.Max(0, s.Planet) + 1} つ目の惑星）";
             _titleNewConfirm.Show("新しく発進しますか？", $"いま途中のラン{run}は消えます。", "もとには戻せません。開拓ポイントはもらえません。", null,
                 "消して新しく発進", true, () => StartSlot(TitleDataSlot, newGame: true));
         }

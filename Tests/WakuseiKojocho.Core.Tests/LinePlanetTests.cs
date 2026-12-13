@@ -5,7 +5,7 @@ using Xunit;
 
 namespace WakuseiKojocho.Core.Tests
 {
-    /// <summary>惑星1〜3 の工場 (グレイシア・ヴォルカン・テンペスト) と、惑星番号から工場・台数の上限が決まること。</summary>
+    /// <summary>惑星1〜4 の工場 (グレイシア・ヴォルカン・テンペスト・エリュシオン) と、惑星番号から工場・台数の上限が決まること。</summary>
     public class LinePlanetTests
     {
         [Theory]
@@ -13,11 +13,57 @@ namespace WakuseiKojocho.Core.Tests
         [InlineData(1, "glacia")]
         [InlineData(2, "volcan")]
         [InlineData(3, "tempest")]
-        [InlineData(4, "iron")]     // 2周目は同じ4つを同じ順で
-        [InlineData(7, "tempest")]
+        [InlineData(4, "elysion")]
+        [InlineData(5, "iron")]     // 2周目は同じ5つを同じ順で
+        [InlineData(8, "tempest")]
+        [InlineData(9, "elysion")]
         [InlineData(-1, "iron")]
         public void PlanetPicksItsFactory(int planet, string id)
             => Assert.Equal(id, LineLayouts.ForPlanet(planet).Id);
+
+        [Theory]
+        [InlineData(0, "プロメテウス", "iron")]
+        [InlineData(3, "テンペスト", "tempest")]
+        [InlineData(4, "エリュシオン", "elysion")]
+        [InlineData(5, "プロメテウス", "iron")]     // 2周目
+        [InlineData(8, "テンペスト", "tempest")]
+        [InlineData(9, "エリュシオン", "elysion")]
+        [InlineData(13, "テンペスト", "tempest")]   // 3周目
+        [InlineData(-1, "プロメテウス", "iron")]
+        public void NameAndFactoryStayInStep(int planet, string name, string factory)
+        {
+            Assert.Equal(name, LineLayouts.PlanetName(planet));
+            Assert.Equal(factory, LineLayouts.ForPlanet(planet).Id);
+            Assert.Equal(LineLayouts.PlanetIndex(planet), LineLayouts.PlanetOrder.ToList().IndexOf(LineLayouts.ForPlanet(planet)));
+            if (planet >= 0) Assert.Equal($"惑星{planet} {name}", LineEscape.IntroTitle(planet));
+        }
+
+        [Fact]
+        public void EveryFactoryHasItsOwnName()
+        {
+            Assert.Equal(LineLayouts.PlanetOrder.Count, PlanetSetup.PlanetNames.Length);
+            for (int p = 0; p < 30; p++)
+                Assert.Equal(PlanetSetup.PlanetNames[LineLayouts.PlanetIndex(p)], LineLayouts.PlanetName(p));
+        }
+
+        [Fact]
+        public void Elysion_ThreeFlowsMerge_AndQuartzIsShared()
+        {
+            var l = LineLayouts.Elysion;
+            Assert.Equal(5, LineLayouts.PlanetOrder.Count);
+            Assert.Same(l, LineLayouts.PlanetOrder[4]);
+            Assert.Equal("SolarPanel", l.Product);
+            Assert.Equal(3, l.Get("Assemble").Inputs.Count); // ガラス・シリコン・導線の3本が合流
+            int quartzUsers = l.Stages.Count(d => d.Inputs.Any(x => x.item == "Quartz"));
+            Assert.Equal(2, quartzUsers);                    // 石英をガラスとシリコンが取り合う
+            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(l.Get("Glass")));
+            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(l.Get("Silicon")));
+            Assert.Equal(FacilityKind.Processor, LineScreen.Machine(l.Get("Wire")));
+            Assert.Equal(FacilityKind.Assembler, LineScreen.Machine(l.Get("Assemble")));
+            Assert.Contains("締めくくり", LineEscape.TwistOf(4));
+            Assert.Equal(1, LineFrontier.Lap(5));
+            Assert.Equal(0, LineFrontier.Lap(4));
+        }
 
         [Theory]
         [InlineData(0, 3)]

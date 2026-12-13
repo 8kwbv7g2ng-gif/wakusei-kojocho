@@ -18,12 +18,12 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>確かめ用: URL に core2demo=1 があれば、途中の状態から始めて保存しない (プローブの撮影用)。</summary>
         public static bool Demo => s_demo ??= HasParam(Application.absoluteURL, "core2demo", "1");
 
-        /// <summary>確かめ用: 途中の状態 (core2demo=1) で、どの惑星の工場を見せるか (core2planet=1〜3。無ければ惑星0)。</summary>
+        /// <summary>確かめ用: 途中の状態 (core2demo=1) で、どの惑星の工場を見せるか (core2planet=1〜4。無ければ惑星0)。</summary>
         public static int DemoPlanet
         {
             get
             {
-                for (int p = 1; p <= 3; p++)
+                for (int p = 1; p < LineLayouts.PlanetOrder.Count; p++)
                     if (HasParam(Application.absoluteURL, "core2planet", p.ToString())) return p;
                 return 0;
             }

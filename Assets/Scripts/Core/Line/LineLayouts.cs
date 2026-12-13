@@ -4,8 +4,9 @@ using System.Collections.Generic;
 namespace WakuseiKojocho.Core.Line
 {
     /// <summary>
-    /// 惑星ごとの工場の表。惑星0〜3 に1つずつ (2周目からは同じ4つを同じ順でくり返す)。
-    /// 惑星ごとに「新しいひねり」を1つだけ足す: 合流 (グレイシア)・取り合い (ヴォルカン)・充電 (テンペスト)。
+    /// 惑星ごとの工場の表。惑星0〜4 に1つずつ (2周目からは同じ5つを同じ順でくり返す。1周 = 5惑星)。
+    /// 惑星ごとに「新しいひねり」を1つだけ足す: 合流 (グレイシア)・取り合い (ヴォルカン)・充電 (テンペスト)・
+    /// 3本の合流と取り合いのまとめ (エリュシオン)。
     /// 船の目標 (Cr) は、試算 (Tools/line_sim.py --shop。工場は脱出で次の惑星へ持っていく) で、
     /// 惑星0 から続けて遊んだとき、どの惑星も酸素10分の中で平均9分ほど (2〜3割は酸素切れ) に合わせた。
     /// 値を変えたら Tools/line_sim.py の同じ表も合わせる (照合テストが落ちる)。
@@ -120,6 +121,33 @@ namespace WakuseiKojocho.Core.Line
             new Dictionary<string, string> { ["ChargedBattery"] = "充電済みバッテリー" });
 
         /// <summary>
+        /// 惑星4 エリュシオン (ソーラー): 1周の締めくくり。3本の流れの合流と、1つの素材の取り合いを一緒に。
+        /// 石英 → ガラス (石英2) ／ 石英 → シリコン ／ 銅鉱石 → 銅 → 導線 (1回で2本) → 組立 (ソーラーパネル = ガラス2＋シリコン1＋導線1) → 出荷。
+        /// 石英はガラスとシリコンが取り合い、組立の前でガラス・シリコン・導線のどれが足りないかを見る。
+        /// </summary>
+        public static readonly LineLayout Elysion = LineLayout.Create(
+            "elysion", "ソーラーライン", "SolarPanel", 55, 16000,
+            new[]
+            {
+                Stage("Mine",     "採掘 (石英)",   "Quartz",     1.0,    15,  "speed_mine"),
+                Stage("MineCu",   "採掘 (銅鉱石)", "CopperOre",  0.5,    20,  "speed_mine"),
+                Stage("Glass",    "ガラス",        "Glass",      0.125,  40,  "speed_smelt",    ("Quartz", 2)),
+                Stage("Silicon",  "シリコン",      "Silicon",    0.125,  40,  "speed_smelt",    ("Quartz", 1)),
+                Stage("Smelt",    "精錬 (銅)",     "Copper",     0.25,   30,  "speed_smelt",    ("CopperOre", 1)),
+                OutputTwo(Stage("Wire", "導線",    "Wire",       0.125,  50,  "speed_process",  ("Copper", 1))),
+                Stage("Assemble", "組立",          "SolarPanel", 0.0625, 150, "speed_assemble", ("Glass", 2), ("Silicon", 1), ("Wire", 1)),
+                Stage("Ship",     "出荷",          null,         0.06,   120, "speed_ship",     ("SolarPanel", 1)),
+            },
+            new[]
+            {
+                Speed("speed_mine", "採掘の増速", "石英と銅鉱石を掘る工程"),
+                Speed("speed_smelt", "精錬の増速", "ガラス・シリコン・銅の工程"),
+                Speed("speed_process", "加工の増速", "導線の工程"),
+                Speed("speed_assemble", "組立の増速"),
+                Speed("speed_ship", "出荷の増速"),
+            });
+
+        /// <summary>
         /// 見本 (ゲームでは使わない。試算ツールと照合テスト用): 2本の流れの合流と、1つの素材の取り合い、1回で2個できる工程。
         /// 鉄鉱石と石炭を掘る → 鉄 → 鋼鉄 (鉄2＋石炭1) → バネ ／ 鉄 → ボルト (1回で2本) → 組立 (ベアリング = 鋼鉄1＋バネ1＋ボルト2) → 出荷。
         /// 鉄は鋼鉄とボルトが、鋼鉄はバネと組立が取り合う。
@@ -147,10 +175,10 @@ namespace WakuseiKojocho.Core.Line
             });
 
         /// <summary>Id で引く表の一覧 (セーブには惑星番号しか残さない。試算ツール・照合テストは Id で選ぶ)。</summary>
-        public static readonly IReadOnlyList<LineLayout> All = new[] { Iron, Glacia, Volcan, Tempest, Sample };
+        public static readonly IReadOnlyList<LineLayout> All = new[] { Iron, Glacia, Volcan, Tempest, Elysion, Sample };
 
-        /// <summary>惑星の順の工場 (惑星0〜3)。</summary>
-        public static readonly IReadOnlyList<LineLayout> PlanetOrder = new[] { Iron, Glacia, Volcan, Tempest };
+        /// <summary>惑星の順の工場 (惑星0〜4。1周 = 5惑星。2026-12-13 にエリュシオンを足した)。</summary>
+        public static readonly IReadOnlyList<LineLayout> PlanetOrder = new[] { Iron, Glacia, Volcan, Tempest, Elysion };
 
         public static LineLayout Find(string id)
         {
@@ -158,8 +186,18 @@ namespace WakuseiKojocho.Core.Line
             return null;
         }
 
-        /// <summary>惑星番号の工場。4つを同じ順でくり返す (惑星4 = 2周目のプロメテウス)。負の番号は惑星0。</summary>
-        public static LineLayout ForPlanet(int planet) => PlanetOrder[Math.Max(0, planet) % PlanetOrder.Count];
+        /// <summary>惑星番号の工場。5つを同じ順でくり返す (惑星5 = 2周目のプロメテウス)。負の番号は惑星0。</summary>
+        public static LineLayout ForPlanet(int planet) => PlanetOrder[PlanetIndex(planet)];
+
+        /// <summary>
+        /// 惑星番号 → 1周の中の番号 (0〜4)。工場・名前・背景・色はみんなこれで引く (惑星5以降も名前と工場がずれない)。
+        /// 負の番号は惑星0。
+        /// </summary>
+        public static int PlanetIndex(int planet) => Math.Max(0, planet) % PlanetOrder.Count;
+
+        /// <summary>惑星の名前 (工場と同じ番号で引く。惑星5 = 2周目のプロメテウス)。名前が足りなければ最後の名前。</summary>
+        public static string PlanetName(int planet)
+            => PlanetSetup.PlanetNames[Math.Min(PlanetIndex(planet), PlanetSetup.PlanetNames.Length - 1)];
 
         private static LineStageDef Stage(string id, string name, string output, double rate, double price, string speedNode,
             params (string item, double count)[] inputs)

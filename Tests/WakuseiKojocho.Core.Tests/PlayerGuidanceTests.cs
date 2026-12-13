@@ -132,9 +132,9 @@ namespace WakuseiKojocho.Core.Tests
         {
             Assert.Equal("プロメテウス", PlanetSetup.DisplayName(0));
             Assert.Equal("テンペスト", PlanetSetup.DisplayName(3));
-            Assert.Equal("テンペスト II", PlanetSetup.DisplayName(4));
-            Assert.Equal("テンペスト III", PlanetSetup.DisplayName(5));
-            Assert.Equal("テンペスト IX", PlanetSetup.DisplayName(11));
+            Assert.Equal("エリュシオン", PlanetSetup.DisplayName(4));
+            Assert.Equal("エリュシオン II", PlanetSetup.DisplayName(5));
+            Assert.Equal("エリュシオン VIII", PlanetSetup.DisplayName(11));
         }
 
         [Fact]
