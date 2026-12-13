@@ -21,7 +21,7 @@
 //  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
 //  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指) /
 //                  portrait (縦画面の表示) / early (起動直後のタップ) /
-//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ。core2-flow / core2-main で半分ずつ。core2-sp は特殊イベントの写真)。既定は core2 以外の全部
+//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ。core2-flow / core2-main で半分ずつ。core2-sp は特殊イベント、core2-op はオープニングムービーの写真)。既定は core2 以外の全部
 //  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
 //  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
 //  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
@@ -1473,6 +1473,10 @@ async function runCore2(browser, view, errors, out) {
   const main = PARTS.has('core2') || PARTS.has('core2-main');
   if (flow) await runCore2Flow(browser, view, out);
   if (main) await runCore2Main(browser, view, errors, out);
+  // オープニングムービーは core2-op (19.5:9 の別ジョブ) だけ。core2-flow や core2 (全部) の画面に入れると 12 分を超える
+  if (PARTS.has('core2-op')) {
+    try { await core2OpeningCheck(browser, view, out); } catch (e) { out.core2Opening = { failure: String(e).slice(0, 300) }; }
+  }
   // 特殊イベントの写真は 19.5:9 の core2-sp ジョブだけ
   if (PARTS.has('core2-sp')) { try { await core2SpecialCheck(browser, view, out); } catch (e) { out.core2Special = { failure: String(e).slice(0, 300) }; } }
   if (PARTS.has('core2-sp')) { try { await core2BoostCheck(browser, view, out); } catch (e) { out.core2Boost = { failure: String(e).slice(0, 300) }; } }
@@ -1482,7 +1486,6 @@ async function runCore2Flow(browser, view, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   if (view.touch) { try { await core2TutorialCheck(browser, view, out); } catch (e) { out.core2Tutorial = { failure: String(e).slice(0, 300) }; } }
-  if (view.touch) { try { await core2OpeningCheck(browser, view, out); } catch (e) { out.core2Opening = { failure: String(e).slice(0, 300) }; } }
   // 脱出はスマホの大きさだけ (ジョブの時間の上限に収める)
   if (view.touch && view.width < 1000) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
 }
@@ -1508,7 +1511,7 @@ async function runView(browser, view) {
   const parts = [...PARTS];
   const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
   const t0 = Date.now();
-  if (['core2', 'core2-flow', 'core2-main', 'core2-sp'].some((x) => PARTS.has(x))) await runCore2(browser, view, errors, out);
+  if (['core2', 'core2-flow', 'core2-main', 'core2-sp', 'core2-op'].some((x) => PARTS.has(x))) await runCore2(browser, view, errors, out);
   if (MAIN_PARTS.some((x) => PARTS.has(x))) await runMain(browser, view, errors, out, t0);
   for (const [part, fn] of [['portrait', portraitCheck], ['early', earlyCheck]]) {
     if (!PARTS.has(part)) continue;
