@@ -10,9 +10,9 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 酸素タイマー (Issue #80、モック Tools/design-mock-oxygen)。決まりは Core の <see cref="LineOxygen"/>。
     ///
-    /// - ステータスの列 (船の完成度の下) に「残り酸素」: 大きな残り時間と、1分ごとの目盛り10個。
-    ///   スキルツリー・設定を開いている間は「停止中」(工場は動き続ける)。
-    /// - ラスト1分: 数字が赤く脈打ち、「♪ 速く」。上に警告の帯を4秒、BGM を同じ音程のままテンポ 1.25 倍の急ぎ版に (Issue #123)。
+    /// - ステータスの列の2つめの箱 (船の完成度の下) に「残り酸素」: 大きな残り時間と、1分ごとの目盛り10個 (モック Tools/design-mock-status)。
+    ///   スキルツリー・設定を開いている間は右上に「止まっている」の札 (工場は動き続ける)。
+    /// - ラスト1分: 箱が赤くなって縁が点滅し、「♪ 速く」。上に警告の帯を4秒、BGM を同じ音程のままテンポ 1.25 倍の急ぎ版に (Issue #123)。
     /// - ラスト10秒: チェーンの上に大きな数字で数える。
     /// - 酸素切れ: 工場を止めて結果の画面 (開拓データの内訳・持っている量の前後)。「もう一度挑む」で同じ惑星を最初から。
     /// </summary>
@@ -25,6 +25,8 @@ namespace WakuseiKojocho.UnitySide
         private readonly Image[] _oxTicks = new Image[10];
         private GameObject _oxWarn, _oxResult;
         private RectTransform _oxBox; // 案内の手順5で囲む
+        private Image _oxPanel, _oxEdge, _oxTag;
+        private TextMeshProUGUI _oxLabel;
         private float _oxWarnUntil = -1f;
         private bool _oxWarned;
         private int _oxLastCount = -1;
@@ -44,24 +46,34 @@ namespace WakuseiKojocho.UnitySide
         public static void OpenFrontierOnStart() => s_frontierAfterRetry = true;
 
         /// <summary>ステータスの列の「残り酸素」(y600 から)。</summary>
-        private void BuildOxygenBlock(Transform status, float w)
+        /// <summary>ステータスの2つめの箱「残り酸素」(太いティールの縁。ラスト1分は赤く点滅)。</summary>
+        private void BuildOxygenBlock(Image panel, float iw)
         {
-            var box = S.Rect(status, "Oxygen");
-            S.Place(box, 20, 610, w, 112);
+            var box = panel.rectTransform;
             _oxBox = box;
-            var label = L(box, "Label", "残り酸素", 22, S.Teal);
-            S.Place(label.rectTransform, 0, 0, 140, 30);
-            _oxBadge = L(box, "Badge", "", 19, S.Sub, TextAlignmentOptions.Right);
-            S.Place(_oxBadge.rectTransform, 120, 2, w - 120, 28);
-            S.Fit(_oxBadge, 12);
-            _oxValue = L(box, "Value", "", 72, S.Text, TextAlignmentOptions.Right);
-            S.Place(_oxValue.rectTransform, 0, 24, w, 70);
-            S.Fit(_oxValue, 30);
-            float gap = 4, tw = (w - gap * 9) / 10f;
+            _oxPanel = panel;
+            _oxEdge = panel.transform.Find("Edge").GetComponent<Image>();
+            _oxEdge.sprite = S.CutRing(10, 3);
+            _oxEdge.color = S.Teal;
+            _oxLabel = L(box, "Label", "残り酸素", 22, S.Teal);
+            S.Place(_oxLabel.rectTransform, BoxPad, 14, 160, 30);
+            // 右上の札 (「♪ 速く」「止まっている」など。無いときは隠す)
+            _oxTag = S.Image(box, "Tag", S.CutRing(2, 1), S.Hex(0x2E7E78));
+            var trt = _oxTag.rectTransform;
+            trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(1, 1);
+            trt.anchoredPosition = new Vector2(-BoxPad, -16);
+            trt.sizeDelta = new Vector2(120, 26);
+            _oxBadge = L(_oxTag.transform, "Badge", "", 16, S.Teal, TextAlignmentOptions.Center);
+            S.Stretch(_oxBadge.rectTransform, 6, 0, 6, 0);
+            _oxTag.gameObject.SetActive(false);
+            _oxValue = L(box, "Value", "", 88, S.Text, TextAlignmentOptions.Right);
+            S.Place(_oxValue.rectTransform, BoxPad, 46, iw, 100);
+            S.Fit(_oxValue, 40);
+            float gap = 4, tw = (iw - gap * 9) / 10f;
             for (int i = 0; i < 10; i++)
             {
                 _oxTicks[i] = S.Image(box, "Tick" + i, null, S.Teal);
-                S.Place(_oxTicks[i].rectTransform, i * (tw + gap), 98, tw, 10);
+                S.Place(_oxTicks[i].rectTransform, BoxPad + i * (tw + gap), 164, tw, 10);
             }
         }
 
@@ -146,17 +158,33 @@ namespace WakuseiKojocho.UnitySide
             bool warn = LineOxygen.Warning(_s);
             bool paused = OxygenPaused && !_s.ShipComplete && !outNow;
             _oxValue.text = LineOxygen.Text(left);
-            float pulse = warn && !MotionPrefs.Reduced ? 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f;
-            Color tone = _s.ShipComplete ? S.Teal : warn || outNow ? S.SlowRed : S.Text;
-            _oxValue.color = new Color(tone.r, tone.g, tone.b, warn ? pulse : 1f);
-            _oxBadge.text = _s.ShipComplete ? "<color=#46D6C8>完成で停止</color>"
-                : paused && _tutCountdown > 0 ? $"<color=#46D6C8>{Mathf.CeilToInt(_tutCountdown)} 秒後に動き出す</color>"
-                : paused && LineTutorial.Active(_tutStep) ? "<color=#46D6C8>案内中は止まっている</color>"
-                : paused ? "<color=#9BB6B4>停止中</color>"
-                : warn ? "<color=#FF8F84>♪ 速く</color>" : "";
+            // ラスト1分: 箱を赤くして縁を点滅 (モックの .o2.last)。止まっているあいだは目盛りを暗く
+            bool last = warn && !_s.ShipComplete && !outNow;
+            bool blink = last && !MotionPrefs.Reduced && Mathf.Repeat(Time.unscaledTime, 1f) >= 0.5f;
+            _oxPanel.color = last ? new Color(60 / 255f, 10 / 255f, 10 / 255f, 0.85f) : BoxFill;
+            _oxEdge.sprite = S.CutRing(10, last ? 4 : 3);
+            _oxEdge.color = last ? new Color(1f, 0.365f, 0.365f, blink ? 0.4f : 1f) : S.Teal;
+            _oxLabel.color = last ? S.Hex(0xFFB0A8) : S.Teal;
+            _oxValue.color = _s.ShipComplete ? S.Teal : outNow ? S.SlowRed : last ? S.Hex(0xFFD0CC) : S.Text;
+            string tag = _s.ShipComplete ? "完成で停止"
+                : paused && _tutCountdown > 0 ? $"{Mathf.CeilToInt(_tutCountdown)} 秒後に動き出す"
+                : paused && LineTutorial.Active(_tutStep) ? "案内中は止まっている"
+                : paused ? "止まっている"
+                : last ? "♪ 速く" : "";
+            bool showTag = tag.Length > 0;
+            if (_oxTag.gameObject.activeSelf != showTag) _oxTag.gameObject.SetActive(showTag);
+            if (showTag)
+            {
+                _oxBadge.text = tag;
+                _oxBadge.color = last ? S.Hex(0xFFD0CC) : S.Teal;
+                _oxTag.color = last ? S.Hex(0xFF5D5D) : S.Hex(0x2E7E78);
+                var trt = _oxTag.rectTransform;
+                trt.sizeDelta = new Vector2(Mathf.Min(220f, _oxBadge.preferredWidth + 14f), trt.sizeDelta.y);
+            }
             int lit = LineOxygen.Ticks(left);
+            Color on = last ? S.Hex(0xFF5D5D) : paused ? S.Hex(0x2E6A66) : S.Teal;
             for (int i = 0; i < 10; i++)
-                _oxTicks[i].color = i < lit ? (warn ? S.SlowRed : S.Teal) : S.WaitFill;
+                _oxTicks[i].color = i < lit ? on : BarBack;
 
             // ラスト1分の警告 (1回だけ。1分を切ったところで読み込んだときも出す)
             if (warn && !_oxWarned)
