@@ -637,6 +637,7 @@ async function core2Check(page, view, out) {
     // マージの演出 (Issue #85): 光・輪・「LvN！」・お知らせ
     await frames(page, 12);
     await shot(page, view, 'core2-merge-fx');
+    r.mergeBanner = (await probeState(page)).banner; // チェーンの下のお知らせ (「律速解消！」か「<工程> LvN」)
   }
   // 設備の Lv30 化 (案1): Lv5 から先は1台タップで強化 (同じ工程のほかの設備を、Lv の低い順に素材として消す)
   {

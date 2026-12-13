@@ -108,6 +108,7 @@ namespace WakuseiKojocho.UnitySide
             public GameObject FaultTag; // 障害の札 (LineGame.Events.cs)
             public TextMeshProUGUI FaultText;
             public TextMeshProUGUI Calm; // 「待ちなし」(フルライン。LineGame.Rank.cs)
+            public float RateFlashUntil; // マージ・スキルのあと、見出しの速さを水色にしておく (LineGame.Fx.cs)
         }
 
         private sealed class BeltView
@@ -117,6 +118,9 @@ namespace WakuseiKojocho.UnitySide
             public readonly List<RectTransform> Items = new List<RectTransform>();
             public RectTransform Pile;
             public TextMeshProUGUI PileText;
+            public TextMeshProUGUI Rate; // ベルトの下の「N/分 ›」(前の工程が送っている数。モック design-mock-chain)
+            public float FastUntil; // マージ・購入・スキルのあと、しばらく速く流す (演出。LineGame.Fx.cs)
+            public float Phase; // 流れの進み (速さが変わっても品物が飛ばないように、時間ではなく足していく)
         }
 
         // ================= 作る =================
@@ -346,6 +350,15 @@ namespace WakuseiKojocho.UnitySide
                 prt.offsetMax = new Vector2(8, 140);
                 b.PileText.textWrappingMode = TextWrappingModes.Normal;
                 S.Fit(b.PileText, 14);
+                b.Rate = L(rt, "Rate", "", 20, S.Sub, TextAlignmentOptions.Center);
+                var rrt = b.Rate.rectTransform;
+                rrt.anchorMin = new Vector2(0, 0);
+                rrt.anchorMax = new Vector2(1, 0);
+                rrt.pivot = new Vector2(0.5f, 1);
+                rrt.offsetMin = new Vector2(-6, -34);
+                rrt.offsetMax = new Vector2(6, -6);
+                b.Rate.raycastTarget = false;
+                S.Fit(b.Rate, 13);
                 b.Rect = rt;
                 _belts.Add(b);
             }
@@ -1070,6 +1083,19 @@ namespace WakuseiKojocho.UnitySide
                     }
                     b.PileText.text = $"<size=75%><color=#9BB6B4>山積み</color></size>\n{Num(pile.Value.count)}";
                 }
+                // ベルトの下の「N/分 ›」: 前の列が 1 工程のときだけ (枝分かれの列は品物が混ざるので出さない)
+                LineStageReport from = null;
+                int inCol = 0;
+                foreach (var sr in r.Stages)
+                {
+                    var d = _s.Layout.Get(sr.Id);
+                    if (d == null || d.Column != b.Column) continue;
+                    inCol++;
+                    from = sr;
+                }
+                bool rate = inCol == 1 && from != null && b.Rect.rect.width >= 56;
+                b.Rate.gameObject.SetActive(rate);
+                if (rate) b.Rate.text = $"{Num(from.FlowPerMin)}<size=80%>/分 ›</size>";
             }
 
             RefreshStatus(r); // 右のステータス (LineGame.Status.cs)
@@ -1088,7 +1114,7 @@ namespace WakuseiKojocho.UnitySide
             v.Name.color = bn ? S.Orange : S.Text;
 
             v.Rate.text = Num(sr.FlowPerMin) + "<size=40%><color=#9BB6B4> /分</color></size>";
-            v.Rate.color = bn ? S.Orange : S.Text;
+            v.Rate.color = Time.unscaledTime < v.RateFlashUntil ? S.Teal : bn ? S.Orange : S.Text;
             bool selecting = _selStage != null;
             bool mine = _selStage == sr.Id;
             switch (st)
@@ -1237,8 +1263,10 @@ namespace WakuseiKojocho.UnitySide
             {
                 // 律速より後ろのベルトはまばら (1個 / 3.6秒)。ほかは 3個 / 1.4秒
                 bool slow = _jam && b.Column >= _bnColumn && _bnColumn >= 0;
-                int n = slow ? 1 : 3;
-                float period = slow ? 3.6f : 1.4f;
+                bool fast = time < b.FastUntil; // マージ・購入・スキルのあと (LineGame.Fx.cs)
+                int n = slow && !fast ? 1 : 3;
+                float period = fast ? 0.7f : slow ? 3.6f : 1.4f;
+                b.Phase = Mathf.Repeat(b.Phase + Mathf.Min(Time.unscaledDeltaTime, 0.1f) / period, 1f);
                 float w = b.Rect.rect.width;
                 for (int k = 0; k < b.Items.Count; k++)
                 {
@@ -1247,7 +1275,7 @@ namespace WakuseiKojocho.UnitySide
                     if (it.gameObject.activeSelf != on) it.gameObject.SetActive(on);
                     if (!on) continue;
                     // 演出の動き「控えめ」(Issue #60): 流れずに等間隔で止めて置く
-                    float f = MotionPrefs.Reduced ? ((float)k + 0.5f) / n : Mathf.Repeat(time / period + (float)k / n, 1f);
+                    float f = MotionPrefs.Reduced ? ((float)k + 0.5f) / n : Mathf.Repeat(b.Phase + (float)k / n, 1f);
                     it.anchoredPosition = new Vector2(Mathf.Lerp(-4, w + 4, f), 0);
                 }
             }
