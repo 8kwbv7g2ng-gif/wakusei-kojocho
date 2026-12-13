@@ -520,6 +520,7 @@ namespace WakuseiKojocho.UnitySide
                 // settings:choose:<曲> / settings:numbers:man|comma / settings:motion:std|low / settings:confirm:title / settings:cancel
                 case "settings": RunSettingsProbe(p); break;
                 case "danger": RunDangerProbe(p); break;
+                case "opening": OpeningMovie.RunProbe(p); break; // opening:at:秒 / resume / tap / skip / end (OpeningMovie.cs)
                 // 着陸プロトコル (Issue #132): protocol:deal / pick:i / add:<id> / list / close / clear
                 case "protocol": ProbeProtocol(p); break;
                 // 速さの段位・フルライン (Issue #129): rank:set:<段位の番号> / full:on / full:calm:<秒>
@@ -591,6 +592,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"settingsCat\":\"").Append(_settings != null ? _settings.Category.ToString() : "").Append('"');
             sb.Append(",\"confirm\":").Append(_settings != null && _settings.ConfirmOpen ? "true" : "false");
             sb.Append(",\"danger\":").Append(DangerConfirmOpen ? "true" : "false");
+            sb.Append(",\"opening\":").Append(OpeningMovie.ProbeJson());
             if (_settings != null) sb.Append(",\"set\":").Append(_settings.ProbeJson());
             sb.Append(",\"bgm\":\"").Append(_audio != null ? _audio.SelectedBgm : "").Append('"');
             sb.Append(",\"bgmPlaying\":\"").Append(_audio != null ? _audio.PlayingBgm ?? "" : "").Append('"');

@@ -330,6 +330,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshTitle();
             StartTitleIntro(); // 登場の演出を最初から (GameUI.TitleArt.cs)
             if (_audio != null) _audio.SetScene(GameAudio.BgmScene.Title); // タイトルの曲 (05。Issue #60)
+            MaybeAutoOpening(); // ?core=2 の初回起動だけオープニングを流す (GameUI.TitleSettings.cs)
         }
 
         /// <summary>本編を出す (スロットを始めたとき)。前のデータの表示を片付けて、このデータで作り直す。</summary>
@@ -422,7 +423,7 @@ namespace WakuseiKojocho.UnitySide
                 RefreshSlotPanel();
             }
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (!_portraitLocked && Input.GetKeyDown(KeyCode.Escape)) OnTitleBackKey(); // 縦画面の表示中は止める
+            if (!_portraitLocked && !OpeningMovie.Playing && Input.GetKeyDown(KeyCode.Escape)) OnTitleBackKey(); // 縦画面・オープニングの間は止める
 #endif
         }
 

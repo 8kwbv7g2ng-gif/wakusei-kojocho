@@ -795,6 +795,18 @@ async function core2Check(page, view, out) {
     await shot(page, view, 'core2-settings-' + cat);
     out.layout['core2-settings-' + cat] = measureLayout(await full(page), rect);
   }
+  // 「オープニングをもう一度見る」: 設定を開いたまま、その上で流れる (酸素は止まったまま)。途中で止めて 1 枚撮り、飛ばす
+  await cmd(page, 'settings:cat:game;settings:opening', 4);
+  await cmd(page, 'opening:at:22.5', 4);
+  await frames(page, 3);
+  await shot(page, view, 'core2-opening-rewatch');
+  {
+    const st = await probeState(page);
+    out.core2OpeningRewatch = { opening: st.opening, settings: st.settings, paused: st.oxygen ? st.oxygen.paused : null };
+  }
+  await cmd(page, 'opening:skip', 3);
+  await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.opening && !window.__wkProbe.opening.playing, null, { timeout: 10000, polling: 100 }).catch(() => {});
+  out.core2OpeningRewatch.after = (await probeState(page)).opening;
   await cmd(page, 'settings:songs', 4);
   await cmd(page, 'settings:preview:04', 3);
   await frames(page, 30);
@@ -1324,6 +1336,71 @@ async function core2TutorialCheck(browser, view, out) {
   await context.close();
 }
 
+/**
+ * オープニングムービー (モック Tools/design-mock-opening): まっさらなページで ?core=2 を開くと、タイトルの上で自動で流れる
+ * (確かめ用のページでは opening=1 のときだけ)。場面ごとに止めて撮り、2 段階のスキップ (1 回目で「スキップ」、2 回目で飛ばす)、
+ * 開き直すと流れない (見たことが残る)、タイトルの設定から「もう一度見る」を確かめる。
+ */
+async function core2OpeningCheck(browser, view, out) {
+  const errs = [];
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
+    isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errs.push(String(e).slice(0, 500)));
+  const res = { shots: [] };
+  const send = async (c) => {
+    await page.evaluate((x) => { window.__wkProbeCmd = x; }, c);
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+  };
+  const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
+  const op = () => page.evaluate(() => window.__wkProbe ? window.__wkProbe.opening : null);
+  const url = BASE + '?touchprobe=1&core=2&opening=1' + (view.query || '');
+  try {
+    await page.goto(url, { waitUntil: 'load', timeout: 180000 });
+    res.autoplay = await until(() => window.__wkProbe && window.__wkProbe.opening && window.__wkProbe.opening.playing, null, 120000);
+    res.first = await op();
+    // 場面ごとに止めて撮る (警報・不時着・目覚め・調査・工場・船・発進・タイトル)
+    for (const t of [1.0, 5.9, 9.5, 11.8, 18.5, 22.5, 25.3, 27.5, 29.5]) {
+      await send('opening:at:' + t);
+      await frames(page, 3);
+      const label = 'core2-opening-' + String(Math.round(t * 10)).padStart(3, '0');
+      await shot(page, view, label);
+      res.shots.push({ t, ...(await op()) });
+    }
+    // 2 段階のスキップ: 1 回目は「スキップ」が出るだけ、2 回目で飛ばしてタイトルへ
+    await send('opening:at:12');
+    await send('opening:tap');
+    await frames(page, 6);
+    res.tap1 = await op();
+    await shot(page, view, 'core2-opening-skip');
+    await send('opening:tap');
+    res.closed = await until(() => window.__wkProbe && window.__wkProbe.opening && !window.__wkProbe.opening.playing, null, 10000);
+    res.title = await page.evaluate(() => window.__wkProbe ? { onTitle: window.__wkProbe.onTitle, opening: window.__wkProbe.opening } : null);
+    // 開き直すと流れない (見たことが残る)
+    await page.goto(url, { waitUntil: 'load', timeout: 180000 });
+    await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000);
+    await frames(page, 30);
+    res.reload = await op();
+    // タイトルの設定 (ゲーム) の「オープニングをもう一度見る」
+    await send('title:skip;tset:open;tset:cat:game');
+    await frames(page, 4);
+    await shot(page, view, 'core2-title-settings-game');
+    await send('tset:opening');
+    res.rewatch = await until(() => window.__wkProbe && window.__wkProbe.opening && window.__wkProbe.opening.playing, null, 10000);
+    await send('opening:end');
+    res.rewatchEnd = await until(() => window.__wkProbe && window.__wkProbe.opening && !window.__wkProbe.opening.playing, null, 10000);
+    res.afterRewatch = await page.evaluate(() => window.__wkProbe ? { tsetOpen: window.__wkProbe.tset ? window.__wkProbe.tset.open : null, opening: window.__wkProbe.opening } : null);
+  } catch (e) {
+    res.failure = String(e).slice(0, 300);
+  }
+  res.errors = errs.slice(0, 4);
+  out.core2Opening = res;
+  log('CORE2OPENING ' + JSON.stringify(res));
+  await context.close();
+}
+
 /** 新核の縦切りの確かめを、専用のページを開いて行う (旧核の確かめとは別のページ)。 */
 async function runCore2(browser, view, errors, out) {
   // core2 = 全部。重い画面 (19.5:9 @3) は core2-flow (入口・案内・脱出) と core2-main (本編の画面) の2つのジョブに分ける
@@ -1339,6 +1416,7 @@ async function runCore2Flow(browser, view, out) {
   try { await core2RealStart(browser, view, out); } catch (e) { out.core2Real = { failure: String(e).slice(0, 300) }; }
   if (view.touch) { try { await core2SafeCheck(browser, view, out); } catch (e) { out.core2Safe = { failure: String(e).slice(0, 300) }; } }
   if (view.touch) { try { await core2TutorialCheck(browser, view, out); } catch (e) { out.core2Tutorial = { failure: String(e).slice(0, 300) }; } }
+  if (view.touch) { try { await core2OpeningCheck(browser, view, out); } catch (e) { out.core2Opening = { failure: String(e).slice(0, 300) }; } }
   // 脱出はスマホの大きさだけ (ジョブの時間の上限に収める)
   if (view.touch && view.width < 1000) { try { await core2EscapeCheck(browser, view, out); } catch (e) { out.core2Escape = { failure: String(e).slice(0, 300) }; } }
 }

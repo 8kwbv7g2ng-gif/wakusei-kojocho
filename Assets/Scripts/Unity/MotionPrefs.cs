@@ -115,13 +115,13 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>
         /// 「すべてのデータを消す」: 設定もすべて初期値に戻す (ここの項目と音量・曲。旧核のセーブなどほかのキーには触らない)。
-        /// 音 (GameAudio) は呼んだ側が読み直す。
+        /// オープニングを見たことも消す (次の起動でまた自動で流れる)。音 (GameAudio) は呼んだ側が読み直す。
         /// </summary>
         public static void ResetAll()
         {
             foreach (var k in new[] { MotionKey, NumbersKey, CategoryKey, CountdownKey, HintsKey, ConfirmKey, ShakeKey, FlashKey, TextKey,
                 ColorAssistKey, FpsKey, VibrateKey, TutorialNextKey, GameAudio.BgmVolumeKey, GameAudio.SeVolumeKey, GameAudio.BgmTrackKey,
-                GameAudio.SeOnKey, GameAudio.AlarmVolumeKey, GameAudio.MuteKey, GameAudio.BackgroundMuteKey })
+                GameAudio.SeOnKey, GameAudio.AlarmVolumeKey, GameAudio.MuteKey, GameAudio.BackgroundMuteKey, OpeningMovie.SeenKey })
                 PlayerPrefs.DeleteKey(k);
             PlayerPrefs.Save();
             s_loaded = false;

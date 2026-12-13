@@ -31,6 +31,8 @@ namespace WakuseiKojocho.UnitySide
         public Action QuitGame;
         /// <summary>閉じた。</summary>
         public Action Closed;
+        /// <summary>「オープニングをもう一度見る」(設定は開いたまま、その上で流す)。</summary>
+        public Action PlayOpening;
     }
 
     /// <summary>
@@ -38,7 +40,7 @@ namespace WakuseiKojocho.UnitySide
     /// 左にグループ (ゲーム・画面・サウンドと振動・データ)、右にその項目。変更はすぐ反映して自動で保存する (保存ボタンは置かない)。
     /// 座標はモックの 1920×1080 のまま。親の大きさに合わせて拡大・縮小する (DesignStage)。
     ///
-    /// - ゲーム: ショップのあとのカウントダウン・ヒントの表示・危ない操作の確認・案内をもう一度見る (次のランで)
+    /// - ゲーム: ショップのあとのカウントダウン・ヒントの表示・危ない操作の確認・案内をもう一度見る (次のランで)・オープニングをもう一度見る
     /// - 画面: 演出の動き・画面のゆれ・光の点滅・文字の大きさ・色を見分けるサポート・数値の表記・フレームレート
     /// - サウンドと振動: BGM・効果音・警告音の音量・音を出さない・裏にしたら止める・振動・曲を選ぶ (曲のリストは今のまま)
     /// - データ: いまのラン (やめる)・記録 (ランが終わっても残る)・タイトルへ戻る・すべてのデータを消す・バージョン。
@@ -357,6 +359,13 @@ namespace WakuseiKojocho.UnitySide
                 tutChip.Label.text = on ? "次のランで出す" : "次のランで見る";
                 tutDesc.text = on ? "次のランの始めに出す（もう一度押すと取りやめ）" : $"次のランの始めに、案内（{LineTutorial.StepCount} つ）をもう一度出す";
             }, null));
+            var op = Row(page, "Opening", 392, "オープニングをもう一度見る", "30 秒のオープニングムービー（タップ 2 回でスキップ）", WideW);
+            var watch = Wide(op, "Watch", "見る", RightW - WideW, 4, false, () => _host.PlayOpening?.Invoke());
+            var watchIcon = S.Image(watch.transform, "Icon", LineGame.MaskSprite("play", LineGame.IconPlay), S.Text, false);
+            S.Place(watchIcon.rectTransform, 84, 22, 20, 20);
+            var watchLabel = watch.transform.Find("Label");
+            if (watchLabel != null) S.Stretch((RectTransform)watchLabel, 40, 2, 10, 2);
+            S.SetEnabled(watch, _host.PlayOpening != null);
             return page.gameObject;
         }
 
@@ -967,7 +976,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>
         /// set:… の確かめ用。cat:game|screen|sound|data / songs / back / preview:id / stop / choose:id /
         /// set:キー:値 (countdown・hints・confirm・shake・flash・text・color・fps・vibrate・motion・numbers・mute・bgmute・tutnext) /
-        /// ask:quit|wipe / cancel / yes。
+        /// ask:quit|wipe / cancel / yes / opening (オープニングを流す)。
         /// </summary>
         public void RunProbe(string[] p)
         {
@@ -985,6 +994,7 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "songs": if (!IsOpen) Open(); ShowCategory(SettingsCategory.Sound); OpenSongList(); break;
                 case "back": CloseSongList(); break;
+                case "opening": _host.PlayOpening?.Invoke(); break; // 「オープニングをもう一度見る」の「見る」
                 case "preview": if (_audio != null) _audio.StartPreview(b); RefreshSongs(); break;
                 case "stop": if (_audio != null) _audio.StopPreview(); RefreshSongs(); break;
                 case "choose": if (_audio != null) _audio.SelectBgm(b); RefreshAll(); break;

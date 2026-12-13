@@ -34,6 +34,7 @@ namespace WakuseiKojocho.UnitySide
                 QuitRun = QuitRun,
                 ToTitle = () => ReturnToTitle(true),
                 WipeAll = WipeAll,
+                PlayOpening = () => OpeningMovie.Play(_font, _audio, false, null), // 設定を開いたまま (酸素は止まったまま) その上で流す
             });
             _danger = ConfirmDialog.Build(_root, _font);
             MotionPrefs.Changed += OnSettingsChanged;

@@ -152,6 +152,10 @@ namespace WakuseiKojocho.UnitySide
                     else if (parts.Length > 2 && parts[1] == "tree") ProbeTitleTree(parts[2]); // 開拓ツリーのボタンの見た目 (写真用)
                     break;
                 case "tset": RunTitleSettingsProbe(parts); break; // タイトルの設定 (GameUI.TitleSettings.cs)
+                case "opening": // オープニング: opening:play (もう一度見る) / at:秒 / resume / tap / skip / end (OpeningMovie.cs)
+                    if (parts.Length > 1 && parts[1] == "play") PlayOpening(false);
+                    else OpeningMovie.RunProbe(parts);
+                    break;
                 case "closename": if (IsNamePanelOpen()) CancelName(); break;
                 case "tutorial":
                     if (s != null) s.TutorialStep = TutorialStep.Done;
@@ -230,6 +234,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"titleRunOver\":").Append(_titleRunOver ? "true" : "false");
             sb.Append(",\"titleNewConfirm\":").Append(TitleNewConfirmOpen ? "true" : "false");
             if (_titleSettings != null) sb.Append(",\"tset\":").Append(_titleSettings.ProbeJson());
+            sb.Append(",\"opening\":").Append(OpeningMovie.ProbeJson());
             sb.Append(",\"titleTree\":{\"shown\":").Append(_treeShown ? "true" : "false")
               .Append(",\"unlocked\":").Append(_treeUnlocked ? "true" : "false")
               .Append(",\"isNew\":").Append(_treeIsNew ? "true" : "false").Append('}');

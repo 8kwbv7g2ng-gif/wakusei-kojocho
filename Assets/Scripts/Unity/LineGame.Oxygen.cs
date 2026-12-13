@@ -34,7 +34,7 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>買い物・メニューの画面を開いている間は酸素を止める (Issue #80 のコメント)。</summary>
         private bool OxygenPaused =>
-            (_treePanel != null && _treePanel.activeSelf) || SettingsOpen ||
+            (_treePanel != null && _treePanel.activeSelf) || SettingsOpen || OpeningMovie.Playing ||
             ShopOpen || ShopHolding || DangerConfirmOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf) ||
             CodexOpen || UfoTradeOpen || ProtocolOpen || SpecialOpen || // 特殊イベントの店・ミニゲーム (LineGame.Special.cs)
             TutorialHolding; // 最初の案内のあいだと、終わってから動き出すまでの 3 秒 (LineGame.Tutorial.cs)

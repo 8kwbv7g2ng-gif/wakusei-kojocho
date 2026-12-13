@@ -769,6 +769,22 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>ユーザーが何か操作した (BGM を鳴らし始めてよい)。</summary>
         public void NotifyUserAction() => StartBgm();
 
+        private bool _held;
+        /// <summary>BGM を消している (オープニングムービーを流している間)。</summary>
+        public bool MusicHeld => _held;
+
+        /// <summary>
+        /// BGM を一時的に消す / 戻す (オープニングムービーの間)。曲は裏で流れたまま音量だけ 0 にし、戻すときはフェードインする。試聴は止める。
+        /// </summary>
+        public void HoldMusic(bool on)
+        {
+            if (_held == on) return;
+            _held = on;
+            if (on && _previewId != null) StopPreview();
+            _fade = 0f;
+            if (on && _bgmSource != null) _bgmSource.volume = 0f;
+        }
+
         /// <summary>マージの和音 (段で高さが変わる。Issue #85)。鳴らしすぎ防止は Sfx.Merge と同じ扱い。</summary>
         public void PlayMerge(int tier)
         {
@@ -1047,6 +1063,7 @@ namespace WakuseiKojocho.UnitySide
             // 脱出の曲は1回だけ。鳴り終わったら本編の曲へ
             if (_scene == BgmScene.Escape && _mainId == BgmCatalog.EscapeId && _bgmSource.clip != null && !_bgmSource.isPlaying && _previewId == null)
                 SetScene(BgmScene.Game);
+            if (_held) { _fade = 0f; _bgmSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
             _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade;
         }

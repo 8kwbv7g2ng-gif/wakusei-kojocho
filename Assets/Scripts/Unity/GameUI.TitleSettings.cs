@@ -34,6 +34,7 @@ namespace WakuseiKojocho.UnitySide
                     Run = () => _titleRunPeek,
                     WipeAll = WipeAllFromTitle,
                     QuitGame = Application.Quit,
+                    PlayOpening = () => PlayOpening(false),
                     Closed = () =>
                     {
                         if (_audio != null) _audio.FlushVolumes();
@@ -42,6 +43,31 @@ namespace WakuseiKojocho.UnitySide
                 });
             }
             _titleSettings.Open();
+        }
+
+        private static bool s_openingChecked;
+
+        /// <summary>
+        /// 起動して最初にタイトルを出したとき: ?core=2 でオープニングをまだ見ていなければ流す (1 回だけ)。
+        /// 確かめ用 (touchprobe=1) は、URL に opening=1 があるときだけ (ほかの確かめの邪魔をしない)。
+        /// </summary>
+        private void MaybeAutoOpening()
+        {
+            if (s_openingChecked) return;
+            s_openingChecked = true;
+            if (!LineEntry.Requested || LineEntry.Demo || OpeningMovie.Seen) return;
+            if (ProbeOn && !LineEntry.HasParam(Application.absoluteURL, "opening", "1")) return;
+            PlayOpening(true);
+        }
+
+        /// <summary>オープニングを流す (タイトルの上。終わったらタイトルの登場の演出を最初から)。</summary>
+        private void PlayOpening(bool auto)
+        {
+            if (OpeningMovie.Playing) return;
+            OpeningMovie.Play(fontAsset, _audio, auto, () =>
+            {
+                if (_titleRoot != null && _titleRoot.activeInHierarchy && !TitleSettingsOpen) StartTitleIntro();
+            });
         }
 
         /// <summary>タイトルの「すべてのデータを消す」: 新しい工場のセーブ (全スロット)・案内・設定を消す。</summary>
