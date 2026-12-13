@@ -21,7 +21,7 @@
 //  - PROBE_VIEWS   回す端末 (名前をカンマ区切り。無ければ全部)
 //  - PROBE_PARTS   確かめる部分: screens (画面写真・大きさ・ツリー) / touch (マスのタップ) / pinch (2本指) /
 //                  portrait (縦画面の表示) / early (起動直後のタップ) /
-//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ。core2-flow / core2-main で半分ずつ)。既定は core2 以外の全部
+//                  core2 (新核の縦切り ?core=2 の画面写真・大きさ・ボタンのタップ。core2-flow / core2-main で半分ずつ。core2-sp は特殊イベントの写真)。既定は core2 以外の全部
 //  - PROBE_LABELS  touch で回すズーム (例 Mining-min,Smelting-max。無ければ 5 つ全部)
 //  - PROBE_DEADLINE_SEC  この秒数を過ぎたら残りを飛ばして、そこまでの結果を書く (0 なら無し)
 //  - PROBE_JOB     ジョブの名前 (結果と所要時間の表に出す)。付けると Summary にはまとめ役のジョブだけが書く
@@ -1078,9 +1078,57 @@ async function core2EscapeCheck(browser, view, out) {
     await send('ach:escape:ach_spare:ach_comeback');
     await frames(page, 2);
     await shot(page, view, 'core2-ach-land');
-    // 特殊イベント (Issue #94〜#117): 知らせの札 → ミニゲーム → 結果、店、効いている間の帯
-    const sp = async (c, n, label) => { await send(c); await frames(page, n); if (label) await shot(page, view, label); };
-    if (view.name.startsWith('phone-19.5x9')) { // 撮るのは 1 つの画面だけ (core2-c は 12 分に収まらない)
+    // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
+    await send('disk');
+    await frames(page, 3);
+    res.diskBeforeReload = (await st()).disk || null;
+    await sleep(3000);
+    await page.reload({ waitUntil: 'load', timeout: 180000 });
+    res.reEntered = await enter('core2:continue');
+    await frames(page, 10);
+    res.afterReload = await st();
+    await send('disk');
+    await frames(page, 3);
+    res.diskAfterReload = (await st()).disk || null;
+  } catch (e) {
+    res.failure = String(e).slice(0, 300);
+  }
+  res.errors = errs.slice(0, 4);
+  out.core2Escape = res;
+  log('CORE2ESC ' + JSON.stringify(res));
+  await context.close();
+}
+
+/**
+ * 特殊イベント (Issue #94〜#117): 知らせの札 → ミニゲーム → 結果、店、効いている間の帯、イベントの予報。
+ * 撮るのは 19.5:9 の 1 つの画面だけ (core2-sp の別ジョブ。脱出の確かめと同じジョブだと 12 分に収まらない)。
+ */
+async function core2SpecialCheck(browser, view, out) {
+  const errs = [];
+  const context = await browser.newContext({
+    viewport: { width: view.width, height: view.height }, deviceScaleFactor: view.dpr,
+    isMobile: view.touch, hasTouch: view.touch, userAgent: view.ua,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errs.push(String(e).slice(0, 500)));
+  const res = {};
+  const send = async (c) => {
+    await page.evaluate((x) => { window.__wkProbeCmd = x; }, c);
+    await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
+  };
+  const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
+  const sp = async (c, n, label) => { await send(c); await frames(page, n); if (label) await shot(page, view, label); };
+  try {
+    const t0 = Date.now();
+    await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
+    res.entered = await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000);
+    out.bootSeconds = +((Date.now() - t0) / 1000).toFixed(1);
+    await send('title:skip');
+    await send('core2:new:1');
+    res.entered = res.entered && await until(() => window.__wkProbe && window.__wkProbe.core2, null, 30000);
+    await send('protocol:pick:0');
+    await send('tut:skip;shop:in:1800');
+    await frames(page, 5);
     await sp('rich;sp:start:signal', 3, 'core2-sp-banner');
     await sp('sp:accept', 3);
     await sp('sp:at:2.4', 2, 'core2-sp-signal');
@@ -1108,25 +1156,12 @@ async function core2EscapeCheck(browser, view, out) {
     res.forecast = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.special)) || null;
     await sp('sp:end', 1);
     res.special = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.special)) || null;
-    }
-    // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
-    await send('disk');
-    await frames(page, 3);
-    res.diskBeforeReload = (await st()).disk || null;
-    await sleep(3000);
-    await page.reload({ waitUntil: 'load', timeout: 180000 });
-    res.reEntered = await enter('core2:continue');
-    await frames(page, 10);
-    res.afterReload = await st();
-    await send('disk');
-    await frames(page, 3);
-    res.diskAfterReload = (await st()).disk || null;
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }
   res.errors = errs.slice(0, 4);
-  out.core2Escape = res;
-  log('CORE2ESC ' + JSON.stringify(res));
+  out.core2Special = res;
+  log('CORE2SP ' + JSON.stringify(res));
   await context.close();
 }
 
@@ -1232,6 +1267,8 @@ async function runCore2(browser, view, errors, out) {
   const main = PARTS.has('core2') || PARTS.has('core2-main');
   if (flow) await runCore2Flow(browser, view, out);
   if (main) await runCore2Main(browser, view, errors, out);
+  // 特殊イベントの写真は 19.5:9 の core2-sp ジョブだけ
+  if (PARTS.has('core2-sp')) { try { await core2SpecialCheck(browser, view, out); } catch (e) { out.core2Special = { failure: String(e).slice(0, 300) }; } }
 }
 
 async function runCore2Flow(browser, view, out) {
@@ -1263,7 +1300,7 @@ async function runView(browser, view) {
   const parts = [...PARTS];
   const out = { view: view.name, job: JOB, parts, errors, touch: [], layout: {} };
   const t0 = Date.now();
-  if (['core2', 'core2-flow', 'core2-main'].some((x) => PARTS.has(x))) await runCore2(browser, view, errors, out);
+  if (['core2', 'core2-flow', 'core2-main', 'core2-sp'].some((x) => PARTS.has(x))) await runCore2(browser, view, errors, out);
   if (MAIN_PARTS.some((x) => PARTS.has(x))) await runMain(browser, view, errors, out, t0);
   for (const [part, fn] of [['portrait', portraitCheck], ['early', earlyCheck]]) {
     if (!PARTS.has(part)) continue;

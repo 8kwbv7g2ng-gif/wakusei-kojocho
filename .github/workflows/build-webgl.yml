@@ -216,6 +216,8 @@ jobs:
           # 19.5:9 (@3) はさらに遅いので、入口・案内・脱出 (core2-flow) と本編の画面 (core2-main) に分ける
           - { name: core2-b, views: 'phone-19.5x9-844x390@3', parts: core2-flow, labels: '' }
           - { name: core2-b2, views: 'phone-19.5x9-844x390@3', parts: core2-main, labels: '' }
+          # 特殊イベント (Issue #94〜#117) の写真 (core2-b に入れると 12 分を超える)
+          - { name: core2-b3, views: 'phone-19.5x9-844x390@3', parts: core2-sp, labels: '' }
           - { name: core2-c, views: 'phone-21x9-960x411@2', parts: core2, labels: '' }
     steps:
       - name: Note the start time
