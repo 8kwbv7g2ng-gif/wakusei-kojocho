@@ -387,6 +387,7 @@ namespace WakuseiKojocho.UnitySide
             if (boosted)
             {
                 Sound(Sfx.Fanfare);
+                Haptics.Buzz(); // 設定「振動」: ブースト成功
                 ShowToast("ブースト！", $"{StageName(stage)}の設備 ×{LineFacilityBoost.Multiplier:0}", $"{LineFacilityBoost.Seconds:0} 秒・酸素が動き出す", S.Gold, 3f);
                 Say($"{StageName(stage)}の設備 1 台が {LineFacilityBoost.Seconds:0} 秒のあいだ ×{LineFacilityBoost.Multiplier:0}");
             }

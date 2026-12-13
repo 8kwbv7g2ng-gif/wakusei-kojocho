@@ -38,9 +38,10 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void SavedValuesAreChecked()
         {
-            Assert.Equal(SettingsCategory.Sound, GameSettings.Category(-1));
-            Assert.Equal(SettingsCategory.Sound, GameSettings.Category(9));
-            Assert.Equal(SettingsCategory.Video, GameSettings.Category(1));
+            Assert.Equal(SettingsCategory.Game, GameSettings.Category(-1));
+            Assert.Equal(SettingsCategory.Game, GameSettings.Category(9));
+            Assert.Equal(SettingsCategory.Screen, GameSettings.Category(1));
+            Assert.Equal(SettingsCategory.Data, GameSettings.Category(3));
             Assert.Equal(NumberStyle.Man, GameSettings.Numbers(-1));
             Assert.Equal(NumberStyle.Comma, GameSettings.Numbers(1));
             Assert.Equal("01", GameSettings.Bgm("05"));
@@ -54,5 +55,27 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(MotionLevel.Standard, GameSettings.Motion(0, systemPrefersReduced: true));
             Assert.Equal(MotionLevel.Reduced, GameSettings.Motion(1, systemPrefersReduced: false));
         }
-    }
+    
+        [Fact]
+        public void NewSettingsHaveSafeDefaults()
+        {
+            Assert.Equal(ShopCountdown.Three, GameSettings.Countdown(-1));
+            Assert.Equal(3, GameSettings.CountdownSeconds(GameSettings.Countdown(0)));
+            Assert.Equal(1, GameSettings.CountdownSeconds(GameSettings.Countdown(1)));
+            Assert.Equal(0, GameSettings.CountdownSeconds(GameSettings.Countdown(2)));
+            Assert.Equal(ShakeLevel.Normal, GameSettings.Shake(7));
+            Assert.Equal(0f, GameSettings.ShakeScale(ShakeLevel.Normal, reducedMotion: true));
+            Assert.Equal(0f, GameSettings.ShakeScale(ShakeLevel.Off, false));
+            Assert.True(GameSettings.ShakeScale(ShakeLevel.Weak, false) < 1f);
+            Assert.True(GameSettings.FlashScale(FlashLevel.Normal, reducedMotion: true) < 1f);
+            Assert.Equal(TextSize.Normal, GameSettings.Text(-1));
+            Assert.Equal(60, GameSettings.FrameRate(-1));
+            Assert.Equal(30, GameSettings.FrameRate(30));
+            Assert.Equal(VibrationLevel.Weak, GameSettings.Vibration(-1));
+            Assert.Equal(0, GameSettings.VibrateMs(VibrationLevel.Off, true));
+            Assert.True(GameSettings.VibrateMs(VibrationLevel.Strong, false) > GameSettings.VibrateMs(VibrationLevel.Weak, false));
+            Assert.True(GameSettings.Flag(-1, true));
+            Assert.False(GameSettings.Flag(0, true));
+        }
+}
 }

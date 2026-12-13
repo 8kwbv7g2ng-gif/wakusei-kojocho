@@ -101,6 +101,7 @@ namespace WakuseiKojocho.Core.Line
             n.Escapes = s.Escapes;
             n.Retries = s.Retries + 1;
             n.PlanetRetries = s.PlanetRetries + 1;
+            n.BestPlanet = LineRun.Farthest(s);
             n.Achievements.UnionWith(s.Achievements);
             n.PastMerges = s.PastMerges + s.Merges;
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;

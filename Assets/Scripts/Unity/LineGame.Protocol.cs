@@ -284,6 +284,16 @@ namespace WakuseiKojocho.UnitySide
         private void OnPickProtocol(int index)
         {
             if (!ProtocolOpen || index < 0 || index >= _s.ProtocolOffer.Count) return;
+            var c = LineProtocols.Find(_s.ProtocolOffer[index]);
+            // 設定「危ない操作の確認」: 代償つきは確かめてから
+            if (c != null && !string.IsNullOrEmpty(c.Cost))
+                ConfirmDanger($"「{c.Name}」を選びますか？", c.EffectAt(LineProtocols.Level(_s, c.Id) + 1), $"代償：{c.Cost}", "選ぶ", () => PickProtocol(index));
+            else PickProtocol(index);
+        }
+
+        private void PickProtocol(int index)
+        {
+            if (!ProtocolOpen || index < 0 || index >= _s.ProtocolOffer.Count) return;
             var d = LineProtocols.Find(_s.ProtocolOffer[index]);
             if (d == null || !LineProtocols.Pick(_s, index)) { Sound(Sfx.Fail); return; }
             Sound(Sfx.Purchase);

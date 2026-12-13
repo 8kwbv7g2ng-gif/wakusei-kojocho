@@ -84,14 +84,14 @@ namespace WakuseiKojocho.UnitySide
                 var w = LineEvents.Weather(_s);
                 if (w != LineWeather.Clear)
                 {
-                    Sound(Sfx.Countdown);
+                    Alarm(Sfx.Countdown);
                     ShowToast($"{LineEvents.WeatherName(w)}が来た", $"{LineEvents.WeatherEffect(w)}。しばらくすると晴れる", null, S.SlowRed, 3f);
                 }
                 else Say("天気が晴れた。元の速さに戻った");
             }
             if ((f & LineEventFlags.FaultStarted) != 0)
             {
-                Sound(Sfx.Fail);
+                Alarm(Sfx.Fail);
                 ShowToast($"▲ 障害：{StageName(_s.FaultStage)}の設備",
                     $"{LineEvents.FaultName(_s.FaultKind)}で速さ −50%。{LineEvents.FaultNaturalSeconds:0}秒ほどで自然に直る", null, S.SlowRed, 3f);
             }

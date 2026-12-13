@@ -513,6 +513,12 @@ namespace WakuseiKojocho.UnitySide
         public const float BgmFadeInSeconds = 1.5f;
         public const string BgmTrackKey = "wk_bgm_track";
         public const string SeOnKey = "wk_se_on";
+        /// <summary>警告音の音量 (設定の見直し。ラスト1分・障害・マイナスの特殊イベントの知らせ)。</summary>
+        public const string AlarmVolumeKey = "wk_alarm_volume";
+        /// <summary>音を出さない (ミュート。音量はそのまま残る)。</summary>
+        public const string MuteKey = "wk_mute";
+        /// <summary>アプリを裏にしたら音を止める (初期値: 止める)。</summary>
+        public const string BackgroundMuteKey = "wk_bg_mute";
         /// <summary>曲の波形を作るのに、1フレームで使ってよい時間 (ミリ秒)。</summary>
         public const double RenderBudgetMs = 5;
         /// <summary>
@@ -524,6 +530,8 @@ namespace WakuseiKojocho.UnitySide
 
         private AudioSource _bgmSource;
         private AudioSource _seSource;
+        private AudioSource _alarmSource;
+        private bool _away; // アプリを裏にしている (止める設定のときだけ音を止める)
         private readonly Dictionary<int, AudioClip> _clips = new Dictionary<int, AudioClip>();
         private readonly SfxGate _gate = new SfxGate();
         private bool _ready;
@@ -573,6 +581,12 @@ namespace WakuseiKojocho.UnitySide
         public float BgmVolume { get; private set; } = DefaultBgmVolume;
         /// <summary>効果音の音量 (スライダーの値 0..1)。</summary>
         public float SeVolume { get; private set; } = DefaultSeVolume;
+        /// <summary>警告音の音量 (スライダーの値 0..1)。</summary>
+        public float AlarmVolume { get; private set; } = WakuseiKojocho.Core.GameSettings.DefaultAlarmVolume;
+        /// <summary>音を出さない (すべての音を止める。音量の値は残す)。</summary>
+        public bool Muted { get; private set; }
+        /// <summary>アプリを裏にしたら音を止めるか。</summary>
+        public bool BackgroundMute { get; private set; } = true;
         /// <summary>BGM が鳴り始めたか (最初の操作のあと)。</summary>
         public bool BgmStarted => _bgmStarted;
 
@@ -615,9 +629,19 @@ namespace WakuseiKojocho.UnitySide
             BgmVolume = LoadVolume(BgmVolumeKey, DefaultBgmVolume);
             SeVolume = LoadVolume(SeVolumeKey, DefaultSeVolume);
             SelectedBgm = WakuseiKojocho.Core.GameSettings.Bgm(PlayerPrefs.GetString(BgmTrackKey, BgmCatalog.DefaultId));
-            SeEnabled = PlayerPrefs.GetInt(SeOnKey, 1) != 0;
+            // 効果音の ON/OFF は設定から無くした (代わりに「音を出さない」と効果音の音量)。前に OFF にしていても鳴らす
+            SeEnabled = true;
+            LoadSoundPrefs();
             _bgmSource = gameObject.AddComponent<AudioSource>();
             _seSource = gameObject.AddComponent<AudioSource>();
+            _alarmSource = gameObject.AddComponent<AudioSource>();
+            if (_alarmSource != null)
+            {
+                _alarmSource.playOnAwake = false;
+                _alarmSource.loop = false;
+                _alarmSource.spatialBlend = 0f;
+                _alarmSource.volume = Gain(AlarmVolume);
+            }
             _previewSource = gameObject.AddComponent<AudioSource>();
             if (_previewSource != null)
             {
@@ -673,8 +697,93 @@ namespace WakuseiKojocho.UnitySide
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
         }
 
+        /// <summary>
+        /// 警告の音 (ラスト1分・障害・マイナスの特殊イベント)。効果音の音量ではなく「警告音」の音量で鳴らす。
+        /// </summary>
+        public void PlayAlarm(Sfx id)
+        {
+            Setup();
+            StartBgm();
+            if (_alarmSource == null || AlarmVolume <= 0f) return;
+            if (!_gate.Allow(id, Time.unscaledTime, Time.frameCount)) return;
+            var clip = Clip(id);
+            if (clip != null) _alarmSource.PlayOneShot(clip, 1f);
+        }
+
+        private void LoadSoundPrefs()
+        {
+            AlarmVolume = LoadVolume(AlarmVolumeKey, WakuseiKojocho.Core.GameSettings.DefaultAlarmVolume);
+            Muted = PlayerPrefs.GetInt(MuteKey, 0) == 1;
+            BackgroundMute = PlayerPrefs.GetInt(BackgroundMuteKey, 1) != 0;
+            ApplyListener();
+            SetPageMute(BackgroundMute);
+        }
+
+        /// <summary>「すべてのデータを消す」のあと: 音量・曲・ミュートを初期値で読み直す。</summary>
+        public void ReloadPrefs()
+        {
+            BgmVolume = LoadVolume(BgmVolumeKey, DefaultBgmVolume);
+            SeVolume = LoadVolume(SeVolumeKey, DefaultSeVolume);
+            if (_seSource != null) _seSource.volume = Gain(SeVolume);
+            LoadSoundPrefs();
+            if (_alarmSource != null) _alarmSource.volume = Gain(AlarmVolume);
+            SelectBgm(WakuseiKojocho.Core.GameSettings.Bgm(BgmCatalog.DefaultId));
+        }
+
+        public void SetAlarmVolume(float v)
+        {
+            AlarmVolume = ClampVolume(v, WakuseiKojocho.Core.GameSettings.DefaultAlarmVolume);
+            if (_alarmSource != null) _alarmSource.volume = Gain(AlarmVolume);
+            PlayerPrefs.SetFloat(AlarmVolumeKey, AlarmVolume);
+            _volumeDirty = true;
+            _volumeChangedAt = Time.unscaledTime;
+        }
+
+        public void SetMuted(bool on)
+        {
+            Muted = on;
+            PlayerPrefs.SetInt(MuteKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyListener();
+        }
+
+        public void SetBackgroundMute(bool on)
+        {
+            BackgroundMute = on;
+            PlayerPrefs.SetInt(BackgroundMuteKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+            SetPageMute(on);
+            ApplyListener();
+        }
+
+        /// <summary>ミュート・裏にしている間は、耳 (AudioListener) の音量を 0 にする (どの AudioSource も止まる)。</summary>
+        private void ApplyListener() => AudioListener.volume = Muted || (_away && BackgroundMute) ? 0f : 1f;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] private static extern void WakuseiSetPageMute(int on);
+        private static void SetPageMute(bool on) { try { WakuseiSetPageMute(on ? 1 : 0); } catch (Exception) { } }
+#else
+        private static void SetPageMute(bool on) { }
+#endif
+
         /// <summary>ユーザーが何か操作した (BGM を鳴らし始めてよい)。</summary>
         public void NotifyUserAction() => StartBgm();
+
+        private bool _held;
+        /// <summary>BGM を消している (オープニングムービーを流している間)。</summary>
+        public bool MusicHeld => _held;
+
+        /// <summary>
+        /// BGM を一時的に消す / 戻す (オープニングムービーの間)。曲は裏で流れたまま音量だけ 0 にし、戻すときはフェードインする。試聴は止める。
+        /// </summary>
+        public void HoldMusic(bool on)
+        {
+            if (_held == on) return;
+            _held = on;
+            if (on && _previewId != null) StopPreview();
+            _fade = 0f;
+            if (on && _bgmSource != null) _bgmSource.volume = 0f;
+        }
 
         /// <summary>マージの和音 (段で高さが変わる。Issue #85)。鳴らしすぎ防止は Sfx.Merge と同じ扱い。</summary>
         public void PlayMerge(int tier)
@@ -954,6 +1063,7 @@ namespace WakuseiKojocho.UnitySide
             // 脱出の曲は1回だけ。鳴り終わったら本編の曲へ
             if (_scene == BgmScene.Escape && _mainId == BgmCatalog.EscapeId && _bgmSource.clip != null && !_bgmSource.isPlaying && _previewId == null)
                 SetScene(BgmScene.Game);
+            if (_held) { _fade = 0f; _bgmSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
             _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade;
         }
@@ -966,8 +1076,15 @@ namespace WakuseiKojocho.UnitySide
             PlayerPrefs.Save();
         }
 
+        // 裏にしたら音を止める: WebGL はページが隠れたとき (visibilitychange) に音の出口ごと止める (WindowSize.jslib の WakuseiSetPageMute)。
+        // キャンバスの外を押しただけで止まらないよう、WebGL ではフォーカスでは止めない
+#if UNITY_WEBGL && !UNITY_EDITOR
         private void OnApplicationPause(bool paused) { if (paused) FlushVolumes(); }
         private void OnApplicationFocus(bool focused) { if (!focused) FlushVolumes(); }
+#else
+        private void OnApplicationPause(bool paused) { if (paused) FlushVolumes(); _away = paused; ApplyListener(); }
+        private void OnApplicationFocus(bool focused) { if (!focused) FlushVolumes(); _away = !focused; ApplyListener(); }
+#endif
         private void OnApplicationQuit() => FlushVolumes();
 
         private void MarkVolumeChanged()

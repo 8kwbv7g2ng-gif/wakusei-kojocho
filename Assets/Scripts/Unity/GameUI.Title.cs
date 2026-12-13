@@ -330,6 +330,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshTitle();
             StartTitleIntro(); // 登場の演出を最初から (GameUI.TitleArt.cs)
             if (_audio != null) _audio.SetScene(GameAudio.BgmScene.Title); // タイトルの曲 (05。Issue #60)
+            MaybeAutoOpening(); // ?core=2 の初回起動だけオープニングを流す (GameUI.TitleSettings.cs)
         }
 
         /// <summary>本編を出す (スロットを始めたとき)。前のデータの表示を片付けて、このデータで作り直す。</summary>
@@ -359,6 +360,9 @@ namespace WakuseiKojocho.UnitySide
             // セーブは1データだけ (スロットは選ばない。いつもスロット1)。ほかのスロットのデータは見ない
             bool any = _slotSummaries != null && _slotSummaries.Length >= TitleDataSlot
                        && _slotSummaries[TitleDataSlot - 1] != null && _slotSummaries[TitleDataSlot - 1].HasData;
+            // 「いまのランをやめる」で終えたデータは続きから遊べない: 「発進」を出す (開拓ツリーは見られる)
+            _titleRunOver = any && PeekTitleRunOver();
+            if (_titleRunOver) any = false;
             RefreshTitleButtons(any); // セーブの有無で「続きから」と「はじめから」を入れ替える (GameUI.TitleArt.cs)
             if (_titleNote != null)
             {
@@ -419,7 +423,7 @@ namespace WakuseiKojocho.UnitySide
                 RefreshSlotPanel();
             }
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (!_portraitLocked && Input.GetKeyDown(KeyCode.Escape)) OnTitleBackKey(); // 縦画面の表示中は止める
+            if (!_portraitLocked && !OpeningMovie.Playing && Input.GetKeyDown(KeyCode.Escape)) OnTitleBackKey(); // 縦画面・オープニングの間は止める
 #endif
         }
 
@@ -687,7 +691,8 @@ namespace WakuseiKojocho.UnitySide
         // ================= 設定・実績 (共用のパネル) =================
 
         private bool IsSharedPanelOpen()
-            => (_settingsPanel != null && _settingsPanel.activeSelf) || (_achievementsPanel != null && _achievementsPanel.activeSelf);
+            => (_settingsPanel != null && _settingsPanel.activeSelf) || (_achievementsPanel != null && _achievementsPanel.activeSelf)
+               || TitleSettingsOpen || TitleNewConfirmOpen; // ?core=2 の設定・「新しく発進」の確認 (GameUI.TitleSettings.cs)
 
         /// <summary>設定・実績のパネルを閉じる (同時に開くのは1枚だけなので、開いているほうを閉じる)。</summary>
         private void CloseTopSharedPanel() => CloseSharedPanels();
@@ -697,10 +702,12 @@ namespace WakuseiKojocho.UnitySide
             if (_audio != null) _audio.FlushVolumes(); // 動かした音量をすぐ書き出す (閉じてすぐブラウザを閉じても残るように)
             if (_settingsPanel != null) _settingsPanel.SetActive(false);
             if (_achievementsPanel != null) _achievementsPanel.SetActive(false);
+            CloseTitleSettings();
         }
 
         private void OpenSettingsPanel()
         {
+            if (LineEntry.Requested) { OpenTitleSettings(); return; } // ?core=2: 見直した設定 (タイトル版。GameUI.TitleSettings.cs)
             OpenSharedPanel(_settingsPanel);
             RefreshSettingsPanel();
         }

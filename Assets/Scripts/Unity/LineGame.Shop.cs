@@ -407,6 +407,7 @@ namespace WakuseiKojocho.UnitySide
             _shopPanel.SetActive(false);
             Sound(Sfx.Click);
             Save();
+            StartShopHold(); // 設定「ショップのあとのカウントダウン」(LineGame.Prefs.cs)
             Refresh();
             // 閉じたあとで、最後に買った設備の演出を出す (ショップの裏では見えないので)
             if (_pendingBuyFx != null) { PlayBuyFx(_pendingBuyFx, _pendingBuyLine, _pendingBuyTier); _pendingBuyFx = null; }

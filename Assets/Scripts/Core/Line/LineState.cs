@@ -145,6 +145,10 @@ namespace WakuseiKojocho.Core.Line
         public int PastMerges;
         /// <summary>この惑星で酸素切れでやり直した回数 (脱出で 0 に戻る)。</summary>
         public int PlanetRetries;
+        /// <summary>いちばん遠くまで行った惑星 (記録。ランが終わっても残る。いまの惑星は入っていないこともある: <see cref="LineRun.Farthest"/>)。</summary>
+        public int BestPlanet;
+        /// <summary>設定の「いまのランをやめる」で終えた (タイトルは「発進」を出し、入るとき <see cref="LineRun.Abandon"/> で新しいランにする)。</summary>
+        public bool RunOver;
 
         // ---- 特殊イベント (LineSpecial。Issue #94〜#117) ----
         /// <summary>いま来ている特殊イベントの Id (段階が None なら終わったもの)。</summary>
@@ -252,7 +256,7 @@ namespace WakuseiKojocho.Core.Line
             c.BoostRoundUsed = BoostRoundUsed; c.BoostLastGame = BoostLastGame; c.BoostPickStage = BoostPickStage; c.BoostPickUnit = BoostPickUnit;
             c.BoostStage = BoostStage; c.BoostUnit = BoostUnit; c.BoostLeft = BoostLeft;
             c.Achievements.UnionWith(Achievements);
-            c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries;
+            c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries; c.BestPlanet = BestPlanet; c.RunOver = RunOver;
             c.SpecialId = SpecialId; c.SpecialPhase = SpecialPhase; c.SpecialLeft = SpecialLeft; c.SpecialNextAt = SpecialNextAt;
             c.SpecialCount = SpecialCount; c.SpecialScore = SpecialScore; c.SpecialTotal = SpecialTotal; c.LastResult = LastResult;
             c.Aurora = Aurora; c.ShopCardBonus = ShopCardBonus; c.ShopCardsNow = ShopCardsNow; c.SongNext = SongNext; c.SongNow = SongNow;

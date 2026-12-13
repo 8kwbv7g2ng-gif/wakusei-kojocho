@@ -34,8 +34,8 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>買い物・メニューの画面を開いている間は酸素を止める (Issue #80 のコメント)。</summary>
         private bool OxygenPaused =>
-            (_treePanel != null && _treePanel.activeSelf) || (_settingsPanel != null && _settingsPanel.activeSelf) ||
-            ShopOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf) ||
+            (_treePanel != null && _treePanel.activeSelf) || SettingsOpen || OpeningMovie.Playing ||
+            ShopOpen || ShopHolding || DangerConfirmOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf) ||
             CodexOpen || UfoTradeOpen || ProtocolOpen || SpecialOpen || // 特殊イベントの店・ミニゲーム (LineGame.Special.cs)
             BoostOpen || // 施設ブーストのミニゲーム (LineGame.Boost.cs)
             TutorialHolding; // 最初の案内のあいだと、終わってから動き出すまでの 3 秒 (LineGame.Tutorial.cs)
@@ -162,9 +162,10 @@ namespace WakuseiKojocho.UnitySide
             // ラスト1分: 箱を赤くして縁を点滅 (モックの .o2.last)。止まっているあいだは目盛りを暗く
             bool last = warn && !_s.ShipComplete && !outNow;
             bool blink = last && !MotionPrefs.Reduced && Mathf.Repeat(Time.unscaledTime, 1f) >= 0.5f;
+            float flashK = MotionPrefs.FlashScale; // 設定「光の点滅: 弱く」は暗くなる幅を小さく
             _oxPanel.color = last ? new Color(60 / 255f, 10 / 255f, 10 / 255f, 0.85f) : BoxFill;
             _oxEdge.sprite = S.CutRing(10, last ? 4 : 3);
-            _oxEdge.color = last ? new Color(1f, 0.365f, 0.365f, blink ? 0.4f : 1f) : S.Teal;
+            _oxEdge.color = last ? new Color(1f, 0.365f, 0.365f, blink ? 1f - 0.6f * flashK : 1f) : S.Teal;
             _oxLabel.color = last ? S.Hex(0xFFB0A8) : S.Teal;
             _oxValue.color = _s.ShipComplete ? S.Teal : outNow ? S.SlowRed : last ? S.Hex(0xFFD0CC) : S.Text;
             string tag = _s.ShipComplete ? "完成で停止"
@@ -192,7 +193,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 _oxWarned = true;
                 _oxWarnUntil = Time.unscaledTime + 4f;
-                Sound(Sfx.Fail);
+                Alarm(Sfx.Fail);
             }
             if (!warn) _oxWarned = false;
             bool showWarn = Time.unscaledTime < _oxWarnUntil && warn && !OxygenPaused;
@@ -210,7 +211,7 @@ namespace WakuseiKojocho.UnitySide
                 _oxCount.color = new Color(S.SlowRed.r, S.SlowRed.g, S.SlowRed.b, 1f - frac * 0.7f);
                 _oxCount.rectTransform.localScale = Vector3.one * (MotionPrefs.Reduced ? 1f : 1.25f - 0.25f * Mathf.Clamp01(frac * 3f));
                 _oxCount.transform.SetAsLastSibling();
-                if (n != _oxLastCount) { _oxLastCount = n; Sound(Sfx.Click); }
+                if (n != _oxLastCount) { _oxLastCount = n; Alarm(Sfx.Click); }
             }
 
             // BGM: ラスト1分は急ぎ版 (同じ音程でテンポだけ速い) へ。少し前から作っておく。止まっている間・それ以外は元の曲
