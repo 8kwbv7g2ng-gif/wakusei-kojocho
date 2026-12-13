@@ -94,7 +94,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 Id = MergeTechNode, Name = "合成の技術", Group = LineTreeGroup.Workshop, MaxLevel = 1,
                 Costs = new[] { 3000.0 }, Col = c + 1, Row = 1, Requires = new[] { (DiscountNode, 1) },
-                EffectText = lv => $"マージで1段上がるごとの速さ x{LineDefs.MergeMultiplier:0.##} → x{LineDefs.MergeMultiplier + MergeTechBonus:0.##}"
+                EffectText = lv => $"マージで1段上がるごとの速さ (Lv5 まで) x{LineDefs.MergeMultiplier:0.##} → x{LineDefs.MergeMultiplier + MergeTechBonus:0.##}"
             });
             list.Add(new LineTreeNode
             {

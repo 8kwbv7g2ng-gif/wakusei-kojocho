@@ -109,13 +109,18 @@ namespace WakuseiKojocho.Core.Tests
             // 前の前を買っていないノードは「？」
             var poor = Escaped(0);
             Assert.Equal(LineFrontierLook.Hidden, LineFrontier.LookOf(poor, LineFrontier.Find(LineFrontier.Discount)));
-            // 追加予定 (職人の上限 I) の先の「段飛ばしの勘」は、合成の技術を買えば買える
+            // 「段飛ばしの勘」は職人の上限 I の先。追加予定 (素材の節約) の先の「段飛ばしの勘 II」は、その前を買えば買える
             var skip = LineFrontier.Find(LineFrontier.Skip);
-            Assert.True(LineFrontier.Find(skip.Requires).Planned);
+            Assert.Equal("mg_cap1", skip.Requires);
             Assert.Equal(LineFrontierLook.Hidden, LineFrontier.LookOf(s, skip));
             Assert.True(LineFrontier.TryBuy(s, LineFrontier.MergeTech));
-            Assert.Equal(LineFrontierLook.Planned, LineFrontier.LookOf(s, LineFrontier.Find(skip.Requires)));
+            Assert.Equal(LineFrontierLook.Waiting, LineFrontier.LookOf(s, skip));
+            Assert.True(LineFrontier.TryBuy(s, "mg_cap1"));
             Assert.True(LineFrontier.TryBuy(s, skip.Id));
+            var skip2 = LineFrontier.Find(LineFrontier.Skip2);
+            Assert.True(LineFrontier.Find(skip2.Requires).Planned);
+            Assert.Equal(LineFrontierLook.Planned, LineFrontier.LookOf(s, LineFrontier.Find(skip2.Requires)));
+            Assert.True(LineFrontier.TryBuy(s, skip2.Id));
         }
 
         [Fact]
@@ -128,7 +133,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.False(LineFrontier.TryBuy(s, n.Id));
                 Assert.NotEqual(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, n));
             }
-            Assert.Equal(101, LineFrontier.Nodes.Count(n => !n.Planned));
+            Assert.Equal(107, LineFrontier.Nodes.Count(n => !n.Planned)); // 職人の上限 I〜V・レア設備の強化 (2026-12-13) で +6
         }
 
         [Fact]

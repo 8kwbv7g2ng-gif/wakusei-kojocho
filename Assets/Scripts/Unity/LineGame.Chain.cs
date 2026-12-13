@@ -876,6 +876,11 @@ namespace WakuseiKojocho.UnitySide
             if (idx < 0 || idx >= tiers.Count) return;
             int tier = tiers[idx];
             Sound(Sfx.Click);
+            if (tier >= LineDefs.MergeMaxTier)
+            {
+                OnHighTile(stage, idx, tier); // Lv5 から先は1台タップで強化 (Lv30 化)
+                return;
+            }
             if (_selStage == stage && _sel.Contains(idx))
             {
                 _sel.Remove(idx);
@@ -900,9 +905,65 @@ namespace WakuseiKojocho.UnitySide
             Refresh();
         }
 
+        /// <summary>Lv5 以上の1台をタップ: 同じ工程のほかの設備を素材にして強化する見込みを出す (もう一度タップでやめる)。</summary>
+        private void OnHighTile(string stage, int idx, int tier)
+        {
+            if (_selStage == stage && _sel.Count == 1 && _sel[0] == idx)
+            {
+                ClearSelection();
+                return;
+            }
+            ClearSelectionQuiet();
+            string machine = LineScreen.MachineName(LineScreen.Machine(_s.Layout.Get(stage)));
+            if (tier >= LineDefs.MaxTier)
+            {
+                Say($"Lv{LineDefs.MaxTier} の{machine}は、これ以上強化できない (最高 Lv)");
+                Refresh();
+                return;
+            }
+            int cap = LineFrontier.TierCap(_s);
+            if (tier >= cap)
+            {
+                Say($"いまの最高 Lv は Lv{cap}。開拓ツリーの「職人の上限」で上げられる");
+                Refresh();
+                return;
+            }
+            var units = _s.Units.TryGetValue(stage, out var us) ? us : null;
+            if (units != null && idx < units.Count && LineUnit.Rarity(units[idx]) > 0 && !LineFrontier.CanUpgradeRare(_s))
+            {
+                Say("レア設備の強化は、開拓ツリーの「レア設備の強化」を取ると開く");
+                Refresh();
+                return;
+            }
+            int cost = LineShop.UpgradeCost(tier);
+            if (!LineShop.CanUpgrade(_s, stage, tier))
+            {
+                int have = LineShop.Count(_s, stage) - 1;
+                Say(LineSpecial.MergeBlocked(_s) ? "凍結中は強化もできない"
+                    : $"Lv{tier} → Lv{tier + 1} の強化には、同じ工程のほかの設備が {cost} 台要る (素材として消える。あと {Mathf.Max(1, cost - have)} 台)");
+                Refresh();
+                return;
+            }
+            _selStage = stage;
+            _sel.Add(idx);
+            UpdatePreview();
+            if (_preview != null)
+                Say($"Lv{tier} の{machine}を強化: {LineScreen.MaterialsText(_preview.Materials)} を素材にして Lv{tier + 1} へ");
+            Refresh();
+        }
+
         private void UpdatePreview()
         {
             _preview = null;
+            if (_selStage != null && _sel.Count == 1)
+            {
+                var tiers = LineShop.Tiers(_s, _selStage);
+                if (_sel[0] < tiers.Count && tiers[_sel[0]] >= LineDefs.MergeMaxTier)
+                {
+                    _preview = LineScreen.PreviewUpgrade(_s, _selStage, tiers[_sel[0]]);
+                    if (_preview == null) ClearSelectionQuiet();
+                }
+            }
             if (_selStage != null && _sel.Count == 2)
             {
                 var tiers = LineShop.Tiers(_s, _selStage);
@@ -932,11 +993,12 @@ namespace WakuseiKojocho.UnitySide
             int from = pv.FromTier;
             ClearSelectionQuiet();
             string bnBefore = LineAnalysis.Bottleneck(_s);
-            int tier = LineShop.TryMerge(_s, stage, from);
+            string mats = pv.Upgrade ? LineScreen.MaterialsText(pv.Materials) : null;
+            int tier = pv.Upgrade ? LineShop.TryUpgrade(_s, stage, from) : LineShop.TryMerge(_s, stage, from);
             if (tier > 0)
             {
-                if (_audio != null) _audio.PlayMerge(tier);
-                Say($"{StageName(stage)}: 2台をマージして Lv{tier} にした");
+                if (_audio != null) _audio.PlayMerge(Mathf.Min(tier, LineDefs.MergeMaxTier));
+                Say(pv.Upgrade ? $"{StageName(stage)}: {mats} を素材にして Lv{tier} に強化した" : $"{StageName(stage)}: 2台をマージして Lv{tier} にした");
                 Save();
             }
             else Sound(Sfx.Fail);
@@ -970,7 +1032,7 @@ namespace WakuseiKojocho.UnitySide
             _jam = LineScreen.HasJam(r);
             var bnDef = _s.Layout.Get(r.Bottleneck);
             _bnColumn = _jam && bnDef != null ? bnDef.Column : -1;
-            if (_selStage != null && _preview == null && _sel.Count == 2) UpdatePreview();
+            if (_selStage != null && _preview == null && _sel.Count >= 1) UpdatePreview();
 
             _hdrCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
 
@@ -1047,12 +1109,13 @@ namespace WakuseiKojocho.UnitySide
             {
                 int j = i;
                 while (j < sr.Tiers.Count && sr.Tiers[j] == sr.Tiers[i]) j++;
-                pairs += (j - i) / 2;
+                if (sr.Tiers[i] < LineDefs.MergeMaxTier) pairs += (j - i) / 2; // Lv5 から先はマージではなく強化
                 i = j;
             }
+            bool upgradable = pairs == 0 && !mine && LineShop.HighestUpgradableTier(_s, sr.Id) > 0;
             if (mine)
             {
-                v.Pill.text = $"{_sel.Count}台を選択中";
+                v.Pill.text = _preview != null && _preview.Upgrade ? "強化を選択中" : $"{_sel.Count}台を選択中";
                 v.Pill.color = S.Bg; v.PillFill.color = S.Teal; v.PillEdge.color = S.Teal;
                 v.PillFill.gameObject.SetActive(true);
             }
@@ -1062,7 +1125,22 @@ namespace WakuseiKojocho.UnitySide
                 v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
                 v.PillFill.gameObject.SetActive(true);
             }
+            else if (upgradable)
+            {
+                v.Pill.text = "強化できる";
+                v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
+                v.PillFill.gameObject.SetActive(true);
+            }
             else v.PillFill.gameObject.SetActive(false);
+
+            // 強化を選んでいるときは、素材として消える設備 (Lv の低い順) を明るくして「素」の札をつける
+            var matIdx = new HashSet<int>();
+            if (mine && _preview != null && _preview.Upgrade)
+            {
+                var left = new List<int>(_preview.Materials);
+                for (int i = sr.UnitValues.Count - 1; i >= 0 && left.Count > 0; i--)
+                    if (!_sel.Contains(i) && left.Remove(sr.UnitValues[i])) matIdx.Add(i);
+            }
 
             int firstTier = mine && _sel.Count > 0 && _sel[0] < sr.Tiers.Count ? sr.Tiers[_sel[0]] : 0;
             for (int i = 0; i < v.Tiles.Count; i++)
@@ -1070,8 +1148,10 @@ namespace WakuseiKojocho.UnitySide
                 var t = v.Tiles[i];
                 int pos = mine ? _sel.IndexOf(i) : -1;
                 bool selected = pos >= 0;
-                t.SelBadge.gameObject.SetActive(selected);
+                bool material = matIdx.Contains(i);
+                t.SelBadge.gameObject.SetActive(selected || material);
                 if (selected) t.SelText.text = (pos + 1).ToString();
+                else if (material) t.SelText.text = "素";
                 var look = S.Level(t.Tier);
                 if (!t.Rainbow) t.Ring.color = selected ? S.Teal : look.Frame;
                 t.Glow.color = new Color(look.Glow.r, look.Glow.g, look.Glow.b, look.GlowAlpha);
@@ -1081,7 +1161,7 @@ namespace WakuseiKojocho.UnitySide
                 float alpha = 1f;
                 if (selecting)
                 {
-                    if (_sel.Count >= 2) alpha = selected ? 1f : DimAlpha;
+                    if (_sel.Count >= 2 || matIdx.Count > 0) alpha = selected || material ? 1f : DimAlpha;
                     else alpha = selected || (mine && t.Tier == firstTier) ? 1f : DimAlpha;
                 }
                 t.Group.alpha = alpha;
@@ -1103,16 +1183,18 @@ namespace WakuseiKojocho.UnitySide
             _hintBar.SetActive(!merging);
             _hintText.text = Time.unscaledTime < _messageUntil ? _message
                 : !MotionPrefs.Hints ? "" // 設定「ヒントの表示: 出さない」(知らせのひとことは出す)
-                : _jam ? "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
-                : "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。点線の空き枠をタップで1台買う";
+                : _jam ? "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ (Lv5 から先は1台タップで<color=#46D6C8>強化</color>)。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
+                : "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。Lv5 から先は1台タップで、同じ工程のほかの設備を素材に<color=#46D6C8>強化</color> (Lv30 まで)";
             if (!merging) return;
 
             var p = _preview;
             var def = _s.Layout.Get(p.Stage);
             string machine = LineScreen.MachineName(LineScreen.Machine(def));
+            S.SetLabel(_mergeConfirm, p.Upgrade ? "強化" : "マージ");
+            int matTier = p.Upgrade && p.Materials.Count > 0 ? LineUnit.Tier(p.Materials[0]) : p.FromTier;
             for (int i = 0; i < 3; i++)
             {
-                int tier = i < 2 ? p.FromTier : p.ToTier;
+                int tier = i == 0 ? p.FromTier : i == 1 ? matTier : p.ToTier;
                 var box = (RectTransform)_mergePanel.transform.Find("Mini" + i);
                 var old = _mpTiles[i];
                 if (old == null || old.Tier != tier || old.Rect.parent != box || old.Rect.name != "M-" + p.Stage)
@@ -1130,13 +1212,16 @@ namespace WakuseiKojocho.UnitySide
                     if (i == 2 && !t.Rainbow) t.Ring.color = S.Teal;
                     _mpTiles[i] = t;
                 }
-                _mpNames[i].text = $"{machine} <color=#{ColorUtility.ToHtmlStringRGB(S.Level(tier).Frame)}>Lv{tier}</color>";
+                _mpNames[i].text = p.Upgrade && i == 1
+                    ? $"素材 <color=#{ColorUtility.ToHtmlStringRGB(S.Level(tier).Frame)}>{LineScreen.MaterialsText(p.Materials)}</color>"
+                    : $"{machine} <color=#{ColorUtility.ToHtmlStringRGB(S.Level(tier).Frame)}>Lv{tier}</color>";
             }
             _mpStage.text = $"<size=55%><color=#9BB6B4>{def.Name}</color></size>  {Num(p.StageBefore)} <color=#9BB6B4>→</color> <color=#46D6C8>{Num(p.StageAfter)}</color><size=50%><color=#9BB6B4> /分</color></size>";
             _mpLine.text = $"<size=75%><color=#9BB6B4>ライン全体</color></size>  {Num(p.LineBefore)} → <color=#46D6C8>{Num(p.LineAfter)}</color><size=60%><color=#9BB6B4> /分</color></size>";
             string next = _s.Layout.Get(p.NextBottleneck)?.Name ?? p.NextBottleneck;
             _mpNext.text = p.Gain > 0.005
                 ? $"改善率 +{p.Gain * 100:0}%   <color=#9BB6B4>次の律速：{next} ({Num(p.NextBottleneckPerMin)}/分)</color>"
+                : p.Upgrade ? $"<color=#9BB6B4>ライン全体は変わらない (律速は{next})。枠が {p.Materials.Count} つ空く</color>"
                 : $"<color=#9BB6B4>ライン全体は変わらない (律速は{next})。枠が1つ空く</color>";
         }
 

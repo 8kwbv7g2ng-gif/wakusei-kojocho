@@ -169,7 +169,7 @@ namespace WakuseiKojocho.Core.Line
         public const int CurrentVersion = 8;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
-        public const int MaxTier = 32;
+        public const int MaxTier = LineDefs.MaxTier; // Lv30 (読み込むときにこれより上は切り詰める)
 
         /// <summary>保存する形にする。savedUnix は保存する時刻 (Unix 秒。セーブの一覧の日時)。</summary>
         public static LineSaveData ToData(LineState s, long savedUnix = 0)

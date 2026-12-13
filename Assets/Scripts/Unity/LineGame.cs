@@ -498,6 +498,23 @@ namespace WakuseiKojocho.UnitySide
                 case "codex": ProbeCodex(p); break; // codex:open / close / add:種類:レア度 (LineGame.Codex.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
+                // Lv30 化: upgrade:<工程>[:Lv] … Lv5 から先の強化 (Lv を省くと強化できる一番高い Lv) /
+                // units:<工程>:<Lv>,<Lv>,… … その工程の設備を置き換える (写真用)
+                case "upgrade":
+                    if (p.Length > 1)
+                    {
+                        int ut = p.Length > 2 && int.TryParse(p[2], out var ut0) ? ut0 : LineShop.HighestUpgradableTier(_s, p[1]);
+                        LineShop.TryUpgrade(_s, p[1], ut);
+                    }
+                    break;
+                case "units":
+                    if (p.Length > 2 && _s.Units.ContainsKey(p[1]))
+                    {
+                        var list = new List<int>();
+                        foreach (var x in p[2].Split(',')) if (int.TryParse(x, out var v) && v > 0) list.Add(Math.Min(v, LineDefs.MaxTier));
+                        if (list.Count > 0) { LineUnit.SortDesc(list); _s.Units[p[1]] = list; _s.BestTier = Math.Max(_s.BestTier, list[0]); }
+                    }
+                    break;
                 case "clearsel": ClearSelectionQuiet(); break;
                 // 酸素 (Issue #80): oxygen:<残り秒> / oxygen:retry
                 case "oxygen":
@@ -512,6 +529,13 @@ namespace WakuseiKojocho.UnitySide
                 // 画面の操作と同じ道で (演出つき。Issue #85): ui:buy:<工程> / ui:merge:<工程> / sides:on|off
                 case "ui":
                     if (p.Length > 2 && p[1] == "buy") OnBuy(p[2]);
+                    // ui:tap:<工程>:<番号> … 設備のタイルをタップ (Lv5 以上なら強化の見込み) / ui:upgrade:<工程> … 強化 (演出つき)
+                    else if (p.Length > 3 && p[1] == "tap" && int.TryParse(p[3], out var ti)) OnTile(p[2], ti);
+                    else if (p.Length > 2 && p[1] == "upgrade")
+                    {
+                        _preview = LineScreen.PreviewUpgrade(_s, p[2], LineShop.HighestUpgradableTier(_s, p[2]));
+                        ConfirmMerge();
+                    }
                     else if (p.Length > 2 && p[1] == "merge")
                     {
                         _preview = LineScreen.PreviewMerge(_s, p[2], LineScreen.SuggestMergeTier(_s, p[2]));
@@ -605,6 +629,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"numbers\":\"").Append(LineNumbers.Current.ToString()).Append('"');
             sb.Append(",\"motion\":\"").Append(MotionPrefs.Motion.ToString()).Append('"');
             sb.Append(",\"merging\":").Append(_preview != null ? "true" : "false");
+            sb.Append(",\"upgrading\":").Append(_preview != null && _preview.Upgrade ? "true" : "false");
             sb.Append(",\"tut\":").Append(_tutStep);
             sb.Append(",\"slot\":").Append(_slot);
             sb.Append(",\"planet\":").Append(_s != null ? _s.Planet : _escaped != null ? _escaped.Planet : -1);
