@@ -21,6 +21,10 @@ namespace WakuseiKojocho.Core.Line
     {
         public string Stage;
         public int FromTier, ToTier;
+        /// <summary>Lv5 から先の強化 (素材を消して1段上げる。LineShop.TryUpgrade)。false ならふつうのマージ (同じ Lv の2台)。</summary>
+        public bool Upgrade;
+        /// <summary>強化で消える設備の値 (LineUnit。Lv の低い順)。マージでは空。</summary>
+        public List<int> Materials = new List<int>();
         /// <summary>その工程の能力 (1分あたりの個数) の前と後。</summary>
         public double StageBefore, StageAfter;
         /// <summary>ライン全体の速さ (出荷品/分) の前と後。</summary>
@@ -125,6 +129,41 @@ namespace WakuseiKojocho.Core.Line
             double crPerSec = p.LineAfter / 60 * LineSim.SalePrice(after);
             p.EtaAfterSeconds = left <= 0 ? 0 : crPerSec > 1e-9 ? left / crPerSec : -1;
             return p;
+        }
+
+        /// <summary>選んだ Lv5 以上の1台を強化したらどうなるか (素材は同じ工程の Lv の低い設備から)。強化できなければ null。状態は変えない。</summary>
+        public static LineMergePreview PreviewUpgrade(LineState s, string stage, int tier)
+        {
+            if (!LineShop.CanUpgrade(s, stage, tier)) return null;
+            var def = s.Layout.Get(stage);
+            var mats = LineShop.UpgradeMaterials(s, stage, tier);
+            var after = s.Clone();
+            if (LineShop.TryUpgrade(after, stage, tier) <= 0) return null;
+            var nb = LineAnalysis.Bottleneck(after);
+            var p = new LineMergePreview
+            {
+                Stage = stage, FromTier = tier, ToTier = tier + 1, Upgrade = true, Materials = mats,
+                StageBefore = LineSim.Capacity(s, stage) * 60 * def.OutputCount,
+                StageAfter = LineSim.Capacity(after, stage) * 60 * def.OutputCount,
+                LineBefore = LineSim.LineProductsPerSecond(s) * 60,
+                LineAfter = LineSim.LineProductsPerSecond(after) * 60,
+                NextBottleneck = nb,
+                NextBottleneckPerMin = LineSim.ProductsPerSecond(after, nb) * 60,
+            };
+            double left = Math.Max(0, s.ShipNeed - s.Earned);
+            double crPerSec = p.LineAfter / 60 * LineSim.SalePrice(after);
+            p.EtaAfterSeconds = left <= 0 ? 0 : crPerSec > 1e-9 ? left / crPerSec : -1;
+            return p;
+        }
+
+        /// <summary>強化の素材の短い説明 (例: "Lv1 ×1" / "Lv1 ×2・Lv2 ×1")。</summary>
+        public static string MaterialsText(IEnumerable<int> materials)
+        {
+            var counts = new SortedDictionary<int, int>();
+            foreach (int u in materials) { int t = LineUnit.Tier(u); counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1; }
+            var parts = new List<string>();
+            foreach (var kv in counts) parts.Add($"Lv{kv.Key} ×{kv.Value}");
+            return string.Join("・", parts);
         }
 
         /// <summary>この工程に段位1を1台足したときの、ライン全体の速さ (出荷品/分)。値段・空きは見ない。</summary>

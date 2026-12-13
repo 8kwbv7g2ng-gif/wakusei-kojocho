@@ -3,7 +3,10 @@ using System.Collections.Generic;
 
 namespace WakuseiKojocho.Core.Line
 {
-    /// <summary>設備の購入とマージ (同じ工程・同じ段位の2台 → 1段上の1台。レア設備はふつうともマージでき、レア度の高いほうが残る。LineUnit)。</summary>
+    /// <summary>
+    /// 設備の購入とマージ (同じ工程・同じ段位の2台 → 1段上の1台。レア設備はふつうともマージでき、レア度の高いほうが残る。LineUnit)。
+    /// マージで届くのは Lv5 まで (LineDefs.MergeMaxTier)。Lv5 から先は、同じ工程のほかの設備を素材にして1段ずつ強化する (TryUpgrade。Lv30 まで)。
+    /// </summary>
     public static class LineShop
     {
         /// <summary>
@@ -44,13 +47,13 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        /// <summary>マージできる一番低い段位 (同じ段位が2台以上)。無ければ 0。</summary>
+        /// <summary>マージできる一番低い段位 (同じ段位が2台以上。Lv5 より下だけ)。無ければ 0。</summary>
         public static int LowestMergeableTier(LineState s, string stage)
         {
             if (!s.Units.TryGetValue(stage ?? "", out var units)) return 0;
             var counts = new SortedDictionary<int, int>();
             foreach (int u in units) { int t = LineUnit.Tier(u); counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1; }
-            foreach (var kv in counts) if (kv.Value >= 2) return kv.Key;
+            foreach (var kv in counts) if (kv.Value >= 2 && kv.Key < LineDefs.MergeMaxTier) return kv.Key;
             return 0;
         }
 
@@ -59,6 +62,7 @@ namespace WakuseiKojocho.Core.Line
             if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
             if (LineSpecial.MergeBlocked(s)) return false; // 凍結 (特殊イベント #113)
             if (tier <= 0) return LowestMergeableTier(s, stage) > 0;
+            if (tier >= LineDefs.MergeMaxTier) return false; // Lv5 から先は強化 (TryUpgrade)
             int n = 0;
             foreach (int u in units) if (LineUnit.Tier(u) == tier) n++;
             return n >= 2;
@@ -91,10 +95,94 @@ namespace WakuseiKojocho.Core.Line
             double lucky = LineProtocols.LuckyMergeChance(s) + LineFrontier.SkipChance(s);
             lucky += LineSpecial.LuckyBonus(s, lucky); // 闇市: くじ引き炉・勝負師の血
             if (lucky > 0 && new Random(LuckySeed(s)).NextDouble() < lucky) up = tier + 2;
+            up = Math.Min(up, LineDefs.MergeMaxTier); // マージで届くのは Lv5 まで
             int made = LineUnit.Make(up, LineUnit.Rarity(hi));
             units.Add(made);
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
             LineFacilityBoost.OnMerge(s, stage, hi, lo, made); // 施設ブーストはできた 1 台に移る
+            s.Merges++;
+            s.BestTier = Math.Max(s.BestTier, up);
+            LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)
+            return up;
+        }
+
+        // ---- Lv5 から先の強化 (Lv30 化・案1) ----
+
+        /// <summary>この段位の設備を1段強化するのに素材として消える台数 (Lv5→6 から。強化できない段位なら 0)。</summary>
+        public static int UpgradeCost(int tier) => tier >= LineDefs.MergeMaxTier ? LineDefs.UpgradeMaterials(tier + 1) : 0;
+
+        /// <summary>強化する1台: その段位で一番レアな1台 (無ければ -1)。</summary>
+        private static int UpgradeTarget(List<int> units, int tier)
+        {
+            int hi = -1;
+            foreach (int u in units)
+            {
+                if (LineUnit.Tier(u) != tier) continue;
+                if (hi < 0 || LineUnit.Rarity(u) > LineUnit.Rarity(hi)) hi = u;
+            }
+            return hi;
+        }
+
+        /// <summary>
+        /// 強化の素材にする設備 (同じ工程のほかの設備から、Lv の低い順・同じ Lv ならふつうから)。足りなければ足りる分だけ。
+        /// 状態は変えない。
+        /// </summary>
+        public static List<int> UpgradeMaterials(LineState s, string stage, int tier)
+        {
+            var list = new List<int>();
+            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return list;
+            int cost = UpgradeCost(tier), target = UpgradeTarget(units, tier);
+            if (cost <= 0 || target < 0) return list;
+            var rest = new List<int>(units);
+            rest.Remove(target);
+            rest.Sort((a, b) =>
+            {
+                int c = LineUnit.Tier(a).CompareTo(LineUnit.Tier(b));
+                return c != 0 ? c : LineUnit.Rarity(a).CompareTo(LineUnit.Rarity(b));
+            });
+            for (int i = 0; i < rest.Count && i < cost; i++) list.Add(rest[i]);
+            return list;
+        }
+
+        /// <summary>この段位の設備を強化できるか (Lv5〜29 の1台があり、素材の台数が足り、凍結していない)。</summary>
+        public static bool CanUpgrade(LineState s, string stage, int tier)
+        {
+            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
+            if (LineSpecial.MergeBlocked(s)) return false; // 凍結 (特殊イベント #113)
+            int cost = UpgradeCost(tier);
+            return cost > 0 && UpgradeTarget(units, tier) >= 0 && units.Count - 1 >= cost;
+        }
+
+        /// <summary>強化できる一番高い段位 (Lv5〜29)。無ければ 0。</summary>
+        public static int HighestUpgradableTier(LineState s, string stage)
+        {
+            int best = 0;
+            if (s?.Units.TryGetValue(stage ?? "", out var units) == true)
+                foreach (int u in units)
+                {
+                    int t = LineUnit.Tier(u);
+                    if (t > best && CanUpgrade(s, stage, t)) best = t;
+                }
+            return best;
+        }
+
+        /// <summary>
+        /// Lv5 以上の1台を、同じ工程のほかの設備を素材にして1段上げる (Lv6〜10 は1台、Lv11〜20 は2台、Lv21〜30 は3台が消える)。
+        /// レア度は強化した1台のまま。できたら新しい段位、できなければ 0。マージの回数・マージ還元・連鎖の勢いはマージと同じに数える。
+        /// </summary>
+        public static int TryUpgrade(LineState s, string stage, int tier)
+        {
+            if (!CanUpgrade(s, stage, tier)) return 0;
+            var units = s.Units[stage];
+            var materials = UpgradeMaterials(s, stage, tier);
+            int target = UpgradeTarget(units, tier);
+            units.Remove(target);
+            foreach (int m in materials) units.Remove(m);
+            int up = tier + 1;
+            int made = LineUnit.Make(up, LineUnit.Rarity(target));
+            units.Add(made);
+            LineUnit.SortDesc(units);
+            LineFacilityBoost.OnMerge(s, stage, target, target, made); // 施設ブーストは強化した 1 台について行く
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
             LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)

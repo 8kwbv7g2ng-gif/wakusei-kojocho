@@ -93,9 +93,10 @@ namespace WakuseiKojocho.Core.Line
                     var units = s.Units[stage];
                     int i = LowestUnitIndex(s, stage);
                     int u = units[i];
-                    units[i] = LineUnit.Make(LineUnit.Tier(u) + 1, LineUnit.Rarity(u));
+                    int up = Math.Min(LineDefs.MaxTier, LineUnit.Tier(u) + 1); // Lv30 が上限
+                    units[i] = LineUnit.Make(up, LineUnit.Rarity(u));
                     LineUnit.SortDesc(units);
-                    s.BestTier = Math.Max(s.BestTier, LineUnit.Tier(u) + 1);
+                    s.BestTier = Math.Max(s.BestTier, up);
                     break;
                 }
             }
@@ -110,7 +111,7 @@ namespace WakuseiKojocho.Core.Line
             int best = 0;
             for (int i = 1; i < units.Count; i++)
                 if (LineUnit.CompareDesc(units[i], units[best]) > 0) best = i; // 段位が低いほう (同じならふつうのほう)
-            return best;
+            return LineUnit.Tier(units[best]) >= LineDefs.MaxTier ? -1 : best; // みんな Lv30 なら上げられない
         }
 
         // ---- 効き目 (LineSim が使う) ----
