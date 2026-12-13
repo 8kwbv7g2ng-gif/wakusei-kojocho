@@ -50,8 +50,8 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         public static Texture2D Background(int planetIndex)
         {
-            // 5つ目以降の惑星 (名前は「テンペスト II」…) は最後の惑星の背景を使う。以前は bg_planet_4 が無いので
-            // 最初の惑星 (プロメテウス) の背景に戻り、名前と見た目が食い違っていた (第9弾レビュー)
+            // 5つ目のエリュシオンは bg_planet_4。名前の数を超えた惑星は最後の惑星 (エリュシオン) の背景を使う
+            // (第9弾レビュー: 以前は最初の惑星の背景に戻り、名前と見た目が食い違っていた)
             int i = Mathf.Min(planetIndex, PlanetSetup.PlanetNames.Length - 1);
             return (i > 0 ? LoadTexture(BackgroundPath + "_" + i) : null) ?? Background();
         }

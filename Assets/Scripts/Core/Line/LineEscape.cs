@@ -84,7 +84,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>次の惑星の紹介の見出し:「惑星1 グレイシア」。</summary>
         public static string IntroTitle(int planet)
-            => $"惑星{Math.Max(0, planet)} {PlanetSetup.PlanetNames[Math.Max(0, planet) % PlanetSetup.PlanetNames.Length]}";
+            => $"惑星{Math.Max(0, planet)} {LineLayouts.PlanetName(planet)}";
 
         /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の目標・置ける台数)。</summary>
         public static string IntroBody(int planet) => IntroBody(planet, 1.0, 0);
@@ -106,6 +106,7 @@ namespace WakuseiKojocho.Core.Line
                 case 1: return "新しいひねりは「合流」: 組立の前で、パイプと冷却材のどちらが足りないかを見る";
                 case 2: return "新しいひねりは「取り合い」: 鉄を合金炉とボルトが分け合う";
                 case 3: return "新しいひねりは「充電」: 1回60秒かけて4個まとめて充電する、時間のかかる工程";
+                case 4: return "1周の締めくくり: 石英をガラスとシリコンが分け合い、組立でガラス・シリコン・導線の3本が合流する";
                 default: return "最初の鉄ラインにもう一度";
             }
         }

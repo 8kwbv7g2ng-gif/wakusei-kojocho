@@ -150,7 +150,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var next = LineEscape.Escape(_s);
             if (next == null) return;
-            string from = WakuseiKojocho.Core.PlanetSetup.PlanetNames[Mathf.Max(0, _s.Planet) % WakuseiKojocho.Core.PlanetSetup.PlanetNames.Length];
+            string from = LineLayouts.PlanetName(_s.Planet);
             _escapeConfirm.SetActive(false);
             RememberEscapeAchievements(_s, next); // 脱出の仕方の実績は着陸してから知らせる (LineGame.Achievements.cs)
             if (!_demo)

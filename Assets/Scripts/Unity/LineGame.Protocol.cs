@@ -57,7 +57,7 @@ namespace WakuseiKojocho.UnitySide
             _ => CostRed,
         };
 
-        private string PlanetLabel => PlanetSetup.PlanetNames[Math.Max(0, _s.Planet) % PlanetSetup.PlanetNames.Length];
+        private string PlanetLabel => LineLayouts.PlanetName(_s.Planet);
 
         // ================= 作る =================
 

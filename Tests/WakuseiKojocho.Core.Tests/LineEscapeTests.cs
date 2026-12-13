@@ -103,8 +103,11 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void AfterTheLastPlanetTheFactoriesRepeat()
         {
-            var n = LineEscape.Escape(Completed(3));
-            Assert.Equal(4, n.Planet);
+            var e = LineEscape.Escape(Completed(3));
+            Assert.Equal(4, e.Planet);
+            Assert.Equal(LineLayouts.Elysion.Id, e.Layout.Id); // 惑星4 はエリュシオン (1周 = 5惑星)
+            var n = LineEscape.Escape(Completed(4));
+            Assert.Equal(5, n.Planet);
             Assert.Equal(LineLayouts.Iron.Id, n.Layout.Id);
         }
 
@@ -135,6 +138,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("クレジット", LineEscape.Kept);
             Assert.Contains("稼いだ額・出荷数", LineEscape.Reset);
             Assert.Equal("惑星1 グレイシア", LineEscape.IntroTitle(1));
+            Assert.Equal("惑星4 エリュシオン", LineEscape.IntroTitle(4));
             string body = LineEscape.IntroBody(1);
             Assert.Contains("合流", body);
             Assert.Contains("7,200 Cr", body);

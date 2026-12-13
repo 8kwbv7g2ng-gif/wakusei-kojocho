@@ -87,6 +87,17 @@ LAYOUTS = {
         stage("Charge", "充電", "ChargedBattery", 1.0 / 60.0, 200, "speed_charge", ("Battery", 4), out_count=4.0),
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
+    # 惑星4 エリュシオン (ソーラー): 1周の締めくくり。3本の合流 (ガラス・シリコン・導線) と、石英の取り合い (ガラスとシリコン)
+    "elysion": dict(product="SolarPanel", price=55.0, need=16000.0, stages=[
+        stage("Mine", "採掘 (石英)", "Quartz", 1.0, 15, "speed_mine"),
+        stage("MineCu", "採掘 (銅鉱石)", "CopperOre", 0.5, 20, "speed_mine"),
+        stage("Glass", "ガラス", "Glass", 0.125, 40, "speed_smelt", ("Quartz", 2)),
+        stage("Silicon", "シリコン", "Silicon", 0.125, 40, "speed_smelt", ("Quartz", 1)),
+        stage("Smelt", "精錬 (銅)", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
+        stage("Wire", "導線", "Wire", 0.125, 50, "speed_process", ("Copper", 1), out_count=2.0),
+        stage("Assemble", "組立", "SolarPanel", 0.0625, 150, "speed_assemble", ("Glass", 2), ("Silicon", 1), ("Wire", 1)),
+        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("SolarPanel", 1)),
+    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
     "sample": dict(product="Bearing", price=60.0, need=2500.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
@@ -221,7 +232,7 @@ def fr_cost(levels, node):
 
 
 def ship_need(lay_need, planet, hull_lv):
-    return max(1.0, float(round(lay_need * (1 + LAP_STEP * (max(0, planet) // 4)) * max(0.1, 1.0 - FR_HULL * hull_lv))))
+    return max(1.0, float(round(lay_need * (1 + LAP_STEP * (max(0, planet) // len(PLANETS))) * max(0.1, 1.0 - FR_HULL * hull_lv))))
 
 
 def merge_mult(s):
@@ -645,7 +656,7 @@ def report(use_tree, think, layout="iron", planet=0, smart=False):
 
 
 # 惑星の順の工場と目標時間 (分)。2周目からは同じ4つを同じ順でくり返す (C# の LineLayouts.ForPlanet)
-PLANETS = [("iron", 9.0), ("glacia", 9.0), ("volcan", 9.0), ("tempest", 9.0)]  # 酸素10分の中で平均9分ほど (ショップ込み)
+PLANETS = [("iron", 9.0), ("glacia", 9.0), ("volcan", 9.0), ("tempest", 9.0), ("elysion", 9.0)]  # 酸素10分の中で平均9分ほど (ショップ込み)
 
 
 # ---- C# との照合 ----
@@ -706,6 +717,11 @@ def parity_scenarios():
         (0, "buy", "Charge"), (0, "buy", "Charge"), (10, "merge", "Charge"), (20, "tree", "speed_charge"),
         (40, "buy", "Assemble"), (60, "buy", "Wire"), (80, "buy", "Ship"), (100, "buy", "Plastic"),
     ], 1.0, 1200, layout="tempest", planet=3)
+    run("elysion_rich", 14000.0, [
+        (0, "buy", "Glass"), (0, "buy", "Glass"), (5, "merge", "Glass"), (10, "buy", "Silicon"),
+        (20, "tree", "speed_smelt"), (40, "buy", "Wire"), (60, "buy", "Assemble"), (80, "buy", "Mine"),
+        (100, "merge", "Mine"), (120, "buy", "Ship"),
+    ], 1.0, 1200, layout="elysion", planet=4)
     return dict(scenarios=out)
 
 
@@ -757,8 +773,8 @@ def frontier_report(laps=3, think=10.0):
     """惑星0 から laps 周、100% で脱出し続けたときの完成時間 (開拓ツリーを買う / 買わない)。"""
     print("惑星  工場      必要数(買わない/買う)  完成(買わない)  完成(買う)  もらうデータ  持ち越し  買った段")
     levels, data = {}, 0.0
-    for planet in range(4 * laps):
-        lay, _ = PLANETS[planet % 4]
+    for planet in range(len(PLANETS) * laps):
+        lay, _ = PLANETS[planet % len(PLANETS)]
         base = play(True, think, layout=lay, planet=planet, smart=True)
         r = play(True, think, layout=lay, planet=planet, smart=True, frontier=levels)
         need0 = ship_need(LAYOUTS[lay]["need"], planet, 0)
@@ -776,7 +792,7 @@ def main():
     ap.add_argument("--think", type=float, default=10.0)
     ap.add_argument("--parity", action="store_true")
     ap.add_argument("-v", action="store_true", help="詰まりの移り変わりを表示")
-    ap.add_argument("--layout", default="iron", choices=sorted(LAYOUTS), help="工場の表 (iron / glacia / volcan / tempest = 惑星0〜3、sample = 見本)")
+    ap.add_argument("--layout", default="iron", choices=sorted(LAYOUTS), help="工場の表 (iron / glacia / volcan / tempest / elysion = 惑星0〜4、sample = 見本)")
     ap.add_argument("--planet", type=int, default=None, help="惑星番号 (台数の上限 = 3 + 惑星番号)。省くと工場の表の惑星")
     ap.add_argument("--smart", action="store_true", help="値段の割に一番速くなる手を選ぶプレイヤー (目標時間はこちらで合わせた)")
     ap.add_argument("--escape", action="store_true", help="脱出の開拓データ: 惑星0〜3 を完成させ、そのまま遊び続けたときの量 (Issue #76)")
