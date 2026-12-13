@@ -1180,6 +1180,11 @@ async function core2SpecialCheck(browser, view, out) {
     await frames(page, 5);
     await sp('rich;sp:start:signal', 3, 'core2-sp-banner');
     await sp('sp:accept', 3);
+    // 信号の解読のあいだも工場は動く (Issue #96 の答え): 出荷数が増えるか
+    const shipAt = async () => page.evaluate(() => (window.__wkProbe && window.__wkProbe.shipped) || 0);
+    const ship0 = await shipAt();
+    await page.waitForTimeout(2500);
+    res.signalShipped = +((await shipAt()) - ship0).toFixed(1);
     await sp('sp:at:2.4', 2, 'core2-sp-signal');
     await sp('sp:game:ok', 3, 'core2-sp-result');
     await sp('sp:close;sp:start:crystal;sp:accept', 3);
@@ -1194,6 +1199,11 @@ async function core2SpecialCheck(browser, view, out) {
     await sp('sp:ship:0.5', 3, 'core2-sp-tower');
     await sp('sp:start:whale;sp:tick:3', 5, 'core2-sp-whale');
     await sp('sp:start:eclipse;sp:tick:5', 3, 'core2-sp-eclipse');
+    // 宇宙ゴミ: 帯の「ゴミを片付ける」で 1 つ片付けると Cr (Issue #114 の答え)
+    await sp('sp:end;sp:start:debris;sp:tick:1', 3);
+    const cr0 = await page.evaluate(() => (window.__wkProbe && window.__wkProbe.credits) || 0);
+    await sp('sp:charge;sp:charge', 3, 'core2-sp-debris');
+    res.debrisCr = +((await page.evaluate(() => (window.__wkProbe && window.__wkProbe.credits) || 0)) - cr0).toFixed(0);
     await sp('sp:end;sp:start:convoy;sp:accept', 4, 'core2-sp-convoy');
     await sp('sp:close;sp:start:blackmarket;sp:accept', 4, 'core2-sp-blackmarket');
     await sp('sp:close;sp:start:shady;sp:accept', 3);

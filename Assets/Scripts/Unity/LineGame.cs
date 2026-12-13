@@ -227,7 +227,7 @@ namespace WakuseiKojocho.UnitySide
             // 開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!LineOxygen.Out(_s) && !ShopOpen && !ShopHolding && !DangerConfirmOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen // 特殊イベントの店・ミニゲームも止める
+            if (!LineOxygen.Out(_s) && !ShopOpen && !ShopHolding && !DangerConfirmOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialStopsFactory // 特殊イベントの店・ミニゲームも止める (信号の解読は止めない)
                 && !BoostOpen // 施設ブーストのミニゲームも (LineGame.Boost.cs)
                 && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {

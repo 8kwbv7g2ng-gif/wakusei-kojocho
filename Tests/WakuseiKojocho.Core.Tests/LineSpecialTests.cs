@@ -218,6 +218,8 @@ namespace WakuseiKojocho.Core.Tests
                 int after = 0; foreach (var kv in s.Units) foreach (var u in kv.Value) if (LineUnit.Rarity(u) > 0) after++;
                 if (got.StartsWith("レア設備")) { rare++; Assert.Equal(before + 1, after); }
                 else Assert.Equal(before, after);
+                Assert.Contains("効果アイテム", got); // レア設備はふつうの中身に上乗せ
+                Assert.Contains("入手アイテム", got);
             }
             Assert.InRange(rare, 30, 90); // 30% のはず (空き枠が無いと出ない)
         }
@@ -375,6 +377,35 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void Debris_ClearingGivesCredits_AndFreesTheSlot()
+        {
+            var d = Mid();
+            LineSpecial.Start(d, "debris");
+            int n = LineSpecial.DebrisLeft(d);
+            Assert.True(n >= 2);
+            int free = LineSpecial.FreeSlots(d);
+            double cr = d.Credits, one = LineSpecial.DebrisCredits(d);
+            Assert.Equal(System.Math.Max(10, System.Math.Round(d.ShipNeed * 0.003 / 10) * 10), one, 6);
+            Assert.Equal(one, LineSpecial.DebrisClear(d), 6);
+            Assert.Equal(cr + one, d.Credits, 6);
+            Assert.Equal(n - 1, LineSpecial.DebrisLeft(d));
+            Assert.Equal(free + 1, LineSpecial.FreeSlots(d));
+            Assert.True(LineSpecial.IsActive(d, "debris"));
+            for (int i = 1; i < n; i++) LineSpecial.DebrisClear(d);
+            Assert.Equal(cr + one * n, d.Credits, 6);
+            Assert.Equal(LineSpecialPhase.None, d.SpecialPhase); // 全部片付けたら終わる
+            Assert.Contains($"+{one * n:0} Cr", d.LastResult);
+            Assert.Equal(0, LineSpecial.DebrisClear(d)); // 終わったあとは何も起きない
+        }
+
+        [Fact]
+        public void Signal_IsTheOnlyGameThatKeepsTheFactoryRunning()
+        {
+            foreach (var def in LineSpecial.All)
+                Assert.Equal(def.Id == "signal", LineSpecial.FactoryRunsDuringGame(def.Id));
+        }
+
+        [Fact]
         public void Blackout_StopsEverything_ChargingEndsItEarly()
         {
             var s = Running("blackout");
@@ -458,15 +489,20 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Pirate_ChestGivesABoostOrAnItem()
+        public void Pirate_ChestGivesBothABoostAndAnItem()
         {
-            var s = Mid();
-            LineSpecial.Start(s, "pirate");
-            int items = LineItems.TotalCount(s);
-            string r = LineSpecial.PirateOpen(s);
-            Assert.NotNull(r);
-            Assert.True(s.Boosts.ContainsKey("chest") || LineItems.TotalCount(s) == items + 1);
-            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var s = Mid();
+                s.RunSeed = seed;
+                LineSpecial.Start(s, "pirate");
+                int items = LineItems.TotalCount(s);
+                string r = LineSpecial.PirateOpen(s);
+                Assert.NotNull(r);
+                Assert.Equal(60, s.Boosts["chest"], 6); // 効果アイテム: 全工程 +30% 60 秒
+                Assert.Equal(items + 1, LineItems.TotalCount(s)); // 入手アイテム (消費アイテム) も 1 つ
+                Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            }
         }
 
         [Fact]
@@ -506,18 +542,24 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Raid_PayingOrLosingCostsAQuarter_WinningDropsCredits()
+        public void Raid_AlwaysFights_LosingCostsAQuarter_WinningDropsCredits()
         {
+            // 通行料を払って逃げる選択は無い: 「あとで」も時間切れも迎え撃つ (ミニゲームが開く。Issue #109 の答え)
             var s = Mid();
             LineSpecial.Start(s, "raid");
             double cr = s.Credits;
-            LineSpecial.Dismiss(s); // 払う
-            Assert.Equal(cr - System.Math.Floor(cr * 0.25), s.Credits, 6);
+            LineSpecial.Dismiss(s);
+            Assert.True(LineSpecial.IsOpen(s));
+            Assert.Equal(cr, s.Credits, 6);
 
             var t = Mid();
             LineSpecial.Start(t, "raid");
             cr = t.Credits;
-            for (int i = 0; i < 8; i++) LineSpecial.Advance(t, 1); // 選ばずに時間切れ = 負け
+            for (int i = 0; i < 9; i++) LineSpecial.Advance(t, 1);
+            Assert.True(LineSpecial.IsOpen(t));
+            Assert.Equal("raid", t.SpecialId);
+            Assert.Equal(cr, t.Credits, 6);
+            LineSpecial.RaidResult(t, false, 4); // 破られた
             Assert.Equal(cr - System.Math.Floor(cr * 0.25), t.Credits, 6);
 
             var w = Opened("raid");
