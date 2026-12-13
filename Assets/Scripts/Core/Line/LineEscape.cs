@@ -9,21 +9,18 @@ namespace WakuseiKojocho.Core.Line
     ///
     /// 引き継ぐ: 工場 (設備・買った台数・惑星のスキルツリー・在庫・クレジット・消費アイテム。LineCarry)・開拓データ・開拓ツリー・
     /// レア設備の図鑑 (Issue #88)・記録 (脱出回数・合計の遊んだ時間・合計の出荷数)。
-    /// 実績・装飾品・解放済み要素・惑星名・設定は、新核にまだ無いか、セーブの外 (端末の設定) にあるので、何もしなくてもそのまま残る。
+    /// 実績 (LineAchievements。脱出の仕方の実績はここで判定する)・通算のマージ回数も引き継ぐ。
+    /// 装飾品・解放済み要素・惑星名・設定は、新核にまだ無いか、セーブの外 (端末の設定) にあるので、何もしなくてもそのまま残る。
     /// リセット: 稼いだ額・出荷数・マージ回数・酸素・しばらく効く品の残り時間・交易UFO (惑星ごとに来るかを決め直す)。
     /// 目標の Cr は、工場を持っていく分だけ高くしてある (LineLayouts)。
     /// </summary>
     public static class LineEscape
     {
-        // ---- 開拓データの量 (小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度。Issue #80 のコメント) ----
-        // 惑星クリア = ClearBase + floor(ClearPerPlanet × 惑星番号) (惑星0・1 で 2、2・3 で 3、4 で 4)。
-        // 船の完成度は LineOxygen.ShipPoints (100% で 2)。
-        // 100% を超えて稼いだ分: floor(OverPoints × min(OverCap, OverStep × log2(稼いだ額 ÷ 目標))) (4倍で +1)。
+        // ---- 開拓データの量 (小さな整数。Issue #121 のモックの案: 1惑星の脱出で ◈2 → はじめは開拓ツリーを 1〜2 個買える) ----
+        // 惑星クリア = ClearBase + floor(惑星番号 ÷ ClearPlanetsPerStep) (惑星0〜2 で 2、3〜5 で 3、6〜8 で 4 …)。
+        // 開拓ツリーの「開拓の記録」「大航海の船」で +1 ずつ。酸素切れは LineOxygen.RetryPoints。実績でも別にもらえる (LineAchievements)。
         public const double ClearBase = 2;
-        public const double ClearPerPlanet = 0.5;
-        public const double OverStep = 0.5;
-        public const double OverCap = 1;
-        public const double OverPoints = 1;
+        public const int ClearPlanetsPerStep = 3;
 
         /// <summary>確認の画面に並べる「引き継ぐもの」。</summary>
         public static readonly IReadOnlyList<string> Kept = new[]
@@ -40,28 +37,12 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>脱出できるか (船が完成している)。</summary>
         public static bool CanEscape(LineState s) => s != null && s.ShipComplete;
 
-        /// <summary>「惑星クリア」の開拓データ (惑星番号で決まる。惑星0 で 2)。</summary>
-        public static double ClearPoints(LineState s)
-            => s == null ? 0 : ClearBase + Math.Floor(ClearPerPlanet * Math.Max(0, s.Planet) + 1e-9);
+        /// <summary>「惑星クリア」の開拓データ (惑星番号で決まる。惑星0〜2 で 2、3〜5 で 3、6〜8 で 4)。</summary>
+        public static double ClearPoints(LineState s) => s == null ? 0 : ClearPointsAt(s.Planet);
 
-        /// <summary>100% を超えて稼いだ分の割増し (0..OverCap)。開拓データは <see cref="OverPointsOf"/>。</summary>
-        public static double OverBonus(LineState s)
-        {
-            if (s == null || s.ShipNeed <= 0 || s.Earned <= s.ShipNeed) return 0;
-            return Math.Min(OverCap, OverStep * Math.Log(s.Earned / s.ShipNeed, 2));
-        }
+        public static double ClearPointsAt(int planet) => ClearBase + Math.Max(0, planet) / ClearPlanetsPerStep;
 
-        /// <summary>「多く稼いだ分」の開拓データ (整数 0..1)。</summary>
-        public static double OverPointsOf(LineState s) => Math.Floor(OverPoints * OverBonus(s) + 1e-9);
-
-        /// <summary>100% で脱出したときの開拓データのうち、惑星クリア + 船の完成度 + 多く稼いだ分 (整数)。</summary>
-        public static double Reward(LineState s)
-            => s == null ? 0 : ClearPoints(s) + LineOxygen.ShipPointsOf(s) + OverPointsOf(s);
-
-        /// <summary>
-        /// 脱出でもらう開拓データの合計 (Issue #80): 上の <see cref="Reward"/> (船の完成度 + 多く稼いだ分) に、
-        /// 最高のマージと残りの酸素ボーナスを足したもの。内訳は <see cref="LineOxygen.Breakdown"/>。
-        /// </summary>
+        /// <summary>脱出でもらう開拓データの合計 (惑星クリア + 開拓ツリーの上乗せ。実績の分は入れない)。内訳は <see cref="LineOxygen.Breakdown"/>。</summary>
         public static double EscapeTotal(LineState s) => s == null ? 0 : LineOxygen.Total(s, true);
 
         /// <summary>
@@ -73,6 +54,9 @@ namespace WakuseiKojocho.Core.Line
             if (!CanEscape(s)) return null;
             double reward = EscapeTotal(s);
             var n = LineState.NewGame(s.Planet + 1);
+            // 実績 (脱出の仕方の分は、ここで判定して次の惑星で足す)
+            n.Achievements.UnionWith(s.Achievements);
+            n.PastMerges = s.PastMerges + s.Merges;
             // 設備・買った台数・惑星のスキルツリー・在庫・クレジットはそのまま次の惑星へ (目標の Cr はその分高い)
             LineCarry.From(s).ApplyTo(n);
             n.Frontier = s.Frontier + reward;
@@ -84,12 +68,15 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
             n.Codex.UnionWith(s.Codex);
             n.Credits += LineFrontier.StartCredits(n) - LineDefs.StartCredits; // 開拓ツリー「着陸資金」の分を足す
+            LineFrontier.Land(n); // 熟練工・名工・着陸の手際 (開拓ツリー)
             n.Landing = LineCarry.From(n); // 着いたときの形 (酸素切れのやり直しで戻す)
             // 着陸プロトコル (Issue #132): 持っているものを引き継ぎ、次の惑星で3枚から1つ選ぶ
             foreach (var kv in s.Protocols) n.Protocols[kv.Key] = kv.Value;
             n.ProtocolOrder.AddRange(s.ProtocolOrder);
             n.RunSeed = s.RunSeed;
             LineProtocols.Deal(n);
+            LineFrontier.Arrive(n); // 船の下準備・出だしの勢い (開拓ツリー)
+            foreach (var a in LineAchievements.EscapeUnlocks(s)) LineAchievements.Grant(n, a);
             return n;
         }
 
@@ -98,13 +85,13 @@ namespace WakuseiKojocho.Core.Line
             => $"惑星{Math.Max(0, planet)} {PlanetSetup.PlanetNames[Math.Max(0, planet) % PlanetSetup.PlanetNames.Length]}";
 
         /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の目標・置ける台数)。</summary>
-        public static string IntroBody(int planet) => IntroBody(planet, 0, 0);
+        public static string IntroBody(int planet) => IntroBody(planet, 1.0, 0);
 
-        /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」と「増設の設計図」の段を入れて数を出す。</summary>
-        public static string IntroBody(int planet, int hullLevel, int slotBonus)
+        /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」などの倍率と、置ける台数の上乗せを入れて数を出す。</summary>
+        public static string IntroBody(int planet, double hullMultiplier, int slotBonus)
         {
             var l = LineLayouts.ForPlanet(planet);
-            double need = LineFrontier.ShipNeedAt(l.ShipRequirement, planet, hullLevel);
+            double need = LineFrontier.ShipNeedAt(l.ShipRequirement, planet, hullMultiplier);
             string twist = TwistOf(planet);
             return $"{l.Name}。{twist}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }

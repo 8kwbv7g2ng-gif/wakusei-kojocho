@@ -25,8 +25,8 @@ namespace WakuseiKojocho.Core.Line
         public static double Capacity(LineState s, string stage, bool momentary = true)
         {
             double c = BaseCapacity(s, stage, momentary);
-            if (c > 0 && LineProtocols.Has(s, LineProtocols.BottleneckFix) && stage == SlowestBase(s, momentary))
-                c *= LineProtocols.BottleneckMultiplier(s);
+            if (c > 0 && HasBottleneckBoost(s) && stage == SlowestBase(s, momentary))
+                c *= BottleneckBoost(s);
             return c;
         }
 
@@ -37,18 +37,25 @@ namespace WakuseiKojocho.Core.Line
             double mult = LineTree.MergeMultiplier(s);
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
-                foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult);
+                foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult); // 開拓ツリー (合成の技術など)
             double c = def.BaseRate * sum * LineTree.StageSpeedMultiplier(s, stage)
                        * LineProtocols.SpeedMultiplier(s) * LineProtocols.StageMultiplier(s, stage); // 着陸プロトコル (Issue #132)
             if (!momentary) return c;
             return c * LineItems.SpeedMultiplier(s)
                    * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage) // 天気と障害 (Issue #82 / #83)
-                   * LineRank.FullLineMultiplier(s) * LineProtocols.MomentaryMultiplier(s); // フルライン (Issue #129)・始動ブーストなど
+                   * LineRank.FullLineMultiplier(s) * LineProtocols.MomentaryMultiplier(s) // フルライン (Issue #129)・始動ブーストなど
+                   * LineFrontier.ChainMultiplier(s, stage); // 連鎖の勢い (開拓ツリー)
         }
 
         /// <summary>律速の自動補正 (着陸プロトコル) でその工程に掛かる倍率 (掛からなければ 1)。</summary>
         public static double BottleneckFactor(LineState s, string stage, bool momentary = true)
-            => LineProtocols.Has(s, LineProtocols.BottleneckFix) && stage == SlowestBase(s, momentary) ? LineProtocols.BottleneckMultiplier(s) : 1.0;
+            => HasBottleneckBoost(s) && stage == SlowestBase(s, momentary) ? BottleneckBoost(s) : 1.0;
+
+        /// <summary>いちばん遅い工程に掛ける倍率 (律速の自動補正 (プロトコル) × 律速の手当て・完全なライン (開拓ツリー))。</summary>
+        private static double BottleneckBoost(LineState s)
+            => (LineProtocols.Has(s, LineProtocols.BottleneckFix) ? LineProtocols.BottleneckMultiplier(s) : 1.0) * LineFrontier.BottleneckMultiplier(s);
+
+        private static bool HasBottleneckBoost(LineState s) => BottleneckBoost(s) > 1.0 + 1e-12;
 
         /// <summary>律速の自動補正より前の速さで、いちばん遅い工程 (並んだら上流)。</summary>
         private static string SlowestBase(LineState s, bool momentary)
@@ -137,6 +144,13 @@ namespace WakuseiKojocho.Core.Line
             }
             s.Credits += earned;
             s.Earned += earned;
+            // 利子 (開拓ツリー): 遊んだ InterestSeconds 秒ごとに、持っている Cr の何% かが増える (出荷ではないので船の完成度には入れない)
+            double rate = LineFrontier.InterestRate(s);
+            if (rate > 0)
+            {
+                int k = (int)Math.Floor((s.PlaySeconds + dt) / LineFrontier.InterestSeconds) - (int)Math.Floor(s.PlaySeconds / LineFrontier.InterestSeconds);
+                if (k > 0) s.Credits += Math.Floor(s.Credits * rate * k);
+            }
             s.PlaySeconds += dt;
             LineItems.Tick(s, dt); // しばらく効く品の残り時間 (Issue #81)
 

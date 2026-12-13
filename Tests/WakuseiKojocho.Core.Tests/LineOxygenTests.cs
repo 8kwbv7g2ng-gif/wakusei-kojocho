@@ -64,11 +64,9 @@ namespace WakuseiKojocho.Core.Tests
             s.PlaySeconds = 600;
             s.OxygenLeft = 0;
             var rows = LineOxygen.Breakdown(s, false);
-            Assert.Equal(new[] { "船の完成度", "最高のマージ" }, rows.Select(r => r.Label));
-            Assert.Equal(1, rows[0].Points); // 64% → floor(2 × 0.64)
-            Assert.Equal(1, rows[1].Points); // Lv4 → (4 − 1) ÷ 3 の切り捨て
+            Assert.Equal(new[] { "酸素切れ" }, rows.Select(r => r.Label));
             double total = LineOxygen.Total(s, false);
-            Assert.True(total > 0);
+            Assert.Equal(1, total); // Issue #121 のモックの案: 酸素切れは ◈1
 
             var n = LineOxygen.Retry(s);
             Assert.Equal(0, n.Planet);
@@ -87,18 +85,6 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void EscapeAddsOxygenBonus()
-        {
-            var s = LineState.NewGame(0);
-            s.Earned = s.Layout.ShipRequirement;
-            s.OxygenLeft = 190;
-            var rows = LineOxygen.Breakdown(s, true);
-            Assert.Contains(rows, r => r.Label == "残りの酸素ボーナス" && r.Value == "3:10");
-            Assert.Equal(1, rows.First(r => r.Label == "残りの酸素ボーナス").Points); // 3分ごとに 1
-            Assert.Equal(LineEscape.Reward(s) + 1, LineEscape.EscapeTotal(s));
-        }
-
-        [Fact]
         public void ClearingEarnsMuchMoreThanFailing()
         {
             var s = LineState.NewGame(0);
@@ -108,7 +94,7 @@ namespace WakuseiKojocho.Core.Tests
             var w = LineState.NewGame(0);
             w.Earned = w.Layout.ShipRequirement;
             w.OxygenLeft = 0;
-            Assert.True(LineOxygen.Total(w, true) >= 4 * fail);
+            Assert.True(LineOxygen.Total(w, true) >= 2 * fail);
         }
 
         [Fact]
@@ -117,6 +103,7 @@ namespace WakuseiKojocho.Core.Tests
             var s = LineState.NewGame(0);
             s.Frontier = 1e9;
             s.FrontierEarned = 1e9;
+            s.Retries = 1; // 開拓ツリーは、初めての脱出か酸素切れのあとに開く
             Assert.True(LineFrontier.TryBuy(s, LineFrontier.Credits));
             s.OxygenLeft = 0;
             var n = LineOxygen.Retry(s);

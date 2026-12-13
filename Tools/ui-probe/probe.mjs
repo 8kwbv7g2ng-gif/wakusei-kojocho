@@ -1038,15 +1038,15 @@ async function core2EscapeCheck(browser, view, out) {
     res.frontierOpened = await until(() => window.__wkProbe && window.__wkProbe.frontierOpen);
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-tree');
-    await send('frontier:buy:fr_credits');
+    await send('frontier:buy:la_credits');
     await frames(page, 5);
     res.afterBuy = await st();
     await shot(page, view, 'core2-frontier-bought');
-    await send('frontier:sel:fr_slot');
+    await send('frontier:sel:la_vet_mine');
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-poor');
-    // マップ (Issue #87): 追加予定・絞り込み・名前さがし・拡大
-    await send('frontier:sel:fr_rare_finder');
+    // マップ (Issue #87 / #121): 追加予定・絞り込み・名前さがし・拡大
+    await send('frontier:sel:ev_special');
     await frames(page, 4);
     await shot(page, view, 'core2-frontier-planned');
     await send('frontier:filter:2');
@@ -1059,7 +1059,25 @@ async function core2EscapeCheck(browser, view, out) {
     await send('frontier:search:;frontier:zoom:1.6');
     await frames(page, 4);
     await shot(page, view, 'core2-frontier-zoom');
-    await send('frontier:center;frontier:close');
+    // 8方向の全体 (大ノードが見えるように開拓データを足して、各方向の入口を1段ずつ)
+    await send('frontier:center;frontier:data:400');
+    for (const id of ['ev_special', 'sh_stock', 'sp_sale', 'mg_tech', 'ln_speed', 'gd_fault', 'rr_finder', 'sh_reroll', 'mg_refund', 'gd_weather', 'rr_epic'])
+      await send('frontier:buy:' + id);
+    await send('frontier:sel:hub');
+    await frames(page, 5);
+    await shot(page, view, 'core2-frontier-map8');
+    // 実績 (一覧とお知らせ)
+    await send('ach:grant:ach_protocol5');
+    await frames(page, 8);
+    await shot(page, view, 'core2-ach-toast');
+    await send('ach:open');
+    await frames(page, 5);
+    res.ach = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.ach)) || null;
+    await shot(page, view, 'core2-ach-list');
+    await send('ach:close;frontier:close');
+    await send('ach:escape:ach_spare:ach_comeback');
+    await frames(page, 8);
+    await shot(page, view, 'core2-ach-land');
     // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
     await send('disk');
     await frames(page, 3);

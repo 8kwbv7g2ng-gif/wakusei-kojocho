@@ -11,7 +11,8 @@ namespace WakuseiKojocho.Core.Line
         /// 着陸プロトコルの増設許可で +、一点集中で採掘のほかの工程 −1 (stage を渡したとき。最低1台)。
         /// </summary>
         public static int SlotCap(LineState s, string stage = null)
-            => Math.Max(1, LineDefs.BaseSlotCap + Math.Max(0, s.Planet) + LineTree.SlotBonus(s) + LineProtocols.SlotBonus(s, stage));
+            => Math.Max(1, LineDefs.BaseSlotCap + Math.Max(0, s.Planet) + LineTree.SlotBonus(s) + LineProtocols.SlotBonus(s, stage)
+                           + (stage == null ? 0 : LineFrontier.StageSlotBonus(s, stage))); // 開拓ツリー「採掘の増設」など
 
         public static int Count(LineState s, string stage) => s.Units.TryGetValue(stage ?? "", out var u) ? u.Count : 0;
 
@@ -84,13 +85,14 @@ namespace WakuseiKojocho.Core.Line
             }
             units.Remove(lo);
             int up = tier + 1;
-            // 大当たりマージ (着陸プロトコル): 決まった確率で2段上がる
-            double lucky = LineProtocols.LuckyMergeChance(s);
+            // 大当たりマージ (着陸プロトコル)・段飛ばしの勘と合成の極意 (開拓ツリー): 決まった確率で2段上がる
+            double lucky = LineProtocols.LuckyMergeChance(s) + LineFrontier.SkipChance(s);
             if (lucky > 0 && new Random(LuckySeed(s)).NextDouble() < lucky) up = tier + 2;
             units.Add(LineUnit.Make(up, LineUnit.Rarity(hi)));
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
+            LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)
             return up;
         }
 

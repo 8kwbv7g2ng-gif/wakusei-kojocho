@@ -82,7 +82,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 case LineBoost:
                 case SaleBoost:
-                    s.Boosts[id] = BoostLeft(s, id) + Find(id).Seconds * LineProtocols.ItemSecondsMultiplier(s); // 効いている間に使うと延びる。効果の持続 (Issue #132)
+                    s.Boosts[id] = BoostLeft(s, id) + Find(id).Seconds * LineProtocols.ItemSecondsMultiplier(s) * LineFrontier.ItemSecondsMultiplier(s); // 効いている間に使うと延びる。効果の持続 (Issue #132)
                     break;
                 case Oxygen:
                     s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + OxygenSeconds);
@@ -135,7 +135,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var d = Find(id);
             if (s == null || d == null) return double.PositiveInfinity;
-            return Math.Max(10, Math.Round(s.ShipNeed * d.PriceRate / 10) * 10);
+            return Math.Max(10, Math.Round(s.ShipNeed * d.PriceRate * LineFrontier.ItemPriceMultiplier(s) / 10) * 10); // 品物の値引き・お得意さま (開拓ツリー)
         }
     }
 }

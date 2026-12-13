@@ -115,6 +115,10 @@ namespace WakuseiKojocho.Core.Line
         public List<string> protocolOffer = new List<string>();
         public int runSeed;
         public double tailwindLeft;
+        // 実績 (新核): 達成した Id・通算のマージ回数 (前の惑星まで)・この惑星でやり直した回数
+        public List<string> achievements = new List<string>();
+        public int pastMerges;
+        public int planetRetries;
     }
 
     public static class LineSave
@@ -179,6 +183,9 @@ namespace WakuseiKojocho.Core.Line
             d.protocolOffer.AddRange(s.ProtocolOffer);
             d.runSeed = s.RunSeed;
             d.tailwindLeft = s.TailwindLeft;
+            foreach (var a in LineAchievements.All) if (s.Achievements.Contains(a.Id)) d.achievements.Add(a.Id);
+            d.pastMerges = s.PastMerges;
+            d.planetRetries = s.PlanetRetries;
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             if (s.Landing != null)
@@ -246,7 +253,7 @@ namespace WakuseiKojocho.Core.Line
                              && d.faultKind >= 1 && d.faultKind <= 3;
                 s.FaultStage = fault ? d.faultStage : null;
                 s.FaultKind = fault ? (LineFaultKind)d.faultKind : LineFaultKind.None;
-                s.FaultLeft = fault ? Math.Min(LineEvents.FaultNaturalSeconds, Math.Max(1, Finite(d.faultLeft))) : 0;
+                s.FaultLeft = fault ? Math.Min(LineEvents.FaultNaturalSeconds, Math.Max(1, Finite(d.faultLeft))) : 0; // 自己修復の秒数は、これより短い
                 s.FaultNextAt = double.IsNaN(d.faultNextAt) || double.IsInfinity(d.faultNextAt) ? -1 : Math.Min(LineOxygen.Full, d.faultNextAt);
                 s.FaultCount = Math.Max(0, d.faultCount);
                 s.RankBase = Finite(d.rankBase);
@@ -271,6 +278,9 @@ namespace WakuseiKojocho.Core.Line
                     }
                 s.RunSeed = d.runSeed;
                 s.TailwindLeft = Math.Min(60, Finite(d.tailwindLeft));
+                if (d.achievements != null) foreach (var id in d.achievements) if (LineAchievements.Find(id) != null) s.Achievements.Add(id);
+                s.PastMerges = Math.Max(0, d.pastMerges);
+                s.PlanetRetries = Math.Max(0, d.planetRetries);
             }
             else
             {
