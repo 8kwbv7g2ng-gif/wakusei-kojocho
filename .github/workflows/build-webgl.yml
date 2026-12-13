@@ -220,6 +220,8 @@ jobs:
           - { name: core2-b3, views: 'phone-19.5x9-844x390@3', parts: core2-sp, labels: '' }
           # オープニングムービーの写真 (core2-b に入れると 12 分を超える。2026-12-13)
           - { name: core2-b4, views: 'phone-19.5x9-844x390@3', parts: core2-op, labels: '' }
+          # 脱出の写真 (core2-b に入れると 12 分を超える。2026-12-13)
+          - { name: core2-b5, views: 'phone-19.5x9-844x390@3', parts: core2-esc, labels: '' }
           - { name: core2-c, views: 'phone-21x9-960x411@2', parts: core2, labels: '' }
     steps:
       - name: Note the start time
