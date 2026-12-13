@@ -92,12 +92,13 @@ namespace WakuseiKojocho.UnitySide
             if (_shopHoldLayer == null) return;
             _shopHoldNote.gameObject.SetActive(false);
             _shopHoldCount.text = CountdownSound.GoLabel;
-            UpdateShopGo();
+            UpdateShopGo(true);
         }
 
-        private void UpdateShopGo()
+        private void UpdateShopGo(bool first = false)
         {
-            _shopGo -= Time.unscaledDeltaTime;
+            // 重いフレームでも「発進」が一瞬で消えないように、1 フレームで進めるのは 0.1 秒まで (出した最初のフレームは進めない)
+            if (!first) _shopGo -= Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (_shopGo <= 0 || ShopOpen || _shopHoldLayer == null) { EndShopHold(); return; }
             float t = 1f - _shopGo / CountdownSound.GoSeconds; // 0 → 1
             var c = S.Orange;
