@@ -1078,6 +1078,31 @@ async function core2EscapeCheck(browser, view, out) {
     await send('ach:escape:ach_spare:ach_comeback');
     await frames(page, 2);
     await shot(page, view, 'core2-ach-land');
+    // 特殊イベント (Issue #94〜#117): 知らせの札 → ミニゲーム → 結果、店、効いている間の帯
+    const sp = async (c, n, label) => { await send(c); await frames(page, n); if (label) await shot(page, view, label); };
+    await sp('rich;sp:start:signal', 3, 'core2-sp-banner');
+    await sp('sp:accept', 3);
+    await sp('sp:at:2.4', 2, 'core2-sp-signal');
+    await sp('sp:game:ok', 3, 'core2-sp-result');
+    await sp('sp:close;sp:start:crystal;sp:accept', 3);
+    await sp('sp:at:4.5', 2, 'core2-sp-crystal');
+    await sp('sp:game:ok;sp:close;sp:start:raid', 3, 'core2-sp-raid');
+    await sp('sp:accept', 3);
+    await sp('sp:at:3.2', 2, 'core2-sp-raidgame');
+    await sp('sp:game:ng;sp:close;sp:start:blackhole;sp:accept', 3);
+    await sp('sp:at:2', 2, 'core2-sp-blackhole');
+    await sp('sp:game:ok;sp:close;sp:start:gamble;sp:accept', 4, 'core2-sp-gamble');
+    await sp('sp:game:ok;sp:close;sp:start:tower', 3);
+    await sp('sp:ship:0.5', 3, 'core2-sp-tower');
+    await sp('sp:start:whale;sp:tick:3', 5, 'core2-sp-whale');
+    await sp('sp:start:eclipse;sp:tick:5', 3, 'core2-sp-eclipse');
+    await sp('sp:end;sp:start:convoy;sp:accept', 4, 'core2-sp-convoy');
+    await sp('sp:close;sp:start:blackmarket;sp:accept', 4, 'core2-sp-blackmarket');
+    await sp('sp:close;sp:start:shady;sp:accept', 3);
+    await sp('sp:buy:sh_oil;sp:buy:sh_o2', 3, 'core2-sp-shady');
+    await sp('sp:close;sp:held', 4, 'core2-sp-held');
+    await sp('sp:use:sh_o2;sp:close', 3);
+    res.special = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.special)) || null;
     // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
     await send('disk');
     await frames(page, 3);

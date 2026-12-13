@@ -938,6 +938,12 @@ namespace WakuseiKojocho.Core.Line
             return false;
         }
 
+        public static LineSpecialGood FindShady(string id)
+        {
+            foreach (var g in ShadyGoods) if (g.Id == id) return g;
+            return null;
+        }
+
         /// <summary>手持ちにしてよい品 (怪しい宇宙人の品)。</summary>
         public static bool IsShadyItem(string id)
         {

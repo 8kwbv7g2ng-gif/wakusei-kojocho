@@ -172,6 +172,7 @@ namespace WakuseiKojocho.UnitySide
             BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)
             BuildUfoLayers(); // 交易UFO (Issue #81。LineGame.Ufo.cs)
+            BuildSpecialLayers(); // 特殊イベント (Issue #94〜#117。LineGame.Special.cs)
             BuildProtocolLayers(); // 着陸プロトコルを選ぶ・一覧 (Issue #132。LineGame.Protocol.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
