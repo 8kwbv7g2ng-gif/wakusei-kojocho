@@ -16,7 +16,7 @@ namespace WakuseiKojocho.UnitySide
     /// - 来たとき: 画面の上の中央に知らせの札 (名前・説明・残り時間・「集めに行く」「あとで」など)
     /// - 効いている間: 小さな帯 (効き目・残り時間のバー。信号塔はエネルギー、停電は予備電源の連打、クジラは泡)
     /// - ミニゲーム (信号・結晶・賭博師・海賊団・ブラックホール) と店 (商船団・レア設備・怪しい宇宙人・怪しい商船団・闇市) を
-    ///   開いている間は、工場も酸素も止まる
+    ///   開いている間は、工場も酸素も止まる (信号の解読だけは工場を止めない。Issue #96 の答え)
     /// - 怪しい宇宙人の品は持っておけて、右上の札から使う
     /// </summary>
     public sealed partial class LineGame
@@ -91,6 +91,10 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>店・ミニゲーム・持っている怪しい品の画面を開いているか (工場と酸素を止める)。</summary>
         private bool SpecialOpen => _s != null && (LineSpecial.IsOpen(_s) || _spHeldOpen
                                                    || (_spGamePanel != null && _spGamePanel.activeSelf));
+
+        /// <summary>特殊イベントで工場を止めているか。信号の解読のミニゲームは生産を止めない (Issue #96 の答え。酸素は止まる)。</summary>
+        private bool SpecialStopsFactory => SpecialOpen
+            && !(_spGame != null && !_spHeldOpen && LineSpecial.FactoryRunsDuringGame(_spGame));
 
         // ================= 作る =================
 
@@ -446,8 +450,9 @@ namespace WakuseiKojocho.UnitySide
             _spKicker.text = d.Plus ? "特殊イベント" : "▲ 特殊イベント";
             _spTitle.text = d.Name;
             string body = LineSpecial.SummaryOf(_s, d);
-            if (d.Kind == LineSpecialKind.Game || d.Kind == LineSpecialKind.Shop) body += "\n<size=88%>開いているあいだは酸素タイマーが止まる</size>";
-            if (d.Id == "raid") body = $"海賊船 12 隻が工場に向かっている。迎え撃つ (10 秒) か、通行料を払う\n<size=88%>追い払えば落とし物 +Cr。破られると通行料と同じだけ持っていかれる</size>";
+            if (d.Kind == LineSpecialKind.Game || d.Kind == LineSpecialKind.Shop)
+                body += LineSpecial.FactoryRunsDuringGame(d.Id) ? "\n<size=88%>解読中も工場は動く。酸素タイマーは止まる</size>" : "\n<size=88%>開いているあいだは酸素タイマーが止まる</size>";
+            if (d.Id == "raid") body = $"海賊船 12 隻が工場に向かっている。迎え撃つ (10 秒)\n<size=88%>追い払えば落とし物 +Cr。破られると持っている Cr の 25% (−{Num(LineSpecial.RaidToll(_s))} Cr) を持っていかれる</size>";
             if (d.Id == "blackhole")
             {
                 string st = LineSpecial.BlackholeTarget(_s);
@@ -466,9 +471,9 @@ namespace WakuseiKojocho.UnitySide
             };
             bool choose = go.Length > 0;
             _spGo.gameObject.SetActive(choose);
-            _spLater.gameObject.SetActive(choose && d.Id != "blackhole");
+            _spLater.gameObject.SetActive(choose && d.Id != "blackhole" && d.Id != "raid"); // 海賊団はいつも迎え撃つ (Issue #109 の答え)
             if (choose) S.SetLabel(_spGo, go);
-            S.SetLabel(_spLater, d.Id == "raid" ? $"払う (−{Num(LineSpecial.RaidToll(_s))} Cr)" : "あとで");
+            S.SetLabel(_spLater, "あとで");
             _spBanner.sizeDelta = new Vector2(860, choose ? 290 : 206);
         }
 
@@ -478,10 +483,10 @@ namespace WakuseiKojocho.UnitySide
             _spBandEdge.color = tone;
             _spBandFill.color = d.Id == "tower" ? S.Gold : tone;
             _spBandTitle.text = (d.Plus ? "" : "<color=#FF8F84>▲</color> ") + d.Name;
-            bool btn = d.Id == "blackout";
+            bool btn = d.Id == "blackout" || d.Id == "debris";
             _spBandBtn.gameObject.SetActive(btn);
             _spBandTime.gameObject.SetActive(!btn);
-            if (btn) S.SetLabel(_spBandBtn, "予備電源 連打！");
+            if (btn) S.SetLabel(_spBandBtn, d.Id == "debris" ? "ゴミを片付ける" : "予備電源 連打！");
             _spBubbleCount = 0;
             _spBubbleAt = 0.4f;
         }
@@ -500,6 +505,8 @@ namespace WakuseiKojocho.UnitySide
                 frac = (float)_s.SpecialScore;
                 body = $"予備電源 {frac * 100:0}%　<color=#9BB6B4>何もしなくても復旧まで {ShopClock(Math.Max(0, _s.SpecialLeft))}</color>";
             }
+            else if (d.Id == "debris")
+                body = $"ゴミ のこり {LineSpecial.DebrisLeft(_s)} 個　1 個 +{Num(LineSpecial.DebrisCredits(_s))} Cr　<color=#FFD36B>+{Num(_s.SpecialTotal)} Cr</color>　<color=#9BB6B4>のこり {ShopClock(Math.Max(0, _s.SpecialLeft))}</color>";
             else if (d.Id == "whale")
                 body = $"泡をタップ　{_s.SpecialScore:0} / {LineSpecial.WhaleBubbles}　<color=#FFD36B>+{Num(_s.SpecialTotal)} Cr</color>";
             _spBandBody.text = body;
@@ -515,11 +522,9 @@ namespace WakuseiKojocho.UnitySide
             "gravity" => $"全工程の速さ −{(1 - LineSpecial.GravitySpeedOf(_s)) * 100:0}%",
             "quake" => $"設備が故障しやすい (直ってから次まで {LineSpecial.QuakeFaultGap:0} 秒)",
             "freeze" => "マージできない (生産はそのまま)",
-            "debris" => $"空き枠がゴミで埋まっている ({SumDebris()} 枠)",
+            "debris" => $"空き枠がゴミで埋まっている ({LineSpecial.DebrisLeft(_s)} 枠)",
             _ => LineSpecial.SummaryOf(_s, d),
         };
-
-        private int SumDebris() { int n = 0; foreach (var kv in _s.Debris) n += kv.Value; return n; }
 
         // ================= クジラの泡 =================
 
@@ -596,14 +601,24 @@ namespace WakuseiKojocho.UnitySide
             var d = LineSpecial.Current(_s);
             if (d == null) return;
             Sound(Sfx.Click);
-            LineSpecial.Dismiss(_s); // 海賊団は通行料を払う
-            if (d.Id != "raid") _s.LastResult = null;
+            LineSpecial.Dismiss(_s);
+            _s.LastResult = null;
             Save();
             Refresh();
         }
 
         private void OnSpecialBandButton()
         {
+            if (LineSpecial.IsActive(_s, "debris"))
+            {
+                double cr = LineSpecial.DebrisClear(_s); // 片付けたら Cr (Issue #114 の答え)
+                if (cr <= 0) return;
+                Sound(Sfx.Collect);
+                Say($"ゴミを片付けた　+{Num(cr)} Cr");
+                Save();
+                Refresh();
+                return;
+            }
             if (!LineSpecial.IsActive(_s, "blackout")) return;
             Sound(Sfx.Tap);
             if (LineSpecial.BlackoutCharge(_s, LineSpecial.BlackoutTapOf(_s))) Sound(Sfx.Boost);

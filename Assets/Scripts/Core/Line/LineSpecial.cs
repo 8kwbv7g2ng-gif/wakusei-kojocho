@@ -103,6 +103,7 @@ namespace WakuseiKojocho.Core.Line
         public const double CrystalRate = 0.0012; // 小 1 つ = 船の目標 × この割合 (中 ×3・大 ×10)
         public const double TowerGoalFactor = 1.2;
         public const double RaidTollShare = 0.25, RaidDropRate = 0.03;
+        public const double DebrisRate = 0.003; // ゴミ 1 つを片付けた Cr = 船の目標 × この割合 (Issue #114 の答え)
         public const double QuakeFaultGap = 20, ChestSpeed = 1.3;
 
         public static readonly IReadOnlyList<LineSpecialDef> All = new[]
@@ -124,12 +125,12 @@ namespace WakuseiKojocho.Core.Line
             D("song", "惑星の歌", 107, true, LineSpecialKind.Instant, 0, 0, "次のスキルショップの設備カードが全部レアになる (入れ替えると通常)", 0.7),
             // ---- マイナス系 (#108〜#117) ----
             D("gravity", "重力異常", 108, false, LineSpecialKind.Timed, 5, 30, "まもなく 30 秒のあいだ、全工程の速さ −30%"),
-            D("raid", "宇宙海賊団襲来", 109, false, LineSpecialKind.Game, 8, 0, "迎え撃つか、通行料 (持っている Cr の 25%) を払う"),
+            D("raid", "宇宙海賊団襲来", 109, false, LineSpecialKind.Game, 8, 0, "ミニゲームで迎え撃つ。破られると持っている Cr の 25% を持っていかれる"),
             D("blackout", "停電", 110, false, LineSpecialKind.Tap, 0, 20, "全工程が止まった。予備電源をつなげば早く復旧できる"),
             D("quake", "地震", 111, false, LineSpecialKind.Timed, 0, 60, "揺れのあと 60 秒、設備が故障しやすい"),
             D("blackhole", "ブラックホール", 112, false, LineSpecialKind.Game, 5, 0, "設備が引き寄せられている。踏ん張れなかったら吸い込まれる"),
             D("freeze", "凍結", 113, false, LineSpecialKind.Timed, 0, 30, "設備が凍った。30 秒のあいだマージできない (生産はそのまま)"),
-            D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "空き枠がゴミで埋まる。30 秒で流れていく"),
+            D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "空き枠がゴミで埋まる。片付けると Cr になる (残りは 30 秒で流れていく)"),
             D("shady", "怪しい宇宙人", 115, false, LineSpecialKind.Shop, 25, 0, "強いけど副作用のある消費アイテムを売っている"),
             D("shadyfleet", "怪しい商船団", 116, false, LineSpecialKind.Shop, 30, 0, "よく効く効果アイテム。ただし副作用つき"),
             D("blackmarket", "闇市", 117, false, LineSpecialKind.Shop, 24, 0, "困りもの (デメリット付き) の設備。そろえると逆手でプラスに"),
@@ -353,9 +354,9 @@ namespace WakuseiKojocho.Core.Line
                     case LineSpecialKind.Instant: ApplyInstant(s, def); End(s); return true;
                     case LineSpecialKind.Tap when def.Active > 0: Activate(s, def); return true;
                     default:
-                        // 選ばずに窓が閉じた: 海賊団はシールドが破られたのと同じ (Cr を持っていかれる)。ブラックホールは踏ん張れなかったのと同じ
-                        if (def.Id == "raid") RaidLose(s);
-                        else if (def.Id == "blackhole") { BlackholeResult(s, false); return true; }
+                        // 選ばずに窓が閉じた: 海賊団はそのまま迎え撃つ (いつもミニゲームで戦う。Issue #109 の答え)。ブラックホールは踏ん張れなかったのと同じ
+                        if (def.Id == "raid") { Accept(s); return true; }
+                        if (def.Id == "blackhole") { BlackholeResult(s, false); return true; }
                         End(s);
                         return true;
                 }
@@ -391,6 +392,7 @@ namespace WakuseiKojocho.Core.Line
                     break;
                 case "debris":
                     s.Debris.Clear();
+                    s.SpecialTotal = 0;
                     int left = 5;
                     foreach (var st in s.Layout.Stages)
                     {
@@ -434,7 +436,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var d = Current(s);
             if (d == null) return;
-            if (d.Id == "raid" && s.SpecialPhase != LineSpecialPhase.Open) { RaidPay(s); return; }
+            if (d.Id == "raid" && s.SpecialPhase == LineSpecialPhase.Notice) { Accept(s); return; } // 海賊団は通行料で逃げられない (いつも迎え撃つ)
             End(s);
         }
 
@@ -522,6 +524,49 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>宇宙ゴミで埋まっている枠の数。</summary>
         public static int DebrisIn(LineState s, string stage) => s != null && stage != null && IsActive(s, "debris") && s.Debris.TryGetValue(stage, out var n) ? n : 0;
+
+        /// <summary>残っている宇宙ゴミの数 (全工程)。</summary>
+        public static int DebrisLeft(LineState s)
+        {
+            if (!IsActive(s, "debris")) return 0;
+            int n = 0;
+            foreach (var kv in s.Debris) n += Math.Max(0, kv.Value);
+            return n;
+        }
+
+        /// <summary>宇宙ゴミ 1 つを片付けた Cr (船の目標の 0.3%。10 Cr 単位)。</summary>
+        public static double DebrisCredits(LineState s) => s == null ? 0 : Math.Max(10, Math.Round(s.ShipNeed * DebrisRate / 10) * 10);
+
+        /// <summary>
+        /// 宇宙ゴミを 1 つ片付ける (Issue #114 の答え: 片付けたら Cr)。stage を省くと、律速の工程から (無ければ前から) 片付ける。
+        /// 枠が 1 つ空き、Cr がもらえる。もらった Cr (片付けられなければ 0)。全部片付けたらイベントは終わる。
+        /// </summary>
+        public static double DebrisClear(LineState s, string stage = null)
+        {
+            if (!IsActive(s, "debris")) return 0;
+            if (stage == null || DebrisIn(s, stage) <= 0)
+            {
+                stage = null;
+                string b = LineAnalysis.Bottleneck(s);
+                if (DebrisIn(s, b) > 0) stage = b;
+                else foreach (var st in s.Layout.Stages) if (DebrisIn(s, st.Id) > 0) { stage = st.Id; break; }
+            }
+            if (stage == null) return 0;
+            int left = s.Debris[stage] - 1;
+            if (left > 0) s.Debris[stage] = left; else s.Debris.Remove(stage);
+            double cr = DebrisCredits(s);
+            s.Credits += cr;
+            s.SpecialTotal += cr;
+            if (DebrisLeft(s) <= 0)
+            {
+                s.LastResult = $"ゴミを全部片付けた　+{s.SpecialTotal:0} Cr";
+                End(s);
+            }
+            return cr;
+        }
+
+        /// <summary>このミニゲームのあいだも工場を動かすか (信号の解読。Issue #96 の答え: 生産は止めない。酸素は止まる)。</summary>
+        public static bool FactoryRunsDuringGame(string id) => id == "signal";
 
         /// <summary>レア設備の出やすさに掛ける倍率 (オーロラ。重なる)。</summary>
         public static double RareMultiplier(LineState s) => s == null ? 1.0 : 1.0 + AuroraPer(s) * Math.Max(0, s.Aurora);
@@ -611,7 +656,10 @@ namespace WakuseiKojocho.Core.Line
             return cr;
         }
 
-        /// <summary>海賊の宝箱を開ける: 60% で効果アイテム (全工程 +30% 60 秒)、40% で入手アイテム (アイテム枠へ)。</summary>
+        /// <summary>
+        /// 海賊の宝箱を開ける: 効果アイテム (全工程 +30% 60 秒) と入手アイテム (消費アイテム。アイテム枠へ) を両方もらえる (Issue #101 の答え)。
+        /// 宝箱の鍵があれば、さらにレア設備が入っていることがある。
+        /// </summary>
         public static string PirateOpen(LineState s)
         {
             if (s == null || s.SpecialId != "pirate" || s.SpecialPhase != LineSpecialPhase.Notice) return null;
@@ -625,7 +673,8 @@ namespace WakuseiKojocho.Core.Line
 
         private static string OpenChest(LineState s, Random rng)
         {
-            // 宝箱の鍵: レア設備 (律速の工程の空き枠へ。空きが無ければふつうの中身)
+            var got = new List<string>();
+            // 宝箱の鍵: レア設備 (律速の工程の空き枠へ。空きが無ければ入っていない)
             if (rng.NextDouble() < ChestRareChance(s))
             {
                 string stage = ChestStage(s);
@@ -635,17 +684,15 @@ namespace WakuseiKojocho.Core.Line
                     s.Units[stage].Add(LineUnit.Make(1, rar));
                     LineUnit.SortDesc(s.Units[stage]);
                     LineCodex.Register(s, stage, rar);
-                    return $"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")})";
+                    got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")})");
                 }
             }
-            if (rng.NextDouble() < 0.6)
-            {
-                s.Boosts["chest"] = Left(s, "chest") + 60;
-                return "効果アイテム: 全工程の速さ +30% (60 秒)";
-            }
+            s.Boosts["chest"] = Left(s, "chest") + 60;
+            got.Add("効果アイテム: 全工程の速さ +30% (60 秒)");
             var item = LineItems.All[rng.Next(LineItems.All.Count)];
             LineItems.Add(s, item.Id);
-            return $"入手アイテム: {item.Name} (アイテム枠へ)";
+            got.Add($"入手アイテム: {item.Name} (アイテム枠へ)");
+            return string.Join("　", got);
         }
 
         /// <summary>宝箱のレア設備を置く工程 (律速に空きがあればそこ、無ければ空きのある最初の工程)。</summary>
@@ -701,8 +748,8 @@ namespace WakuseiKojocho.Core.Line
             return win;
         }
 
-        /// <summary>海賊団の通行料・取られる Cr (持っている Cr の 25%)。</summary>
-        public static double RaidToll(LineState s) => s == null ? 0 : Math.Floor(s.Credits * RaidTollShare * (LineFrontier.Level(s, "gd_toll") > 0 ? 1 - TollCut : 1)); // 通行料の値切り
+        /// <summary>海賊団にシールドを破られたときに取られる Cr (持っている Cr の 25%。通行料と呼んでいた額)。</summary>
+        public static double RaidToll(LineState s) => s == null ? 0 : Math.Floor(s.Credits * RaidTollShare * (LineFrontier.Level(s, "gd_toll") > 0 ? 1 - TollCut : 1)); // 略奪の値切り
 
         /// <summary>迎え撃った結果 (撃墜した数 / 12)。追い払えば落とし物 +Cr。</summary>
         public static void RaidResult(LineState s, bool win, int downed = 0)
@@ -716,14 +763,6 @@ namespace WakuseiKojocho.Core.Line
                 End(s);
             }
             else RaidLose(s);
-        }
-
-        private static void RaidPay(LineState s)
-        {
-            double toll = RaidToll(s);
-            s.Credits -= toll;
-            s.LastResult = $"通行料を払った −{toll:0} Cr";
-            End(s);
         }
 
         private static void RaidLose(LineState s)
