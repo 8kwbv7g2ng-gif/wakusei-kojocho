@@ -45,7 +45,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool Tick(LineState s, double dt, bool paused)
         {
             if (s == null || paused || dt <= 0 || s.ShipComplete || s.OxygenLeft <= 0) return false;
-            s.OxygenLeft = Math.Max(0, s.OxygenLeft - dt * LineProtocols.OxygenDrain(s)); // 節約呼吸・背水の陣 (Issue #132)
+            s.OxygenLeft = Math.Max(0, s.OxygenLeft - dt * LineProtocols.OxygenDrain(s) * LineSpecial.OxygenDrain(s)); // 裏取引・盗品の燃料 (特殊イベント) // 節約呼吸・背水の陣 (Issue #132)
             return s.OxygenLeft <= 0;
         }
 
@@ -114,6 +114,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in s.Protocols) n.Protocols[kv.Key] = kv.Value;
             n.ProtocolOrder.AddRange(s.ProtocolOrder);
             n.RunSeed = s.RunSeed;
+            LineSpecial.Carry(s, n, true); // 酸素切れはゲームオーバー: オーロラは消える
             LineProtocols.Land(n);
             LineFrontier.Arrive(n); // 船の下準備・出だしの勢い (開拓ツリー)
             return n;

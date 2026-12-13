@@ -12,7 +12,8 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static int SlotCap(LineState s, string stage = null)
             => Math.Max(1, LineDefs.BaseSlotCap + Math.Max(0, s.Planet) + LineTree.SlotBonus(s) + LineProtocols.SlotBonus(s, stage)
-                           + (stage == null ? 0 : LineFrontier.StageSlotBonus(s, stage))); // 開拓ツリー「採掘の増設」など
+                           + (stage == null ? 0 : LineFrontier.StageSlotBonus(s, stage)) // 開拓ツリー「採掘の増設」など
+                           - LineSpecial.DebrisIn(s, stage)); // 宇宙ゴミ (特殊イベント #114)
 
         public static int Count(LineState s, string stage) => s.Units.TryGetValue(stage ?? "", out var u) ? u.Count : 0;
 
@@ -56,6 +57,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanMerge(LineState s, string stage, int tier = 0)
         {
             if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
+            if (LineSpecial.MergeBlocked(s)) return false; // 凍結 (特殊イベント #113)
             if (tier <= 0) return LowestMergeableTier(s, stage) > 0;
             int n = 0;
             foreach (int u in units) if (LineUnit.Tier(u) == tier) n++;
@@ -87,6 +89,7 @@ namespace WakuseiKojocho.Core.Line
             int up = tier + 1;
             // 大当たりマージ (着陸プロトコル)・段飛ばしの勘と合成の極意 (開拓ツリー): 決まった確率で2段上がる
             double lucky = LineProtocols.LuckyMergeChance(s) + LineFrontier.SkipChance(s);
+            lucky += LineSpecial.LuckyBonus(s, lucky); // 闇市: くじ引き炉・勝負師の血
             if (lucky > 0 && new Random(LuckySeed(s)).NextDouble() < lucky) up = tier + 2;
             units.Add(LineUnit.Make(up, LineUnit.Rarity(hi)));
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)

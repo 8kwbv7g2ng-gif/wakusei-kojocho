@@ -74,6 +74,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in s.Protocols) n.Protocols[kv.Key] = kv.Value;
             n.ProtocolOrder.AddRange(s.ProtocolOrder);
             n.RunSeed = s.RunSeed;
+            LineSpecial.Carry(s, n, false); // オーロラ・次のショップの増減・惑星の歌 (特殊イベント)
             LineProtocols.Deal(n);
             LineFrontier.Arrive(n); // 船の下準備・出だしの勢い (開拓ツリー)
             foreach (var a in LineAchievements.EscapeUnlocks(s)) LineAchievements.Grant(n, a);

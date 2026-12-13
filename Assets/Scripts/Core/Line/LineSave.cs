@@ -119,6 +119,27 @@ namespace WakuseiKojocho.Core.Line
         public List<string> achievements = new List<string>();
         public int pastMerges;
         public int planetRetries;
+        // 特殊イベント (Issue #94〜#117): いま起きているもの・次の時刻・持ち越し・信号塔・宇宙ゴミ・闇市
+        public string specialId;
+        public int specialPhase;
+        public double specialLeft;
+        public double specialNextAt = -1;
+        public int specialCount;
+        public double specialScore;
+        public double specialTotal;
+        public int aurora;
+        public int shopCardBonus;
+        public int shopCardsNow;
+        public bool songNext;
+        public bool songNow;
+        public bool towerDone;
+        public double towerStart;
+        public double towerGoal;
+        public int towerTier;
+        public List<LineTreeEntry> debris = new List<LineTreeEntry>();
+        public List<string> black = new List<string>();
+        public string blackStage;
+        public double blackPaid;
     }
 
     public static class LineSave
@@ -186,6 +207,26 @@ namespace WakuseiKojocho.Core.Line
             foreach (var a in LineAchievements.All) if (s.Achievements.Contains(a.Id)) d.achievements.Add(a.Id);
             d.pastMerges = s.PastMerges;
             d.planetRetries = s.PlanetRetries;
+            d.specialId = s.SpecialId ?? "";
+            d.specialPhase = (int)s.SpecialPhase;
+            d.specialLeft = s.SpecialLeft;
+            d.specialNextAt = s.SpecialNextAt;
+            d.specialCount = s.SpecialCount;
+            d.specialScore = s.SpecialScore;
+            d.specialTotal = s.SpecialTotal;
+            d.aurora = s.Aurora;
+            d.shopCardBonus = s.ShopCardBonus;
+            d.shopCardsNow = s.ShopCardsNow;
+            d.songNext = s.SongNext;
+            d.songNow = s.SongNow;
+            d.towerDone = s.TowerDone;
+            d.towerStart = s.TowerStart;
+            d.towerGoal = s.TowerGoal;
+            d.towerTier = s.TowerTier;
+            WriteItems(s.Debris, d.debris);
+            d.black.AddRange(s.Black);
+            d.blackStage = s.BlackStage ?? "";
+            d.blackPaid = s.BlackPaid;
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             if (s.Landing != null)
@@ -242,7 +283,7 @@ namespace WakuseiKojocho.Core.Line
                 ReadItems(d.items, s.Items);
                 if (d.boosts != null)
                     foreach (var e in d.boosts)
-                        if (e != null && LineItems.Find(e.id) != null && Finite(e.amount) > 0)
+                        if (e != null && (LineItems.Find(e.id) != null || LineSpecial.IsBoostKey(e.id)) && Finite(e.amount) > 0)
                             s.Boosts[e.id] = Math.Min(LineItems.BoostSeconds * 16, Finite(e.amount));
                 s.UfoAt = double.IsNaN(d.ufoAt) || double.IsInfinity(d.ufoAt) ? -1 : Math.Min(LineOxygen.Full, d.ufoAt);
                 s.UfoState = d.ufoState >= 0 && d.ufoState <= 2 ? (LineUfoState)d.ufoState : LineUfoState.Gone;
@@ -281,6 +322,7 @@ namespace WakuseiKojocho.Core.Line
                 if (d.achievements != null) foreach (var id in d.achievements) if (LineAchievements.Find(id) != null) s.Achievements.Add(id);
                 s.PastMerges = Math.Max(0, d.pastMerges);
                 s.PlanetRetries = Math.Max(0, d.planetRetries);
+                ReadSpecial(d, s);
             }
             else
             {
@@ -391,7 +433,54 @@ namespace WakuseiKojocho.Core.Line
         {
             if (from == null) return;
             foreach (var e in from)
-                if (e != null && LineItems.Find(e.id) != null && e.level > 0) items[e.id] = Math.Min(99, e.level);
+                if (e != null && (LineItems.Find(e.id) != null || LineSpecial.IsShadyItem(e.id)) && e.level > 0) items[e.id] = Math.Min(99, e.level);
+        }
+
+        /// <summary>特殊イベントの状態を読む (版8 のまま足した項目。無ければ Plan のまま)。</summary>
+        private static void ReadSpecial(LineSaveData d, LineState s)
+        {
+            var def = LineSpecial.Find(d.specialId);
+            var phase = d.specialPhase >= 0 && d.specialPhase <= 3 ? (LineSpecialPhase)d.specialPhase : LineSpecialPhase.None;
+            if (def != null && phase != LineSpecialPhase.None)
+            {
+                s.SpecialId = def.Id;
+                // 開いていた画面 (ミニゲーム・店) は、読み直したら知らせの状態に戻す (途中から再開しない)
+                s.SpecialPhase = phase == LineSpecialPhase.Open ? LineSpecialPhase.Notice : phase;
+                s.SpecialLeft = Math.Max(0, Math.Min(600, Finite(d.specialLeft)));
+                if (s.SpecialPhase == LineSpecialPhase.Notice && s.SpecialLeft <= 0) s.SpecialLeft = Math.Max(5, def.Notice);
+            }
+            else { s.SpecialId = null; s.SpecialPhase = LineSpecialPhase.None; s.SpecialLeft = 0; }
+            if (d.specialCount > 0 || def != null || d.specialNextAt > 0)
+                s.SpecialNextAt = double.IsNaN(d.specialNextAt) || double.IsInfinity(d.specialNextAt) ? -1 : Math.Min(LineOxygen.Full, d.specialNextAt);
+            else
+            {
+                LineSpecial.Plan(s); // 特殊イベントより前のセーブ: 今の酸素から予定を立て直す
+                if (s.SpecialNextAt > s.OxygenLeft) s.SpecialNextAt = Math.Round(s.OxygenLeft - LineSpecial.Cooldown);
+            }
+            s.SpecialCount = Math.Max(0, d.specialCount);
+            s.SpecialScore = Math.Max(0, Finite(d.specialScore));
+            s.SpecialTotal = Math.Max(0, Finite(d.specialTotal));
+            s.Aurora = Math.Max(0, Math.Min(10, d.aurora));
+            s.ShopCardBonus = Math.Max(-3, Math.Min(4, d.shopCardBonus));
+            s.ShopCardsNow = Math.Max(-3, Math.Min(4, d.shopCardsNow));
+            s.SongNext = d.songNext;
+            s.SongNow = d.songNow;
+            s.TowerDone = d.towerDone;
+            s.TowerStart = Math.Max(0, Finite(d.towerStart));
+            s.TowerGoal = Math.Max(0, Finite(d.towerGoal));
+            s.TowerTier = Math.Max(0, Math.Min(3, d.towerTier));
+            s.Debris.Clear();
+            if (d.debris != null) foreach (var e in d.debris) if (e != null && s.Layout?.Get(e.id) != null && e.level > 0) s.Debris[e.id] = Math.Min(5, e.level);
+            s.Black.Clear();
+            if (d.black != null) foreach (var id in d.black) if (IsBlackGood(id)) s.Black.Add(id);
+            s.BlackStage = string.IsNullOrEmpty(d.blackStage) || s.Layout?.Get(d.blackStage) == null ? null : d.blackStage;
+            s.BlackPaid = Math.Max(0, Finite(d.blackPaid));
+        }
+
+        private static bool IsBlackGood(string id)
+        {
+            foreach (var g in LineSpecial.BlackGoods) if (g.Id == id) return true;
+            return false;
         }
 
         private static bool KnownStage(string id)

@@ -221,7 +221,7 @@ namespace WakuseiKojocho.UnitySide
             // 開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen)
+            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen) // 特殊イベントの店・ミニゲームも止める
             {
                 LineSim.Tick(_s, dt);
                 playing = true;
@@ -230,6 +230,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
             UpdateUfo(playing); // 交易UFO が来る・去る (LineGame.Ufo.cs)
             UpdateEvents(dt, playing); // 天気・障害・ミニゲーム (LineGame.Events.cs)
+            UpdateSpecial(dt, playing); // 特殊イベント (Issue #94〜#117。LineGame.Special.cs)
             UpdateShop(dt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
 
             _saveTimer -= Time.unscaledDeltaTime;
@@ -307,6 +308,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshItems(); // アイテムの欄 (LineGame.Ufo.cs)
             RefreshCodexButton(); // 図鑑 n/15 (LineGame.Codex.cs)
             if (UfoTradeOpen) RefreshUfo();
+            if (_spShopPanel != null && _spShopPanel.activeSelf) RefreshSpecialShop(); // 特殊イベントの店 (LineGame.Special.cs)
             if (CodexOpen) RefreshCodex();
             RefreshRank(); // 速さの段位・フルライン (LineGame.Rank.cs)
             RefreshProtocolPick(); // 着陸プロトコルを選ぶ (LineGame.Protocol.cs)
@@ -477,6 +479,7 @@ namespace WakuseiKojocho.UnitySide
                 case "item": ProbeItem(p); break; // item:use:id / item:add:id:n
                 case "weather": ProbeWeather(p); break; // weather:bad (LineGame.Events.cs)
                 case "fault": ProbeFault(p); break; // fault:start:工程:種類 / left:秒 / end
+                case "sp": ProbeSpecial(p); break; // 特殊イベント sp:start:id / accept / later / game:ok|ng / buy:id / held / use:id / close (LineGame.Special.cs)
                 case "codex": ProbeCodex(p); break; // codex:open / close / add:種類:レア度 (LineGame.Codex.cs)
                 case "buy": if (p.Length > 1) LineShop.TryBuy(_s, p[1]); break;
                 case "merge": if (p.Length > 1) LineShop.TryMerge(_s, p[1]); break;
@@ -566,7 +569,7 @@ namespace WakuseiKojocho.UnitySide
             AppendShopJson(sb); // LineGame.Shop.cs
             AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
             AppendEventsJson(sb); // 天気・障害・ミニゲーム (LineGame.Events.cs)
-            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); AppendAchievementsProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
+            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); AppendAchievementsProbe(sb); AppendSpecialProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");

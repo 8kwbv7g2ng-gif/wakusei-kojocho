@@ -44,7 +44,7 @@ namespace WakuseiKojocho.Core.Tests
                 if (n.Id != LineFrontier.Hull) Assert.Equal(LineFrontier.CostsFor(n.Big ? 7 : n.Distance, n.MaxLevel), n.Costs);
             }
             Assert.Equal(new double[] { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, LineFrontier.Find(LineFrontier.Hull).Costs); // 船体設計はゆっくり上がる
-            Assert.All(LineFrontier.Nodes.Where(n => n.Group == LineFrontierGroup.Event), n => Assert.True(n.Planned)); // 特殊イベントはまだ無い
+            Assert.All(LineFrontier.Nodes.Where(n => n.Group == LineFrontierGroup.Event), n => Assert.False(n.Planned, n.Id)); // 特殊イベント方向は全部効く
         }
 
         [Fact]
@@ -128,7 +128,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.False(LineFrontier.TryBuy(s, n.Id));
                 Assert.NotEqual(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, n));
             }
-            Assert.Equal(73, LineFrontier.Nodes.Count(n => !n.Planned));
+            Assert.Equal(101, LineFrontier.Nodes.Count(n => !n.Planned));
         }
 
         [Fact]

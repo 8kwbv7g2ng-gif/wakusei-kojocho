@@ -119,7 +119,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.Equal(s.ProtocolOffer, again.ProtocolOffer);
             }
             Assert.Equal(30, LineProtocols.All.Count);
-            Assert.Equal(3, LineProtocols.All.Count(d => !d.Ready));
+            Assert.Equal(2, LineProtocols.All.Count(d => !d.Ready));
         }
 
         [Fact]

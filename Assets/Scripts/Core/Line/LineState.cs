@@ -131,6 +131,45 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>この惑星で酸素切れでやり直した回数 (脱出で 0 に戻る)。</summary>
         public int PlanetRetries;
 
+        // ---- 特殊イベント (LineSpecial。Issue #94〜#117) ----
+        /// <summary>いま来ている特殊イベントの Id (段階が None なら終わったもの)。</summary>
+        public string SpecialId;
+        public LineSpecialPhase SpecialPhase;
+        /// <summary>いまの段階の残り秒 (遊んでいる間だけ減る)。</summary>
+        public double SpecialLeft;
+        /// <summary>次の特殊イベントが来る酸素の残り (-1 なら来ない)。</summary>
+        public double SpecialNextAt = -1;
+        /// <summary>この惑星で来た回数。</summary>
+        public int SpecialCount;
+        /// <summary>イベントごとの数 (クジラの泡の数・停電の予備電源 0..1・賭けの当たりなど)。</summary>
+        public double SpecialScore;
+        /// <summary>イベントでもらった Cr の合計 (クジラ)。</summary>
+        public double SpecialTotal;
+        /// <summary>終わったイベントの結果の文 (画面のお知らせ用。セーブしない)。</summary>
+        [NonSerialized] public string LastResult;
+        /// <summary>この店で買った品 (セーブしない)。</summary>
+        [NonSerialized] public HashSet<string> SpecialSold = new HashSet<string>();
+        /// <summary>レア設備ショップの品 (開いたときに並べる。セーブしない)。</summary>
+        [NonSerialized] public List<LineSpecialGood> RareGoods = new List<LineSpecialGood>();
+        /// <summary>オーロラの重なり (このランが終わるまで。脱出で持っていき、酸素切れで消える)。</summary>
+        public int Aurora;
+        /// <summary>次のスキルショップのカードの増減 (信号の解読 +2・借りた酸素 −2)。開いたら ShopCardsNow へ移す。</summary>
+        public int ShopCardBonus;
+        /// <summary>開いているショップのカードの増減。</summary>
+        public int ShopCardsNow;
+        /// <summary>惑星の歌: 次のショップの設備カードが全部レア / 開いているショップがそう。</summary>
+        public bool SongNext, SongNow;
+        /// <summary>古代の信号塔 (1 惑星 1 回)。</summary>
+        public bool TowerDone;
+        public double TowerStart, TowerGoal;
+        public int TowerTier;
+        /// <summary>宇宙ゴミで埋まっている枠 (工程ごと)。</summary>
+        public Dictionary<string, int> Debris = new Dictionary<string, int>();
+        /// <summary>闇市で買った品 (この惑星だけ)。置いた工程と、払った Cr の合計。</summary>
+        public List<string> Black = new List<string>();
+        public string BlackStage;
+        public double BlackPaid;
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -146,6 +185,7 @@ namespace WakuseiKojocho.Core.Line
             s.Credits = LineDefs.StartCredits; // 最初の案内で待たずに2台買える (Issue #72)
             LineUfo.Plan(s);
             LineEvents.Plan(s);
+            LineSpecial.Plan(s);
             return s;
         }
 
@@ -196,6 +236,13 @@ namespace WakuseiKojocho.Core.Line
             c.RunSeed = RunSeed; c.TailwindLeft = TailwindLeft;
             c.Achievements.UnionWith(Achievements);
             c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries;
+            c.SpecialId = SpecialId; c.SpecialPhase = SpecialPhase; c.SpecialLeft = SpecialLeft; c.SpecialNextAt = SpecialNextAt;
+            c.SpecialCount = SpecialCount; c.SpecialScore = SpecialScore; c.SpecialTotal = SpecialTotal; c.LastResult = LastResult;
+            c.Aurora = Aurora; c.ShopCardBonus = ShopCardBonus; c.ShopCardsNow = ShopCardsNow; c.SongNext = SongNext; c.SongNow = SongNow;
+            c.TowerDone = TowerDone; c.TowerStart = TowerStart; c.TowerGoal = TowerGoal; c.TowerTier = TowerTier;
+            foreach (var kv in Debris) c.Debris[kv.Key] = kv.Value;
+            c.Black.AddRange(Black); c.BlackStage = BlackStage; c.BlackPaid = BlackPaid;
+            c.SpecialSold.UnionWith(SpecialSold); c.RareGoods.AddRange(RareGoods);
             foreach (var kv in Protocols) c.Protocols[kv.Key] = kv.Value;
             c.ProtocolOrder.AddRange(ProtocolOrder);
             c.ProtocolOffer.AddRange(ProtocolOffer);

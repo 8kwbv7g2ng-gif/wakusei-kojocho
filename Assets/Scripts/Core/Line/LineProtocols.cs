@@ -39,7 +39,7 @@ namespace WakuseiKojocho.Core.Line
     /// - 選んだものはラン (はじめからの1回の遊び) が終わるまで効き、惑星ごとにたまる。同じものを選ぶと II・III と強くなる
     /// - 引きは レア 60% / エピック 32% / 伝説 8% (<see cref="RarityWeights"/>)。上げきったもの・重ねられないもので持っているものは出ない
     /// - 酸素切れのやり直しでは選び直さない (着いたときに選んだものはそのまま)
-    /// 30種のうち、仕組みがまだ無い3種 (Lv6 からの素材・Lv6 からの倍率・よい特殊イベント) は引きに出さない (<see cref="LineProtocolDef.NotReady"/>)。
+    /// 30種のうち、仕組みがまだ無い2種 (Lv6 からの素材・Lv6 からの倍率) は引きに出さない (<see cref="LineProtocolDef.NotReady"/>)。
     /// 数はモックの仮の値。モックに重ねたときの値が無いものは、ここで決めた仮の値。
     /// </summary>
     public static class LineProtocols
@@ -85,7 +85,7 @@ namespace WakuseiKojocho.Core.Line
             D(SaveAir, "節約呼吸", 2, LineProtocolGroup.OxygenShip, "−20", E("酸素の減り −20%", "酸素の減り −30%", "酸素の減り −40%"), E("−20%", "−30%", "−40%")),
             D(LightHull, "軽量船体", 3, LineProtocolGroup.OxygenShip, "−20", E("船の目標の Cr −20%", "船の目標の Cr −30%", "船の目標の Cr −40%"), E("−20%", "−30%", "−40%")),
             D(LuckyStars, "幸運の星図", 3, LineProtocolGroup.Event, "◎", E("悪い天気と設備の障害が来なくなり、交易UFOが必ず来る")),
-            D(EventAmp, "イベント増幅", 2, LineProtocolGroup.Event, "×2", E("よい特殊イベントの効き目 ×2"), notReady: "よい特殊イベントがまだ無い"),
+            D(EventAmp, "イベント増幅", 2, LineProtocolGroup.Event, "×2", E("よい特殊イベントの効き目 ×2")),
             D(LastStand, "背水の陣", 2, LineProtocolGroup.Cost, "×2.5", E("全工程の速さ ×2.5", "全工程の速さ ×3", "全工程の速さ ×3.5"), E("×2.5", "×3", "×3.5"), "酸素の減り +30%"),
             D(FocusMine, "一点集中", 1, LineProtocolGroup.Cost, "×3", E("採掘の速さ ×3、出荷の売値 ×1.5", "採掘の速さ ×4、出荷の売値 ×1.5", "採掘の速さ ×5、出荷の売値 ×1.5"), E("×3", "×4", "×5"), "ほかの工程に置ける台数 −1"),
             D(Loan, "高利貸し", 1, LineProtocolGroup.Cost, "Cr", E("各惑星に着いたとき、5 分ぶんの売上の Cr をもらう", "各惑星に着いたとき、7 分ぶんの売上の Cr をもらう", "各惑星に着いたとき、9 分ぶんの売上の Cr をもらう"), E("5分", "7分", "9分"), "出荷の売値 −20%"),
@@ -202,6 +202,7 @@ namespace WakuseiKojocho.Core.Line
             if (loan > 0) s.Credits += LoanCredits(s, loan);
             LineUfo.Plan(s);
             LineEvents.Plan(s);
+            LineSpecial.Plan(s); // 特殊イベント (Issue #94〜#117)
         }
 
         /// <summary>高利貸しでもらう Cr (今の工場の速さで、その分数ぶん出荷した売上。代償の −20% も入った売値)。</summary>
