@@ -168,6 +168,27 @@ namespace WakuseiKojocho.UnitySide
             return s;
         }
 
+        /// <summary>右向きの三角 (ベルトの流れの「▶▶」。フォントに ▶ が無いので絵で出す)。</summary>
+        public static Sprite RightTriangle()
+        {
+            const string key = "tri-right";
+            if (Cache.TryGetValue(key, out var s)) return s;
+            const int size = 32;
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                // 左辺 (x=2) から右の頂点 (x=size-2, まん中) へ細くなる。縁は 1px ぼかす
+                float fx = x + 0.5f, fy = Mathf.Abs(y + 0.5f - size / 2f);
+                float half = (size - 2 - fx) / (size - 4) * (size / 2f - 1);
+                float a = fx < 2 ? 0 : Mathf.Clamp01(half - fy + 0.5f);
+                px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+            }
+            s = Make(px, size, size, Vector4.zero, FilterMode.Bilinear);
+            Cache[key] = s;
+            return s;
+        }
+
         /// <summary>上から下への2色の塗り (設備タイルの中)。</summary>
         public static Sprite VerticalGradient(Color top, Color bottom)
         {
