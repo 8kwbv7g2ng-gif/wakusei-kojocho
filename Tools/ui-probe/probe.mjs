@@ -1199,13 +1199,17 @@ async function core2BoostCheck(browser, view, out) {
     await fb('fb:go:weld', 3, 'core2-fb-ready');
     res.ready = await boost();
     await fb('fb:start;fb:at:1.3', 2, 'core2-fb-weld');
+    // 撮るのに時間がかかり、溶接の制限時間が切れていることがある。挑戦し直してすぐ測る・クリアする
+    await send('fb:lose;fb:reset;fb:pick;fb:go:weld;fb:start');
     // ミニゲームの間は止まっている (酸素が減らない)
     const ox0 = await page.evaluate(() => window.__wkProbe && window.__wkProbe.oxygen && window.__wkProbe.oxygen.left);
-    await frames(page, 30);
+    await frames(page, 10);
     const ox1 = await page.evaluate(() => window.__wkProbe && window.__wkProbe.oxygen && window.__wkProbe.oxygen.left);
     res.pausedOxygen = [ox0, ox1];
+    res.openWhileMeasured = (await boost() || {}).open;
     await fb('fb:win', 4, 'core2-fb-win');
     res.win = await boost();
+    if (!res.win || !(res.win.left > 0)) res.failure = 'クリアしてもブーストが効いていない';
     await fb('fb:tick:6', 3, 'core2-fb-active');
     for (const [g, at] of [['wire', 1.2], ['press', 1.5], ['seq', 0.9], ['catch', 2.6]]) {
       await fb('fb:reset;fb:pick;fb:go:' + g + ';fb:start;fb:at:' + at, 3, 'core2-fb-' + g);
