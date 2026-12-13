@@ -385,7 +385,7 @@ namespace WakuseiKojocho.UnitySide
             }
 
             // ほかの画面が上に開いている間は隠す (手順1のプロトコル・手順2のショップは除く)
-            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen
+            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen || BoostOpen
                            || EscapeOpen || (_completePanel != null && _completePanel.activeSelf) || (_treePanel != null && _treePanel.activeSelf)
                            || (ShopOpen && _tutStep != LineTutorial.Shop) || (ProtocolOpen && _tutStep != LineTutorial.Protocol);
             bool show = active && !overlay;

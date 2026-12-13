@@ -125,6 +125,19 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>段位の追い風の残り秒数 (惑星ごと)。</summary>
         public double TailwindLeft;
 
+        // ---- 施設ブースト (LineFacilityBoost) ----
+        /// <summary>挑戦したラウンドの印 (ショップを開いた回数 + 1。0 ならまだ)。</summary>
+        public int BoostRoundUsed;
+        /// <summary>前に出たミニゲーム (同じものを続けて出さない)。</summary>
+        public string BoostLastGame;
+        /// <summary>挑戦中の設備 (ミニゲームの結果を待っている)。</summary>
+        public string BoostPickStage;
+        public int BoostPickUnit;
+        /// <summary>ブーストしている設備 (工程と設備の値) と残り秒数。</summary>
+        public string BoostStage;
+        public int BoostUnit;
+        public double BoostLeft;
+
         // ---- 実績 (LineAchievements) ----
         /// <summary>達成した実績の Id。</summary>
         public HashSet<string> Achievements = new HashSet<string>();
@@ -236,6 +249,8 @@ namespace WakuseiKojocho.Core.Line
             c.FaultNextAt = FaultNextAt; c.FaultCount = FaultCount;
             c.RankBase = RankBase; c.RankBest = RankBest; c.FullCalm = FullCalm; c.FullLeft = FullLeft; c.FullCount = FullCount;
             c.RunSeed = RunSeed; c.TailwindLeft = TailwindLeft;
+            c.BoostRoundUsed = BoostRoundUsed; c.BoostLastGame = BoostLastGame; c.BoostPickStage = BoostPickStage; c.BoostPickUnit = BoostPickUnit;
+            c.BoostStage = BoostStage; c.BoostUnit = BoostUnit; c.BoostLeft = BoostLeft;
             c.Achievements.UnionWith(Achievements);
             c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries;
             c.SpecialId = SpecialId; c.SpecialPhase = SpecialPhase; c.SpecialLeft = SpecialLeft; c.SpecialNextAt = SpecialNextAt;
