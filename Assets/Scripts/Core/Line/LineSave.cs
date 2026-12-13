@@ -115,6 +115,12 @@ namespace WakuseiKojocho.Core.Line
         public List<string> protocolOffer = new List<string>();
         public int runSeed;
         public double tailwindLeft;
+        // 施設ブースト: 挑戦したラウンド・前のミニゲーム・ブーストしている設備と残り (挑戦中のミニゲームは保存しない)
+        public int boostRoundUsed;
+        public string boostLastGame;
+        public string boostStage;
+        public int boostUnit;
+        public double boostLeft;
         // 実績 (新核): 達成した Id・通算のマージ回数 (前の惑星まで)・この惑星でやり直した回数
         public List<string> achievements = new List<string>();
         public int pastMerges;
@@ -208,6 +214,11 @@ namespace WakuseiKojocho.Core.Line
             d.protocolOffer.AddRange(s.ProtocolOffer);
             d.runSeed = s.RunSeed;
             d.tailwindLeft = s.TailwindLeft;
+            d.boostRoundUsed = s.BoostRoundUsed;
+            d.boostLastGame = s.BoostLastGame ?? "";
+            d.boostStage = LineFacilityBoost.Active(s) ? s.BoostStage : "";
+            d.boostUnit = LineFacilityBoost.Active(s) ? s.BoostUnit : 0;
+            d.boostLeft = LineFacilityBoost.Active(s) ? s.BoostLeft : 0;
             foreach (var a in LineAchievements.All) if (s.Achievements.Contains(a.Id)) d.achievements.Add(a.Id);
             d.pastMerges = s.PastMerges;
             d.planetRetries = s.PlanetRetries;
@@ -325,6 +336,14 @@ namespace WakuseiKojocho.Core.Line
                     }
                 s.RunSeed = d.runSeed;
                 s.TailwindLeft = Math.Min(60, Finite(d.tailwindLeft));
+                s.BoostRoundUsed = Math.Max(0, Math.Min(10000, d.boostRoundUsed));
+                s.BoostLastGame = LineFacilityBoost.IsGame(d.boostLastGame) ? d.boostLastGame : null;
+                if (!string.IsNullOrEmpty(d.boostStage) && s.Units.TryGetValue(d.boostStage, out var bu) && bu.Contains(d.boostUnit) && Finite(d.boostLeft) > 0)
+                {
+                    s.BoostStage = d.boostStage;
+                    s.BoostUnit = d.boostUnit;
+                    s.BoostLeft = Math.Min(LineFacilityBoost.Seconds, Finite(d.boostLeft));
+                }
                 if (d.achievements != null) foreach (var id in d.achievements) if (LineAchievements.Find(id) != null) s.Achievements.Add(id);
                 s.PastMerges = Math.Max(0, d.pastMerges);
                 s.PlanetRetries = Math.Max(0, d.planetRetries);

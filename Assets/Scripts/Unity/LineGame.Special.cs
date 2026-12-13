@@ -334,7 +334,7 @@ namespace WakuseiKojocho.UnitySide
             if (wantGame) UpdateSpecialGame(Mathf.Min(Time.unscaledDeltaTime, 0.1f)); // 止まったフレームでミニゲームの時間が飛ばないように
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
-            bool modal = wantGame || wantShop || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen;
+            bool modal = wantGame || wantShop || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
             bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice;
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
             if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))

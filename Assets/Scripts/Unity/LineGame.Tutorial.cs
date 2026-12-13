@@ -7,9 +7,9 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。8 つの手順:
-    /// 着陸プロトコル → ショップ → Cr → マージ → 酸素タイマー → 障害 → 災害 → 特殊イベント。初回だけ・スキップ可 (確認つき)。
-    /// まわりを暗くして説明する場所だけ明るく抜き、ティールの枠で囲む。横に案内の箱 (案内 n/8・見出し・説明・やってみること/次へ)。
+    /// 最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。9 つの手順:
+    /// 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素タイマー → 障害 → 災害 → 特殊イベント。初回だけ・スキップ可 (確認つき)。
+    /// まわりを暗くして説明する場所だけ明るく抜き、ティールの枠で囲む。横に案内の箱 (案内 n/9・見出し・説明・やってみること/次へ)。
     /// 暗い所も押せる (操作は止めない)。案内のあいだは酸素タイマーと工場を止め、終わったら 3 秒数えてから動き出す。
     /// 手順の決まりは Core の LineTutorial。設定の「案内をもう一度見る」で、いつでも全部「次へ」で見直せる。
     /// </summary>
@@ -19,10 +19,11 @@ namespace WakuseiKojocho.UnitySide
         /// 案内の手順を覚えておく鍵 (端末に。スロットごとに wk_core2_tutorial_s1〜3。新核のセーブの形は変えない)。
         /// スロットを分ける前 (Issue #72) の鍵 wk_core2_tutorial はスロット1のものとして読む。
         /// 作り直し (8 手順) の前の値 (1〜5 = 途中、6 = 終わった) は、終わった・スキップしたはそのまま、途中はまだ決めていない扱い。
+        /// 施設ブーストを足す前 (版 2・8 手順) の値は LineTutorial.FromEightSteps で読み替える (終えた人に新しい手順は出さない)。
         /// </summary>
         public const string TutorialKey = "wk_core2_tutorial";
         private const string TutorialVersionKey = "wk_core2_tutorial_v";
-        private const int TutorialVersion = 2;
+        private const int TutorialVersion = 3;
         private const int OldTutorialDone = 6;
 
         private static string TutorialSlotKey(int slot) => TutorialKey + "_s" + slot;
@@ -33,7 +34,9 @@ namespace WakuseiKojocho.UnitySide
             int v;
             if (PlayerPrefs.HasKey(key)) v = PlayerPrefs.GetInt(key);
             else v = slot == 1 ? PlayerPrefs.GetInt(TutorialKey, LineTutorial.Undecided) : LineTutorial.Undecided;
-            if (PlayerPrefs.GetInt(TutorialVersionKey + slot, 1) >= TutorialVersion) return v;
+            int ver = PlayerPrefs.GetInt(TutorialVersionKey + slot, 1);
+            if (ver >= TutorialVersion) return v;
+            if (ver == 2) return LineTutorial.FromEightSteps(v); // 施設ブーストを足す前 (8 手順)
             // 作り直しの前の値を読み替える
             if (v == LineTutorial.Skipped) return v;
             return v >= OldTutorialDone ? LineTutorial.Done : LineTutorial.Undecided;
@@ -85,7 +88,7 @@ namespace WakuseiKojocho.UnitySide
             else SetTutorialStep(LineTutorial.OnStart(false, saved, _s));
         }
 
-        /// <summary>設定の「案内をもう一度見る」: 全部「次へ」で 8 つの手順を見せる (ショップは開かない・覚えない)。</summary>
+        /// <summary>設定の「案内をもう一度見る」: 全部「次へ」で 9 つの手順を見せる (ショップは開かない・覚えない)。</summary>
         private void ReplayTutorial()
         {
             if (_demo || _s == null || LineTutorial.Active(_tutStep)) return;
@@ -393,7 +396,8 @@ namespace WakuseiKojocho.UnitySide
             }
 
             // ほかの画面が上に開いている間は隠す (手順1のプロトコル・手順2のショップは除く)
-            bool overlay = SettingsOpen || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen
+            bool overlay = SettingsOpen || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen || BoostOpen
+                           || (_fbPickPanel != null && _fbPickPanel.activeSelf)
                            || EscapeOpen || (_completePanel != null && _completePanel.activeSelf) || (_treePanel != null && _treePanel.activeSelf)
                            || (ShopOpen && _tutStep != LineTutorial.Shop) || (ProtocolOpen && _tutStep != LineTutorial.Protocol);
             bool show = active && !overlay;
@@ -536,6 +540,11 @@ namespace WakuseiKojocho.UnitySide
                 case LineTutorial.Merge:
                     _tutTargets[0] = mergeReady && _mergeConfirm != null ? (RectTransform)_mergeConfirm.transform : BlockRoot(stage);
                     return 1;
+                case LineTutorial.Boost:
+                    // 施設ブースト: 案内の工程 (右上に稲妻の札) と、下の帯の札
+                    _tutTargets[0] = BlockRoot(stage);
+                    _tutTargets[1] = _fbChip != null ? _fbChip.rectTransform : null;
+                    return 2;
                 case LineTutorial.Oxygen:
                     _tutTargets[0] = _oxBox;
                     _tutTargets[1] = _complArea;

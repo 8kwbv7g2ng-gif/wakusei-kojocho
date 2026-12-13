@@ -85,6 +85,10 @@ namespace WakuseiKojocho.UnitySide
             public Image Gauge;
             public TextMeshProUGUI GaugeText;
             public float Phase, CycleSec;
+            // 施設ブースト (LineGame.Boost.cs): 右上の札・金の枠・「×3 0:24」
+            public Button BoostBtn;
+            public Image BoostRing, BoostTag;
+            public TextMeshProUGUI BoostTagText;
         }
 
         private sealed class BlockView
@@ -168,6 +172,7 @@ namespace WakuseiKojocho.UnitySide
             BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)
             BuildUfoLayers(); // 交易UFO (Issue #81。LineGame.Ufo.cs)
             BuildSpecialLayers(); // 特殊イベント (Issue #94〜#117。LineGame.Special.cs)
+            BuildBoostLayers(); // 施設ブーストの確認・ミニゲーム (LineGame.Boost.cs)
             BuildProtocolLayers(); // 着陸プロトコルを選ぶ・一覧 (Issue #132。LineGame.Protocol.cs)
             BuildSettingsPanel(); // 設定 (Issue #60。LineGame.Settings.cs)
             BuildEscapeLayers(); // 脱出の確認・演出・次の惑星の紹介 (Issue #76。LineGame.Escape.cs)
@@ -584,6 +589,7 @@ namespace WakuseiKojocho.UnitySide
                 string id = v.Id;
                 int idx = i;
                 tile.Button.onClick.AddListener(() => OnTile(id, idx));
+                AddBoostBits(tile, id, idx, v.Compact); // 施設ブースト (LineGame.Boost.cs)
                 v.Tiles.Add(tile);
             }
             int cells = sr.Tiers.Count;
@@ -789,13 +795,14 @@ namespace WakuseiKojocho.UnitySide
             _hintText.rectTransform.anchorMin = new Vector2(0, 0);
             _hintText.rectTransform.anchorMax = new Vector2(1, 1);
             _hintText.rectTransform.offsetMin = new Vector2(62, 8);
-            _hintText.rectTransform.offsetMax = new Vector2(-560, -8);
+            _hintText.rectTransform.offsetMax = new Vector2(-776, -8); // 右は施設ブースト・フルライン・プロトコルの札
             _hintText.textWrappingMode = TextWrappingModes.Normal;
             S.Fit(_hintText, 15);
 
             // 右: フルラインの札 (Issue #129) と、持っているプロトコル (Issue #132)。レベルの色の凡例はここから外した
             BuildFullChip(rt); // LineGame.Rank.cs
             BuildProtocolStrip(rt); // LineGame.Protocol.cs
+            BuildBoostChip(rt); // 施設ブースト (LineGame.Boost.cs)
         }
 
         private void BuildMergePanel()
@@ -1067,6 +1074,8 @@ namespace WakuseiKojocho.UnitySide
                 if (selected) t.SelText.text = (pos + 1).ToString();
                 var look = S.Level(t.Tier);
                 if (!t.Rainbow) t.Ring.color = selected ? S.Teal : look.Frame;
+                t.Glow.color = new Color(look.Glow.r, look.Glow.g, look.Glow.b, look.GlowAlpha);
+                RefreshBoostTile(t, sr.Id, i, selecting); // 施設ブースト (LineGame.Boost.cs)
                 t.Ring.enabled = true;
                 // 選んでいる間は、組にできる設備 (同じ工程・同じ Lv) だけ明るく、ほかは暗く
                 float alpha = 1f;

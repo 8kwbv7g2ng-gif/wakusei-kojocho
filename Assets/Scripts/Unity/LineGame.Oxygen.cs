@@ -37,6 +37,7 @@ namespace WakuseiKojocho.UnitySide
             (_treePanel != null && _treePanel.activeSelf) || SettingsOpen || OpeningMovie.Playing ||
             ShopOpen || ShopHolding || DangerConfirmOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf) ||
             CodexOpen || UfoTradeOpen || ProtocolOpen || SpecialOpen || // 特殊イベントの店・ミニゲーム (LineGame.Special.cs)
+            BoostOpen || // 施設ブーストのミニゲーム (LineGame.Boost.cs)
             TutorialHolding; // 最初の案内のあいだと、終わってから動き出すまでの 3 秒 (LineGame.Tutorial.cs)
 
         /// <summary>やり直したあと、作り直した画面で開拓ツリーを開く (「開拓ツリーを見る」)。</summary>

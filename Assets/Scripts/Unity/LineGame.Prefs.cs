@@ -54,7 +54,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_shopHold <= 0) return;
             if (_s == null || ShopOpen || LineOxygen.Out(_s)) { EndShopHold(); return; }
-            bool wait = SettingsOpen || DangerConfirmOpen || ProtocolOpen || SpecialOpen || UfoTradeOpen || FrontierOpen;
+            bool wait = SettingsOpen || DangerConfirmOpen || ProtocolOpen || SpecialOpen || UfoTradeOpen || FrontierOpen || BoostOpen;
             if (_shopHoldLayer != null) _shopHoldLayer.gameObject.SetActive(!wait);
             if (wait) return;
             float before = _shopHold;
