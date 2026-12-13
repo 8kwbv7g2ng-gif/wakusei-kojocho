@@ -840,9 +840,11 @@ async function core2Check(page, view, out) {
   } catch (e) {
     r.settings.afterTitle = { ok: false, why: String(e).slice(0, 200) };
   }
-  // 惑星1〜3 の工場 (列と段が表から決まる。テンペストとヴォルカンは6列・8工程) の画面と、出荷の「買う」のタップ
+  // 惑星1〜4 の工場 (列と段が表から決まる。テンペスト・ヴォルカン・エリュシオンは8工程) の画面と、出荷の「買う」のタップ
+  // 時間の上限が近ければ残りの惑星は飛ばす (1惑星でページを開き直すぶん、30〜60秒かかる)
   r.planets = [];
-  for (const planet of [1, 2, 3]) {
+  for (const planet of [1, 2, 3, 4]) {
+    if (DEADLINE && Date.now() > DEADLINE - 60000) { r.planets.push({ planet, skipped: '時間の上限が近い' }); continue; }
     await page.goto(BASE + '?touchprobe=1&core=2&core2demo=1&core2planet=' + planet + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     await page.waitForFunction(() => window.__wkProbe && window.__wkProbe.core2, null, { timeout: 240000, polling: 200 });
     await cmd(page, 'shop:in:1800', 3);

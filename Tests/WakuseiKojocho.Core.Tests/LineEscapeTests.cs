@@ -103,8 +103,11 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void AfterTheLastPlanetTheFactoriesRepeat()
         {
-            var n = LineEscape.Escape(Completed(3));
-            Assert.Equal(4, n.Planet);
+            var e = LineEscape.Escape(Completed(3));
+            Assert.Equal(4, e.Planet);
+            Assert.Equal(LineLayouts.Elysion.Id, e.Layout.Id); // 惑星4 はエリュシオン (1周 = 5惑星)
+            var n = LineEscape.Escape(Completed(4));
+            Assert.Equal(5, n.Planet);
             Assert.Equal(LineLayouts.Iron.Id, n.Layout.Id);
         }
 

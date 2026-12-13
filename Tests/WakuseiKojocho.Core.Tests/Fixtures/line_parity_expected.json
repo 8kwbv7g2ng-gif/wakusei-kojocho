@@ -786,6 +786,124 @@
     ],
     "bottleneck": "Ship"
    }
+  },
+  {
+   "name": "elysion_rich",
+   "layout": "elysion",
+   "planet": 4,
+   "credits": 14000.0,
+   "dt": 1.0,
+   "steps": 1200,
+   "actions": [
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Glass"
+    },
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Glass"
+    },
+    {
+     "at": 5,
+     "kind": "merge",
+     "arg": "Glass"
+    },
+    {
+     "at": 10,
+     "kind": "buy",
+     "arg": "Silicon"
+    },
+    {
+     "at": 20,
+     "kind": "tree",
+     "arg": "speed_smelt"
+    },
+    {
+     "at": 40,
+     "kind": "buy",
+     "arg": "Wire"
+    },
+    {
+     "at": 60,
+     "kind": "buy",
+     "arg": "Assemble"
+    },
+    {
+     "at": 80,
+     "kind": "buy",
+     "arg": "Mine"
+    },
+    {
+     "at": 100,
+     "kind": "merge",
+     "arg": "Mine"
+    },
+    {
+     "at": 120,
+     "kind": "buy",
+     "arg": "Ship"
+    }
+   ],
+   "expected": {
+    "credits": 20841.79999999908,
+    "shipped": 136.56000000000213,
+    "earned": 7510.800000000149,
+    "buffer": {
+     "Quartz": 59.375,
+     "CopperOre": 59.9375,
+     "Glass": 59.75,
+     "Silicon": 59.875,
+     "Copper": 59.9375,
+     "Wire": 59.875,
+     "SolarPanel": 9.502500000000108
+    },
+    "units": {
+     "Mine": [
+      2
+     ],
+     "MineCu": [
+      1
+     ],
+     "Glass": [
+      2,
+      1
+     ],
+     "Silicon": [
+      1,
+      1
+     ],
+     "Smelt": [
+      1
+     ],
+     "Wire": [
+      1,
+      1
+     ],
+     "Assemble": [
+      1,
+      1
+     ],
+     "Ship": [
+      1,
+      1
+     ]
+    },
+    "ok": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "bottleneck": "Ship"
+   }
   }
  ]
 }

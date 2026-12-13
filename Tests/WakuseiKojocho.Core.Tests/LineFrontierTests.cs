@@ -416,11 +416,12 @@ namespace WakuseiKojocho.Core.Tests
         public void SecondLapNeedsMoreAndHullOffsetsIt()
         {
             var p0 = LineState.NewGame(0);
-            var p4 = LineState.NewGame(4); // 2周目のプロメテウス
+            var p4 = LineState.NewGame(5); // 2周目のプロメテウス (1周 = 5惑星)
             Assert.Equal(p0.Layout, p4.Layout);
             Assert.Equal(p0.Layout.ShipRequirement, p0.ShipNeed);
+            Assert.Equal(LineLayouts.Elysion.ShipRequirement, LineState.NewGame(4).ShipNeed); // エリュシオンはまだ1周目
             Assert.Equal(p0.Layout.ShipRequirement * 8, p4.ShipNeed);   // 工場を持っていくので2周目は大きく
-            Assert.Equal(p0.Layout.ShipRequirement * 15, LineState.NewGame(8).ShipNeed);
+            Assert.Equal(p0.Layout.ShipRequirement * 15, LineState.NewGame(10).ShipNeed);
             double before = p4.ShipNeed;
             p4.FrontierTree[LineFrontier.Hull] = 10;
             Assert.True(p4.ShipNeed < before); // 船体設計で縮む
