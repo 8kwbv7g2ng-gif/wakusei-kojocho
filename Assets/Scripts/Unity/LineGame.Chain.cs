@@ -239,12 +239,13 @@ namespace WakuseiKojocho.UnitySide
             BuildShopChip(right); // 次のショップまで (LineGame.Shop.cs)
         }
 
-        private static Color PlanetColor(int planet) => (Math.Max(0, planet) % 4) switch
+        private static Color PlanetColor(int planet) => (Math.Max(0, planet) % PlanetSetup.PlanetNames.Length) switch
         {
             0 => S.Hex(0x46D6C8),
             1 => S.Hex(0x9FE0FF),
             2 => S.Hex(0xFF9A5C),
-            _ => S.Hex(0xB59BFF),
+            3 => S.Hex(0xB59BFF),
+            _ => S.Hex(0x7FE0A8),
         };
 
         private RectTransform MachineIcon(Transform parent, LineStageDef def, float size)

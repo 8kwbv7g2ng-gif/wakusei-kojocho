@@ -709,10 +709,10 @@ namespace WakuseiKojocho.Core
     /// <summary>惑星ごとの初期配置 (鉱脈) と補正。</summary>
     public static class PlanetSetup
     {
-        public static readonly string[] PlanetNames = { "プロメテウス", "グレイシア", "ヴォルカン", "テンペスト" };
+        public static readonly string[] PlanetNames = { "プロメテウス", "グレイシア", "ヴォルカン", "テンペスト", "エリュシオン" };
 
         /// <summary>
-        /// 画面に出す惑星名。名前は4つしかないので、5つ目 (index 4) 以降は「テンペスト II」「テンペスト III」…と番号を付ける
+        /// 画面に出す惑星名。名前は5つ (2026-12-13 にエリュシオンを追加)。6つ目 (index 5) 以降は「エリュシオン II」「エリュシオン III」…と番号を付ける
         /// (第9弾レビュー: 以前は同じ「テンペスト」のままで、脱出しても同じ惑星に戻ったように見えた)。
         /// </summary>
         public static string DisplayName(int planetIndex)
