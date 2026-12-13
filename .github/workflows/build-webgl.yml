@@ -115,7 +115,7 @@ jobs:
           rm -rf public
           cp -R "$src" public
           shopt -s nullglob
-          files=(public/Build/*.data.gz public/Build/*.js.gz public/Build/*.wasm.gz)
+          files=(public/Build/*.data.gz public/Build/*.js.gz public/Build/*.wasm.gz public/Build/*.json.gz)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::public/Build に .gz がありません (圧縮設定が Gzip になっていない?)"
             ls -la public/Build || true
@@ -124,8 +124,8 @@ jobs:
           for f in "${files[@]}"; do
             gunzip -f "$f"
           done
-          sed -i -E 's/\.(data|js|wasm)\.gz"/.\1"/g' public/index.html
-          if grep -nE '\.(data|js|wasm)\.gz' public/index.html; then
+          sed -i -E 's/\.(data|js|wasm|json)\.gz"/.\1"/g' public/index.html
+          if grep -nE '\.(data|js|wasm|json)\.gz' public/index.html; then
             echo "::error::index.html に .gz の参照が残っています"
             exit 1
           fi
@@ -140,6 +140,10 @@ jobs:
           p.write_text(s.replace('</head>', snip + '</head>', 1), encoding='utf-8')
           PY
           grep -q 'viewport-fit=cover' public/index.html || { echo "::error::viewport-fit を入れられなかった"; exit 1; }
+          # iPhone で古い/途中までの framework.js を掴んで「Unable to parse」になるのを防ぐ。
+          # Build の URL にデプロイごとの ?v= を付け、読み込み失敗時は1回だけ自動で読み直す
+          python3 Tools/webgl/version_build_urls.py public/index.html "${GITHUB_SHA::12}"
+          grep -q 'frameworkUrl: buildUrl + "/WebGL.framework.js" + wkQ' public/index.html || { echo "::error::Build の URL に ?v= を付けられなかった"; exit 1; }
           ls -la public public/Build
 
       # ダウンロード量の記録 (起動の速さの目安)。.gz はビルドの出力、展開後は配信するファイル
