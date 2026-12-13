@@ -2,21 +2,38 @@ using System;
 
 namespace WakuseiKojocho.Core.Line
 {
+    /// <summary>案内の 1 手順の文 (見出し・説明・やってみること)。Action が null なら「次へ」で進む。</summary>
+    public readonly struct LineTutorialText
+    {
+        public readonly string Title, Body, Action;
+        public LineTutorialText(string title, string body, string action) { Title = title; Body = body; Action = action; }
+    }
+
     /// <summary>
-    /// 新核の最初の案内 (Issue #72)。光る場所を順にタップしてもらう5つの手順。初回だけ・スキップ可。
-    /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜5 = その手順の途中、
-    /// 6 = 終わった、-1 = スキップした (どちらも二度と出さない)。
-    /// 手順1 はショップで設備を買う (Issue #89)。1 と 2 はゲームの状態で進み、3・5 は「次へ」、4 はスキルツリーを開いて閉じたら進む (画面の側)。
+    /// 新核の最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。8 つの手順:
+    /// 着陸プロトコル → ショップ → Cr → マージ → 酸素タイマー → 障害 → 災害 (悪い天気) → 特殊イベント。初回だけ・スキップ可。
+    /// 案内のあいだは酸素タイマーを止める (画面の側)。終わったら 3 秒数えてから動き出す。
+    /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜8 = その手順の途中、
+    /// 9 = 終わった、-1 = スキップした (どちらも二度と出さない)。
+    /// 1・2・4 はゲームの状態で進み (プロトコルを選んだ・ショップで買って閉じた・マージした)、ほかは「次へ」。
     /// </summary>
     public static class LineTutorial
     {
-        public const int Undecided = 0, Buy = 1, Merge = 2, Bottleneck = 3, Tree = 4, Ship = 5, Done = 6, Skipped = -1;
-        public const int StepCount = 5;
+        public const int Undecided = 0, Protocol = 1, Shop = 2, Credits = 3, Merge = 4, Oxygen = 5, Fault = 6, Weather = 7, Special = 8,
+            Done = 9, Skipped = -1;
+        public const int StepCount = 8;
+        /// <summary>案内が終わってから酸素が動き出すまでの秒数。</summary>
+        public const float StartDelay = 3f;
+        /// <summary>見本の障害に出す残り秒数 (案内のあいだは酸素が止まっているので減らない)。</summary>
+        public const double SampleFaultSeconds = 8;
+        /// <summary>見本の悪い天気の残り秒数 (表示だけ)。</summary>
+        public const double SampleWeatherSeconds = 10;
+        public const LineWeather SampleWeather = LineWeather.Sandstorm;
 
-        /// <summary>案内を出しているか (1〜5)。</summary>
-        public static bool Active(int step) => step >= Buy && step <= Ship;
+        /// <summary>案内を出しているか (1〜8)。</summary>
+        public static bool Active(int step) => step >= Protocol && step <= Special;
 
-        /// <summary>手順1・2で使う工程: 一番安い工程 (同じ値段なら先の工程。惑星0 では採掘)。</summary>
+        /// <summary>手順2・4で使う工程: 一番安い工程 (同じ値段なら先の工程。惑星0 では採掘)。</summary>
         public static string TargetStage(LineState s)
         {
             if (s?.Layout == null) return null;
@@ -46,58 +63,165 @@ namespace WakuseiKojocho.Core.Line
         {
             if (saved == Skipped || saved >= Done) return saved;
             if (Active(saved)) return Advance(saved, s);
-            return IsFresh(s) ? Buy : Done;
+            return IsFresh(s) ? First(s) : Done;
         }
 
         /// <summary>
         /// タイトルから入ったときの手順 (Issue #75)。
-        /// 「はじめから」(newGame) は、案内を終えた・スキップしたことがあっても毎回手順1から出す。
+        /// 「はじめから」(newGame) は、案内を終えた・スキップしたことがあっても始めたばかりのデータなら手順1から出す。
         /// 「続きから」は、そのデータで途中だった案内だけ続きから出す。まだ決めていない・終えた・スキップしたなら出さない。
         /// </summary>
         public static int OnStart(bool newGame, int saved, LineState s)
         {
-            if (newGame) return IsFresh(s) ? Buy : Done;
+            if (newGame) return IsFresh(s) ? First(s) : Done;
             return Active(saved) ? Advance(saved, s) : (saved == Skipped ? Skipped : Done);
         }
 
-        /// <summary>ゲームの状態で済んだ手順を進める (手順1: 2台そろった、手順2: マージした)。</summary>
-        public static int Advance(int step, LineState s)
+        /// <summary>最初の手順 (着陸プロトコルを選び終えていればショップから)。</summary>
+        private static int First(LineState s) => Advance(Protocol, s);
+
+        /// <summary>手順2で買う設備がそろったか (目標の工程に2台、またはもうマージした)。</summary>
+        public static bool Bought(LineState s)
         {
             string stage = TargetStage(s);
-            if (stage == null) return step;
-            if (step == Buy && (LineShop.Count(s, stage) >= 2 || MaxTier(s, stage) >= 2)) step = Merge;
-            if (step == Merge && MaxTier(s, stage) >= 2) step = Bottleneck;
+            return stage != null && (LineShop.Count(s, stage) >= 2 || MaxTier(s, stage) >= 2);
+        }
+
+        /// <summary>手順2で開いているショップの、目標の工程のカード (無ければ null)。</summary>
+        public static LineOffer TargetOffer(LineState s)
+        {
+            string stage = TargetStage(s);
+            if (s == null || stage == null) return null;
+            foreach (var o in s.Offers) if (!o.IsSkill && !o.Sold && o.Stage == stage) return o;
+            return null;
+        }
+
+        /// <summary>手順2のショップを閉じてよいか (目標の設備を買った・カードが無い・買えない: 詰まらせない)。</summary>
+        public static bool CanCloseShop(LineState s)
+        {
+            if (Bought(s)) return true;
+            var o = TargetOffer(s);
+            return o == null || LineStore.StateOf(s, o) != LineOfferState.CanBuy;
+        }
+
+        /// <summary>手順4: 目標の工程に同じ設備 (Lv とレア度) が2台あるか (無ければ「次へ」で進める。詰まらせない)。</summary>
+        public static bool CanMerge(LineState s)
+        {
+            string stage = TargetStage(s);
+            if (s == null || stage == null || !s.Units.TryGetValue(stage, out var u)) return false;
+            for (int i = 0; i < u.Count; i++)
+                for (int j = i + 1; j < u.Count; j++)
+                    if (u[i] == u[j]) return true;
+            return false;
+        }
+
+        /// <summary>ゲームの状態で済んだ手順を進める (プロトコルを選んだ・買ってショップを閉じた・マージした)。</summary>
+        public static int Advance(int step, LineState s)
+        {
+            if (s == null) return step;
+            if (step == Protocol && !LineProtocols.IsPicking(s)) step = Shop;
+            if (step == Shop && Bought(s) && !LineStore.IsOpen(s)) step = Credits;
+            if (step == Merge && MaxTier(s, TargetStage(s)) >= 2) step = Oxygen;
             return step;
         }
 
         private static int MaxTier(LineState s, string stage)
         {
             int m = 0;
-            if (s.Units.TryGetValue(stage, out var u)) foreach (int t in u) m = Math.Max(m, LineUnit.Tier(t));
+            if (stage != null && s.Units.TryGetValue(stage, out var u)) foreach (int t in u) m = Math.Max(m, LineUnit.Tier(t));
             return m;
         }
 
-        /// <summary>手順の1行 (短く。mergeReady はマージの確認が出ているとき)。</summary>
-        public static string Text(int step, LineState s, bool mergeReady = false)
+        // ================= ショップ (手順2) =================
+
+        /// <summary>手順2のショップを開く (案内のための 1 回。閉じたあと、最初のショップはいつもどおり 1 分後に来る)。</summary>
+        public static void OpenShop(LineState s)
+        {
+            if (s == null || LineStore.IsOpen(s)) return;
+            LineStore.Open(s);
+        }
+
+        /// <summary>手順2のショップを閉じたとき: 案内のための回は数えない (酸素がまだ減っていなければ)。</summary>
+        public static void ShopClosed(LineState s)
+        {
+            if (s != null && s.OxygenLeft > LineStore.FirstShopLeft(s) + 1e-6) s.ShopVisits = 0;
+        }
+
+        // ================= 見本の障害・悪い天気 (手順6・7) =================
+
+        /// <summary>見本の障害を出す工程 (2つ目の工程。惑星0 では精錬)。</summary>
+        public static string SampleFaultStage(LineState s)
+        {
+            if (s?.Layout == null || s.Layout.Stages.Count == 0) return null;
+            return s.Layout.Stages[Math.Min(1, s.Layout.Stages.Count - 1)].Id;
+        }
+
+        /// <summary>見本の障害を出す (ほかの障害が起きていなければ)。次の障害の予定は変えない。</summary>
+        public static void ShowFault(LineState s)
+        {
+            string stage = SampleFaultStage(s);
+            if (s == null || stage == null || LineEvents.HasFault(s)) return;
+            LineEvents.StartFault(s, stage, LineFaultKind.Overheat);
+            s.FaultLeft = SampleFaultSeconds;
+        }
+
+        /// <summary>見本の障害を消す (自然に直ったときと違い、次の障害の予定も回数も元のまま)。</summary>
+        public static void HideFault(LineState s)
+        {
+            if (s == null || !LineEvents.HasFault(s) || s.FaultStage != SampleFaultStage(s)) return;
+            s.FaultStage = null;
+            s.FaultKind = LineFaultKind.None;
+            s.FaultLeft = 0;
+            s.FaultCount = Math.Max(0, s.FaultCount - 1);
+        }
+
+        /// <summary>見本の悪い天気 (砂嵐) を出す・消す。セーブしない (読み直したら晴れ)。</summary>
+        public static void ShowWeather(LineState s, bool on)
+        {
+            if (s != null) s.WeatherSample = on ? SampleWeather : LineWeather.Clear;
+        }
+
+        // ================= 文 =================
+
+        /// <summary>
+        /// 手順の文 (モックどおり。1手順に見出し・2行までの説明・やってみること)。
+        /// replay は設定の「案内をもう一度見る」(全部「次へ」で進む)。mergeReady はマージの確認が出ているとき。
+        /// </summary>
+        public static LineTutorialText Text(int step, LineState s, bool replay = false, bool mergeReady = false)
         {
             string stage = TargetStage(s);
-            var def = s?.Layout?.Get(stage);
-            string name = def != null ? def.Name : "工程";
+            string name = s?.Layout?.Get(stage)?.Name ?? "工程";
+            const string merge = "同じ Lv の設備を 2 台タップすると、1 段上の 1 台になって速くなる。";
             switch (step)
             {
-                case Buy:
-                    // 設備はショップでだけ手に入る (Issue #89)
-                    if (s != null && LineStore.IsOpen(s)) return $"ショップで「{name}」のカードを買って、{name}にもう1台置く";
-                    return LineStore.SecondsLeft(s) < 0 ? "最後のラウンド。ショップはもう来ない"
-                        : $"設備は1分ごとのショップで買う。次のショップまで {Math.Ceiling(LineStore.SecondsLeft(s)):0}秒";
+                case Protocol:
+                    return new LineTutorialText("着陸プロトコル", "惑星に着くたび、強いアップグレードを 1 つ選べる。ランが終わるまで効く。",
+                        replay ? null : "1 つ選んでみよう");
+                case Shop:
+                    if (replay) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。上の「スキルショップ」が次までの時間。", null);
+                    if (Bought(s)) return new LineTutorialText("ショップ", "ほかのカードも買える。買い終わったらショップを閉じよう。", "ショップを閉じると次へ");
+                    if (CanCloseShop(s)) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。", "ショップを閉じると次へ");
+                    return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く（いまは案内のために開いている）。",
+                        $"「{name}」のカードを買ってみよう");
+                case Credits:
+                    return new LineTutorialText("クレジット（Cr）", "製品を出荷すると Cr がたまる。Cr でショップの品を買う。", null);
                 case Merge:
-                    return mergeReady ? "「マージ」を押すと、2台が1段上の1台になる"
-                        : $"{name}の同じ Lv の設備を2台タップして、マージする";
-                case Bottleneck: return "「律速」が流れを止めている工程。ここを強くするとライン全体が速くなる";
-                case Tree: return "スキルの一覧を開いてみる。スキルはショップで買う";
-                case Ship: return "船の完成度。出荷するほど上がり、100% で船が完成";
-                default: return "";
+                    if (replay || !CanMerge(s)) return new LineTutorialText("マージ", merge, null);
+                    return new LineTutorialText("マージ", merge, mergeReady ? "「マージ」を押してみよう" : $"{name}の 2 台をタップしてみよう");
+                case Oxygen:
+                    return new LineTutorialText("酸素タイマー", "酸素がなくなる前に、船を完成させて脱出する。船は出荷するほどできていく。", null);
+                case Fault:
+                    return new LineTutorialText("障害", "ときどき設備に障害が起きて、その工程が遅くなる。しばらくすると自然に直る。", null);
+                case Weather:
+                    return new LineTutorialText("災害（悪い天気）", "砂嵐などの悪い天気が来ると、決まった工程が遅くなる。数分で晴れる。", null);
+                case Special:
+                    return new LineTutorialText("特殊イベント", "ときどき特殊イベントが発生するかも？ よいことも悪いことも起きる。来たらその場で説明が出る。", null);
+                default:
+                    return new LineTutorialText("", "", null);
             }
         }
+
+        /// <summary>「次へ」の文字 (最後の手順は「はじめる」)。</summary>
+        public static string NextLabel(int step, bool replay) => step == Special ? (replay ? "おわる" : "はじめる（酸素が動き出す）") : "次へ";
     }
 }

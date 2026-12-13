@@ -93,6 +93,8 @@ namespace WakuseiKojocho.Core.Line
         // ---- 天気と障害 (Issue #82 / #83。LineEvents) ----
         /// <summary>最後に知らせた天気の区間の番号。</summary>
         public int WeatherSeen;
+        /// <summary>案内で見せる見本の天気 (Clear なら無し。セーブしない・写さない。LineTutorial.ShowWeather)。</summary>
+        public LineWeather WeatherSample;
         /// <summary>障害の起きている工程 (無ければ null)・種類・自然に直るまでの秒数。</summary>
         public string FaultStage;
         public LineFaultKind FaultKind;

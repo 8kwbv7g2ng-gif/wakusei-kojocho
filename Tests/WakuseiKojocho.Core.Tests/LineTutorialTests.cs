@@ -13,12 +13,24 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("Mine", LineTutorial.TargetStage(LineState.NewGame()));
         }
 
-        [Fact]
-        public void FreshGameStartsAtBuy_ExistingSaveNeverShows()
+        /// <summary>着陸プロトコルのカードが出ている始めたばかりのデータ。</summary>
+        private static LineState Landing()
         {
             var s = LineState.NewGame();
+            LineProtocols.Deal(s);
+            Assert.True(LineProtocols.IsPicking(s));
+            return s;
+        }
+
+        [Fact]
+        public void FreshGameStartsAtProtocol_ExistingSaveNeverShows()
+        {
+            var s = Landing();
             Assert.True(LineTutorial.IsFresh(s));
-            Assert.Equal(LineTutorial.Buy, LineTutorial.Initial(LineTutorial.Undecided, s));
+            Assert.Equal(LineTutorial.Protocol, LineTutorial.Initial(LineTutorial.Undecided, s));
+            // プロトコルを選び終えていればショップから
+            Assert.True(LineProtocols.Pick(s, 0));
+            Assert.Equal(LineTutorial.Shop, LineTutorial.Initial(LineTutorial.Undecided, s));
 
             s.Credits = 1000;
             Assert.True(LineShop.TryBuy(s, "Smelt"));
@@ -29,37 +41,82 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void SkippedOrDoneStaysOff()
         {
-            var s = LineState.NewGame();
+            var s = Landing();
             Assert.Equal(LineTutorial.Skipped, LineTutorial.Initial(LineTutorial.Skipped, s));
             Assert.Equal(LineTutorial.Done, LineTutorial.Initial(LineTutorial.Done, s));
             Assert.False(LineTutorial.Active(LineTutorial.Skipped));
             Assert.False(LineTutorial.Active(LineTutorial.Done));
+            Assert.Equal(8, LineTutorial.StepCount);
+            for (int i = LineTutorial.Protocol; i <= LineTutorial.Special; i++) Assert.True(LineTutorial.Active(i));
         }
 
         [Fact]
-        public void BuyThenMergeAdvances()
+        public void ProtocolThenShopThenMergeAdvanceByState()
         {
-            var s = LineState.NewGame();
-            Assert.Equal(LineTutorial.Buy, LineTutorial.Advance(LineTutorial.Buy, s));
-            s.Credits = 1000;
-            Assert.True(LineShop.TryBuy(s, "Mine"));
-            Assert.Equal(LineTutorial.Merge, LineTutorial.Advance(LineTutorial.Buy, s));
+            var s = Landing();
+            Assert.Equal(LineTutorial.Protocol, LineTutorial.Advance(LineTutorial.Protocol, s));
+            Assert.True(LineProtocols.Pick(s, 0));
+            Assert.Equal(LineTutorial.Shop, LineTutorial.Advance(LineTutorial.Protocol, s));
+
+            // 案内のためにショップを開く。目標の工程のカードがあり、買うまで閉じられない
+            LineTutorial.OpenShop(s);
+            Assert.True(LineStore.IsOpen(s));
+            var o = LineTutorial.TargetOffer(s);
+            Assert.NotNull(o);
+            Assert.False(LineTutorial.CanCloseShop(s));
+            Assert.True(LineStore.TryBuy(s, s.Offers.IndexOf(o)));
+            Assert.True(LineTutorial.Bought(s));
+            Assert.True(LineTutorial.CanCloseShop(s));
+            // 開いている間はショップの手順のまま。閉じたら Cr へ
+            Assert.Equal(LineTutorial.Shop, LineTutorial.Advance(LineTutorial.Shop, s));
+            LineStore.Close(s);
+            LineTutorial.ShopClosed(s);
+            Assert.Equal(LineTutorial.Credits, LineTutorial.Advance(LineTutorial.Shop, s));
+            // 3 は状態では進まない (次へ)
+            Assert.Equal(LineTutorial.Credits, LineTutorial.Advance(LineTutorial.Credits, s));
+
+            Assert.True(LineTutorial.CanMerge(s));
+            Assert.Equal(LineTutorial.Merge, LineTutorial.Advance(LineTutorial.Merge, s));
             Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
-            Assert.Equal(LineTutorial.Bottleneck, LineTutorial.Advance(LineTutorial.Merge, s));
-            // 3〜5 は状態では進まない (画面の「次へ」・スキルツリー)
-            Assert.Equal(LineTutorial.Bottleneck, LineTutorial.Advance(LineTutorial.Bottleneck, s));
+            Assert.Equal(LineTutorial.Oxygen, LineTutorial.Advance(LineTutorial.Merge, s));
+            // 5〜8 は「次へ」
+            for (int i = LineTutorial.Oxygen; i <= LineTutorial.Special; i++) Assert.Equal(i, LineTutorial.Advance(i, s));
+        }
+
+        [Fact]
+        public void TutorialShopIsExtra_FirstShopStillComesOnTime()
+        {
+            var s = Landing();
+            LineProtocols.Pick(s, 0);
+            double first = LineStore.FirstShopLeft(s);
+            LineTutorial.OpenShop(s);
+            LineStore.Close(s);
+            LineTutorial.ShopClosed(s);
+            Assert.Equal(0, s.ShopVisits);
+            Assert.Equal(s.OxygenLeft - first, LineStore.SecondsLeft(s), 6);
+        }
+
+        [Fact]
+        public void ShopCanCloseWhenTargetCannotBeBought()
+        {
+            var s = Landing();
+            LineProtocols.Pick(s, 0);
+            LineTutorial.OpenShop(s);
+            s.Credits = 0;
+            Assert.True(LineTutorial.CanCloseShop(s));
         }
 
         [Fact]
         public void ResumesFromSavedStep_SkipsWhatIsAlreadyDone()
         {
-            var s = LineState.NewGame();
+            var s = Landing();
+            LineProtocols.Pick(s, 0);
             s.Credits = 1000;
             LineShop.TryBuy(s, "Mine");
-            // 手順1の途中で閉じて、そのあと買ってあった → 手順2から
-            Assert.Equal(LineTutorial.Merge, LineTutorial.Initial(LineTutorial.Buy, s));
-            // 手順4の途中で閉じた → 手順4から (状態が進んでいても)
-            Assert.Equal(LineTutorial.Tree, LineTutorial.Initial(LineTutorial.Tree, s));
+            // 手順2の途中で閉じて、そのあと買ってあった → 手順3から
+            Assert.Equal(LineTutorial.Credits, LineTutorial.Initial(LineTutorial.Shop, s));
+            // 手順6の途中で閉じた → 手順6から
+            Assert.Equal(LineTutorial.Fault, LineTutorial.Initial(LineTutorial.Fault, s));
         }
 
         [Fact]
@@ -74,40 +131,79 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void TextIsOneShortLinePerStep()
+        public void SampleFaultComesAndGoesWithoutTouchingTheSchedule()
         {
-            var s = LineState.NewGame();
-            for (int step = LineTutorial.Buy; step <= LineTutorial.Ship; step++)
+            var s = Landing();
+            double next = s.FaultNextAt;
+            int count = s.FaultCount;
+            LineTutorial.ShowFault(s);
+            Assert.True(LineEvents.HasFault(s));
+            Assert.Equal("Smelt", s.FaultStage);
+            Assert.Equal(LineTutorial.SampleFaultSeconds, s.FaultLeft, 6);
+            LineTutorial.HideFault(s);
+            Assert.False(LineEvents.HasFault(s));
+            Assert.Equal(next, s.FaultNextAt, 6);
+            Assert.Equal(count, s.FaultCount);
+        }
+
+        [Fact]
+        public void SampleWeatherIsSandstormAndNotSaved()
+        {
+            var s = Landing();
+            Assert.Equal(LineWeather.Clear, LineEvents.Weather(s));
+            LineTutorial.ShowWeather(s, true);
+            Assert.Equal(LineWeather.Sandstorm, LineEvents.Weather(s));
+            Assert.Equal(LineTutorial.SampleWeatherSeconds, LineEvents.WeatherSecondsLeft(s), 6);
+            Assert.True(LineEvents.WeatherHits(s, "Mine"));
+            Assert.Equal(LineWeather.Clear, LineEvents.Weather(LineSave.FromData(LineSave.ToData(s))));
+            LineTutorial.ShowWeather(s, false);
+            Assert.Equal(LineWeather.Clear, LineEvents.Weather(s));
+        }
+
+        [Fact]
+        public void TextFollowsTheMock()
+        {
+            var s = Landing();
+            for (int step = LineTutorial.Protocol; step <= LineTutorial.Special; step++)
             {
-                string t = LineTutorial.Text(step, s);
-                Assert.False(string.IsNullOrEmpty(t));
-                Assert.DoesNotContain("\n", t);
-                Assert.True(t.Length <= 40, $"{step}: {t}");
+                var t = LineTutorial.Text(step, s);
+                Assert.False(string.IsNullOrEmpty(t.Title));
+                Assert.False(string.IsNullOrEmpty(t.Body));
+                Assert.DoesNotContain("\n", t.Body);
+                Assert.True(t.Body.Length <= 60, $"{step}: {t.Body}");
+                // 案内をもう一度見るときは全部「次へ」
+                Assert.Null(LineTutorial.Text(step, s, replay: true).Action);
             }
-            // 設備はショップでだけ買える (Issue #89): 閉じている間は次のショップまでの秒数、開いたらカードを買う
-            Assert.Contains("60秒", LineTutorial.Text(LineTutorial.Buy, s));
-            LineStore.Open(s);
-            Assert.Contains("ショップで「採掘」", LineTutorial.Text(LineTutorial.Buy, s));
-            Assert.True(LineTutorial.Text(LineTutorial.Buy, s).Length <= 40);
+            Assert.Equal("着陸プロトコル", LineTutorial.Text(LineTutorial.Protocol, s).Title);
+            Assert.NotNull(LineTutorial.Text(LineTutorial.Protocol, s).Action);
+            LineProtocols.Pick(s, 0);
+            LineTutorial.OpenShop(s);
+            Assert.Contains("1 分ごと", LineTutorial.Text(LineTutorial.Shop, s).Body);
+            Assert.Contains("「採掘」", LineTutorial.Text(LineTutorial.Shop, s).Action);
+            Assert.Null(LineTutorial.Text(LineTutorial.Credits, s).Action);
+            Assert.Contains("酸素", LineTutorial.Text(LineTutorial.Oxygen, s).Body);
+            Assert.Contains("特殊イベント", LineTutorial.Text(LineTutorial.Special, s).Body);
+            Assert.Contains("はじめる", LineTutorial.NextLabel(LineTutorial.Special, false));
+            Assert.Equal("次へ", LineTutorial.NextLabel(LineTutorial.Fault, false));
         }
 
         [Fact]
         public void NewGameFromTitleAlwaysStartsAtStep1_EvenAfterDoneOrSkipped()
         {
             // 「はじめから」は案内を終えた・スキップしたことがあっても毎回手順1から (Issue #75)
-            foreach (int saved in new[] { LineTutorial.Undecided, LineTutorial.Done, LineTutorial.Skipped, LineTutorial.Tree })
-                Assert.Equal(LineTutorial.Buy, LineTutorial.OnStart(true, saved, LineState.NewGame()));
+            foreach (int saved in new[] { LineTutorial.Undecided, LineTutorial.Done, LineTutorial.Skipped, LineTutorial.Fault })
+                Assert.Equal(LineTutorial.Protocol, LineTutorial.OnStart(true, saved, Landing()));
         }
 
         [Fact]
         public void ContinueShowsOnlyAnUnfinishedTutorial()
         {
             // 「続きから」は出さない。そのデータで途中だった案内だけ続きから
-            var fresh = LineState.NewGame();
+            var fresh = Landing();
             Assert.Equal(LineTutorial.Done, LineTutorial.OnStart(false, LineTutorial.Undecided, fresh));
             Assert.Equal(LineTutorial.Done, LineTutorial.OnStart(false, LineTutorial.Done, fresh));
             Assert.Equal(LineTutorial.Skipped, LineTutorial.OnStart(false, LineTutorial.Skipped, fresh));
-            Assert.Equal(LineTutorial.Tree, LineTutorial.OnStart(false, LineTutorial.Tree, fresh));
+            Assert.Equal(LineTutorial.Weather, LineTutorial.OnStart(false, LineTutorial.Weather, fresh));
         }
 
         [Fact]

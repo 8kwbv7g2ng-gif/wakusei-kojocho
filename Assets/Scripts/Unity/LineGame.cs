@@ -101,9 +101,8 @@ namespace WakuseiKojocho.UnitySide
             BuildChainScreen();
             Refresh();
             if (!_demo) Save();
-            // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)。着陸プロトコルを選んでいる間は、選んだあとに
-            if (ProtocolOpen) _tutorialAfterPick = true;
-            else StartTutorial();
+            // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)。着陸プロトコルを選ぶ画面の上から始める
+            StartTutorial();
         }
 
         private static long NowUnix() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -221,7 +220,8 @@ namespace WakuseiKojocho.UnitySide
             // 開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
-            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen) // 特殊イベントの店・ミニゲームも止める
+            if (!LineOxygen.Out(_s) && !ShopOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialOpen // 特殊イベントの店・ミニゲームも止める
+                && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {
                 LineSim.Tick(_s, dt);
                 playing = true;
@@ -512,9 +512,13 @@ namespace WakuseiKojocho.UnitySide
                 // 速さの段位・フルライン (Issue #129): rank:set:<段位の番号> / full:on / full:calm:<秒>
                 case "rank": ProbeRank(p); break;
                 case "full": ProbeFull(p); break;
-                case "tut": // 案内 (Issue #72): tut:next / tut:skip
+                case "tut": // 案内 (Issue #72): tut:next / tut:skip (確認なしで) / tut:ask (確認を出す) / tut:stay / tut:yes / tut:replay
                     if (p.Length > 1 && p[1] == "next") OnTutorialNext();
-                    else if (p.Length > 1 && p[1] == "skip") OnTutorialSkip();
+                    else if (p.Length > 1 && p[1] == "skip") SkipTutorialNow();
+                    else if (p.Length > 1 && p[1] == "ask") OnTutorialSkip();
+                    else if (p.Length > 1 && p[1] == "stay") OnTutorialStay();
+                    else if (p.Length > 1 && p[1] == "yes") OnTutorialSkipYes();
+                    else if (p.Length > 1 && p[1] == "replay") ReplayTutorial();
                     break;
             }
             Refresh();
@@ -605,7 +609,11 @@ namespace WakuseiKojocho.UnitySide
             sb.Append('}');
             if (_probeDisk != null) sb.Append(",\"disk\":").Append(_probeDisk);
             sb.Append(",\"canEscape\":").Append(_s != null && LineEscape.CanEscape(_s) ? "true" : "false");
-            sb.Append(",\"tutRing\":").Append(_tutRing != null && _tutRing.gameObject.activeInHierarchy ? "true" : "false");
+            sb.Append(",\"tutRing\":").Append(_tutSpot[0] != null && _tutSpot[0].gameObject.activeInHierarchy ? "true" : "false");
+            sb.Append(",\"tutCoach\":").Append(_tutCoach != null && _tutCoach.gameObject.activeInHierarchy ? "true" : "false");
+            sb.Append(",\"tutAsk\":").Append(_tutAsk != null && _tutAsk.activeInHierarchy ? "true" : "false");
+            sb.Append(",\"tutCountdown\":").Append(_tutCountdown > 0 ? "true" : "false");
+            sb.Append(",\"tutReplay\":").Append(_tutReplay ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
             sb.Append(",\"units\":{");
             bool first = true;

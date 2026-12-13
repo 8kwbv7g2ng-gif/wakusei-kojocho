@@ -27,7 +27,7 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _protoStripLabel;
         private readonly ProtoCardView[] _protoCards = new ProtoCardView[LineProtocols.Choices];
         private string _protoPickSig, _protoStripSig;
-        private bool _tutorialAfterPick;
+        private RectTransform _protoRow, _protoStripRt; // 案内の手順1で囲む (LineGame.Tutorial.cs)
 
         private sealed class ProtoCardView
         {
@@ -104,6 +104,7 @@ namespace WakuseiKojocho.UnitySide
             float total = LineProtocols.Choices * ProtoCardW + (LineProtocols.Choices - 1) * ProtoCardGap;
             row.sizeDelta = new Vector2(total, ProtoCardH);
             row.anchoredPosition = new Vector2(0, -228);
+            _protoRow = row;
             for (int i = 0; i < _protoCards.Length; i++)
                 _protoCards[i] = BuildProtoCard(row, i, i * (ProtoCardW + ProtoCardGap));
 
@@ -296,7 +297,6 @@ namespace WakuseiKojocho.UnitySide
             Say($"着陸プロトコル「{d.Name}{(roman.Length > 0 ? " " + roman : "")}」: {d.EffectAt(lv)}");
             Save();
             Refresh();
-            if (_tutorialAfterPick) { _tutorialAfterPick = false; StartTutorial(); }
         }
 
         // ================= 下の帯の札・一覧 =================
@@ -309,6 +309,7 @@ namespace WakuseiKojocho.UnitySide
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0.5f);
             rt.anchoredPosition = new Vector2(-12, 0);
             rt.sizeDelta = new Vector2(312, 60);
+            _protoStripRt = rt;
             var e = S.Image(rt, "Edge", S.CutRing(6, 1), S.Line);
             S.Stretch(e.rectTransform);
             var b = btn.gameObject.AddComponent<Button>();
