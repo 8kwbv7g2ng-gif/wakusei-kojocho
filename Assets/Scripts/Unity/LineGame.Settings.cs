@@ -468,6 +468,10 @@ namespace WakuseiKojocho.UnitySide
             S.Place(backIcon.rectTransform, 30, 20, 24, 24);
             var lbl = back.transform.Find("Label").GetComponent<TextMeshProUGUI>();
             S.Stretch(lbl.rectTransform, 50, 2, 10, 2);
+            // 最初の案内をもう一度 (Issue #72。全部「次へ」で見直す。LineGame.Tutorial.cs)
+            var replay = S.Button(page, "TutorialReplay", "案内をもう一度見る", S.ButtonKind.Normal, 24,
+                () => { Sound(Sfx.Click); CloseSettings(); ReplayTutorial(); }, _font);
+            S.Place((RectTransform)replay.transform, SetRightW - 620, gy + 44, 300, 64);
             var line = S.Image(page, "GameLine", null, S.Line);
             S.Place(line.rectTransform, 0, gy + 120, SetRightW, 1);
 

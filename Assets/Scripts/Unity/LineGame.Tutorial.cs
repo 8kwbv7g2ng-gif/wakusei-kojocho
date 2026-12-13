@@ -7,46 +7,69 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 最初の案内 (Issue #72)。光る場所を順にタップしてもらう: 買う → マージ → 律速 → スキルツリー → 船の完成度。
-    /// 初回だけ (始めたばかりのデータ)・スキップ可。途中で閉じたら次はその手順から。手順の決まりは Core の LineTutorial。
-    /// 見た目は航法コンソール: 角を切った帯に「案内 n/5」と1行、押す場所だけオレンジの枠で光らせる。
-    /// 光っている場所以外も押せる (案内で操作を止めない)。
+    /// 最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。8 つの手順:
+    /// 着陸プロトコル → ショップ → Cr → マージ → 酸素タイマー → 障害 → 災害 → 特殊イベント。初回だけ・スキップ可 (確認つき)。
+    /// まわりを暗くして説明する場所だけ明るく抜き、ティールの枠で囲む。横に案内の箱 (案内 n/8・見出し・説明・やってみること/次へ)。
+    /// 暗い所も押せる (操作は止めない)。案内のあいだは酸素タイマーと工場を止め、終わったら 3 秒数えてから動き出す。
+    /// 手順の決まりは Core の LineTutorial。設定の「案内をもう一度見る」で、いつでも全部「次へ」で見直せる。
     /// </summary>
     public sealed partial class LineGame
     {
         /// <summary>
         /// 案内の手順を覚えておく鍵 (端末に。スロットごとに wk_core2_tutorial_s1〜3。新核のセーブの形は変えない)。
         /// スロットを分ける前 (Issue #72) の鍵 wk_core2_tutorial はスロット1のものとして読む。
+        /// 作り直し (8 手順) の前の値 (1〜5 = 途中、6 = 終わった) は、終わった・スキップしたはそのまま、途中はまだ決めていない扱い。
         /// </summary>
         public const string TutorialKey = "wk_core2_tutorial";
+        private const string TutorialVersionKey = "wk_core2_tutorial_v";
+        private const int TutorialVersion = 2;
+        private const int OldTutorialDone = 6;
 
         private static string TutorialSlotKey(int slot) => TutorialKey + "_s" + slot;
 
         private static int SavedTutorial(int slot)
         {
             string key = TutorialSlotKey(slot);
-            if (PlayerPrefs.HasKey(key)) return PlayerPrefs.GetInt(key);
-            return slot == 1 ? PlayerPrefs.GetInt(TutorialKey, LineTutorial.Undecided) : LineTutorial.Undecided;
+            int v;
+            if (PlayerPrefs.HasKey(key)) v = PlayerPrefs.GetInt(key);
+            else v = slot == 1 ? PlayerPrefs.GetInt(TutorialKey, LineTutorial.Undecided) : LineTutorial.Undecided;
+            if (PlayerPrefs.GetInt(TutorialVersionKey + slot, 1) >= TutorialVersion) return v;
+            // 作り直しの前の値を読み替える
+            if (v == LineTutorial.Skipped) return v;
+            return v >= OldTutorialDone ? LineTutorial.Done : LineTutorial.Undecided;
         }
 
-        /// <summary>スロットのセーブを消したとき: そのスロットの案内の進み具合も消す。</summary>
-        private static void ForgetTutorial(int slot)
+        private static void StoreTutorial(int slot, int step)
         {
-            PlayerPrefs.SetInt(TutorialSlotKey(slot), LineTutorial.Undecided);
+            PlayerPrefs.SetInt(TutorialSlotKey(slot), step);
+            PlayerPrefs.SetInt(TutorialVersionKey + slot, TutorialVersion);
             PlayerPrefs.Save();
         }
 
+        /// <summary>スロットのセーブを消したとき: そのスロットの案内の進み具合も消す。</summary>
+        private static void ForgetTutorial(int slot) => StoreTutorial(slot, LineTutorial.Undecided);
+
         private int _tutStep = LineTutorial.Undecided;
-        private RectTransform _tutBar, _tutRing;
-        private TextMeshProUGUI _tutCount, _tutText;
+        private bool _tutReplay; // 設定の「案内をもう一度見る」(全部「次へ」・覚えない)
+        private float _tutCountdown; // 案内が終わってから酸素が動き出すまでの残り秒
+        private RectTransform _tutLayer, _tutCoach;
+        private readonly Image[] _tutDim = new Image[4];
+        private readonly RectTransform[] _tutSpot = new RectTransform[2];
+        private readonly Image[] _tutSpotEdge = new Image[2], _tutSpotGlow = new Image[2];
+        private readonly Image[] _tutDots = new Image[LineTutorial.StepCount];
+        private TextMeshProUGUI _tutCount, _tutTitle, _tutBody, _tutAction, _tutNextLabel, _tutFloat, _tutDoneCount;
+        private Image _tutActionBox;
         private Button _tutNext;
-        private Image _tutRingEdge, _tutRingGlow;
-        private bool _tutTreeOpened;
+        private GameObject _tutAsk, _tutDone;
         private Button _treeButton, _mergeConfirm;
         private readonly Vector3[] _tutCorners = new Vector3[4];
-        private const float TutTreeRight = 520; // スキルツリーの右の列の幅 + 余白
+        private readonly RectTransform[] _tutTargets = new RectTransform[2];
+        private const float TutCoachW = 640, TutCoachH = 262, TutCoachWideW = 800;
 
-        /// <summary>案内を始める (画面を作ったあと。見本では出さない)。</summary>
+        /// <summary>案内で酸素タイマーと工場を止めているか (案内の途中と、終わってから動き出すまでの 3 秒)。</summary>
+        private bool TutorialHolding => LineTutorial.Active(_tutStep) || _tutCountdown > 0;
+
+        /// <summary>案内を始める (画面を作ったあと。見本では出さない)。着陸プロトコルを選ぶ画面の上から始める。</summary>
         private void StartTutorial()
         {
             if (_demo || _s == null) return;
@@ -54,155 +77,482 @@ namespace WakuseiKojocho.UnitySide
             SetTutorialStep(LineTutorial.OnStart(_newGame, SavedTutorial(_slot), _s));
         }
 
+        /// <summary>設定の「案内をもう一度見る」: 全部「次へ」で 8 つの手順を見せる (ショップは開かない・覚えない)。</summary>
+        private void ReplayTutorial()
+        {
+            if (_demo || _s == null || LineTutorial.Active(_tutStep)) return;
+            _tutReplay = true;
+            _tutCountdown = 0;
+            SetTutorialStep(LineTutorial.Protocol);
+        }
+
         private void SetTutorialStep(int step)
         {
-            if (step == _tutStep) return;
+            int prev = _tutStep;
+            if (step == prev) return;
+            LeaveTutorialStep(prev);
             _tutStep = step;
-            _tutTreeOpened = false;
-            PlayerPrefs.SetInt(TutorialSlotKey(_slot), step);
-            PlayerPrefs.Save();
-            bool on = LineTutorial.Active(step);
-            if (on && _tutBar == null) BuildTutorial();
-            if (_tutBar != null) _tutBar.gameObject.SetActive(on);
-            if (_tutRing != null) _tutRing.gameObject.SetActive(on);
-            if (step == LineTutorial.Done) Say("案内はここまで。律速を見つけて、マージと買い足しで流れを太くしていこう");
+            if (!_tutReplay) StoreTutorial(_slot, step);
+            if (LineTutorial.Active(step) && _tutLayer == null) BuildTutorial();
+            EnterTutorialStep(step);
         }
+
+        private void EnterTutorialStep(int step)
+        {
+            switch (step)
+            {
+                case LineTutorial.Shop:
+                    // 案内のためにショップを開く (この回は数えない。最初のショップはいつもどおり 1 分後)
+                    if (!_tutReplay && !LineTutorial.Bought(_s)) { ClearSelectionQuiet(); LineTutorial.OpenShop(_s); }
+                    break;
+                case LineTutorial.Fault: LineTutorial.ShowFault(_s); Refresh(); break;
+                case LineTutorial.Weather: LineTutorial.ShowWeather(_s, true); Refresh(); break;
+                case LineTutorial.Done:
+                    StartTutorialCountdown();
+                    break;
+                case LineTutorial.Skipped:
+                    Say("案内をスキップした。酸素タイマーが動き出す。設定の「案内をもう一度見る」から、いつでも見られる");
+                    break;
+            }
+            if (_tutAsk != null) _tutAsk.SetActive(false);
+        }
+
+        private void LeaveTutorialStep(int step)
+        {
+            switch (step)
+            {
+                case LineTutorial.Shop:
+                    // スキップしたとき: 案内のために開いたショップを閉じる
+                    if (!_tutReplay && ShopOpen) { LineStore.Close(_s); LineTutorial.ShopClosed(_s); if (_shopPanel != null) _shopPanel.SetActive(false); }
+                    break;
+                case LineTutorial.Fault: LineTutorial.HideFault(_s); Refresh(); break;
+                case LineTutorial.Weather: LineTutorial.ShowWeather(_s, false); Refresh(); break;
+            }
+        }
+
+        private void StartTutorialCountdown()
+        {
+            _tutCountdown = LineTutorial.StartDelay;
+            if (_tutLayer == null) BuildTutorial();
+            _tutDone.SetActive(true);
+        }
+
+        /// <summary>ショップの「工場へ戻る」: 案内の手順2では、案内の設備を買う (買えない) まで閉じない。</summary>
+        private bool TutorialBlocksShopClose()
+        {
+            if (_tutStep != LineTutorial.Shop || _tutReplay || LineTutorial.CanCloseShop(_s)) return false;
+            Sound(Sfx.Fail);
+            Say($"案内のあいだは開いたまま。まず「{StageName(LineTutorial.TargetStage(_s))}」のカードを買ってみよう");
+            return true;
+        }
+
+        /// <summary>ショップを閉じたあと (手順2): 案内のための回は数えない。</summary>
+        private void TutorialShopClosed()
+        {
+            if (_tutStep == LineTutorial.Shop && !_tutReplay) LineTutorial.ShopClosed(_s);
+        }
+
+        // ================= 作る =================
 
         private void BuildTutorial()
         {
-            // 押す場所の枠 (押す場所だけオレンジ。下の操作は邪魔しない)
-            _tutRing = S.Rect(_root, "TutorialRing");
-            _tutRing.anchorMin = _tutRing.anchorMax = _tutRing.pivot = new Vector2(0.5f, 0.5f);
-            _tutRingGlow = S.Image(_tutRing, "Glow", S.Glow(), new Color(1f, 0.54f, 0.24f, 0.45f));
-            S.Stretch(_tutRingGlow.rectTransform, -26, -26, -26, -26);
-            _tutRingGlow.raycastTarget = false;
-            _tutRingEdge = S.Image(_tutRing, "Edge", S.CutRing(10, 3), S.Orange);
-            S.Stretch(_tutRingEdge.rectTransform);
-            _tutRingEdge.raycastTarget = false;
+            _tutLayer = S.Rect(_root, "Tutorial");
+            S.Stretch(_tutLayer);
+            // まわりを暗くする 4 枚 (説明する場所だけ抜く。押すのは邪魔しない)
+            for (int i = 0; i < 4; i++)
+            {
+                _tutDim[i] = S.Image(_tutLayer, "Dim" + i, null, new Color(2 / 255f, 8 / 255f, 12 / 255f, 0.72f));
+                var rt = _tutDim[i].rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                _tutDim[i].raycastTarget = false;
+            }
+            // 説明する場所の枠 (2 つ目は Cr と出荷・酸素と船の完成度・天気と採掘のように並べて見せるとき)
+            for (int i = 0; i < 2; i++)
+            {
+                var spot = S.Rect(_tutLayer, "Spot" + i);
+                spot.anchorMin = spot.anchorMax = spot.pivot = new Vector2(0.5f, 0.5f);
+                _tutSpotGlow[i] = S.Image(spot, "Glow", S.Glow(), new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.4f));
+                S.Stretch(_tutSpotGlow[i].rectTransform, -22, -22, -22, -22);
+                _tutSpotGlow[i].raycastTarget = false;
+                _tutSpotEdge[i] = S.Image(spot, "Edge", S.CutRing(6, 3), S.Teal);
+                S.Stretch(_tutSpotEdge[i].rectTransform);
+                _tutSpotEdge[i].raycastTarget = false;
+                _tutSpot[i] = spot;
+            }
 
-            // 案内の帯 (下のひとことの上)
-            _tutBar = S.Rect(_root, "TutorialBar");
-            _tutBar.anchorMin = new Vector2(0, 0);
-            _tutBar.anchorMax = new Vector2(1, 0);
-            _tutBar.pivot = new Vector2(0.5f, 0);
-            var p = S.Panel(_tutBar, "Panel", S.PanelFill, S.Teal, 10);
-            S.Stretch(p.rectTransform);
-            var tag = S.Image(_tutBar, "Tag", S.Cut(4), S.TealFill);
-            S.Place(tag.rectTransform, 14, 12, 112, 40);
-            _tutCount = L(tag.transform, "Count", "", 21, S.Text, TextAlignmentOptions.Center);
-            S.Stretch(_tutCount.rectTransform);
-            _tutText = L(_tutBar, "Text", "", 25, S.Text);
-            _tutText.rectTransform.anchorMin = new Vector2(0, 0);
-            _tutText.rectTransform.anchorMax = new Vector2(1, 1);
-            _tutText.rectTransform.offsetMin = new Vector2(140, 6);
-            _tutText.rectTransform.offsetMax = new Vector2(-330, -6);
-            S.Fit(_tutText, 15);
-            _tutNext = S.Button(_tutBar, "TutorialNext", "次へ", S.ButtonKind.Primary, 24, OnTutorialNext, _font);
-            var nrt = (RectTransform)_tutNext.transform;
-            nrt.anchorMin = nrt.anchorMax = nrt.pivot = new Vector2(1, 0.5f);
-            nrt.anchoredPosition = new Vector2(-176, 0);
-            nrt.sizeDelta = new Vector2(140, 48);
-            var skip = S.Button(_tutBar, "TutorialSkip", "スキップ", S.ButtonKind.Chip, 20, OnTutorialSkip, _font);
+            // 案内の箱
+            var coach = S.Image(_tutLayer, "TutorialCoach", S.Cut(12), new Color(6 / 255f, 22 / 255f, 28 / 255f, 0.98f));
+            coach.raycastTarget = true; // 箱の上の操作は下へ通さない
+            _tutCoach = coach.rectTransform;
+            _tutCoach.anchorMin = _tutCoach.anchorMax = new Vector2(0.5f, 0.5f);
+            _tutCoach.pivot = new Vector2(0, 1);
+            var cedge = S.Image(_tutCoach, "Edge", S.CutRing(12, 2), S.Teal);
+            S.Stretch(cedge.rectTransform);
+            cedge.raycastTarget = false;
+            var head = S.Rect(_tutCoach, "Head");
+            head.anchorMin = new Vector2(0, 1);
+            head.anchorMax = new Vector2(1, 1);
+            head.pivot = new Vector2(0.5f, 1);
+            head.offsetMin = new Vector2(24, -56);
+            head.offsetMax = new Vector2(-24, -20);
+            _tutCount = L(head, "Count", "", 18, S.Teal);
+            S.Place(_tutCount.rectTransform, 0, 4, 120, 28);
+            for (int i = 0; i < _tutDots.Length; i++)
+            {
+                _tutDots[i] = S.Image(head, "Dot" + i, null, S.Hex(0x1E3A42));
+                S.Place(_tutDots[i].rectTransform, 124 + i * 27, 15, 22, 6);
+                _tutDots[i].raycastTarget = false;
+            }
+            var skip = S.Button(head, "TutorialSkip", "スキップ >", S.ButtonKind.Chip, 18, OnTutorialSkip, _font);
             var srt = (RectTransform)skip.transform;
             srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 0.5f);
-            srt.anchoredPosition = new Vector2(-14, 0);
-            srt.sizeDelta = new Vector2(150, 44);
+            srt.anchoredPosition = Vector2.zero;
+            srt.sizeDelta = new Vector2(136, 36);
+
+            _tutTitle = L(_tutCoach, "Title", "", 30, S.Text);
+            TopRow(_tutTitle.rectTransform, 64, 40);
+            S.Fit(_tutTitle, 18);
+            _tutBody = L(_tutCoach, "Body", "", 21, S.Text);
+            _tutBody.textWrappingMode = TextWrappingModes.Normal;
+            TopRow(_tutBody.rectTransform, 108, 66);
+            S.Fit(_tutBody, 14);
+
+            // やってみること (オレンジで点滅) か「次へ」
+            _tutActionBox = S.Image(_tutCoach, "Action", S.Cut(4), S.OrangeFill);
+            TopRow(_tutActionBox.rectTransform, 186, 52);
+            _tutActionBox.raycastTarget = false;
+            var aedge = S.Image(_tutActionBox.transform, "Edge", S.CutRing(4, 2), S.Orange);
+            S.Stretch(aedge.rectTransform);
+            aedge.raycastTarget = false;
+            _tutAction = L(_tutActionBox.transform, "Text", "", 21, S.Orange);
+            S.Stretch(_tutAction.rectTransform, 16, 2, 16, 2);
+            S.Fit(_tutAction, 14);
+            _tutNext = S.Button(_tutCoach, "TutorialNext", "次へ", S.ButtonKind.Primary, 22, OnTutorialNext, _font);
+            var nrt = (RectTransform)_tutNext.transform;
+            nrt.anchorMin = nrt.anchorMax = nrt.pivot = new Vector2(1, 1);
+            nrt.anchoredPosition = new Vector2(-24, -186);
+            nrt.sizeDelta = new Vector2(200, 56);
+            _tutNextLabel = _tutNext.transform.Find("Label").GetComponent<TextMeshProUGUI>();
+
+            // 手順8: 「特殊イベントが発生するかも？」(画面の中ほどに浮かべる)
+            _tutFloat = L(_tutLayer, "SpecialMaybe", "特殊イベントが発生するかも？", 34, S.Gold, TextAlignmentOptions.Center);
+            var frt = _tutFloat.rectTransform;
+            frt.anchorMin = frt.anchorMax = frt.pivot = new Vector2(0.5f, 0.5f);
+            frt.sizeDelta = new Vector2(900, 60);
+            _tutFloat.raycastTarget = false;
+
+            BuildTutorialAsk();
+            BuildTutorialDone();
         }
+
+        /// <summary>箱の上から y の位置に、左右 24 の余白で高さ h の行を置く。</summary>
+        private static void TopRow(RectTransform rt, float y, float h)
+        {
+            rt.anchorMin = new Vector2(0, 1);
+            rt.anchorMax = new Vector2(1, 1);
+            rt.pivot = new Vector2(0.5f, 1);
+            rt.offsetMin = new Vector2(24, -(y + h));
+            rt.offsetMax = new Vector2(-24, -y);
+        }
+
+        /// <summary>「案内をスキップしますか？」の確認。</summary>
+        private void BuildTutorialAsk()
+        {
+            var scrim = S.Image(_tutLayer, "TutorialAsk", null, S.Scrim);
+            scrim.raycastTarget = true;
+            S.Stretch(scrim.rectTransform, -2000, -2000, -2000, -2000);
+            _tutAsk = scrim.gameObject;
+            var dlg = S.Image(scrim.transform, "Dialog", S.Cut(14), S.Hex(0x0A1C24));
+            dlg.raycastTarget = true;
+            var drt = dlg.rectTransform;
+            drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(0.5f, 0.5f);
+            drt.sizeDelta = new Vector2(720, 330);
+            var edge = S.Image(dlg.transform, "Edge", S.CutRing(14, 2), S.Teal);
+            S.Stretch(edge.rectTransform);
+            edge.raycastTarget = false;
+            var q = L(dlg.transform, "Question", "案内をスキップしますか？", 34, S.Text, TextAlignmentOptions.Center);
+            TopRow(q.rectTransform, 36, 48);
+            var n1 = L(dlg.transform, "Note1", "設定の「案内をもう一度見る」から、いつでも見られる。", 21, S.Sub, TextAlignmentOptions.Center);
+            TopRow(n1.rectTransform, 104, 30);
+            S.Fit(n1, 14);
+            var n2 = L(dlg.transform, "Note2", "スキップすると酸素タイマーが動き出す。", 21, S.Orange, TextAlignmentOptions.Center);
+            TopRow(n2.rectTransform, 140, 30);
+            S.Fit(n2, 14);
+            var stay = S.Button(dlg.transform, "TutorialStay", "案内を続ける", S.ButtonKind.Normal, 24, OnTutorialStay, _font);
+            var a = (RectTransform)stay.transform;
+            a.anchorMin = a.anchorMax = a.pivot = new Vector2(0.5f, 0);
+            a.anchoredPosition = new Vector2(-150, 36);
+            a.sizeDelta = new Vector2(260, 64);
+            var yes = S.Button(dlg.transform, "TutorialSkipYes", "スキップ", S.ButtonKind.Primary, 24, OnTutorialSkipYes, _font);
+            var b = (RectTransform)yes.transform;
+            b.anchorMin = b.anchorMax = b.pivot = new Vector2(0.5f, 0);
+            b.anchoredPosition = new Vector2(150, 36);
+            b.sizeDelta = new Vector2(260, 64);
+            _tutAsk.SetActive(false);
+        }
+
+        /// <summary>「案内おわり」と 3 秒の数え。押すのは邪魔しない。</summary>
+        private void BuildTutorialDone()
+        {
+            var card = S.Image(_tutLayer, "TutorialDone", S.Cut(14), new Color(6 / 255f, 22 / 255f, 28 / 255f, 0.96f));
+            var rt = card.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(760, 320);
+            var edge = S.Image(card.transform, "Edge", S.CutRing(14, 2), S.Teal);
+            S.Stretch(edge.rectTransform);
+            var en = L(card.transform, "Eyebrow", "TUTORIAL COMPLETE", 16, S.Teal, TextAlignmentOptions.Center);
+            en.characterSpacing = 30;
+            TopRow(en.rectTransform, 30, 24);
+            var t = L(card.transform, "Title", "案内おわり", 44, S.Text, TextAlignmentOptions.Center);
+            TopRow(t.rectTransform, 60, 56);
+            var s = L(card.transform, "Sub", "酸素タイマーが動き出す。船を完成させて脱出しよう", 21, S.Text, TextAlignmentOptions.Center);
+            TopRow(s.rectTransform, 124, 30);
+            S.Fit(s, 14);
+            _tutDoneCount = L(card.transform, "Count", "3", 90, S.Teal, TextAlignmentOptions.Center);
+            TopRow(_tutDoneCount.rectTransform, 170, 110);
+            foreach (var g in card.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+            _tutDone = card.gameObject;
+            _tutDone.SetActive(false);
+        }
+
+        // ================= 押したとき =================
 
         private void OnTutorialNext()
         {
+            if (!LineTutorial.Active(_tutStep)) return;
+            // やってみることがある手順は、それをしたら進む (「次へ」は出していない)
+            if (LineTutorial.Text(_tutStep, _s, _tutReplay, _preview != null).Action != null) return;
             Sound(Sfx.Click);
-            if (_tutStep == LineTutorial.Bottleneck) SetTutorialStep(LineTutorial.Tree);
-            else if (_tutStep == LineTutorial.Ship) SetTutorialStep(LineTutorial.Done);
+            if (_tutStep < LineTutorial.Special) { SetTutorialStep(_tutStep + 1); return; }
+            if (_tutReplay) EndTutorialReplay();
+            else SetTutorialStep(LineTutorial.Done);
         }
 
         private void OnTutorialSkip()
         {
+            if (!LineTutorial.Active(_tutStep)) return;
             Sound(Sfx.Click);
+            if (_tutReplay) { EndTutorialReplay(); return; }
+            if (_tutAsk != null) _tutAsk.SetActive(true);
+        }
+
+        private void OnTutorialStay()
+        {
+            Sound(Sfx.Click);
+            if (_tutAsk != null) _tutAsk.SetActive(false);
+        }
+
+        private void OnTutorialSkipYes()
+        {
+            Sound(Sfx.Click);
+            SkipTutorialNow();
+        }
+
+        private void SkipTutorialNow()
+        {
+            if (!LineTutorial.Active(_tutStep)) return;
+            if (_tutReplay) { EndTutorialReplay(); return; }
             SetTutorialStep(LineTutorial.Skipped);
         }
 
-        /// <summary>毎フレーム: 済んだ手順を進め、帯の文と光る枠を合わせる。</summary>
-        private void UpdateTutorial()
+        /// <summary>見直しを終える: 覚えていた値 (終わった・スキップした) に戻し、3 秒数えて動き出す。</summary>
+        private void EndTutorialReplay()
         {
-            if (!LineTutorial.Active(_tutStep) || _s == null || _tutBar == null) return;
-            int next = LineTutorial.Advance(_tutStep, _s);
-            if (_tutStep == LineTutorial.Tree && _treePanel != null)
-            {
-                if (_treePanel.activeSelf) _tutTreeOpened = true;
-                else if (_tutTreeOpened) next = LineTutorial.Ship;
-            }
-            if (next != _tutStep) { SetTutorialStep(next); if (!LineTutorial.Active(next)) return; }
-
-            bool mergeReady = _preview != null;
-            _tutCount.text = $"案内 {_tutStep}/{LineTutorial.StepCount}";
-            _tutText.text = LineTutorial.Text(_tutStep, _s, mergeReady);
-            _tutNext.gameObject.SetActive(_tutStep == LineTutorial.Bottleneck || _tutStep == LineTutorial.Ship);
-
-            // 帯の高さ: マージの確認が出ている間はその上へ
-            float bottom = SideX + (_mergePanel != null && _mergePanel.activeSelf ? MergeH : BottomH) + 8;
-            // スキルツリーを開いている間は、右の列 (説明と「購入」) に重ならないよう短くする
-            bool treeOpen = _treePanel != null && _treePanel.activeSelf;
-            _tutBar.offsetMin = new Vector2(ChainL, bottom);
-            _tutBar.offsetMax = new Vector2(treeOpen ? -TutTreeRight : -ChainR, bottom + 64);
-            _tutBar.SetAsLastSibling();
-
-            var target = TutorialTarget(mergeReady);
-            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || (ShopOpen && _tutStep != LineTutorial.Buy) || FrontierOpen
-                           || (_completePanel != null && _completePanel.activeSelf) || CodexOpen || UfoTradeOpen
-                           || (_treePanel != null && _treePanel.activeSelf && _tutStep != LineTutorial.Tree);
-            bool show = target != null && target.gameObject.activeInHierarchy && !overlay;
-            _tutRing.gameObject.SetActive(show);
-            _tutBar.gameObject.SetActive(!overlay || (_treePanel != null && _treePanel.activeSelf));
-            if (!show) return;
-            // 枠を目標に重ねる (画面の部品の置き場 _root の中の座標に直す)
-            target.GetWorldCorners(_tutCorners);
-            var root = (RectTransform)_root;
-            Vector2 a = root.InverseTransformPoint(_tutCorners[0]);
-            Vector2 b = root.InverseTransformPoint(_tutCorners[2]);
-            var center = (a + b) * 0.5f - root.rect.center;
-            _tutRing.anchoredPosition = center;
-            _tutRing.sizeDelta = new Vector2(Mathf.Abs(b.x - a.x) + 16, Mathf.Abs(b.y - a.y) + 16);
-            _tutRing.SetAsLastSibling();
-            float pulse = MotionPrefs.Reduced ? 0.75f : 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 3f));
-            _tutRingGlow.color = new Color(1f, 0.54f, 0.24f, 0.5f * pulse);
-            _tutRingEdge.color = new Color(S.Orange.r, S.Orange.g, S.Orange.b, 0.6f + 0.4f * pulse);
+            LeaveTutorialStep(_tutStep);
+            int saved = SavedTutorial(_slot);
+            _tutStep = LineTutorial.Active(saved) || saved == LineTutorial.Undecided ? LineTutorial.Done : saved;
+            _tutReplay = false;
+            if (_tutAsk != null) _tutAsk.SetActive(false);
+            StartTutorialCountdown();
         }
 
-        /// <summary>今の手順で光らせる場所。</summary>
-        private RectTransform TutorialTarget(bool mergeReady)
+        // ================= 毎フレーム =================
+
+        /// <summary>毎フレーム: 済んだ手順を進め、暗転・枠・案内の箱を合わせる。終わったあとの 3 秒を数える。</summary>
+        private void UpdateTutorial()
         {
+            if (_s == null || _tutLayer == null) return;
+            if (_tutCountdown > 0)
+            {
+                _tutCountdown -= Time.unscaledDeltaTime;
+                if (_tutCountdown <= 0) { _tutCountdown = 0; Say("酸素タイマーが動き出した。船を完成させて脱出しよう"); }
+                _tutDoneCount.text = Mathf.CeilToInt(Mathf.Max(0.01f, _tutCountdown)).ToString();
+            }
+            bool active = LineTutorial.Active(_tutStep);
+            if (active && !_tutReplay)
+            {
+                int next = LineTutorial.Advance(_tutStep, _s);
+                if (next != _tutStep) { SetTutorialStep(next); active = LineTutorial.Active(_tutStep); }
+            }
+
+            // ほかの画面が上に開いている間は隠す (手順1のプロトコル・手順2のショップは除く)
+            bool overlay = (_settingsPanel != null && _settingsPanel.activeSelf) || FrontierOpen || CodexOpen || UfoTradeOpen || SpecialOpen
+                           || EscapeOpen || (_completePanel != null && _completePanel.activeSelf) || (_treePanel != null && _treePanel.activeSelf)
+                           || (ShopOpen && _tutStep != LineTutorial.Shop) || (ProtocolOpen && _tutStep != LineTutorial.Protocol);
+            bool show = active && !overlay;
+            bool layerOn = show || (_tutCountdown > 0 && !overlay);
+            if (_tutLayer.gameObject.activeSelf != layerOn) _tutLayer.gameObject.SetActive(layerOn);
+            if (!layerOn) return;
+            _tutLayer.SetAsLastSibling();
+            _tutDone.SetActive(_tutCountdown > 0 && !active);
+            foreach (var d in _tutDim) d.gameObject.SetActive(show);
+            _tutCoach.gameObject.SetActive(show);
+            _tutFloat.gameObject.SetActive(show && _tutStep == LineTutorial.Special);
+            if (!show) { foreach (var sp in _tutSpot) sp.gameObject.SetActive(false); return; }
+
+            bool mergeReady = _preview != null;
+            var text = LineTutorial.Text(_tutStep, _s, _tutReplay, mergeReady);
+            _tutCount.text = $"案内 {_tutStep} / {LineTutorial.StepCount}";
+            for (int i = 0; i < _tutDots.Length; i++)
+                _tutDots[i].color = i + 1 < _tutStep ? S.Hex(0x2E7E78) : i + 1 == _tutStep ? S.Teal : S.Hex(0x1E3A42);
+            _tutTitle.text = text.Title;
+            _tutBody.text = text.Body;
+            bool act = text.Action != null;
+            _tutActionBox.gameObject.SetActive(act);
+            _tutNext.gameObject.SetActive(!act);
+            if (act)
+            {
+                _tutAction.text = "→ やってみよう：" + text.Action;
+                float pulse = MotionPrefs.Reduced ? 0.6f : 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.6f));
+                _tutActionBox.color = new Color(S.Orange.r, S.Orange.g, S.Orange.b, 0.04f + 0.14f * pulse);
+            }
+            else
+            {
+                string label = LineTutorial.NextLabel(_tutStep, _tutReplay);
+                _tutNextLabel.text = label;
+                ((RectTransform)_tutNext.transform).sizeDelta = new Vector2(label.Length > 4 ? 340 : 200, 56);
+            }
+
+            // 説明する場所 (画面の部品の置き場 _root の中の座標に直す)
+            int n = TutorialTargets(mergeReady);
+            var root = (RectTransform)_root;
+            Rect full = root.rect;
+            Rect hole = default, union = default;
+            bool any = false, holed = false;
+            for (int i = 0; i < 2; i++)
+            {
+                var target = i < n ? _tutTargets[i] : null;
+                bool on = target != null && target.gameObject.activeInHierarchy;
+                _tutSpot[i].gameObject.SetActive(on);
+                if (!on) continue;
+                target.GetWorldCorners(_tutCorners);
+                Vector2 a = root.InverseTransformPoint(_tutCorners[0]);
+                Vector2 b = root.InverseTransformPoint(_tutCorners[2]);
+                var r = Rect.MinMaxRect(Mathf.Min(a.x, b.x) - 8, Mathf.Min(a.y, b.y) - 8, Mathf.Max(a.x, b.x) + 8, Mathf.Max(a.y, b.y) + 8);
+                _tutSpot[i].anchoredPosition = r.center - full.center;
+                _tutSpot[i].sizeDelta = r.size;
+                _tutSpot[i].SetAsLastSibling();
+                float pulse = i > 0 || MotionPrefs.Reduced ? 0.7f : 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.2f));
+                _tutSpotGlow[i].color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.45f * pulse);
+                if (!holed) { hole = r; holed = true; }
+                union = any ? Rect.MinMaxRect(Mathf.Min(union.xMin, r.xMin), Mathf.Min(union.yMin, r.yMin), Mathf.Max(union.xMax, r.xMax), Mathf.Max(union.yMax, r.yMax)) : r;
+                any = true;
+            }
+            _tutCoach.SetAsLastSibling();
+            PlaceTutorialDim(full, holed ? hole : (Rect?)null);
+            PlaceTutorialCoach(full, any ? union : (Rect?)null, _tutStep == LineTutorial.Protocol ? TutCoachWideW : TutCoachW);
+            if (_tutStep == LineTutorial.Special)
+            {
+                float rise = MotionPrefs.Reduced ? 0 : Mathf.Repeat(Time.unscaledTime, 2.4f) * 14f;
+                _tutFloat.rectTransform.anchoredPosition = new Vector2(0, 200 + rise);
+            }
+            _tutAsk.transform.SetAsLastSibling();
+        }
+
+        /// <summary>穴 (説明する場所) のまわりを 4 枚で暗くする。穴が無ければ全体を暗くする。</summary>
+        private void PlaceTutorialDim(Rect full, Rect? hole)
+        {
+            // 隠れない範囲の外 (ノッチの横など) まで暗くする
+            var f = Rect.MinMaxRect(full.xMin - 2000, full.yMin - 2000, full.xMax + 2000, full.yMax + 2000);
+            if (hole == null)
+            {
+                SetDim(0, f);
+                for (int i = 1; i < 4; i++) SetDim(i, new Rect(0, 0, 0, 0));
+                return;
+            }
+            var h = hole.Value;
+            SetDim(0, Rect.MinMaxRect(f.xMin, h.yMax, f.xMax, f.yMax));
+            SetDim(1, Rect.MinMaxRect(f.xMin, f.yMin, f.xMax, h.yMin));
+            SetDim(2, Rect.MinMaxRect(f.xMin, h.yMin, h.xMin, h.yMax));
+            SetDim(3, Rect.MinMaxRect(h.xMax, h.yMin, f.xMax, h.yMax));
+
+            void SetDim(int i, Rect r)
+            {
+                var rt = _tutDim[i].rectTransform;
+                rt.anchoredPosition = r.center - full.center;
+                rt.sizeDelta = new Vector2(Mathf.Max(0, r.width), Mathf.Max(0, r.height));
+            }
+        }
+
+        /// <summary>案内の箱を、説明する場所の右・左・下・上の順に、収まる所へ置く (無ければ画面の中央)。</summary>
+        private void PlaceTutorialCoach(Rect full, Rect? target, float w)
+        {
+            const float gap = 28, margin = 16;
+            float h = TutCoachH;
+            var inner = Rect.MinMaxRect(full.xMin + margin, full.yMin + margin, full.xMax - margin, full.yMax - margin);
+            Vector2 pos; // 箱の左上
+            if (target == null) pos = new Vector2(full.center.x - w / 2, full.center.y + h / 2 - 40);
+            else
+            {
+                var t = target.Value;
+                float topY = Mathf.Clamp(t.yMax, inner.yMin + h, inner.yMax);
+                float midX = Mathf.Clamp(t.center.x - w / 2, inner.xMin, inner.xMax - w);
+                if (t.xMax + gap + w <= inner.xMax) pos = new Vector2(t.xMax + gap, topY);
+                else if (t.xMin - gap - w >= inner.xMin) pos = new Vector2(t.xMin - gap - w, topY);
+                else if (t.yMin - gap - h >= inner.yMin) pos = new Vector2(midX, t.yMin - gap);
+                else if (t.yMax + gap + h <= inner.yMax) pos = new Vector2(midX, t.yMax + gap + h);
+                else pos = new Vector2(midX, inner.yMin + h); // 収まらなければ下の端 (説明する場所に重なる)
+            }
+            _tutCoach.sizeDelta = new Vector2(w, h);
+            _tutCoach.anchoredPosition = pos - full.center;
+        }
+
+        /// <summary>今の手順で説明する場所 (最大 2 つ。1 つ目のまわりを暗くし、2 つ目は枠だけ)。数を返す。</summary>
+        private int TutorialTargets(bool mergeReady)
+        {
+            _tutTargets[0] = _tutTargets[1] = null;
             string stage = LineTutorial.TargetStage(_s);
-            _blocks.TryGetValue(stage ?? "", out var v);
             switch (_tutStep)
             {
-                case LineTutorial.Buy:
-                    // 設備はショップで買う (Issue #89): 開いていればその工程のカード、閉じていればヘッダーの「ショップ 0:30」
-                    if (ShopOpen)
-                    {
-                        for (int i = 0; i < _s.Offers.Count && i < _shopCards.Length; i++)
-                            if (_s.Offers[i].Stage == stage && !_s.Offers[i].Sold) return (RectTransform)_shopCards[i].Buy.transform;
-                        return null;
-                    }
-                    return _hdrShopBox != null ? _hdrShopBox.rectTransform : null;
+                case LineTutorial.Protocol:
+                    _tutTargets[0] = ProtocolOpen ? _protoRow : _protoStripRt;
+                    return 1;
+                case LineTutorial.Shop:
+                    if (!ShopOpen || _tutReplay) { _tutTargets[0] = _hdrShopBox != null ? _hdrShopBox.rectTransform : null; return 1; }
+                    if (!LineTutorial.CanCloseShop(_s)) _tutTargets[0] = ShopCardOf(LineTutorial.TargetOffer(_s));
+                    if (_tutTargets[0] == null && _shopBack != null) _tutTargets[0] = (RectTransform)_shopBack.transform;
+                    return 1;
+                case LineTutorial.Credits:
+                    _tutTargets[0] = _hdrCredits != null ? (RectTransform)_hdrCredits.transform.parent : null;
+                    _tutTargets[1] = BlockRoot(_s.Layout.Stages[_s.Layout.Stages.Count - 1].Id); // 出荷
+                    return 2;
                 case LineTutorial.Merge:
-                    if (mergeReady && _mergeConfirm != null) return (RectTransform)_mergeConfirm.transform;
-                    return v?.Root;
-                case LineTutorial.Bottleneck:
-                    if (_tagRow != null && _tagRow.gameObject.activeInHierarchy) return _tagRow;
-                    return _bnChip != null ? _bnChip.rectTransform : null;
-                case LineTutorial.Tree:
-                    if (_treePanel != null && _treePanel.activeSelf)
-                    {
-                        foreach (var btn in _treePanel.GetComponentsInChildren<Button>(false))
-                            if (btn.gameObject.name == "TreeClose") return (RectTransform)btn.transform;
-                        return null;
-                    }
-                    return _treeButton != null ? (RectTransform)_treeButton.transform : null;
-                case LineTutorial.Ship:
-                    return _complValue != null ? _complValue.rectTransform : null;
-                default: return null;
+                    _tutTargets[0] = mergeReady && _mergeConfirm != null ? (RectTransform)_mergeConfirm.transform : BlockRoot(stage);
+                    return 1;
+                case LineTutorial.Oxygen:
+                    _tutTargets[0] = _oxBox;
+                    _tutTargets[1] = _complArea;
+                    return 2;
+                case LineTutorial.Fault:
+                    _tutTargets[0] = BlockRoot(LineTutorial.SampleFaultStage(_s));
+                    return 1;
+                case LineTutorial.Weather:
+                    _tutTargets[0] = _wxChipEdge != null ? (RectTransform)_wxChipEdge.transform.parent : null;
+                    string hit = stage;
+                    foreach (var def in _s.Layout.Stages) if (LineEvents.WeatherHits(_s, def.Id)) { hit = def.Id; break; }
+                    _tutTargets[1] = BlockRoot(hit);
+                    return 2;
+                default: return 0;
             }
+        }
+
+        private RectTransform BlockRoot(string stage) => stage != null && _blocks.TryGetValue(stage, out var v) ? v.Root : null;
+
+        private RectTransform ShopCardOf(LineOffer o)
+        {
+            if (o == null) return null;
+            int i = _s.Offers.IndexOf(o);
+            return i >= 0 && i < _shopCards.Length && _shopCards[i] != null ? _shopCards[i].Root.rectTransform : null;
         }
     }
 }

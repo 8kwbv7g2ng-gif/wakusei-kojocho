@@ -124,6 +124,7 @@ namespace WakuseiKojocho.Core.Line
         public static LineWeather Weather(LineState s)
         {
             if (s == null) return LineWeather.Clear;
+            if (s.WeatherSample != LineWeather.Clear) return s.WeatherSample;
             var spans = Schedule(s);
             return spans.Count == 0 ? LineWeather.Clear : spans[SpanIndex(s, spans)].Weather;
         }
@@ -132,6 +133,7 @@ namespace WakuseiKojocho.Core.Line
         public static double WeatherSecondsLeft(LineState s)
         {
             if (s == null) return 0;
+            if (s.WeatherSample != LineWeather.Clear) return LineTutorial.SampleWeatherSeconds;
             var spans = Schedule(s);
             if (spans.Count == 0) return 0;
             return Math.Max(0, s.OxygenLeft - spans[SpanIndex(s, spans)].End);

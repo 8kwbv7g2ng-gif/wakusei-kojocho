@@ -36,7 +36,7 @@ namespace WakuseiKojocho.UnitySide
         private GameObject _shopPanel;
         private readonly ShopCardView[] _shopCards = new ShopCardView[LineStore.MaxCards]; // 枚数は着陸プロトコルで 3〜9 枚 (Issue #132)
         private TextMeshProUGUI _shopCredits, _shopOx, _shopNext, _hdrShop;
-        private Button _shopReroll;
+        private Button _shopReroll, _shopBack;
         private Image _hdrShopBox;
         private float _shopStampUntil;
         private int _shopStampIndex = -1;
@@ -96,6 +96,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place((RectTransform)_shopReroll.transform, ShopW - 572, 694, 260, 64);
             var back = S.Button(b, "ShopBack", "工場へ戻る", S.ButtonKind.Primary, 28, OnShopClose, _font);
             S.Place((RectTransform)back.transform, ShopW - 296, 688, 252, 76);
+            _shopBack = back; // 案内の手順2で、買ったあとに囲む
             _shopPanel.SetActive(false);
         }
 
@@ -399,8 +400,9 @@ namespace WakuseiKojocho.UnitySide
 
         private void OnShopClose()
         {
-            if (!ShopOpen) return;
+            if (!ShopOpen || TutorialBlocksShopClose()) return; // 案内の手順2は、案内の設備を買うまで開いたまま
             LineStore.Close(_s);
+            TutorialShopClosed();
             if (_shopStampIndex >= 0) { _shopCards[_shopStampIndex].Stamp.gameObject.SetActive(false); _shopStampIndex = -1; }
             _shopPanel.SetActive(false);
             Sound(Sfx.Click);

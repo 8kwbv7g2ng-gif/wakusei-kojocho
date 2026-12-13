@@ -24,6 +24,7 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _oxValue, _oxBadge, _oxCount;
         private readonly Image[] _oxTicks = new Image[10];
         private GameObject _oxWarn, _oxResult;
+        private RectTransform _oxBox; // 案内の手順5で囲む
         private float _oxWarnUntil = -1f;
         private bool _oxWarned;
         private int _oxLastCount = -1;
@@ -33,7 +34,8 @@ namespace WakuseiKojocho.UnitySide
         private bool OxygenPaused =>
             (_treePanel != null && _treePanel.activeSelf) || (_settingsPanel != null && _settingsPanel.activeSelf) ||
             ShopOpen || EscapeOpen || FrontierOpen || (_completePanel != null && _completePanel.activeSelf) ||
-            CodexOpen || UfoTradeOpen || ProtocolOpen || SpecialOpen; // 特殊イベントの店・ミニゲーム (LineGame.Special.cs)
+            CodexOpen || UfoTradeOpen || ProtocolOpen || SpecialOpen || // 特殊イベントの店・ミニゲーム (LineGame.Special.cs)
+            TutorialHolding; // 最初の案内のあいだと、終わってから動き出すまでの 3 秒 (LineGame.Tutorial.cs)
 
         /// <summary>やり直したあと、作り直した画面で開拓ツリーを開く (「開拓ツリーを見る」)。</summary>
         private static bool s_frontierAfterRetry;
@@ -46,6 +48,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var box = S.Rect(status, "Oxygen");
             S.Place(box, 20, 610, w, 112);
+            _oxBox = box;
             var label = L(box, "Label", "残り酸素", 22, S.Teal);
             S.Place(label.rectTransform, 0, 0, 140, 30);
             _oxBadge = L(box, "Badge", "", 19, S.Sub, TextAlignmentOptions.Right);
@@ -147,6 +150,8 @@ namespace WakuseiKojocho.UnitySide
             Color tone = _s.ShipComplete ? S.Teal : warn || outNow ? S.SlowRed : S.Text;
             _oxValue.color = new Color(tone.r, tone.g, tone.b, warn ? pulse : 1f);
             _oxBadge.text = _s.ShipComplete ? "<color=#46D6C8>完成で停止</color>"
+                : paused && _tutCountdown > 0 ? $"<color=#46D6C8>{Mathf.CeilToInt(_tutCountdown)} 秒後に動き出す</color>"
+                : paused && LineTutorial.Active(_tutStep) ? "<color=#46D6C8>案内中は止まっている</color>"
                 : paused ? "<color=#9BB6B4>停止中</color>"
                 : warn ? "<color=#FF8F84>♪ 速く</color>" : "";
             int lit = LineOxygen.Ticks(left);

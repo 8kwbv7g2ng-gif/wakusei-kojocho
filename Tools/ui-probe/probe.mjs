@@ -1166,8 +1166,10 @@ async function core2SpecialCheck(browser, view, out) {
 }
 
 /**
- * 最初の案内 (Issue #72): 新しいデータ (まっさらなページ) で ?core=2 を始め、5つの手順を順に進める。
- * 開き直して「続きから」では出ないこと、別のスロットの「はじめから」ではまた出ることも見る (Issue #75)。
+ * 最初の案内 (Issue #72。作り直しの 8 手順): 新しいデータ (まっさらなページ) で ?core=2 を始め、
+ * 着陸プロトコル → ショップ → Cr → マージ → 酸素 → 障害 → 災害 → 特殊イベント → 案内おわり (3 秒) を順に進める。
+ * スキップの確認、開き直して「続きから」では出ないこと、別のスロットの「はじめから」ではまた出ること (Issue #75)、
+ * 設定の「案内をもう一度見る」も見る。
  */
 async function core2TutorialCheck(browser, view, out) {
   const errs = [];
@@ -1183,7 +1185,13 @@ async function core2TutorialCheck(browser, view, out) {
     await page.waitForFunction(() => !window.__wkProbeCmd, null, { timeout: 30000, polling: 100 });
   };
   const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
-  const tut = () => page.evaluate(() => (window.__wkProbe && window.__wkProbe.core2) ? { step: window.__wkProbe.tut, ring: window.__wkProbe.tutRing } : null);
+  const tut = () => page.evaluate(() => {
+    const p = window.__wkProbe;
+    if (!p || !p.core2) return null;
+    return { step: p.tut, ring: p.tutRing, coach: p.tutCoach, ask: p.tutAsk, count: p.tutCountdown, replay: p.tutReplay,
+      paused: p.oxygen ? p.oxygen.paused : null, left: p.oxygen ? p.oxygen.left : null, shop: p.shop ? p.shop.open : null,
+      weather: p.weather ? p.weather.now : null, fault: p.fault ? p.fault.stage : null };
+  });
   const waitStep = (n) => until((k) => window.__wkProbe && window.__wkProbe.core2 && window.__wkProbe.tut === k, n);
   const enter = async (c) => {
     if (!await until(() => window.__wkProbe && window.__wkProbe.onTitle, null, 120000)) return false;
@@ -1191,43 +1199,64 @@ async function core2TutorialCheck(browser, view, out) {
     await send(c);
     return until(() => window.__wkProbe && window.__wkProbe.core2, null, 30000);
   };
+  const note = async (label) => { await frames(page, 5); res.steps.push({ label, ...(await tut()) }); await shot(page, view, 'core2-tut-' + label); };
   try {
     await page.goto(BASE + '?touchprobe=1&core=2' + (view.query || ''), { waitUntil: 'load', timeout: 180000 });
     res.entered = await enter('core2:new:1');
     await frames(page, 10);
-    // はじめから: まず着陸プロトコルを選ぶ (Issue #132)。案内は選んでから
+    // はじめから: 着陸プロトコルを選ぶ画面の上から案内が始まる (手順1)
     res.pickOpen = await page.evaluate(() => window.__wkProbe && window.__wkProbe.protocols ? window.__wkProbe.protocols.picking : null);
-    res.tutBeforePick = await tut();
-    await shot(page, view, 'core2-protocol-pick');
+    await note('1-protocol');
     await send('protocol:pick:0');
-    await frames(page, 10);
-    const note = async (label) => { res.steps.push({ label, ...(await tut()) }); await shot(page, view, 'core2-tut-' + label); };
-    await note('1-buy');
-    // 設備はショップで買う (Issue #89): 最初のショップの1枚目は案内の工程の Lv1
-    await send('rich;shop:open');
-    await frames(page, 5);
-    await note('1-shop');
+    res.toShop = await waitStep(2);
+    await until(() => window.__wkProbe && window.__wkProbe.shop && window.__wkProbe.shop.open, null, 5000);
+    await note('2-shop');
+    // 案内の設備を買うまでは閉じない
+    await send('shop:close');
+    await frames(page, 3);
+    res.closeBlocked = await tut();
     await send('shop:buy:0');
     await frames(page, 3);
     await send('shop:close');
-    res.toMerge = await waitStep(2);
-    await frames(page, 5);
-    await note('2-merge');
+    res.toCredits = await waitStep(3);
+    await note('3-credits');
+    await send('tut:next');
+    res.toMerge = await waitStep(4);
+    await note('4-merge');
     await send('merge:Mine');
-    res.toBottleneck = await waitStep(3);
-    await frames(page, 5);
-    await note('3-bottleneck');
+    res.toOxygen = await waitStep(5);
+    await note('5-oxygen');
     await send('tut:next');
-    res.toTree = await waitStep(4);
-    await send('tree:open');
-    await frames(page, 5);
-    await note('4-tree-open');
-    await send('tree:close');
-    res.toShip = await waitStep(5);
-    await frames(page, 5);
-    await note('5-ship');
+    res.toFault = await waitStep(6);
+    await note('6-fault');
     await send('tut:next');
-    res.done = await waitStep(6);
+    res.toWeather = await waitStep(7);
+    await note('7-weather');
+    await send('tut:next');
+    res.toSpecial = await waitStep(8);
+    await note('8-special');
+    // スキップの確認 →「案内を続ける」
+    await send('tut:ask');
+    await note('skip-ask');
+    await send('tut:stay');
+    await frames(page, 2);
+    res.afterStay = await tut();
+    await send('tut:next');
+    res.done = await waitStep(9);
+    await note('done');
+    // 3 秒数えてから酸素が動き出す
+    res.started = await until(() => window.__wkProbe && window.__wkProbe.oxygen && !window.__wkProbe.oxygen.paused && !window.__wkProbe.tutCountdown, null, 8000);
+    res.afterDone = await tut();
+    // 設定の「案内をもう一度見る」(全部「次へ」。スキップで終える)
+    await send('tut:replay');
+    await frames(page, 3);
+    res.replay = await tut();
+    await send('tut:next');
+    await frames(page, 3);
+    res.replay2 = await tut();
+    await send('tut:skip');
+    await frames(page, 2);
+    res.replayEnd = await tut();
     // 開き直して「続きから」: もう出さない
     await page.reload({ waitUntil: 'load', timeout: 180000 });
     res.reEntered = await enter('core2:continue');
@@ -1246,11 +1275,14 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 3);
     await shot(page, view, 'core2-title-restart');
     res.newSlot2 = await enter('core2:restart');
-    await frames(page, 5);
-    await send('protocol:pick:0');
     await frames(page, 10);
-    res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, ring: window.__wkProbe.tutRing } : null);
-    await shot(page, view, 'core2-tut-slot2');
+    res.slot2 = await page.evaluate(() => window.__wkProbe ? { slot: window.__wkProbe.slot, step: window.__wkProbe.tut, coach: window.__wkProbe.tutCoach } : null);
+    // スキップ (確認つき)
+    await send('tut:ask');
+    await frames(page, 2);
+    await send('tut:yes');
+    await frames(page, 3);
+    res.skipped = await tut();
   } catch (e) {
     res.failure = String(e).slice(0, 300);
   }

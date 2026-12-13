@@ -48,6 +48,7 @@ namespace WakuseiKojocho.UnitySide
         private string _railBnStage;
 
         private TextMeshProUGUI _hdrCredits;
+        private RectTransform _complArea;
         private readonly Dictionary<string, BlockView> _blocks = new Dictionary<string, BlockView>();
         private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
@@ -803,6 +804,8 @@ namespace WakuseiKojocho.UnitySide
             S.Place((RectTransform)_bnButton.transform, 16, 194, SideW - 64, 72);
 
             // 船の目標は Cr (その惑星で出荷して稼いだ額)。上の行に目標、下の行に稼いだ額と %
+            _complArea = S.Rect(t, "ComplArea"); // 案内の手順5で囲む (船の目標・稼いだ額・棒)
+            S.Place(_complArea, 20, 444, w, 76);
             _complLabel = L(t, "ComplLabel", "船の目標", 22, S.Teal);
             S.Place(_complLabel.rectTransform, 20, 446, w, 28);
             S.Fit(_complLabel, 14);
