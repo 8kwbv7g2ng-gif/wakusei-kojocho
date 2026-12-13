@@ -126,7 +126,7 @@ namespace WakuseiKojocho.Core.Line
         /// 石英はガラスとシリコンが取り合い、組立の前でガラス・シリコン・導線のどれが足りないかを見る。
         /// </summary>
         public static readonly LineLayout Elysion = LineLayout.Create(
-            "elysion", "ソーラーライン", "SolarPanel", 55, 20000,
+            "elysion", "ソーラーライン", "SolarPanel", 55, 16000,
             new[]
             {
                 Stage("Mine",     "採掘 (石英)",   "Quartz",     1.0,    15,  "speed_mine"),

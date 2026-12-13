@@ -88,7 +88,7 @@ LAYOUTS = {
         stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
     # 惑星4 エリュシオン (ソーラー): 1周の締めくくり。3本の合流 (ガラス・シリコン・導線) と、石英の取り合い (ガラスとシリコン)
-    "elysion": dict(product="SolarPanel", price=55.0, need=20000.0, stages=[
+    "elysion": dict(product="SolarPanel", price=55.0, need=16000.0, stages=[
         stage("Mine", "採掘 (石英)", "Quartz", 1.0, 15, "speed_mine"),
         stage("MineCu", "採掘 (銅鉱石)", "CopperOre", 0.5, 20, "speed_mine"),
         stage("Glass", "ガラス", "Glass", 0.125, 40, "speed_smelt", ("Quartz", 2)),
