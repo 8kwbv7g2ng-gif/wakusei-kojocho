@@ -455,7 +455,7 @@ namespace WakuseiKojocho.Core.Line
             else
             {
                 LineSpecial.Plan(s); // 特殊イベントより前のセーブ: 今の酸素から予定を立て直す
-                if (s.SpecialNextAt > s.OxygenLeft) s.SpecialNextAt = Math.Round(s.OxygenLeft - 60);
+                if (s.SpecialNextAt > s.OxygenLeft) s.SpecialNextAt = Math.Round(s.OxygenLeft - LineSpecial.Cooldown);
             }
             s.SpecialCount = Math.Max(0, d.specialCount);
             s.SpecialScore = Math.Max(0, Finite(d.specialScore));

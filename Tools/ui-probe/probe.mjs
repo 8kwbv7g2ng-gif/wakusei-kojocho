@@ -1046,7 +1046,7 @@ async function core2EscapeCheck(browser, view, out) {
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-poor');
     // マップ (Issue #87 / #121): 追加予定・絞り込み・名前さがし・拡大
-    await send('frontier:sel:ev_special');
+    await send('frontier:sel:gd_quake');
     await frames(page, 4);
     await shot(page, view, 'core2-frontier-planned');
     await send('frontier:filter:2');
@@ -1103,6 +1103,10 @@ async function core2EscapeCheck(browser, view, out) {
     await sp('sp:buy:sh_oil;sp:buy:sh_o2', 3, 'core2-sp-shady');
     await sp('sp:close;sp:held', 4, 'core2-sp-held');
     await sp('sp:use:sh_o2;sp:close', 3);
+    // イベントの予報 (開拓ツリー): 30 秒以内に来る特殊イベントを右上の札に出す
+    await sp('sp:end;sp:forecast', 4, 'core2-sp-forecast');
+    res.forecast = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.special)) || null;
+    await sp('sp:end', 1);
     res.special = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.special)) || null;
     }
     // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す

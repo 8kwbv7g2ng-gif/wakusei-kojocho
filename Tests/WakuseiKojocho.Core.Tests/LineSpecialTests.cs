@@ -43,26 +43,152 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Plan_FirstEventComesAfterTheTutorial_AndIsDeterministic()
+        public void Plan_NoEventsRightAfterLanding_NorDuringTheTutorial()
         {
             var a = LineState.NewGame(0);
-            Assert.True(a.SpecialNextAt <= LineOxygen.Full - LineEvents.TutorialCalm - 20);
+            Assert.Equal(LineOxygen.Full - LineEvents.TutorialCalm - 20, a.SpecialNextAt);
             var b = LineState.NewGame(3);
-            Assert.InRange(LineOxygen.Full - b.SpecialNextAt, LineSpecial.FirstMin - 1, LineSpecial.FirstMax + 1);
-            Assert.Equal(b.SpecialNextAt, LineState.NewGame(3).SpecialNextAt);
+            Assert.Equal(LineOxygen.Full - LineSpecial.Cooldown, b.SpecialNextAt);
+        }
+
+        /// <summary>酸素を dt ずつ減らしながら Advance を呼び、始まった酸素の残りを返す (来なければ -1)。</summary>
+        private static double DrainUntilStart(LineState s, double from, double dt = 0.25)
+        {
+            for (s.OxygenLeft = from; s.OxygenLeft > 0; s.OxygenLeft -= dt)
+                if (LineSpecial.Advance(s, dt)) return s.OxygenLeft;
+            return -1;
         }
 
         [Fact]
-        public void Advance_StartsAtTheTime_SchedulesTheNext_OneAtATime()
+        public void Advance_ComesByChancePerOxygenSecond_SameSecondSameAnswer_ThenWaitsAfterItEnds()
         {
             var s = Mid(2);
-            s.OxygenLeft = s.SpecialNextAt + 1;
-            Assert.False(LineSpecial.Advance(s, 1));
-            s.OxygenLeft = s.SpecialNextAt;
-            Assert.True(LineSpecial.Advance(s, 1));
-            Assert.True(s.SpecialPhase != LineSpecialPhase.None || s.LastResult != null); // すぐ終わるもの (オーロラなど) は結果だけ残る
+            s.SpecialNextAt = LineOxygen.Full - LineSpecial.Cooldown;
+            double at = DrainUntilStart(s, LineOxygen.Full);
+            Assert.True(at > LineSpecial.LatestLeft && at <= s.SpecialNextAt + 1, $"at={at}");
             Assert.Equal(1, s.SpecialCount);
-            Assert.InRange(s.OxygenLeft - s.SpecialNextAt, LineSpecial.GapMin - 1, LineSpecial.GapMax + 1);
+            // 同じ道すじならいつも同じ秒に来る
+            var t = Mid(2);
+            t.SpecialNextAt = LineOxygen.Full - LineSpecial.Cooldown;
+            Assert.Equal(at, DrainUntilStart(t, LineOxygen.Full));
+            // 来ない秒で何度呼んでも来ない (止めている間に振り直さない)
+            var u = Mid(2);
+            u.SpecialNextAt = LineOxygen.Full - LineSpecial.Cooldown;
+            u.OxygenLeft = at + 1.5;
+            for (int i = 0; i < 200; i++) Assert.False(LineSpecial.Advance(u, 0));
+            // 終わってから Cooldown 秒は来ない
+            LineSpecial.End(s);
+            Assert.Equal(System.Math.Floor(s.OxygenLeft) - LineSpecial.Cooldown, s.SpecialNextAt);
+            double from = s.OxygenLeft;
+            double next = DrainUntilStart(s, from);
+            Assert.True(next < 0 || from - next >= LineSpecial.Cooldown - 1, $"{from} → {next}");
+        }
+
+        [Fact]
+        public void Chance_AboutOncePerMinute_FrontierMakesItMoreLikely()
+        {
+            double Mean(int lv)
+            {
+                double sum = 0; int n = 0;
+                for (int seed = 1; seed <= 400; seed++)
+                {
+                    var s = LineState.NewGame(2);
+                    s.RunSeed = seed;
+                    if (lv > 0) s.FrontierTree["ev_special"] = lv;
+                    s.SpecialNextAt = 500;
+                    double at = DrainUntilStart(s, 500, 1);
+                    if (at < 0) continue;
+                    sum += 500 - at; n++;
+                }
+                return sum / n;
+            }
+            double plain = Mean(0), boosted = Mean(3);
+            Assert.InRange(plain, 45, 75); // 1/60 の確率なら平均 60 秒ほど
+            Assert.True(boosted < plain * 0.9, $"{plain} → {boosted}");
+            Assert.Equal(LineSpecial.ChancePerSecond * 1.3, LineSpecial.Chance(new LineState { FrontierTree = { ["ev_special"] = 3 } }), 9);
+        }
+
+        [Fact]
+        public void Forecast_TellsTheNextEventWithin30Seconds_OnlyWithTheNode()
+        {
+            var s = Mid(2);
+            s.SpecialNextAt = 560;
+            s.OxygenLeft = 560;
+            Assert.Null(LineSpecial.Forecast(s));
+            s.FrontierTree["ev_forecast"] = 1;
+            (LineSpecialDef def, double seconds)? f = null;
+            for (; s.OxygenLeft > 100; s.OxygenLeft -= 1)
+            {
+                f = LineSpecial.Forecast(s);
+                if (f.HasValue && f.Value.seconds >= 10) break;
+            }
+            Assert.True(f.HasValue);
+            Assert.InRange(f.Value.seconds, 10, LineSpecial.ForecastSeconds);
+            double expectAt = s.OxygenLeft - f.Value.seconds;
+            double at = DrainUntilStart(s, s.OxygenLeft, 0.1);
+            Assert.InRange(at, expectAt - 1.01, expectAt + 0.01);
+            Assert.Equal(f.Value.def.Id, s.SpecialId);
+            Assert.Null(LineSpecial.Forecast(s)); // 来ている間は出さない
+        }
+
+        [Fact]
+        public void EventNodes_AllWork_AndChangeTheirEvent()
+        {
+            Assert.All(LineFrontier.Nodes.Where(n => n.Group == LineFrontierGroup.Event), n => Assert.False(n.Planned, n.Id));
+            var s = Mid(2);
+            var whale = LineSpecial.Find("whale");
+            double w = LineSpecial.WeightOf(s, whale), bubble = LineSpecial.BubbleCredits(s, false), gamble = LineSpecial.GambleMax(s);
+            Assert.Equal(1.5, LineSpecial.EclipseSaleOf(s), 6);
+            Assert.Equal(60, LineSpecial.WarpSecondsOf(s));
+            Assert.Equal(8, LineSpecial.SignalTime(s), 6);
+            Assert.Equal(1, LineSpecial.CrystalNet(s), 6);
+            Assert.Equal(60, LineSpecial.TowerCharge(s, LineSpecial.Find("tower")), 6);
+            foreach (var n in LineFrontier.Nodes.Where(n => n.Group == LineFrontierGroup.Event)) s.FrontierTree[n.Id] = n.MaxLevel;
+            Assert.Equal(w * 1.6, LineSpecial.WeightOf(s, whale), 6);
+            foreach (var id in new[] { "convoy", "aurora", "eclipse", "crystal", "pirate", "song" })
+                Assert.Equal(LineSpecial.Find(id).Weight * 1.6, LineSpecial.WeightOf(s, LineSpecial.Find(id)), 6);
+            Assert.Equal(1.0, LineSpecial.WeightOf(s, LineSpecial.Find("meteor")), 6);
+            Assert.Equal(bubble * 1.5, LineSpecial.BubbleCredits(s, false), 6);
+            Assert.Equal(2.0, LineSpecial.EclipseSaleOf(s), 6);
+            Assert.Equal(90, LineSpecial.WarpSecondsOf(s));
+            Assert.Equal(12, LineSpecial.SignalTime(s), 6);
+            Assert.Equal(1.4, LineSpecial.CrystalNet(s), 6);
+            Assert.Equal(System.Math.Floor(s.Credits * 0.6), LineSpecial.GambleMax(s));
+            Assert.True(LineSpecial.GambleMax(s) > gamble);
+            Assert.Equal(40, LineSpecial.TowerCharge(s, LineSpecial.Find("tower")), 6);
+            s.Aurora = 2;
+            Assert.Equal(1.7, LineSpecial.RareMultiplier(s), 6);
+            Assert.Contains("+35%", LineSpecial.SummaryOf(s, LineSpecial.Find("aurora")));
+            Assert.Contains("×2", LineSpecial.SummaryOf(s, LineSpecial.Find("eclipse")));
+            Assert.Contains("90 秒ぶん", LineSpecial.SummaryOf(s, LineSpecial.Find("warp")));
+            // 日食の売値は効いている間だけ
+            var e = Running("eclipse", 2);
+            e.FrontierTree["ev_eclipse_sale"] = 2;
+            Assert.Equal(2.0, LineSpecial.SaleMultiplier(e), 6);
+        }
+
+        [Fact]
+        public void TowerNode_ShortensTheCharge_SoTheGoalIsSmaller()
+        {
+            var a = Running("tower", 2);
+            var bs = Mid(2);
+            bs.FrontierTree["ev_tower"] = 2;
+            LineSpecial.Start(bs, "tower");
+            Assert.True(LineSpecial.IsActive(bs, "tower"));
+            Assert.True(bs.TowerGoal < a.TowerGoal, $"{a.TowerGoal} → {bs.TowerGoal}");
+        }
+
+        [Fact]
+        public void WarpNode_RunsLonger()
+        {
+            var a = Mid(2); var b = Mid(2);
+            b.FrontierTree["ev_warp"] = 2;
+            double ca = a.Shipped, cb = b.Shipped;
+            LineSpecial.Start(a, "warp"); LineSpecial.Advance(a, 10);
+            LineSpecial.Start(b, "warp"); LineSpecial.Advance(b, 10);
+            while (a.SpecialPhase != LineSpecialPhase.None) LineSpecial.Advance(a, 1);
+            while (b.SpecialPhase != LineSpecialPhase.None) LineSpecial.Advance(b, 1);
+            Assert.True(b.Shipped - cb > a.Shipped - ca, $"{a.Shipped - ca} vs {b.Shipped - cb}");
         }
 
         [Fact]

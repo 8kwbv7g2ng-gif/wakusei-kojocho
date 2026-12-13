@@ -76,8 +76,13 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineSpecial
     {
-        // ---- 来る間隔 (酸素の残りの秒) ----
-        public const double FirstMin = 70, FirstMax = 110, GapMin = 85, GapMax = 140;
+        // ---- 来かた (酸素の残りの秒。1 秒ごとに確率で来る) ----
+        /// <summary>酸素 1 秒ごとに来る確率 (開拓ツリー「特殊イベント」で +10%／段)。</summary>
+        public const double ChancePerSecond = 1.0 / 60;
+        /// <summary>着陸の直後と、特殊イベントが終わったあとの、来ない秒数。</summary>
+        public const double Cooldown = 40;
+        /// <summary>開拓ツリー「イベントの予報」で前もって分かる秒数。</summary>
+        public const double ForecastSeconds = 30;
         /// <summary>酸素の残りがこれより少ないときは来ない。</summary>
         public const double LatestLeft = 45;
         /// <summary>惑星1 からマイナス系が混ざる割合。</summary>
@@ -85,7 +90,10 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 効き目 (仮) ----
         public const double MeteorMergeBonus = 1, CometSpeed = 1.5, EclipseSale = 1.5, GravitySpeed = 0.7;
-        public const double AuroraPerStack = 0.3, WarpSeconds = 60;
+        public const double AuroraPerStack = 0.3, AuroraPerStackAfter = 0.35, WarpSeconds = 60, WarpPerLevel = 15;
+        public const double SignalSeconds = 8, SignalPerLevel = 2, CrystalNetPerLevel = 0.2, EclipseSalePerLevel = 0.25;
+        public const double WeightPerLevel = 0.3, BubblePerLevel = 0.25, ChancePerLevel = 0.1, TowerChargeCut = 10;
+        public const double GambleShare = 0.5, GambleShareBig = 0.6;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -153,10 +161,78 @@ namespace WakuseiKojocho.Core.Line
             s.Black.Clear();
             s.BlackStage = null;
             s.BlackPaid = 0;
-            var rng = new Random(Seed(s, 0));
-            double first = FirstMin + rng.NextDouble() * (FirstMax - FirstMin);
-            if (s.Planet == 0 && s.Escapes == 0) first = Math.Max(first, LineEvents.TutorialCalm + 20); // 最初の惑星の案内のあいだは来ない
-            s.SpecialNextAt = Math.Round(LineOxygen.Full - first);
+            double calm = Cooldown;
+            if (s.Planet == 0 && s.Escapes == 0) calm = Math.Max(calm, LineEvents.TutorialCalm + 20); // 最初の惑星の案内のあいだは来ない
+            s.SpecialNextAt = Math.Round(LineOxygen.Full - calm);
+        }
+
+        /// <summary>酸素 1 秒ごとに来る確率。</summary>
+        public static double Chance(LineState s) => ChancePerSecond * (1 + ChancePerLevel * LineFrontier.Level(s, "ev_special"));
+
+        /// <summary>酸素の残りがこの秒 (切り捨て) のとき、ここで来てよいか (来ない時間・遅すぎ・船の完成)。</summary>
+        private static bool CanCome(LineState s, int slot)
+            => s.SpecialNextAt > 0 && slot <= s.SpecialNextAt && slot > LatestLeft && !s.ShipComplete;
+
+        /// <summary>この秒に来るか。秒と回数で決まるので、同じ秒に何度聞いても同じ答え (止めている間に何度も振らない)。</summary>
+        private static bool Roll(LineState s, int slot)
+        {
+            int h;
+            unchecked { h = Seed(s, 7) * 486187739 ^ slot * 0x2C1B3C6D; }
+            return new Random(h).NextDouble() < Chance(s);
+        }
+
+        /// <summary>
+        /// イベントの予報 (開拓ツリー): この先 30 秒で来る特殊イベントと、あと何秒か。来ないときは null。
+        /// 酸素がふつうに減ったときの見込み (持っている Cr などで種類が変わることがある)。
+        /// </summary>
+        public static (LineSpecialDef def, double seconds)? Forecast(LineState s)
+        {
+            if (s == null || LineFrontier.Level(s, "ev_forecast") <= 0 || s.SpecialPhase != LineSpecialPhase.None) return null;
+            int now = (int)Math.Floor(s.OxygenLeft);
+            double drain = Math.Max(0.01, OxygenDrain(s));
+            for (int slot = now; slot >= now - (int)ForecastSeconds; slot--)
+            {
+                if (!CanCome(s, slot) || !Roll(s, slot)) continue;
+                var d = Pick(s);
+                if (d == null) return null;
+                return (d, Math.Max(0, (s.OxygenLeft - (slot + 1)) / drain));
+            }
+            return null;
+        }
+
+        /// <summary>開拓ツリーで来やすくした種類の重み。</summary>
+        public static double WeightOf(LineState s, LineSpecialDef d)
+        {
+            string node = d.Id switch
+            {
+                "whale" => "ev_whale", "convoy" => "ev_convoy", "aurora" => "ev_aurora", "eclipse" => "ev_eclipse",
+                "crystal" => "ev_crystal", "pirate" => "ev_treasure_map", "song" => "ev_song", _ => null,
+            };
+            return d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
+        }
+
+        // ---- 開拓ツリー「イベント」方向の効き目 ----
+        public static double AuroraPer(LineState s) => LineFrontier.Level(s, "ev_aurora_after") > 0 ? AuroraPerStackAfter : AuroraPerStack;
+        public static double EclipseSaleOf(LineState s) => EclipseSale + EclipseSalePerLevel * LineFrontier.Level(s, "ev_eclipse_sale");
+        public static int WarpSecondsOf(LineState s) => (int)(WarpSeconds + WarpPerLevel * LineFrontier.Level(s, "ev_warp"));
+        /// <summary>信号受信のミニゲームの制限時間 (秒)。</summary>
+        public static double SignalTime(LineState s) => SignalSeconds + SignalPerLevel * LineFrontier.Level(s, "ev_signal");
+        /// <summary>結晶の雨の受け皿の幅の倍率。</summary>
+        public static double CrystalNet(LineState s) => 1 + CrystalNetPerLevel * LineFrontier.Level(s, "ev_crystal_net");
+        /// <summary>信号塔のチャージにかかる生産の秒数。</summary>
+        public static double TowerCharge(LineState s, LineSpecialDef d) => Math.Max(10, d.Active - TowerChargeCut * LineFrontier.Level(s, "ev_tower"));
+
+        /// <summary>知らせに出す説明 (開拓ツリーで変わる数字を入れる)。</summary>
+        public static string SummaryOf(LineState s, LineSpecialDef d)
+        {
+            if (d == null) return "";
+            switch (d.Id)
+            {
+                case "aurora": return d.Summary.Replace("+30%", $"+{AuroraPer(s) * 100:0}%");
+                case "eclipse": return d.Summary.Replace("×1.5", $"×{EclipseSaleOf(s):0.##}");
+                case "warp": return d.Summary.Replace("60 秒ぶん", $"{WarpSecondsOf(s)} 秒ぶん");
+                default: return d.Summary;
+            }
         }
 
         /// <summary>次に来る種類 (いま来ている惑星・やり直し・回数で決まる。来られないものは除く)。</summary>
@@ -170,11 +246,11 @@ namespace WakuseiKojocho.Core.Line
             {
                 if (d.Plus == minus || !Allowed(s, d)) continue;
                 pool.Add(d);
-                total += d.Weight;
+                total += WeightOf(s, d);
             }
             if (pool.Count == 0) return null;
             double r = rng.NextDouble() * total;
-            foreach (var d in pool) { if (r < d.Weight) return d; r -= d.Weight; }
+            foreach (var d in pool) { double w = WeightOf(s, d); if (r < w) return d; r -= w; }
             return pool[pool.Count - 1];
         }
 
@@ -203,10 +279,11 @@ namespace WakuseiKojocho.Core.Line
             if (s == null || dt < 0) return false;
             if (s.SpecialPhase == LineSpecialPhase.None)
             {
-                if (s.SpecialNextAt <= 0 || s.OxygenLeft > s.SpecialNextAt || s.OxygenLeft <= LatestLeft || s.ShipComplete) return false;
+                int slot = (int)Math.Floor(s.OxygenLeft);
+                if (!CanCome(s, slot) || !Roll(s, slot)) return false;
                 var d = Pick(s);
-                ScheduleNext(s);
-                if (d == null) return false;
+                s.SpecialCount++;
+                if (d == null) { s.SpecialNextAt = slot - Cooldown; return false; }
                 Start(s, d.Id);
                 return true;
             }
@@ -235,13 +312,6 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        private static void ScheduleNext(LineState s)
-        {
-            var rng = new Random(Seed(s, 2));
-            s.SpecialNextAt = Math.Round(s.OxygenLeft - (GapMin + rng.NextDouble() * (GapMax - GapMin)));
-            s.SpecialCount++;
-        }
-
         /// <summary>始める (確かめ用にいつでも呼べる)。</summary>
         public static void Start(LineState s, string id)
         {
@@ -265,7 +335,7 @@ namespace WakuseiKojocho.Core.Line
                     s.TowerDone = true;
                     s.TowerStart = s.Shipped;
                     s.TowerTier = 0;
-                    s.TowerGoal = Math.Max(5, Math.Round(LineSim.LineProductsPerSecond(s) * d.Active * TowerGoalFactor));
+                    s.TowerGoal = Math.Max(5, Math.Round(LineSim.LineProductsPerSecond(s) * TowerCharge(s, d) * TowerGoalFactor));
                     break;
                 case "debris":
                     s.Debris.Clear();
@@ -293,6 +363,7 @@ namespace WakuseiKojocho.Core.Line
             if (s.SpecialId == "debris") s.Debris.Clear();
             s.SpecialPhase = LineSpecialPhase.None;
             s.SpecialLeft = 0;
+            if (s.SpecialNextAt > 0) s.SpecialNextAt = Math.Floor(s.OxygenLeft) - Cooldown; // 終わってからしばらくは来ない
         }
 
         /// <summary>店・ミニゲームを開く (Game / Shop の「集めに行く」「品物を見る」など)。</summary>
@@ -321,7 +392,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 case "aurora":
                     s.Aurora++;
-                    s.LastResult = $"レア設備が出やすい +{AuroraPerStack * s.Aurora * 100:0}% (このランが終わるまで)";
+                    s.LastResult = $"レア設備が出やすい +{AuroraPer(s) * s.Aurora * 100:0}% (このランが終わるまで)";
                     break;
                 case "song":
                     s.SongNext = true;
@@ -331,7 +402,7 @@ namespace WakuseiKojocho.Core.Line
                 {
                     double shipped = s.Shipped, cr = s.Credits, play = s.PlaySeconds;
                     var boosts = new Dictionary<string, double>(s.Boosts);
-                    for (int i = 0; i < (int)WarpSeconds; i++) LineSim.Tick(s, 1.0);
+                    for (int i = 0, n = WarpSecondsOf(s); i < n; i++) LineSim.Tick(s, 1.0);
                     s.PlaySeconds = play; // 時間は進めない (しばらく効く品・利子もそのまま)
                     s.Boosts.Clear();
                     foreach (var kv in boosts) s.Boosts[kv.Key] = kv.Value;
@@ -372,7 +443,7 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null) return 1.0;
             double m = 1.0;
-            if (IsActive(s, "eclipse")) m *= EclipseSale;
+            if (IsActive(s, "eclipse")) m *= EclipseSaleOf(s);
             if (Left(s, "cv_sale") > 0) m *= 1.5;
             if (Left(s, "sf_contract") > 0) m *= 2.0;
             if (s.Black.Count > 0)
@@ -401,7 +472,7 @@ namespace WakuseiKojocho.Core.Line
         public static int DebrisIn(LineState s, string stage) => s != null && stage != null && IsActive(s, "debris") && s.Debris.TryGetValue(stage, out var n) ? n : 0;
 
         /// <summary>レア設備の出やすさに掛ける倍率 (オーロラ。重なる)。</summary>
-        public static double RareMultiplier(LineState s) => s == null ? 1.0 : 1.0 + AuroraPerStack * Math.Max(0, s.Aurora);
+        public static double RareMultiplier(LineState s) => s == null ? 1.0 : 1.0 + AuroraPer(s) * Math.Max(0, s.Aurora);
 
         /// <summary>酸素の減りに掛ける倍率 (裏取引 ×1.5・盗品の燃料 0・酸素吸いのファン ×1.15)。</summary>
         public static double OxygenDrain(LineState s)
@@ -475,7 +546,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>宇宙クジラの泡の Cr (大きな泡は ×5)。</summary>
         public static double BubbleCredits(LineState s, bool big)
-            => Math.Max(10, Math.Round(s.ShipNeed * WhaleBubbleRate / 10) * 10) * (big ? WhaleBigTimes : 1);
+            => Math.Max(10, Math.Round(s.ShipNeed * WhaleBubbleRate / 10) * 10) * (big ? WhaleBigTimes : 1) * (1 + BubblePerLevel * LineFrontier.Level(s, "ev_whale_bubble"));
 
         /// <summary>泡を1つタップした。もらった Cr。</summary>
         public static double WhaleTap(LineState s, bool big)
@@ -533,7 +604,7 @@ namespace WakuseiKojocho.Core.Line
         public static double CrystalUnit(LineState s) => s == null ? 0 : Math.Max(5, Math.Round(s.ShipNeed * CrystalRate));
 
         /// <summary>賭博師に賭けられる上限 (持っている Cr の半分)。</summary>
-        public static double GambleMax(LineState s) => s == null ? 0 : Math.Floor(s.Credits / 2);
+        public static double GambleMax(LineState s) => s == null ? 0 : Math.Floor(s.Credits * (LineFrontier.Level(s, "ev_gamble") > 0 ? GambleShareBig : GambleShare));
 
         /// <summary>コイントス (heads = 表)。当たれば賭けた Cr が 2 倍、はずれなら 0。当たったら true。</summary>
         public static bool GambleFlip(LineState s, double bet, bool heads)

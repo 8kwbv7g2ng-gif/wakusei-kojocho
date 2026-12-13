@@ -45,6 +45,9 @@ namespace WakuseiKojocho.UnitySide
 
         private Button _spHeldChip;
         private TextMeshProUGUI _spHeldLabel;
+        private RectTransform _spForecast;
+        private TextMeshProUGUI _spForecastLabel;
+        private int _spForecastKey = int.MinValue;
 
         /// <summary>見本 (?core=2&amp;demo) で、確かめ用の命令 (sp) が来たか (来るまで特殊イベントを進めない)。</summary>
         private bool _spArmed;
@@ -54,7 +57,7 @@ namespace WakuseiKojocho.UnitySide
         // ---- ミニゲームの進み ----
         private string _spGame;
         private bool _spDone;
-        private float _spT, _spDur, _spNeedle, _spZone0, _spZoneW = 0.16f, _spCatcher = 0.5f, _spSpawn, _spShield = 1f, _spFlash;
+        private float _spT, _spDur, _spNeedle, _spZone0, _spZoneW = 0.16f, _spCatcher = 0.5f, _spSpawn, _spShield = 1f, _spFlash, _spNet = 1f;
         private int _spHits, _spNeed, _spSmall, _spMid, _spBig, _spSpawned, _spDowned, _spBetPick = 1;
         private bool _spHold, _spLeft, _spRight, _spHeads = true;
         private readonly List<SpObj> _spObjs = new List<SpObj>();
@@ -177,6 +180,21 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_spHeldLabel, 12);
             _spHeldLabel.raycastTarget = false;
             _spHeldChip.gameObject.SetActive(false);
+
+            // ---- イベントの予報 (開拓ツリー。30 秒前に分かる。怪しい品の札の下) ----
+            var fc = S.Image(_root, "SpForecast", S.Cut(8), new Color(0.03f, 0.09f, 0.11f, 0.9f));
+            _spForecast = fc.rectTransform;
+            _spForecast.anchorMin = _spForecast.anchorMax = _spForecast.pivot = new Vector2(1, 1);
+            _spForecast.sizeDelta = new Vector2(360, 60);
+            fc.raycastTarget = false;
+            var fedge = S.Image(_spForecast, "Edge", S.CutRing(8, 2), S.Teal);
+            S.Stretch(fedge.rectTransform);
+            fedge.raycastTarget = false;
+            _spForecastLabel = L(_spForecast, "Label", "", 22, S.Text, TextAlignmentOptions.Center);
+            S.Stretch(_spForecastLabel.rectTransform, 10, 2, 10, 2);
+            S.Fit(_spForecastLabel, 12);
+            _spForecastLabel.raycastTarget = false;
+            fc.gameObject.SetActive(false);
 
             BuildSpecialGamePanel();
             BuildSpecialShopPanel();
@@ -347,6 +365,24 @@ namespace WakuseiKojocho.UnitySide
                 ((RectTransform)_spHeldChip.transform).anchoredPosition = new Vector2(-(SideX + (_sidesCollapsed ? RailW : SideW) + 16), -(ColumnTop + 76));
                 _spHeldLabel.text = $"<color=#FF8F84>●</color> 怪しい品 ×{held} <size=80%><color=#9BB6B4>使う</color></size>";
             }
+            UpdateSpecialForecast(!blocked && !modal, chip);
+        }
+
+        /// <summary>イベントの予報の札: 30 秒以内に来る特殊イベントを出す (酸素の秒が変わったときだけ計算し直す)。</summary>
+        private void UpdateSpecialForecast(bool canShow, bool belowChip)
+        {
+            var f = canShow ? LineSpecial.Forecast(_s) : null;
+            bool on = f.HasValue;
+            if (_spForecast.gameObject.activeSelf != on) _spForecast.gameObject.SetActive(on);
+            if (!on) { _spForecastKey = int.MinValue; return; }
+            _spForecast.anchoredPosition = new Vector2(-(SideX + (_sidesCollapsed ? RailW : SideW) + 16), -(ColumnTop + 76 + (belowChip ? 68 : 0)));
+            int sec = (int)Math.Ceiling(f.Value.seconds);
+            int key = sec * 256 + f.Value.def.Issue;
+            if (key == _spForecastKey) return;
+            _spForecastKey = key;
+            var d = f.Value.def;
+            string mark = d.Plus ? "<color=#45D6C7>★</color>" : "<color=#FF8F84>▲</color>";
+            _spForecastLabel.text = $"{mark} 予報: {d.Name} <size=80%><color=#9BB6B4>あと</color></size> {sec / 60}:{sec % 60:00}";
         }
 
         private static string NoticeWord(LineSpecialDef d) => d.Kind switch
@@ -386,10 +422,10 @@ namespace WakuseiKojocho.UnitySide
                 Sound(def.Plus ? Sfx.Star : Sfx.Countdown);
                 // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせだけ
                 if (phase == LineSpecialPhase.Active)
-                    ShowToast((def.Plus ? "" : "▲ ") + def.Name, def.Summary, null, tone, 3f);
+                    ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
-                ShowToast((def.Plus ? "" : "▲ ") + def.Name, def.Summary, null, tone, 2.6f);
+                ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
             if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 Sound(def.Plus ? Sfx.Collect : Sfx.Fail);
@@ -409,7 +445,7 @@ namespace WakuseiKojocho.UnitySide
             _spKicker.color = tone;
             _spKicker.text = d.Plus ? "特殊イベント" : "▲ 特殊イベント";
             _spTitle.text = d.Name;
-            string body = d.Summary;
+            string body = LineSpecial.SummaryOf(_s, d);
             if (d.Kind == LineSpecialKind.Game || d.Kind == LineSpecialKind.Shop) body += "\n<size=88%>開いているあいだは酸素タイマーが止まる</size>";
             if (d.Id == "raid") body = $"海賊船 12 隻が工場に向かっている。迎え撃つ (10 秒) か、通行料を払う\n<size=88%>追い払えば落とし物 +Cr。破られると通行料と同じだけ持っていかれる</size>";
             if (d.Id == "blackhole")
@@ -475,12 +511,12 @@ namespace WakuseiKojocho.UnitySide
         {
             "meteor" => "マージ倍率 +1 (マージした設備がいつもより速い)",
             "comet" => "全工程の速さ +50%",
-            "eclipse" => "出荷の売値 ×1.5",
+            "eclipse" => $"出荷の売値 ×{LineSpecial.EclipseSaleOf(_s):0.##}",
             "gravity" => "全工程の速さ −30%",
             "quake" => $"設備が故障しやすい (直ってから次まで {LineSpecial.QuakeFaultGap:0} 秒)",
             "freeze" => "マージできない (生産はそのまま)",
             "debris" => $"空き枠がゴミで埋まっている ({SumDebris()} 枠)",
-            _ => d.Summary,
+            _ => LineSpecial.SummaryOf(_s, d),
         };
 
         private int SumDebris() { int n = 0; foreach (var kv in _s.Debris) n += kv.Value; return n; }
@@ -721,7 +757,7 @@ namespace WakuseiKojocho.UnitySide
             switch (id)
             {
                 case "signal":
-                    _spDur = 8; _spNeed = 5;
+                    _spDur = (float)LineSpecial.SignalTime(_s); _spNeed = 5;
                     _spGameTitle.text = "信号を解読する";
                     _spGameDesc.text = "光の線が枠に入った瞬間にタップ (5 回)。成功すると次のスキルショップのカード 4 → 6 枚。失敗しても損はない";
                     BuildSignalPlay();
@@ -749,7 +785,7 @@ namespace WakuseiKojocho.UnitySide
                 case "gamble":
                     _spDur = 0;
                     _spGameTitle.text = "宇宙人の賭博師";
-                    _spGameDesc.text = "「ひとつ勝負しないか？ 当たれば 2 倍、はずれたら 0 だ」　1 回だけの勝負 (持っている Cr の半分まで)";
+                    _spGameDesc.text = $"「ひとつ勝負しないか？ 当たれば 2 倍、はずれたら 0 だ」　1 回だけの勝負 (持っている Cr の{(LineFrontier.Level(_s, "ev_gamble") > 0 ? " 6 割" : "半分")}まで)";
                     BuildGamblePlay();
                     break;
                 default:
@@ -791,7 +827,7 @@ namespace WakuseiKojocho.UnitySide
                         if (!o.Live) continue;
                         o.Y += o.V * dt;
                         o.Rt.anchoredPosition = new Vector2(o.X, -o.Y);
-                        if (o.Y >= SpPlayH - 52 && o.Y <= SpPlayH - 20 && Math.Abs(o.X - cx) < 100)
+                        if (o.Y >= SpPlayH - 52 && o.Y <= SpPlayH - 20 && Math.Abs(o.X - cx) < 100 * _spNet)
                         {
                             o.Live = false;
                             Destroy(o.Rt.gameObject);
@@ -949,9 +985,10 @@ namespace WakuseiKojocho.UnitySide
         {
             _spCatcher = 0.5f;
             _spSpawn = 0.2f;
+            _spNet = (float)LineSpecial.CrystalNet(_s); // 開拓ツリー「結晶の網」で受け皿が広い
             var c = S.Image(_spPlay, "Catcher", S.Cut(6), S.Teal);
             _spCatcherRt = c.rectTransform;
-            S.Place(_spCatcherRt, 0, SpPlayH - 44, 200, 22);
+            S.Place(_spCatcherRt, 0, SpPlayH - 44, 200 * _spNet, 22);
             _spCatcherRt.pivot = new Vector2(0.5f, 1);
             var lb = S.Button(_spPlay, "CrLeft", "←", S.ButtonKind.Normal, 40, null, _font);
             S.Place((RectTransform)lb.transform, 0, SpPlayH + 10, 260, 80);
@@ -1157,6 +1194,17 @@ namespace WakuseiKojocho.UnitySide
                             if (_spCards[i].Id == p[2]) { OnSpecialCard(i); break; }
                     break;
                 case "end": LineSpecial.End(_s); break;
+                case "forecast": // イベントの予報を買って、20 秒ほど先に来る酸素の位置まで進める (写真用)
+                    _s.FrontierTree["ev_forecast"] = 1;
+                    LineSpecial.End(_s);
+                    _s.SpecialNextAt = Math.Floor(_s.OxygenLeft);
+                    for (int k = 0; k < 400 && _s.OxygenLeft > LineSpecial.LatestLeft + 40; k++)
+                    {
+                        var fc = LineSpecial.Forecast(_s);
+                        if (fc.HasValue && fc.Value.seconds >= 15) break;
+                        _s.OxygenLeft -= 1;
+                    }
+                    break;
                 case "tick":
                     if (p.Length > 2 && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double sec))
                         for (double t = 0; t < sec; t += 1) LineSpecial.Advance(_s, Math.Min(1, sec - t));
@@ -1182,6 +1230,8 @@ namespace WakuseiKojocho.UnitySide
               .Append(",\"left\":").Append(_s.SpecialLeft.ToString("0.##", CultureInfo.InvariantCulture))
               .Append(",\"nextAt\":").Append(_s.SpecialNextAt.ToString("0.##", CultureInfo.InvariantCulture))
               .Append(",\"count\":").Append(_s.SpecialCount)
+              .Append(",\"forecast\":\"").Append(LineSpecial.Forecast(_s) is { } fc ? fc.def.Id + ":" + fc.seconds.ToString("0", CultureInfo.InvariantCulture) : "").Append('"')
+              .Append(",\"forecastChip\":").Append(_spForecast != null && _spForecast.gameObject.activeSelf ? "true" : "false")
               .Append(",\"aurora\":").Append(_s.Aurora)
               .Append(",\"cards\":").Append(_s.ShopCardBonus)
               .Append(",\"song\":").Append(_s.SongNext ? "true" : "false")
