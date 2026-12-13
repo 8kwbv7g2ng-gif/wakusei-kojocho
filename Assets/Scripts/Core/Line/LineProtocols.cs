@@ -202,6 +202,7 @@ namespace WakuseiKojocho.Core.Line
             if (loan > 0) s.Credits += LoanCredits(s, loan);
             LineUfo.Plan(s);
             LineEvents.Plan(s);
+            LineSpecial.Plan(s); // 特殊イベント (Issue #94〜#117)
         }
 
         /// <summary>高利貸しでもらう Cr (今の工場の速さで、その分数ぶん出荷した売上。代償の −20% も入った売値)。</summary>

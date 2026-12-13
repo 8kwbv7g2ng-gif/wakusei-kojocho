@@ -61,7 +61,7 @@ namespace WakuseiKojocho.Core.Line
         public const int MaxCards = 9, MinCards = 3;
 
         /// <summary>このショップで並べるカードの枚数 (6 + 着陸プロトコルの増減)。</summary>
-        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s) + LineFrontier.CardBonus(s)));
+        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s) + LineFrontier.CardBonus(s) + LineSpecial.CardBonus(s))); // 信号の解読・借りた酸素・封印 (特殊イベント)
 
         /// <summary>この設備のカードを買ったときの段位 (生まれつき Lv3 (プロトコル) で Lv3 から)。</summary>
         public static int TierOnBuy(LineState s, LineOffer o) => o == null ? 1 : Math.Max(o.Tier, LineProtocols.MinShopTier(s));
@@ -119,6 +119,10 @@ namespace WakuseiKojocho.Core.Line
             if (s == null) return;
             s.ShopVisits = Math.Max(s.ShopVisits + 1, ShopsDue(s)); // 区切りをいくつか飛ばしても1回だけ開く
             s.Rerolls = 0;
+            s.ShopCardsNow = s.ShopCardBonus; // 信号の解読 +2・借りた酸素 −2 (特殊イベント) はこの回だけ
+            s.ShopCardBonus = 0;
+            s.SongNow = s.SongNext; // 惑星の歌: この回の設備カードは全部レア (入れ替えると通常)
+            s.SongNext = false;
             s.Offers.Clear();
             Deal(s, CardCount(s));
         }
@@ -129,6 +133,8 @@ namespace WakuseiKojocho.Core.Line
             if (s == null) return;
             s.Offers.Clear();
             s.Rerolls = 0;
+            s.ShopCardsNow = 0;
+            s.SongNow = false;
         }
 
         /// <summary>
@@ -161,6 +167,7 @@ namespace WakuseiKojocho.Core.Line
             if (!CanReroll(s)) return false;
             s.Credits -= RerollCost(s);
             s.Rerolls++;
+            s.SongNow = false; // 惑星の歌は入れ替えると終わる
             int keep = 0;
             var kept = new List<LineOffer>();
             foreach (var o in s.Offers) if (o.Sold) { kept.Add(o); keep++; }
@@ -248,7 +255,7 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static (int Rarity, double Weight)[] RareWeightsFor(LineState s)
         {
-            double pm = LineProtocols.RareMultiplier(s);
+            double pm = LineProtocols.RareMultiplier(s) * LineSpecial.RareMultiplier(s); // オーロラ (特殊イベント #98)
             var w = new (int, double)[RareWeights.Length];
             for (int i = 0; i < RareWeights.Length; i++)
             {
@@ -311,7 +318,7 @@ namespace WakuseiKojocho.Core.Line
             if (first && s.Rerolls == 0)
             {
                 string target = LineTutorial.TargetStage(s);
-                if (target != null && !used.Contains(target)) { s.Offers.Add(MakeUnit(s, target, 1, 0)); used.Add(target); count--; }
+                if (target != null && !used.Contains(target)) { s.Offers.Add(MakeUnit(s, target, 1, s.SongNow ? 1 : 0)); used.Add(target); count--; }
             }
             // スキルのカード (今買えるノードから、重ならないように SkillCards 枚まで)
             var skills = first ? new List<LineTreeNode>() : SkillPool(s).FindAll(n => !usedNodes.Contains(n.Id));
@@ -332,6 +339,7 @@ namespace WakuseiKojocho.Core.Line
                 used.Add(stage);
                 int tier = TierFor(rng.NextDouble());
                 int rarity = RarityFor(rng.NextDouble(), RareWeightsFor(s)); // レアの導き (プロトコル)・レア探知機など (開拓ツリー)
+                if (s.SongNow) rarity = Math.Max(rarity, rng.NextDouble() < 0.15 ? 3 : rng.NextDouble() < 0.35 ? 2 : 1); // 惑星の歌
                 s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
             s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる

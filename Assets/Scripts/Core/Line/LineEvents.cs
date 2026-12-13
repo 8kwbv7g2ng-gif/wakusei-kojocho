@@ -174,11 +174,15 @@ namespace WakuseiKojocho.Core.Line
 
         private static void EndFaultNow(LineState s)
         {
+            string was = s.FaultStage;
             s.FaultStage = null;
             s.FaultKind = LineFaultKind.None;
             s.FaultLeft = 0;
             var rng = new Random(Seed(s, 7907, s.FaultCount));
             s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : Math.Round(s.OxygenLeft - FaultGap(s, rng));
+            double gap = LineSpecial.FaultGap(s); // 地震・改造触媒・闇市など (特殊イベント) は次の障害が早い
+            if (gap > 0 && s.FaultNextAt > 0) s.FaultNextAt = Math.Max(s.FaultNextAt, Math.Round(s.OxygenLeft - gap));
+            LineSpecial.OnFaultEnd(s, was);
         }
 
         /// <summary>障害が直ってから次の障害までの秒数 (ガラスの大砲 (プロトコル) で 1/3、障害の頻度 (開拓ツリー) で長く)。</summary>
@@ -240,7 +244,7 @@ namespace WakuseiKojocho.Core.Line
                 if (s.FaultLeft <= 0) { EndFaultNow(s); r |= LineEventFlags.FaultRecovered; }
             }
             else if (s.FaultNextAt > 0 && s.OxygenLeft <= s.FaultNextAt && s.OxygenLeft > FaultLatestLeft && !s.ShipComplete
-                     && !LineProtocols.NoBadEvents(s))
+                     && !LineProtocols.NoBadEvents(s) && !LineSpecial.NoFaults(s)) // 商船団の障害よけ
             {
                 var rng = new Random(Seed(s, 7919 * 3, s.FaultCount));
                 var stages = new List<string>();

@@ -34,7 +34,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var def = s.Layout.Get(stage);
             if (def == null) return 0;
-            double mult = LineTree.MergeMultiplier(s);
+            double mult = LineTree.MergeMultiplier(s) + (momentary ? LineSpecial.MergeBonus(s) : 0); // 流星群・合成の触媒 (特殊イベント)
             double sum = 0;
             if (s.Units.TryGetValue(stage, out var units))
                 foreach (int u in units) sum += LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult); // 開拓ツリー (合成の技術など)
@@ -44,7 +44,8 @@ namespace WakuseiKojocho.Core.Line
             return c * LineItems.SpeedMultiplier(s)
                    * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage) // 天気と障害 (Issue #82 / #83)
                    * LineRank.FullLineMultiplier(s) * LineProtocols.MomentaryMultiplier(s) // フルライン (Issue #129)・始動ブーストなど
-                   * LineFrontier.ChainMultiplier(s, stage); // 連鎖の勢い (開拓ツリー)
+                   * LineFrontier.ChainMultiplier(s, stage) // 連鎖の勢い (開拓ツリー)
+                   * LineSpecial.SpeedMultiplier(s, stage); // 彗星・重力異常・停電・商船団など (特殊イベント #94〜#117)
         }
 
         /// <summary>律速の自動補正 (着陸プロトコル) でその工程に掛かる倍率 (掛からなければ 1)。</summary>
@@ -87,7 +88,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>出荷品1個の売値 (ツリーの値上げ込み)。</summary>
         public static double SalePrice(LineState s) => s.Layout.ProductPrice * LineTree.SaleMultiplier(s) * LineItems.SaleMultiplier(s)
-                                                    * LineProtocols.SaleMultiplier(s);
+                                                    * LineProtocols.SaleMultiplier(s) * LineSpecial.SaleMultiplier(s); // 日食・商船団など
 
         /// <summary>dt 秒進める。出荷で得たクレジットを返す。</summary>
         public static double Tick(LineState s, double dt)
@@ -142,8 +143,10 @@ namespace WakuseiKojocho.Core.Line
                     earned += cycles[i] * price;
                 }
             }
+            bool wasDone = s.ShipComplete;
             s.Credits += earned;
             s.Earned += earned;
+            if (!wasDone && s.ShipComplete) LineSpecial.OnShipComplete(s); // 闇市の逆手「利払いの見返り」
             // 利子 (開拓ツリー): 遊んだ InterestSeconds 秒ごとに、持っている Cr の何% かが増える (出荷ではないので船の完成度には入れない)
             double rate = LineFrontier.InterestRate(s);
             if (rate > 0)
