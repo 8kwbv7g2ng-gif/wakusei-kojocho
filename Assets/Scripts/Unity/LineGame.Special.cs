@@ -509,10 +509,10 @@ namespace WakuseiKojocho.UnitySide
 
         private string SpecialEffectLine(LineSpecialDef d) => d.Id switch
         {
-            "meteor" => "マージ倍率 +1 (マージした設備がいつもより速い)",
-            "comet" => "全工程の速さ +50%",
+            "meteor" => $"マージ倍率 +{LineSpecial.MeteorMergeBonus * LineSpecial.Amp(_s):0} (マージした設備がいつもより速い)",
+            "comet" => $"全工程の速さ +{(LineSpecial.CometSpeedOf(_s) - 1) * 100:0}%",
             "eclipse" => $"出荷の売値 ×{LineSpecial.EclipseSaleOf(_s):0.##}",
-            "gravity" => "全工程の速さ −30%",
+            "gravity" => $"全工程の速さ −{(1 - LineSpecial.GravitySpeedOf(_s)) * 100:0}%",
             "quake" => $"設備が故障しやすい (直ってから次まで {LineSpecial.QuakeFaultGap:0} 秒)",
             "freeze" => "マージできない (生産はそのまま)",
             "debris" => $"空き枠がゴミで埋まっている ({SumDebris()} 枠)",
@@ -606,7 +606,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (!LineSpecial.IsActive(_s, "blackout")) return;
             Sound(Sfx.Tap);
-            if (LineSpecial.BlackoutCharge(_s, 0.07)) Sound(Sfx.Boost);
+            if (LineSpecial.BlackoutCharge(_s, LineSpecial.BlackoutTapOf(_s))) Sound(Sfx.Boost);
         }
 
         private void OnSpecialShopClose()
@@ -759,7 +759,7 @@ namespace WakuseiKojocho.UnitySide
                 case "signal":
                     _spDur = (float)LineSpecial.SignalTime(_s); _spNeed = 5;
                     _spGameTitle.text = "信号を解読する";
-                    _spGameDesc.text = "光の線が枠に入った瞬間にタップ (5 回)。成功すると次のスキルショップのカード 4 → 6 枚。失敗しても損はない";
+                    _spGameDesc.text = $"光の線が枠に入った瞬間にタップ (5 回)。成功すると次のスキルショップのカード +{LineSpecial.SignalCardsOf(_s)} 枚。失敗しても損はない";
                     BuildSignalPlay();
                     break;
                 case "crystal":
@@ -785,7 +785,7 @@ namespace WakuseiKojocho.UnitySide
                 case "gamble":
                     _spDur = 0;
                     _spGameTitle.text = "宇宙人の賭博師";
-                    _spGameDesc.text = $"「ひとつ勝負しないか？ 当たれば 2 倍、はずれたら 0 だ」　1 回だけの勝負 (持っている Cr の{(LineFrontier.Level(_s, "ev_gamble") > 0 ? " 6 割" : "半分")}まで)";
+                    _spGameDesc.text = $"「ひとつ勝負しないか？ 当たれば {(LineSpecial.Amplified(_s) ? 3 : 2)} 倍、はずれたら 0 だ」　1 回だけの勝負 (持っている Cr の{(LineFrontier.Level(_s, "ev_gamble") > 0 ? " 6 割" : "半分")}まで)";
                     BuildGamblePlay();
                     break;
                 default:
@@ -855,7 +855,7 @@ namespace WakuseiKojocho.UnitySide
                         {
                             o.Live = false;
                             Destroy(o.Rt.gameObject);
-                            _spShield -= 0.15f;
+                            _spShield -= (float)LineSpecial.RaidShieldHitOf(_s); // 迎撃の照準で減りが少ない
                             Sound(Sfx.Fail);
                         }
                         else live++;
@@ -867,7 +867,7 @@ namespace WakuseiKojocho.UnitySide
                 }
                 case "blackhole":
                 {
-                    float pull = 0.24f + 0.16f * Mathf.Sin(_spT * 2.3f) + 0.06f * Mathf.Sin(_spT * 7.1f);
+                    float pull = (0.24f + 0.16f * Mathf.Sin(_spT * 2.3f) + 0.06f * Mathf.Sin(_spT * 7.1f)) * (float)LineSpecial.BlackholePullOf(_s); // 重力の綱で弱い
                     _spNeedle = Mathf.Clamp(_spNeedle + (pull - (_spHold ? 0.62f : 0)) * dt, 0, 1);
                     _spNeedleRt.anchoredPosition = new Vector2(30 + _spNeedle * (SpPlayW - 60), _spNeedleRt.anchoredPosition.y);
                     _spGameScore.text = $"踏ん張った {Math.Min(_spT, _spDur):0.0} <size=70%>/ {_spDur:0.0} 秒</size>";
@@ -1119,7 +1119,7 @@ namespace WakuseiKojocho.UnitySide
             S.SetLabel(_spHeadsBtn, (_spHeads ? "● " : "") + "表 <size=80%><color=#9BB6B4>星</color></size>");
             S.SetLabel(_spTailsBtn, (!_spHeads ? "● " : "") + "裏 <size=80%><color=#9BB6B4>惑星</color></size>");
             double bet = GambleBet(_spBetPick);
-            _spBetText.text = $"{(_spHeads ? "表" : "裏")}に {Num(bet)} Cr　<size=80%><color=#9BB6B4>当たり +{Num(bet)} / はずれ −{Num(bet)}　確率 1/2</color></size>";
+            _spBetText.text = $"{(_spHeads ? "表" : "裏")}に {Num(bet)} Cr　<size=80%><color=#9BB6B4>当たり +{Num(bet * LineSpecial.Amp(_s))} / はずれ −{Num(bet)}　確率 1/2</color></size>";
         }
 
         private void OnGambleFlip()

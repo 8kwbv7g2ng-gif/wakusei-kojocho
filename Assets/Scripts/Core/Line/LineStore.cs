@@ -318,7 +318,7 @@ namespace WakuseiKojocho.Core.Line
             if (first && s.Rerolls == 0)
             {
                 string target = LineTutorial.TargetStage(s);
-                if (target != null && !used.Contains(target)) { s.Offers.Add(MakeUnit(s, target, 1, s.SongNow ? 1 : 0)); used.Add(target); count--; }
+                if (target != null && !used.Contains(target)) { s.Offers.Add(MakeUnit(s, target, 1, s.SongNow ? LineSpecial.SongMinRarity(s) : 0)); used.Add(target); count--; }
             }
             // スキルのカード (今買えるノードから、重ならないように SkillCards 枚まで)
             var skills = first ? new List<LineTreeNode>() : SkillPool(s).FindAll(n => !usedNodes.Contains(n.Id));
@@ -339,7 +339,7 @@ namespace WakuseiKojocho.Core.Line
                 used.Add(stage);
                 int tier = TierFor(rng.NextDouble());
                 int rarity = RarityFor(rng.NextDouble(), RareWeightsFor(s)); // レアの導き (プロトコル)・レア探知機など (開拓ツリー)
-                if (s.SongNow) rarity = Math.Max(rarity, rng.NextDouble() < 0.15 ? 3 : rng.NextDouble() < 0.35 ? 2 : 1); // 惑星の歌
+                if (s.SongNow) rarity = Math.Max(rarity, Math.Max(LineSpecial.SongMinRarity(s), rng.NextDouble() < 0.15 ? 3 : rng.NextDouble() < 0.35 ? 2 : 1)); // 惑星の歌 (イベント増幅ならエピック以上)
                 s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
             s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる

@@ -1046,7 +1046,7 @@ async function core2EscapeCheck(browser, view, out) {
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-poor');
     // マップ (Issue #87 / #121): 追加予定・絞り込み・名前さがし・拡大
-    await send('frontier:sel:gd_quake');
+    await send('frontier:sel:mg_cap1');
     await frames(page, 4);
     await shot(page, view, 'core2-frontier-planned');
     await send('frontier:filter:2');

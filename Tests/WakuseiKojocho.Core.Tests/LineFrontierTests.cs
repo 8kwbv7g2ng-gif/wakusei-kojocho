@@ -128,7 +128,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.False(LineFrontier.TryBuy(s, n.Id));
                 Assert.NotEqual(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, n));
             }
-            Assert.Equal(90, LineFrontier.Nodes.Count(n => !n.Planned));
+            Assert.Equal(101, LineFrontier.Nodes.Count(n => !n.Planned));
         }
 
         [Fact]

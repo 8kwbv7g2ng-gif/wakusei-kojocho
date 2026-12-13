@@ -94,6 +94,9 @@ namespace WakuseiKojocho.Core.Line
         public const double SignalSeconds = 8, SignalPerLevel = 2, CrystalNetPerLevel = 0.2, EclipseSalePerLevel = 0.25;
         public const double WeightPerLevel = 0.3, BubblePerLevel = 0.25, ChancePerLevel = 0.1, TowerChargeCut = 10;
         public const double GambleShare = 0.5, GambleShareBig = 0.6;
+        // ---- 開拓ツリー「守り」方向・宝箱の鍵 ----
+        public const double GuardPerLevel = 0.2, AnchorGravity = 0.8, CleanerPerLevel = 5, TollCut = 0.25, AvoidShare = 0.75;
+        public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, TetherPerLevel = 0.15, ChestRarePerLevel = 0.15;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -208,13 +211,50 @@ namespace WakuseiKojocho.Core.Line
                 "whale" => "ev_whale", "convoy" => "ev_convoy", "aurora" => "ev_aurora", "eclipse" => "ev_eclipse",
                 "crystal" => "ev_crystal", "pirate" => "ev_treasure_map", "song" => "ev_song", _ => null,
             };
-            return d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
+            double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
+            if (d.Id == "raid" && LineFrontier.Level(s, "gd_pirate") > 0) w *= AvoidShare;      // 海賊よけ
+            if (d.Id == "blackhole" && LineFrontier.Level(s, "gd_hole") > 0) w *= AvoidShare;   // 重力の観測
+            return w;
         }
 
         // ---- 開拓ツリー「イベント」方向の効き目 ----
         public static double AuroraPer(LineState s) => LineFrontier.Level(s, "ev_aurora_after") > 0 ? AuroraPerStackAfter : AuroraPerStack;
-        public static double EclipseSaleOf(LineState s) => EclipseSale + EclipseSalePerLevel * LineFrontier.Level(s, "ev_eclipse_sale");
-        public static int WarpSecondsOf(LineState s) => (int)(WarpSeconds + WarpPerLevel * LineFrontier.Level(s, "ev_warp"));
+        /// <summary>日食の売値 (日食の値上げ・イベント増幅は上乗せ分を 2 倍)。</summary>
+        public static double EclipseSaleOf(LineState s) => 1 + (EclipseSale - 1 + EclipseSalePerLevel * LineFrontier.Level(s, "ev_eclipse_sale")) * Amp(s);
+        public static int WarpSecondsOf(LineState s) => (int)((WarpSeconds + WarpPerLevel * LineFrontier.Level(s, "ev_warp")) * Amp(s));
+
+        // ---- 着陸プロトコル P25「イベント増幅」: よい特殊イベントの効き目 ×2 ----
+        public static bool Amplified(LineState s) => LineProtocols.Has(s, LineProtocols.EventAmp);
+        /// <summary>イベント増幅なら 2、ふだんは 1。</summary>
+        public static int Amp(LineState s) => Amplified(s) ? 2 : 1;
+        public static double CometSpeedOf(LineState s) => 1 + (CometSpeed - 1) * Amp(s);
+        public static int SignalCardsOf(LineState s) => SignalCards * Amp(s);
+        /// <summary>惑星の歌の設備カードの一番低いレア度 (ふだんはレア、イベント増幅ならエピック)。</summary>
+        public static int SongMinRarity(LineState s) => Amplified(s) ? 2 : 1;
+
+        // ---- 開拓ツリー「守り」方向 (対マイナス系) ----
+        /// <summary>効いている秒数 (凍結の防止 −20%／段・掃除ロボ −5 秒／段)。</summary>
+        public static double ActiveOf(LineState s, LineSpecialDef d)
+        {
+            if (d == null) return 0;
+            switch (d.Id)
+            {
+                case "freeze": return Math.Round(d.Active * (1 - GuardPerLevel * LineFrontier.Level(s, "gd_freeze")));
+                case "debris": return Math.Max(5, d.Active - CleanerPerLevel * LineFrontier.Level(s, "gd_cleaner"));
+                default: return d.Active;
+            }
+        }
+        public static double GravitySpeedOf(LineState s) => LineFrontier.Level(s, "gd_anchor") > 0 ? AnchorGravity : GravitySpeed;
+        /// <summary>地震のあいだ、障害が直ってから次までの秒数 (耐震で故障 −20%／段 = 間が 1/(1−0.2×段))。</summary>
+        public static double QuakeGapOf(LineState s) => QuakeFaultGap / (1 - GuardPerLevel * LineFrontier.Level(s, "gd_quake"));
+        /// <summary>停電の予備電源 1 回でたまる分 (予備電源で連打 −20%／段)。</summary>
+        public static double BlackoutTapOf(LineState s) => BlackoutTap / (1 - GuardPerLevel * LineFrontier.Level(s, "gd_power"));
+        /// <summary>海賊船 1 隻に通り抜けられたときのシールドの減り (迎撃の照準 −20%／段)。</summary>
+        public static double RaidShieldHitOf(LineState s) => RaidShieldHit * (1 - GuardPerLevel * LineFrontier.Level(s, "gd_aim"));
+        /// <summary>ブラックホールの引っぱりの強さの倍率 (重力の綱 −15%／段)。</summary>
+        public static double BlackholePullOf(LineState s) => 1 - TetherPerLevel * LineFrontier.Level(s, "gd_tether");
+        /// <summary>海賊の宝箱からレア設備が出る確率 (宝箱の鍵 +15%／段)。</summary>
+        public static double ChestRareChance(LineState s) => ChestRarePerLevel * LineFrontier.Level(s, "rr_chest");
         /// <summary>信号受信のミニゲームの制限時間 (秒)。</summary>
         public static double SignalTime(LineState s) => SignalSeconds + SignalPerLevel * LineFrontier.Level(s, "ev_signal");
         /// <summary>結晶の雨の受け皿の幅の倍率。</summary>
@@ -228,9 +268,21 @@ namespace WakuseiKojocho.Core.Line
             if (d == null) return "";
             switch (d.Id)
             {
-                case "aurora": return d.Summary.Replace("+30%", $"+{AuroraPer(s) * 100:0}%");
+                case "aurora": return d.Summary.Replace("+30%", $"+{AuroraPer(s) * Amp(s) * 100:0}%");
                 case "eclipse": return d.Summary.Replace("×1.5", $"×{EclipseSaleOf(s):0.##}");
                 case "warp": return d.Summary.Replace("60 秒ぶん", $"{WarpSecondsOf(s)} 秒ぶん");
+                case "meteor": return d.Summary.Replace("+1", $"+{MeteorMergeBonus * Amp(s):0}");
+                case "comet": return d.Summary.Replace("+50%", $"+{(CometSpeedOf(s) - 1) * 100:0}%");
+                case "signal": return d.Summary.Replace("2 枚", $"{SignalCardsOf(s)} 枚");
+                case "tower": return Amplified(s) ? d.Summary.Replace("+1〜3", "+2〜6") : d.Summary;
+                case "song": return Amplified(s) ? d.Summary.Replace("全部レアになる", "全部エピック以上になる") : d.Summary;
+                case "gamble": return Amplified(s) ? d.Summary.Replace("2 倍か 0", "当たれば 3 倍、はずれたら 0") : d.Summary;
+                case "rareshop": return Amplified(s) ? d.Summary + " (半額)" : d.Summary;
+                case "convoy": return Amplified(s) ? d.Summary + " (効く時間 2 倍)" : d.Summary;
+                case "whale": case "crystal": return Amplified(s) ? d.Summary + " (Cr 2 倍)" : d.Summary;
+                case "pirate": return Amplified(s) ? d.Summary.Replace("宝箱を落としていった", "宝箱を 2 つ落としていった") : d.Summary;
+                case "gravity": return d.Summary.Replace("−30%", $"−{(1 - GravitySpeedOf(s)) * 100:0}%");
+                case "freeze": case "debris": return d.Summary.Replace("30 秒", $"{ActiveOf(s, d):0} 秒");
                 default: return d.Summary;
             }
         }
@@ -328,7 +380,7 @@ namespace WakuseiKojocho.Core.Line
         private static void Activate(LineState s, LineSpecialDef d)
         {
             s.SpecialPhase = LineSpecialPhase.Active;
-            s.SpecialLeft = d.Active;
+            s.SpecialLeft = ActiveOf(s, d);
             switch (d.Id)
             {
                 case "tower":
@@ -391,7 +443,7 @@ namespace WakuseiKojocho.Core.Line
             switch (d.Id)
             {
                 case "aurora":
-                    s.Aurora++;
+                    s.Aurora += Amp(s);
                     s.LastResult = $"レア設備が出やすい +{AuroraPer(s) * s.Aurora * 100:0}% (このランが終わるまで)";
                     break;
                 case "song":
@@ -420,8 +472,8 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null) return 1.0;
             double m = 1.0;
-            if (IsActive(s, "comet")) m *= CometSpeed;
-            if (IsActive(s, "gravity")) m *= GravitySpeed;
+            if (IsActive(s, "comet")) m *= CometSpeedOf(s);
+            if (IsActive(s, "gravity")) m *= GravitySpeedOf(s);
             if (IsActive(s, "blackout")) return 0;
             if (s.Boosts.Count > 0)
             {
@@ -459,7 +511,7 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null) return 0;
             double b = 0;
-            if (IsActive(s, "meteor")) b += MeteorMergeBonus;
+            if (IsActive(s, "meteor")) b += MeteorMergeBonus * Amp(s);
             if (Left(s, "cv_catalyst") > 0) b += 1;
             if (Left(s, "sf_catalyst") > 0) b += 2;
             return b;
@@ -492,7 +544,7 @@ namespace WakuseiKojocho.Core.Line
         public static double FaultGap(LineState s)
         {
             if (s == null) return 0;
-            if (IsActive(s, "quake")) return QuakeFaultGap;
+            if (IsActive(s, "quake")) return QuakeGapOf(s);
             if (Left(s, "sh_coin") > 0) return 25;
             if (Left(s, "sf_catalyst") > 0) return 40;
             if (HasBlack(s, "bm_crane") || HasBlack(s, "bm_compass")) return 60;
@@ -546,7 +598,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>宇宙クジラの泡の Cr (大きな泡は ×5)。</summary>
         public static double BubbleCredits(LineState s, bool big)
-            => Math.Max(10, Math.Round(s.ShipNeed * WhaleBubbleRate / 10) * 10) * (big ? WhaleBigTimes : 1) * (1 + BubblePerLevel * LineFrontier.Level(s, "ev_whale_bubble"));
+            => Math.Max(10, Math.Round(s.ShipNeed * WhaleBubbleRate / 10) * 10) * (big ? WhaleBigTimes : 1) * (1 + BubblePerLevel * LineFrontier.Level(s, "ev_whale_bubble")) * Amp(s);
 
         /// <summary>泡を1つタップした。もらった Cr。</summary>
         public static double WhaleTap(LineState s, bool big)
@@ -564,27 +616,55 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.SpecialId != "pirate" || s.SpecialPhase != LineSpecialPhase.Notice) return null;
             var rng = new Random(Seed(s, 3));
+            var got = new List<string>();
+            for (int i = 0; i < Amp(s); i++) got.Add(OpenChest(s, rng)); // イベント増幅なら 2 つ
+            s.LastResult = string.Join("\n", got);
+            End(s);
+            return s.LastResult;
+        }
+
+        private static string OpenChest(LineState s, Random rng)
+        {
+            // 宝箱の鍵: レア設備 (律速の工程の空き枠へ。空きが無ければふつうの中身)
+            if (rng.NextDouble() < ChestRareChance(s))
+            {
+                string stage = ChestStage(s);
+                if (stage != null)
+                {
+                    int rar = rng.NextDouble() < 0.2 ? 2 : 1;
+                    s.Units[stage].Add(LineUnit.Make(1, rar));
+                    LineUnit.SortDesc(s.Units[stage]);
+                    LineCodex.Register(s, stage, rar);
+                    return $"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")})";
+                }
+            }
             if (rng.NextDouble() < 0.6)
             {
                 s.Boosts["chest"] = Left(s, "chest") + 60;
-                s.LastResult = "効果アイテム: 全工程の速さ +30% (60 秒)";
+                return "効果アイテム: 全工程の速さ +30% (60 秒)";
             }
-            else
-            {
-                var item = LineItems.All[rng.Next(LineItems.All.Count)];
-                LineItems.Add(s, item.Id);
-                s.LastResult = $"入手アイテム: {item.Name} (アイテム枠へ)";
-            }
-            End(s);
-            return s.LastResult;
+            var item = LineItems.All[rng.Next(LineItems.All.Count)];
+            LineItems.Add(s, item.Id);
+            return $"入手アイテム: {item.Name} (アイテム枠へ)";
+        }
+
+        /// <summary>宝箱のレア設備を置く工程 (律速に空きがあればそこ、無ければ空きのある最初の工程)。</summary>
+        private static string ChestStage(LineState s)
+        {
+            if (s?.Layout == null) return null;
+            bool Free(string id) => id != null && LineShop.SlotCap(s, id) - LineShop.Count(s, id) > 0;
+            string b = LineAnalysis.Bottleneck(s);
+            if (Free(b)) return b;
+            foreach (var st in s.Layout.Stages) if (Free(st.Id)) return st.Id;
+            return null;
         }
 
         /// <summary>信号の解読の結果 (成功で次のショップのカード +2。失敗しても損はない)。</summary>
         public static void SignalResult(LineState s, bool ok)
         {
             if (s == null || s.SpecialId != "signal") return;
-            if (ok) s.ShopCardBonus += SignalCards;
-            s.LastResult = ok ? $"解読成功！ 次のスキルショップのカード +{SignalCards} 枚" : "信号を見失った。次のショップはいつもどおり";
+            if (ok) s.ShopCardBonus += SignalCardsOf(s);
+            s.LastResult = ok ? $"解読成功！ 次のスキルショップのカード +{SignalCardsOf(s)} 枚" : "信号を見失った。次のショップはいつもどおり";
             End(s);
         }
 
@@ -592,7 +672,7 @@ namespace WakuseiKojocho.Core.Line
         public static double CrystalResult(LineState s, int small, int mid, int big)
         {
             if (s == null || s.SpecialId != "crystal") return 0;
-            double unit = Math.Max(5, Math.Round(s.ShipNeed * CrystalRate));
+            double unit = CrystalUnit(s);
             double cr = unit * (Math.Max(0, small) + 3 * Math.Max(0, mid) + 10 * Math.Max(0, big));
             s.Credits += cr;
             s.LastResult = $"集めた結晶　小 ×{small}・中 ×{mid}・大 ×{big}　+{cr:0} Cr";
@@ -601,7 +681,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>結晶 1 つ (小) の Cr。</summary>
-        public static double CrystalUnit(LineState s) => s == null ? 0 : Math.Max(5, Math.Round(s.ShipNeed * CrystalRate));
+        public static double CrystalUnit(LineState s) => s == null ? 0 : Math.Max(5, Math.Round(s.ShipNeed * CrystalRate)) * Amp(s);
 
         /// <summary>賭博師に賭けられる上限 (持っている Cr の半分)。</summary>
         public static double GambleMax(LineState s) => s == null ? 0 : Math.Floor(s.Credits * (LineFrontier.Level(s, "ev_gamble") > 0 ? GambleShareBig : GambleShare));
@@ -613,15 +693,16 @@ namespace WakuseiKojocho.Core.Line
             bet = Math.Max(0, Math.Min(Math.Floor(bet), GambleMax(s)));
             bool coin = new Random(Seed(s, 4)).NextDouble() < 0.5; // 表が出た
             bool win = coin == heads;
-            s.Credits += win ? bet : -bet;
+            double gain = bet * Amp(s); // イベント増幅: 当たりの払い戻し 2 倍
+            s.Credits += win ? gain : -bet;
             s.SpecialScore = win ? 1 : 0;
-            s.LastResult = (coin ? "表" : "裏") + (win ? $"が出た　当たり！ +{bet:0} Cr" : $"が出た　はずれ…… −{bet:0} Cr");
+            s.LastResult = (coin ? "表" : "裏") + (win ? $"が出た　当たり！ +{gain:0} Cr" : $"が出た　はずれ…… −{bet:0} Cr");
             End(s);
             return win;
         }
 
         /// <summary>海賊団の通行料・取られる Cr (持っている Cr の 25%)。</summary>
-        public static double RaidToll(LineState s) => s == null ? 0 : Math.Floor(s.Credits * RaidTollShare);
+        public static double RaidToll(LineState s) => s == null ? 0 : Math.Floor(s.Credits * RaidTollShare * (LineFrontier.Level(s, "gd_toll") > 0 ? 1 - TollCut : 1)); // 通行料の値切り
 
         /// <summary>迎え撃った結果 (撃墜した数 / 12)。追い払えば落とし物 +Cr。</summary>
         public static void RaidResult(LineState s, bool win, int downed = 0)
@@ -710,10 +791,10 @@ namespace WakuseiKojocho.Core.Line
             while (s.TowerTier < tier && s.TowerTier < 3)
             {
                 s.TowerTier++;
-                s.Frontier += 1; // 届いた段の分はすぐ足す (途中で終わってももらえる)
-                s.FrontierEarned += 1;
+                s.Frontier += Amp(s); // 届いた段の分はすぐ足す (途中で終わってももらえる。イベント増幅なら 2 ずつ)
+                s.FrontierEarned += Amp(s);
             }
-            s.LastResult = $"信号塔が宇宙へ信号を送った　開拓データ +{s.TowerTier} (エネルギー {TowerEnergy(s) * 100:0}%)";
+            s.LastResult = $"信号塔が宇宙へ信号を送った　開拓データ +{s.TowerTier * Amp(s)} (エネルギー {TowerEnergy(s) * 100:0}%)";
         }
 
         // ================= 店 =================
@@ -809,7 +890,7 @@ namespace WakuseiKojocho.Core.Line
         public static double PriceOf(LineState s, LineSpecialGood g)
         {
             if (s == null || g == null) return double.PositiveInfinity;
-            if (g.Stage != null) return Math.Round(LineStore.PriceOf(s, g.Stage, 1, g.Rarity) * 1.5 / 10) * 10;
+            if (g.Stage != null) return Math.Round(LineStore.PriceOf(s, g.Stage, 1, g.Rarity) * 1.5 / Amp(s) / 10) * 10; // イベント増幅で半額
             return Math.Max(10, Math.Round(s.ShipNeed * g.PriceRate / 10) * 10);
         }
 
@@ -831,7 +912,7 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialSold.Add(g.Id);
             switch (s.SpecialId)
             {
-                case "convoy": s.Boosts[g.Id] = Left(s, g.Id) + (g.Id == "cv_guard" ? 180 : g.Id == "cv_catalyst" ? 45 : 60); break;
+                case "convoy": s.Boosts[g.Id] = Left(s, g.Id) + (g.Id == "cv_guard" ? 180 : g.Id == "cv_catalyst" ? 45 : 60) * Amp(s); break; // イベント増幅で時間 2 倍
                 case "shadyfleet": BuyFleet(s, g.Id); break;
                 case "shady": s.Items[g.Id] = (s.Items.TryGetValue(g.Id, out var n) ? n : 0) + 1; break; // 消費アイテム (アイテム枠へ)
                 case "blackmarket":

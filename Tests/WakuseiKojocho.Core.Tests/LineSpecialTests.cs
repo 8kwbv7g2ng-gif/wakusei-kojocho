@@ -168,6 +168,105 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void GuardNodes_SoftenTheMinusEvents()
+        {
+            var s = Mid(2);
+            Assert.Equal(30, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
+            Assert.Equal(30, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
+            double toll = LineSpecial.RaidToll(s), raidW = LineSpecial.WeightOf(s, LineSpecial.Find("raid")), holeW = LineSpecial.WeightOf(s, LineSpecial.Find("blackhole"));
+            foreach (var id in new[] { "gd_quake", "gd_power", "gd_freeze", "gd_anchor", "gd_cleaner", "gd_aim", "gd_tether", "gd_toll", "gd_pirate", "gd_hole", "rr_chest" })
+            {
+                var n = LineFrontier.Find(id);
+                Assert.False(n.Planned, id);
+                s.FrontierTree[id] = n.MaxLevel;
+            }
+            Assert.Equal(18, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
+            Assert.Equal(20, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
+            Assert.Equal(0.8, LineSpecial.GravitySpeedOf(s), 6);
+            Assert.Equal(20 / 0.6, LineSpecial.QuakeGapOf(s), 6);
+            Assert.Equal(0.07 / 0.6, LineSpecial.BlackoutTapOf(s), 6);
+            Assert.Equal(0.15 * 0.6, LineSpecial.RaidShieldHitOf(s), 6);
+            Assert.Equal(0.7, LineSpecial.BlackholePullOf(s), 6);
+            Assert.Equal(System.Math.Floor(s.Credits * 0.1875), LineSpecial.RaidToll(s));
+            Assert.True(LineSpecial.RaidToll(s) < toll);
+            Assert.Equal(raidW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("raid")), 6);
+            Assert.Equal(holeW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("blackhole")), 6);
+            Assert.Equal(0.3, LineSpecial.ChestRareChance(s), 6);
+            // 効いている時間が実際に短い
+            var f = Mid(2);
+            f.FrontierTree["gd_freeze"] = 2;
+            LineSpecial.Start(f, "freeze");
+            Assert.True(LineSpecial.IsActive(f, "freeze"));
+            Assert.Equal(18, f.SpecialLeft, 6);
+            var g = Running("gravity", 2);
+            g.FrontierTree["gd_anchor"] = 1;
+            Assert.Equal(0.8, LineSpecial.SpeedMultiplier(g, g.Layout.Stages[0].Id), 6);
+        }
+
+        [Fact]
+        public void ChestKey_SometimesGivesARareUnit_IntoAFreeSlot()
+        {
+            int rare = 0;
+            for (int seed = 1; seed <= 200; seed++)
+            {
+                var s = Mid(2);
+                s.RunSeed = seed;
+                s.FrontierTree["rr_chest"] = 2;
+                int before = 0; foreach (var kv in s.Units) foreach (var u in kv.Value) if (LineUnit.Rarity(u) > 0) before++;
+                LineSpecial.Start(s, "pirate");
+                string got = LineSpecial.PirateOpen(s);
+                int after = 0; foreach (var kv in s.Units) foreach (var u in kv.Value) if (LineUnit.Rarity(u) > 0) after++;
+                if (got.StartsWith("レア設備")) { rare++; Assert.Equal(before + 1, after); }
+                else Assert.Equal(before, after);
+            }
+            Assert.InRange(rare, 30, 90); // 30% のはず (空き枠が無いと出ない)
+        }
+
+        [Fact]
+        public void EventAmp_DoublesTheGoodEvents()
+        {
+            Assert.True(LineProtocols.Find(LineProtocols.EventAmp).Ready);
+            var a = Mid(2);
+            var b = Mid(2);
+            b.Protocols[LineProtocols.EventAmp] = 1;
+            Assert.Equal(2 * LineSpecial.BubbleCredits(a, false), LineSpecial.BubbleCredits(b, false), 6);
+            Assert.Equal(2 * LineSpecial.CrystalUnit(a), LineSpecial.CrystalUnit(b), 6);
+            Assert.Equal(2.0, LineSpecial.CometSpeedOf(b), 6);
+            Assert.Equal(2.0, LineSpecial.EclipseSaleOf(b), 6);
+            Assert.Equal(120, LineSpecial.WarpSecondsOf(b));
+            Assert.Equal(4, LineSpecial.SignalCardsOf(b));
+            Assert.Equal(2, LineSpecial.SongMinRarity(b));
+            var m = Running("meteor", 2); m.Protocols[LineProtocols.EventAmp] = 1;
+            Assert.Equal(2, LineSpecial.MergeBonus(m), 6);
+            var au = Mid(2); au.Protocols[LineProtocols.EventAmp] = 1;
+            LineSpecial.Start(au, "aurora");
+            Assert.Equal(2, au.Aurora);
+            // 賭けの当たりは 3 倍 (+賭け金 ×2)
+            for (int seed = 1; seed < 50; seed++)
+            {
+                var gm = Opened("gamble", 2); gm.RunSeed = seed; gm.Protocols[LineProtocols.EventAmp] = 1;
+                double cr = gm.Credits, bet = 100;
+                if (LineSpecial.GambleFlip(gm, bet, true)) { Assert.Equal(cr + 200, gm.Credits, 6); break; }
+            }
+            // 宝箱は 2 つ
+            var p = Mid(2); p.Protocols[LineProtocols.EventAmp] = 1;
+            LineSpecial.Start(p, "pirate");
+            Assert.Equal(2, LineSpecial.PirateOpen(p).Split('\n').Length);
+            // レア設備ショップは半額
+            var r1 = Opened("rareshop", 2); var r2 = Opened("rareshop", 2); r2.Protocols[LineProtocols.EventAmp] = 1;
+            var g1 = LineSpecial.GoodsOf(r1)[0]; var g2 = LineSpecial.GoodsOf(r2)[0];
+            Assert.InRange(LineSpecial.PriceOf(r2, g2), LineSpecial.PriceOf(r1, g1) / 2 - 10, LineSpecial.PriceOf(r1, g1) / 2 + 10);
+            // 信号塔は 1 段で開拓データ +2
+            var tw = Mid(2); tw.Protocols[LineProtocols.EventAmp] = 1;
+            LineSpecial.Start(tw, "tower");
+            double fr = tw.Frontier;
+            tw.Shipped = tw.TowerStart + tw.TowerGoal * 0.4;
+            LineSpecial.Advance(tw, 0.01);
+            Assert.Equal(fr + 2, tw.Frontier, 6);
+            Assert.Contains("+2〜6", LineSpecial.SummaryOf(tw, LineSpecial.Find("tower")));
+        }
+
+        [Fact]
         public void TowerNode_ShortensTheCharge_SoTheGoalIsSmaller()
         {
             var a = Running("tower", 2);
