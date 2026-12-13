@@ -167,6 +167,7 @@ namespace WakuseiKojocho.UnitySide
             LayoutChain();
             BuildTreePanel();
             BuildFrontierPanel(); // 開拓ツリー (Issue #77。LineGame.Frontier.cs)
+            BuildAchievementsPanel(); // 実績の一覧 (LineGame.Achievements.cs)
             BuildCompletePanel();
             BuildShopPanel(); // ラウンド (酸素の1分ごと) のショップ (完成の表示より手前。LineGame.Shop.cs)
             BuildCodexPanel(); // 図鑑 (Issue #88。LineGame.Codex.cs)

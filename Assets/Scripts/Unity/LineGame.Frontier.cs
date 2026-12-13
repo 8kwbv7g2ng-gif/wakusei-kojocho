@@ -14,7 +14,8 @@ namespace WakuseiKojocho.UnitySide
     /// 開拓ツリー画面 (Issue #87、Claude Design のモック Tools/design-mock-frontier-map)。チェーン画面の上に重ねる全画面のパネル。
     ///
     /// - 上の帯: 「開拓ツリー」・開拓データ・「見つけた N / 買った段 M」・絞り込み (すべて / 買える N / 買った)・名前でさがす・閉じる
-    /// - 左 (地図): 真ん中の「開拓本部」から4方向に分類 (上 イベント / 左 立ち上げ / 右 船と稼ぎ / 下 ライン)。
+    /// - 左 (地図): 真ん中の「開拓本部」から8方向に分類 (Issue #121。上 イベント / 右上 ショップ / 右 船と稼ぎ / 右下 マージ / 下 ライン / 左下 守り / 左 立ち上げ / 左上 レア)。
+    ///   大ノード (各方向の奥の ◈20) は少し大きく描く。線は前提 → ノードをまっすぐ (斜めも) 結ぶ。
     ///   ドラッグで動かし、ホイール・ピンチ・右上の ＋ / － で拡大縮小、「中心」で本部へ戻る。左下に全体図 (今見ている枠つき)
     /// - ノードの見え方は5つ: 買った / 買える / 前提待ち / まだ見えない (？) / 追加予定 (点線の ＋)。下に凡例
     /// - 右 (w444): 選んだノードの詳細。段・説明・効き目 (今 → 後)・前提・この先・値段・購入後・購入
@@ -25,7 +26,7 @@ namespace WakuseiKojocho.UnitySide
     public sealed partial class LineGame
     {
         private const float FrUnit = 150, FrNode = 84, FrSideW = 444, FrEdge = 24, FrTopY = 16, FrTopH = 72, FrMapY = 104;
-        private const float FrZoomMin = 0.5f, FrZoomMax = 1.8f, FrZoomStep = 1.25f, FrWheelStep = 1.1f;
+        private const float FrZoomMin = 0.3f, FrZoomMax = 1.8f, FrZoomStep = 1.25f, FrWheelStep = 1.1f;
         private const float FrMiniW = 240, FrMiniH = 160;
         private const string FrHub = "hub";
 
@@ -75,10 +76,14 @@ namespace WakuseiKojocho.UnitySide
 
         private static Color FrGroupColor(LineFrontierGroup g) => g switch
         {
-            LineFrontierGroup.Launch => S.Orange,
-            LineFrontierGroup.Ship => S.Gold,
             LineFrontierGroup.Event => S.Hex(0x9CC4FF),
-            _ => S.Teal,
+            LineFrontierGroup.Shop => S.Hex(0xFF8FB8),
+            LineFrontierGroup.Ship => S.Hex(0xFFD36B),
+            LineFrontierGroup.Merge => S.Hex(0xC9A7FF),
+            LineFrontierGroup.Guard => S.Hex(0xB6E36B),
+            LineFrontierGroup.Launch => S.Hex(0xFFA25A),
+            LineFrontierGroup.Rare => S.Hex(0xEAF2FF),
+            _ => S.Hex(0x46D6C8),
         };
 
         // ================= ヘッダーの入口 =================
@@ -244,6 +249,7 @@ namespace WakuseiKojocho.UnitySide
                 x += w + 8;
             }
             BuildFrontierSearch(b, x + 16);
+            BuildAchievementsButton(b, x + 16 + 300 + 10, 160); // 「実績 n/25」(LineGame.Achievements.cs)
 
             var close = S.Button(b, "FrontierClose", "× 閉じる", S.ButtonKind.Normal, 24, () => { Sound(Sfx.Click); CloseFrontier(); }, _font);
             var clrt = (RectTransform)close.transform;
@@ -310,7 +316,7 @@ namespace WakuseiKojocho.UnitySide
                 minX = Math.Min(minX, n.X); maxX = Math.Max(maxX, n.X);
                 minY = Math.Min(minY, n.Y); maxY = Math.Max(maxY, n.Y);
             }
-            _frBounds = Rect.MinMaxRect(minX - 1, minY - 1, maxX + 1, maxY + 1);
+            _frBounds = Rect.MinMaxRect(minX - 2.6f, minY - 1.6f, maxX + 2.6f, maxY + 1.6f); // 外側に分類の名前
 
             // 方眼 (1マスごとの細い線)
             var gridColor = new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.05f);
@@ -332,10 +338,21 @@ namespace WakuseiKojocho.UnitySide
                 var c = FrGroupColor(g);
                 var glow = S.Image(_frContent, "Halo-" + g, S.Glow(), new Color(c.r, c.g, c.b, 0.13f), false);
                 FrRect(glow.rectTransform, (gx0 + gx1) / 2f * FrUnit, -(gy0 + gy1) / 2f * FrUnit, (gx1 - gx0 + 2.2f) * FrUnit, (gy1 - gy0 + 2f) * FrUnit);
-                bool below = g == LineFrontierGroup.Line;
-                var name = L(_frContent, "GroupName-" + g, LineFrontier.GroupName(g), 26, new Color(c.r, c.g, c.b, 0.85f), TextAlignmentOptions.Center);
+                // 名前は本部から見てその分類の向こう側 (いちばん奥のノードの少し先)
+                float dx = 0, dy = 0;
+                foreach (var n in LineFrontier.Nodes) if (n.Group == g) { dx += n.X; dy += n.Y; }
+                float len = Mathf.Sqrt(dx * dx + dy * dy);
+                var dir = len > 0.1f ? new Vector2(dx / len, dy / len) : new Vector2(0, 1);
+                float reach = 0;
+                foreach (var n in LineFrontier.Nodes) if (n.Group == g) reach = Math.Max(reach, n.X * dir.x + n.Y * dir.y);
+                var at = dir * (reach + 0.75f);
+                var align = Mathf.Abs(dir.x) < 0.38f ? TextAlignmentOptions.Center : dir.x > 0 ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+                var name = L(_frContent, "GroupName-" + g, LineFrontier.GroupName(g), 26, new Color(c.r, c.g, c.b, 0.85f), align);
                 name.characterSpacing = 12;
-                FrRect(name.rectTransform, (gx0 + gx1) / 2f * FrUnit, -(below ? gy1 + 0.78f : gy0 - 0.72f) * FrUnit, 260, 40);
+                FrRect(name.rectTransform, at.x * FrUnit, -at.y * FrUnit, 260, 40);
+                float px = Mathf.Abs(dir.x) < 0.38f ? 0.5f : dir.x > 0 ? 0f : 1f;
+                float py = Mathf.Abs(dir.y) < 0.38f ? 0.5f : dir.y > 0 ? 1f : 0f; // y は下が正 (画面の上下と逆)
+                name.rectTransform.pivot = new Vector2(px, py);
             }
 
             // 線 (前提 → ノード。前提の無いノードは本部から)
@@ -346,9 +363,7 @@ namespace WakuseiKojocho.UnitySide
                 var from = n.Requires != null ? LineFrontier.Find(n.Requires) : null;
                 Vector2 a = from != null ? new Vector2(from.X, from.Y) : Vector2.zero, z = new Vector2(n.X, n.Y);
                 string fromId = from?.Id ?? FrHub;
-                // 縦横の線だけで結ぶ (斜めなら横 → 縦の L 字)
-                if (!Mathf.Approximately(a.x, z.x)) _frLinks.Add((FrLink(linkLayer, a, new Vector2(z.x, a.y)), fromId, n.Id));
-                if (!Mathf.Approximately(a.y, z.y)) _frLinks.Add((FrLink(linkLayer, new Vector2(z.x, a.y), z), fromId, n.Id));
+                _frLinks.Add((FrLink(linkLayer, a, z), fromId, n.Id)); // まっすぐ (斜めも) 1本
             }
 
             // 本部とノード
@@ -382,9 +397,10 @@ namespace WakuseiKojocho.UnitySide
         private static Image FrLink(RectTransform parent, Vector2 a, Vector2 b)
         {
             var l = S.Image(parent, "Link", null, S.Line);
-            float x0 = Math.Min(a.x, b.x) * FrUnit, x1 = Math.Max(a.x, b.x) * FrUnit;
-            float y0 = Math.Min(a.y, b.y) * FrUnit, y1 = Math.Max(a.y, b.y) * FrUnit;
-            FrRect(l.rectTransform, (x0 + x1) / 2f, -(y0 + y1) / 2f, Math.Max(4, x1 - x0), Math.Max(4, y1 - y0));
+            // 画面の座標 (y 上が正) で、a と b の中点に長さぶんの細い棒を置いて傾ける
+            Vector2 pa = new Vector2(a.x, -a.y) * FrUnit, pb = new Vector2(b.x, -b.y) * FrUnit, d = pb - pa;
+            FrRect(l.rectTransform, (pa.x + pb.x) / 2f, (pa.y + pb.y) / 2f, Math.Max(4, Mathf.Sqrt(d.x * d.x + d.y * d.y)), 4);
+            l.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
             return l;
         }
 
@@ -393,7 +409,8 @@ namespace WakuseiKojocho.UnitySide
             string id = n?.Id ?? FrHub;
             var v = new FrNodeView { Node = n };
             v.Rect = S.Rect(_frContent, "FrNode-" + id);
-            FrRect(v.Rect, (n?.X ?? 0) * FrUnit, -(n?.Y ?? 0) * FrUnit, FrNode, FrNode);
+            float size = n == null ? FrNode * 1.15f : n.Big ? FrNode * 1.3f : FrNode; // 本部と大ノードは大きく
+            FrRect(v.Rect, (n?.X ?? 0) * FrUnit, -(n?.Y ?? 0) * FrUnit, size, size);
             v.Group = v.Rect.gameObject.AddComponent<CanvasGroup>();
             v.Glow = S.Image(v.Rect, "Glow", S.Glow(), new Color(S.Orange.r, S.Orange.g, S.Orange.b, 0.45f), false);
             S.Stretch(v.Glow.rectTransform, -22, -22, -22, -22);
@@ -426,11 +443,11 @@ namespace WakuseiKojocho.UnitySide
             if (n != null)
             {
                 int ticks = Math.Min(n.MaxLevel, 10);
-                float tw = (FrNode - 16 - (ticks - 1) * 2f) / Math.Max(1, ticks);
+                float tw = (size - 16 - (ticks - 1) * 2f) / Math.Max(1, ticks);
                 for (int i = 0; i < ticks && !n.Planned; i++)
                 {
                     var tick = S.Image(v.Rect, "Tick" + i, null, S.WaitFill);
-                    S.Place(tick.rectTransform, 8 + i * (tw + 2), FrNode - 13, tw, 5);
+                    S.Place(tick.rectTransform, 8 + i * (tw + 2), size - 13, tw, 5);
                     v.Ticks.Add(tick);
                 }
             }
@@ -807,7 +824,7 @@ namespace WakuseiKojocho.UnitySide
             foreach (var (img, from, to) in _frLinks)
             {
                 var child = LineFrontier.Find(to);
-                bool lit = from == FrHub || LineFrontier.Level(_s, from) > 0;
+                bool lit = child != null && LineFrontier.RequirementMet(_s, child); // 追加予定の前提は素通り
                 img.color = child != null && child.Planned ? new Color(S.Line.r, S.Line.g, S.Line.b, 0.6f) : lit ? S.TealDeep : S.Line;
             }
             ApplyFrTransform();
@@ -830,7 +847,7 @@ namespace WakuseiKojocho.UnitySide
                 _frDEffLabel.text = "持っている開拓データ";
                 _frDEffValue.text = Num(_s.Frontier);
                 _frDReq.text = "<color=#9BB6B4>なし</color>";
-                _frDNext.text = "立ち上げ・ライン・船と稼ぎ・イベントの4方向";
+                _frDNext.text = "イベント・ショップ・船と稼ぎ・マージ・ライン・守り・立ち上げ・レアの8方向";
                 _frDPrice.text = "—";
                 _frDAfter.text = "";
                 S.SetLabel(_frBuy, "ノードを選ぶ");
@@ -865,7 +882,7 @@ namespace WakuseiKojocho.UnitySide
             bool reqMet = LineFrontier.RequirementMet(_s, n);
             _frDReq.text = req == null ? "<color=#9BB6B4>なし (本部から)</color>"
                 : LineFrontier.LookOf(_s, req) == LineFrontierLook.Hidden ? "<color=#5D7A7B>？ (まだ見えない)</color>"
-                : $"{req.Name} 1段  " + (reqMet ? "<color=#46D6C8>✓ 済み</color>" : "<color=#FF8F84>まだ</color>");
+                : $"{req.Name} 1段  " + (reqMet ? "<color=#46D6C8>OK</color>" : "<color=#FF8F84>まだ</color>");
             int hiddenKids = 0;
             var kids = new List<string>();
             foreach (var k in LineFrontier.Nodes)
@@ -968,6 +985,14 @@ namespace WakuseiKojocho.UnitySide
             "sale" => IconUp,
             "hull" => IconRocket,
             "slot" => IconPlus,
+            "shop" => IconShop,
+            "merge" => IconMerge,
+            "rare" => IconRare,
+            "shield" => IconShield,
+            "event" => IconEvent,
+            "box" => IconBox,
+            "clock" => IconClock,
+            "data" => IconData,
             _ => IconDiamond,
         };
 
@@ -1003,6 +1028,134 @@ namespace WakuseiKojocho.UnitySide
             ".XXXXX..XXXXX.",
             ".XXXXXXXXXXXX.",
             ".XXXXXXXXXXXX.",
+        };
+
+        private static readonly string[] IconShop =
+        {
+            "XXXXXXXXXXXXXX",
+            "X.X.X.X.X.X.XX",
+            "XXXXXXXXXXXXXX",
+            ".XXXXXXXXXXXX.",
+            ".X..........X.",
+            ".X.XXX..XXX.X.",
+            ".X.X.X..X.X.X.",
+            ".X.XXX..X.X.X.",
+            ".X......X.X.X.",
+            ".X......X.X.X.",
+            ".X......X.X.X.",
+            "XXXXXXXXXXXXXX",
+        };
+
+        private static readonly string[] IconMerge =
+        {
+            "XX........XX..",
+            "XXX......XXX..",
+            ".XXX....XXX...",
+            "..XXX..XXX....",
+            "...XXXXXX.....",
+            "....XXXX......",
+            ".....XX.......",
+            ".....XX.......",
+            "...XXXXXX.....",
+            "....XXXX......",
+            ".....XX.......",
+            "..............",
+        };
+
+        private static readonly string[] IconRare =
+        {
+            "......XX......",
+            "......XX......",
+            ".....XXXX.....",
+            ".....XXXX.....",
+            "XXXXXXXXXXXXXX",
+            ".XXXXXXXXXXXX.",
+            "...XXXXXXXX...",
+            "....XXXXXX....",
+            "...XXXXXXXX...",
+            "...XXX..XXX...",
+            "..XXX....XXX..",
+            "..XX......XX..",
+        };
+
+        private static readonly string[] IconShield =
+        {
+            "XXXXXXXXXXXXXX",
+            "X............X",
+            "X.....XX.....X",
+            "X.....XX.....X",
+            "X...XXXXXX...X",
+            "X...XXXXXX...X",
+            ".X....XX....X.",
+            ".X....XX....X.",
+            "..X........X..",
+            "...X......X...",
+            "....XX..XX....",
+            "......XX......",
+        };
+
+        private static readonly string[] IconEvent =
+        {
+            "....XXXXXX....",
+            "...XX....XX...",
+            "..XX..XX..XX..",
+            ".XX...XX...XX.",
+            ".X....XX....X.",
+            ".X....XX....X.",
+            ".X....XX....X.",
+            ".X..........X.",
+            ".XX...XX...XX.",
+            "..XX..XX..XX..",
+            "...XX....XX...",
+            "....XXXXXX....",
+        };
+
+        private static readonly string[] IconBox =
+        {
+            "...XXXXXXXX...",
+            "..X...XX...X..",
+            ".X....XX....X.",
+            "XXXXXXXXXXXXXX",
+            "X.....XX.....X",
+            "X.....XX.....X",
+            "X....XXXX....X",
+            "X............X",
+            "X............X",
+            "X............X",
+            "X............X",
+            "XXXXXXXXXXXXXX",
+        };
+
+        private static readonly string[] IconClock =
+        {
+            "....XXXXXX....",
+            "..XX......XX..",
+            ".X....XX....X.",
+            ".X....XX....X.",
+            "X.....XX.....X",
+            "X.....XX.....X",
+            "X.....XXXXX..X",
+            "X............X",
+            ".X..........X.",
+            ".X..........X.",
+            "..XX......XX..",
+            "....XXXXXX....",
+        };
+
+        private static readonly string[] IconData =
+        {
+            "...........XX.",
+            "...........XX.",
+            ".......XX..XX.",
+            ".......XX..XX.",
+            "...XX..XX..XX.",
+            "...XX..XX..XX.",
+            "...XX..XX..XX.",
+            "...XX..XX..XX.",
+            "...XX..XX..XX.",
+            "...XX..XX..XX.",
+            "..............",
+            "XXXXXXXXXXXXXX",
         };
 
         private static readonly string[] IconCoin =

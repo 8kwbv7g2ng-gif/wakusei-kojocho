@@ -67,10 +67,10 @@ namespace WakuseiKojocho.Core.Tests
             s.Frontier = 3;
             s.FrontierEarned = 3;
             var n = LineEscape.Escape(s);
-            double r = LineEscape.EscapeTotal(s); // 酸素の残りと最高のマージも足す (Issue #80)
-            Assert.True(r > LineEscape.Reward(s));
-            Assert.Equal(3 + r, n.Frontier);
-            Assert.Equal(3 + r, n.FrontierEarned);
+            double r = LineEscape.EscapeTotal(s);
+            double ach = LineAchievements.Earned(n) - LineAchievements.Earned(s); // 脱出の仕方の実績 (余裕の脱出など)
+            Assert.Equal(3 + r + ach, n.Frontier);
+            Assert.Equal(3 + r + ach, n.FrontierEarned);
             Assert.Equal(1, n.Escapes);
             Assert.Equal(800, n.PastPlaySeconds);
             Assert.Equal(s.Shipped, n.PastShipped);
@@ -85,47 +85,19 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Theory]
-        // 惑星: 100% ちょうどの量 (惑星クリア 2 + 惑星番号÷2、船の完成度 2)
-        [InlineData(0, 4)]
-        [InlineData(1, 4)]
-        [InlineData(2, 5)]
-        [InlineData(3, 5)]
-        public void RewardAtExactly100Percent(int planet, double expected)
+        // 惑星クリア (Issue #121 のモックの案): 惑星0〜2 で 2、3〜5 で 3、6〜8 で 4
+        [InlineData(0, 2)]
+        [InlineData(2, 2)]
+        [InlineData(3, 3)]
+        [InlineData(6, 4)]
+        public void RewardByPlanetBand(int planet, double expected)
         {
             var s = LineState.NewGame(planet);
-            s.Earned = s.Layout.ShipRequirement;
-            Assert.Equal(expected, LineEscape.Reward(s));
-        }
-
-        [Fact]
-        public void RewardGrowsALittleWhenShippingPast100Percent_WithACap()
-        {
-            var s = LineState.NewGame();
-            double need = s.Layout.ShipRequirement;
-            s.Earned = need;
-            double at100 = LineEscape.Reward(s);
-            s.Earned = need * 2;   // 2倍: まだ 0
-            Assert.Equal(at100, LineEscape.Reward(s));
-            s.Earned = need * 4;   // 4倍: 上限 +1
-            double at4 = LineEscape.Reward(s);
-            s.Earned = need * 100; // それ以上は増えない
-            Assert.Equal(at4, LineEscape.Reward(s));
-            Assert.Equal(at100 + 1, at4);
-        }
-
-        [Fact]
-        public void RewardNeverShrinksPlanetByPlanetOnTheFirstLap()
-        {
-            // 1周目 (惑星0〜3)。2周目からは必要数の伸ばし方を決めてから (PR で相談)
-            double prev = 0;
-            for (int p = 0; p < 4; p++)
-            {
-                var s = LineState.NewGame(p);
-                s.Earned = s.Layout.ShipRequirement;
-                double r = LineEscape.Reward(s);
-                Assert.True(r >= prev, $"惑星{p}: {r} < {prev}"); // 2惑星ごとに 1 ずつ増える
-                prev = r;
-            }
+            s.Earned = s.ShipNeed;
+            Assert.Equal(expected, LineEscape.EscapeTotal(s));
+            s.Earned = s.ShipNeed * 100; // 多く稼いでも増えない
+            s.OxygenLeft = 500;          // 酸素が多く残っていても増えない (実績「余裕の脱出」は別)
+            Assert.Equal(expected, LineEscape.EscapeTotal(s));
         }
 
         [Fact]

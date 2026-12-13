@@ -241,13 +241,14 @@ namespace WakuseiKojocho.UnitySide
                 v.Edge.color = edge;
                 v.Edge.sprite = S.CutRing(14, st == LineOfferState.CanBuy || (!o.IsSkill && o.Rarity > 0) ? 3 : 2);
                 v.Root.color = st == LineOfferState.Sold ? S.Hex(0x0C2229) : !o.IsSkill && o.Rarity > 0 ? S.Hex(0x2A2410) : S.Hex(0x0F2A33);
+                double price = LineStore.PriceFor(_s, o); // ショップの常連 (開拓ツリー): 最初の1枚は 0
                 string label = st switch
                 {
-                    LineOfferState.CanBuy => $"{Num(o.Price)} Cr で買う",
+                    LineOfferState.CanBuy => price <= 0 ? "無料で買う" : $"{Num(price)} Cr で買う",
                     LineOfferState.Sold => "購入済み",
                     LineOfferState.Full => "置き場がない",
                     LineOfferState.Locked => "買えない",
-                    _ => $"{Num(o.Price)} Cr  <size=80%><color=#FF8F84>あと {Num(o.Price - _s.Credits)}</color></size>",
+                    _ => $"{Num(price)} Cr  <size=80%><color=#FF8F84>あと {Num(price - _s.Credits)}</color></size>",
                 };
                 S.SetLabel(v.Buy, label);
                 S.SetEnabled(v.Buy, st == LineOfferState.CanBuy);
@@ -346,6 +347,8 @@ namespace WakuseiKojocho.UnitySide
             if (LineStore.TryBuy(_s, index))
             {
                 Sound(Sfx.Purchase);
+                bool prep = !o.IsSkill && LineStore.LastBuyTier > placed; // 仕込み (開拓ツリー): 1段上で届いた
+                if (prep) placed = LineStore.LastBuyTier;
                 if (o.IsSkill)
                 {
                     var n = LineTree.Find(_s.Layout, o.Node);
@@ -357,7 +360,7 @@ namespace WakuseiKojocho.UnitySide
                     Say($"{StageName(stage)}に{LineUnit.RarityName(o.Rarity)}設備 (Lv{placed}) を1台置いた");
                     ShowRareFx(stage, placed, o.Rarity, unitBefore, codexNew); // レア設備の演出 (LineGame.Codex.cs)
                 }
-                else Say($"{StageName(stage)}に Lv{placed} の設備を1台置いた");
+                else Say($"{StageName(stage)}に Lv{placed} の設備を1台置いた" + (prep ? " (仕込み: 1段上で届いた)" : ""));
                 if (_shopStampIndex >= 0) _shopCards[_shopStampIndex].Stamp.gameObject.SetActive(false);
                 _shopStampIndex = index;
                 _shopStampUntil = Time.unscaledTime + 1.2f;
@@ -378,7 +381,7 @@ namespace WakuseiKojocho.UnitySide
                 ? $"{StageName(stage)}は満杯 ({LineShop.SlotCap(_s, stage)}台まで)。同じ Lv の2台をマージすると枠が空く"
                 : st == LineOfferState.Sold ? "そのカードはもう買った"
                 : st == LineOfferState.Locked ? "そのスキルは今は買えない"
-                : $"お金が足りない (あと {Num(o.Price - _s.Credits)} Cr)");
+                : $"お金が足りない (あと {Num(LineStore.PriceFor(_s, o) - _s.Credits)} Cr)");
             RefreshShop();
         }
 

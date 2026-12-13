@@ -152,6 +152,7 @@ namespace WakuseiKojocho.UnitySide
             if (next == null) return;
             string from = WakuseiKojocho.Core.PlanetSetup.PlanetNames[Mathf.Max(0, _s.Planet) % WakuseiKojocho.Core.PlanetSetup.PlanetNames.Length];
             _escapeConfirm.SetActive(false);
+            RememberEscapeAchievements(_s, next); // 脱出の仕方の実績は着陸してから知らせる (LineGame.Achievements.cs)
             if (!_demo)
             {
                 _s = next;
@@ -190,7 +191,7 @@ namespace WakuseiKojocho.UnitySide
             var n = _escaped;
             if (n == null) return;
             _introTitle.text = LineEscape.IntroTitle(n.Planet);
-            _introBody.text = LineEscape.IntroBody(n.Planet, LineFrontier.Level(n, LineFrontier.Hull), LineFrontier.SlotBonus(n));
+            _introBody.text = LineEscape.IntroBody(n.Planet, LineFrontier.HullMultiplier(n), LineTree.SlotBonus(n));
             _introFrontier.text = $"開拓データ {n.Frontier:0}（脱出 {n.Escapes} 回目）　クレジットは {n.Credits:0} Cr から";
             _escapeIntro.SetActive(true);
             _escapeIntro.transform.SetAsLastSibling();

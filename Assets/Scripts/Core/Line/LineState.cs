@@ -123,6 +123,14 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>段位の追い風の残り秒数 (惑星ごと)。</summary>
         public double TailwindLeft;
 
+        // ---- 実績 (LineAchievements) ----
+        /// <summary>達成した実績の Id。</summary>
+        public HashSet<string> Achievements = new HashSet<string>();
+        /// <summary>前の惑星・前のやり直しまでのマージ回数の合計 (記録。今の分は Merges)。</summary>
+        public int PastMerges;
+        /// <summary>この惑星で酸素切れでやり直した回数 (脱出で 0 に戻る)。</summary>
+        public int PlanetRetries;
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -186,6 +194,8 @@ namespace WakuseiKojocho.Core.Line
             c.FaultNextAt = FaultNextAt; c.FaultCount = FaultCount;
             c.RankBase = RankBase; c.RankBest = RankBest; c.FullCalm = FullCalm; c.FullLeft = FullLeft; c.FullCount = FullCount;
             c.RunSeed = RunSeed; c.TailwindLeft = TailwindLeft;
+            c.Achievements.UnionWith(Achievements);
+            c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries;
             foreach (var kv in Protocols) c.Protocols[kv.Key] = kv.Value;
             c.ProtocolOrder.AddRange(ProtocolOrder);
             c.ProtocolOffer.AddRange(ProtocolOffer);

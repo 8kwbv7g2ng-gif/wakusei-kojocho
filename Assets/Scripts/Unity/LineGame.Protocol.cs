@@ -316,12 +316,12 @@ namespace WakuseiKojocho.UnitySide
             b.transition = Selectable.Transition.None;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             b.onClick.AddListener(() => { Sound(Sfx.Click); OpenProtocolList(); });
-            _protoStripLabel = L(rt, "Label", "プロトコル", 17, S.Sub);
-            S.Place(_protoStripLabel.rectTransform, 10, 4, 84, 52);
+            _protoStripLabel = L(rt, "Label", "プロトコル", 16, S.Sub); // 「プロトコル」が1行に収まる幅
+            S.Place(_protoStripLabel.rectTransform, 8, 4, 92, 52);
             _protoStripLabel.textWrappingMode = TextWrappingModes.Normal;
             _protoStripLabel.lineSpacing = -10;
             _protoStripIcons = S.Rect(rt, "Icons");
-            S.Place(_protoStripIcons, 96, 8, 208, 44);
+            S.Place(_protoStripIcons, 102, 8, 202, 44);
         }
 
         private void RefreshProtocolStrip()

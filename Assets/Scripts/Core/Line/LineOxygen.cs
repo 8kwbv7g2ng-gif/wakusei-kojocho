@@ -20,13 +20,10 @@ namespace WakuseiKojocho.Core.Line
     /// - 尽きたら「酸素切れ」: 工場は止まり、集めた分の開拓データだけ持って同じ惑星をやり直す (<see cref="Retry"/>)。
     ///   負けても開拓データは増えるので、挑むほど強くなる。
     ///
-    /// 開拓データの内訳 (<see cref="Breakdown"/>。小さな整数。1惑星クリアで開拓ツリーを 1〜2 個買える程度):
-    ///   惑星クリア = <see cref="LineEscape.ClearPoints"/> (惑星0 で 2。脱出のときだけ)。
-    ///   船の完成度 = floor(<see cref="ShipPoints"/> × 完成度) (100% で 2、50% で 1)。
-    ///   多く稼いだ分 = <see cref="LineEscape.OverPointsOf"/> (0..1。脱出のときだけ)。
-    ///   最高のマージ = (この惑星で作った最高の段位 − 1) ÷ <see cref="MergeTiersPerPoint"/> の切り捨て (Lv4 で 1、Lv7 で 2)。
-    ///   残りの酸素ボーナス = 残り ÷ <see cref="OxygenSecondsPerPoint"/> 秒の切り捨て (3分ごとに 1。脱出のときだけ)。
-    /// 数はたたき台 (PR の相談事項)。
+    /// 開拓データの内訳 (<see cref="Breakdown"/>。小さな整数。Issue #121 のモックの案):
+    ///   脱出 = 惑星クリア <see cref="LineEscape.ClearPoints"/> (惑星0〜2 で 2、3〜5 で 3、6〜8 で 4) + 開拓ツリーの上乗せ (開拓の記録・大航海の船)。
+    ///   酸素切れ = <see cref="RetryPoints"/> (1)。
+    ///   実績は別にもらう (LineAchievements)。
     /// </summary>
     public static class LineOxygen
     {
@@ -35,12 +32,8 @@ namespace WakuseiKojocho.Core.Line
         public const double WarnSeconds = 60;
         /// <summary>ラスト10秒: 大きな数字で数える。</summary>
         public const double CountdownSeconds = 10;
-        /// <summary>船の完成度 100% の開拓データ。</summary>
-        public const double ShipPoints = 2;
-        /// <summary>最高のマージ: 段位がこれだけ上がるごとに 1。</summary>
-        public const double MergeTiersPerPoint = 3;
-        /// <summary>残りの酸素ボーナス: この秒数ごとに 1。</summary>
-        public const double OxygenSecondsPerPoint = 180;
+        /// <summary>酸素切れの開拓データ。</summary>
+        public const double RetryPoints = 1;
 
         /// <summary>酸素切れ (船が完成しないまま尽きた)。</summary>
         public static bool Out(LineState s) => s != null && !s.ShipComplete && s.OxygenLeft <= 0;
@@ -67,33 +60,21 @@ namespace WakuseiKojocho.Core.Line
         public static int Ticks(double seconds)
             => seconds <= 0 ? 0 : Math.Min(10, (int)Math.Ceiling(seconds / (Full / 10) - 1e-9));
 
-        /// <summary>
-        /// 開拓データの内訳。escaped = 脱出するとき (船が完成)、false = 酸素切れでやり直すとき。
-        /// 0 点の行は出さない (船の完成度だけは 0 でも出す)。
-        /// </summary>
+        /// <summary>開拓データの内訳。escaped = 脱出するとき (船が完成)、false = 酸素切れでやり直すとき。</summary>
         public static List<LineFrontierRow> Breakdown(LineState s, bool escaped)
         {
             var rows = new List<LineFrontierRow>();
             if (s == null) return rows;
-            if (escaped) rows.Add(new LineFrontierRow { Label = "惑星クリア", Value = $"惑星{Math.Max(0, s.Planet)}", Points = LineEscape.ClearPoints(s) });
-            rows.Add(new LineFrontierRow { Label = "船の完成度", Value = $"{Math.Floor(s.Completion * 100):0}%", Points = ShipPointsOf(s) });
-            if (escaped)
+            if (!escaped)
             {
-                double over = LineEscape.OverPointsOf(s);
-                if (over > 0) rows.Add(new LineFrontierRow { Label = "多く稼いだ分", Value = $"{Math.Floor(s.Earned):N0} Cr", Points = over });
+                rows.Add(new LineFrontierRow { Label = "酸素切れ", Value = $"船 {Math.Floor(s.Completion * 100):0}%", Points = RetryPoints });
+                return rows;
             }
-            double merge = Math.Floor(Math.Max(0, s.BestTier - 1) / MergeTiersPerPoint + 1e-9);
-            if (merge > 0) rows.Add(new LineFrontierRow { Label = "最高のマージ", Value = $"Lv{s.BestTier}", Points = merge });
-            if (escaped)
-            {
-                double ox = Math.Floor(Math.Max(0, s.OxygenLeft) / OxygenSecondsPerPoint + 1e-9);
-                if (ox > 0) rows.Add(new LineFrontierRow { Label = "残りの酸素ボーナス", Value = Text(s.OxygenLeft), Points = ox });
-            }
+            rows.Add(new LineFrontierRow { Label = "惑星クリア", Value = $"惑星{Math.Max(0, s.Planet)}", Points = LineEscape.ClearPoints(s) });
+            foreach (var (label, points) in LineFrontier.EscapeBonuses(s))
+                rows.Add(new LineFrontierRow { Label = label, Value = "開拓ツリー", Points = points });
             return rows;
         }
-
-        /// <summary>「船の完成度」の開拓データ (整数 0..2)。</summary>
-        public static double ShipPointsOf(LineState s) => s == null ? 0 : Math.Floor(ShipPoints * s.Completion + 1e-9);
 
         /// <summary>内訳の合計。</summary>
         public static double Total(LineState s, bool escaped)
@@ -119,6 +100,9 @@ namespace WakuseiKojocho.Core.Line
             n.FrontierEarned = s.FrontierEarned + reward;
             n.Escapes = s.Escapes;
             n.Retries = s.Retries + 1;
+            n.PlanetRetries = s.PlanetRetries + 1;
+            n.Achievements.UnionWith(s.Achievements);
+            n.PastMerges = s.PastMerges + s.Merges;
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
@@ -131,6 +115,7 @@ namespace WakuseiKojocho.Core.Line
             n.ProtocolOrder.AddRange(s.ProtocolOrder);
             n.RunSeed = s.RunSeed;
             LineProtocols.Land(n);
+            LineFrontier.Arrive(n); // 船の下準備・出だしの勢い (開拓ツリー)
             return n;
         }
     }

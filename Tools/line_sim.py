@@ -182,28 +182,30 @@ class State:
         return self.frontier.get(node, 0)
 
 
-# ---- 開拓ツリー (C# の LineFrontier と同じ値。Issue #77) ----
-FR_NODES = {  # id: (段ごとの値段 or (基本, 伸び, 段数))
-    "fr_credits": [1, 3, 6],
-    "fr_discount": [3, 6, 10],
-    "fr_speed": [3, 5, 8, 12, 18],
-    "fr_sale": [2, 4, 7],
-    "fr_hull": (5, 1.5, 10),
-    "fr_slot": [40],
+# ---- 開拓ツリー (C# の LineFrontier と同じ値。Issue #77 / #121) ----
+# 127ノードのうち、試算で見る分だけ (全工程の速さ・売値・設備の値段・船の目標・着陸資金)。前提は順に買う前提で省く
+FR_NODES = {  # id: 段ごとの値段 (本部からの距離で決まる)
+    "la_credits": [1, 2, 3],
+    "la_credits2": [6, 9, 12],
+    "sp_sale": [1, 2, 3, 4, 5],
+    "sp_sale2": [6, 9, 12, 15, 18],
+    "sp_hull": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    "sp_discount": [4, 6, 8, 10, 12],
+    "sp_discount2": [6, 9, 12],
+    "ln_speed": [1, 2, 3, 4, 5],
+    "ln_speed2": [12, 18, 24, 30, 36],
 }
-FR_CREDITS, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL, FR_SLOT = 50.0, 0.05, 0.05, 0.05, 0.96, 1
+FR_CREDITS, FR_CREDITS2, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL = 50.0, 150.0, 0.03, 0.03, 0.03, 0.02
 LAP_STEP = 7.0
 
 
 def fr_cost(levels, node):
     c, lv = FR_NODES[node], levels.get(node, 0)
-    if isinstance(c, tuple):
-        return None if lv >= c[2] else float(round(c[0] * c[1] ** lv))
     return None if lv >= len(c) else float(c[lv])
 
 
 def ship_need(lay_need, planet, hull_lv):
-    return max(1.0, float(round(lay_need * (1 + LAP_STEP * (max(0, planet) // 4)) * FR_HULL ** hull_lv)))
+    return max(1.0, float(round(lay_need * (1 + LAP_STEP * (max(0, planet) // 4)) * max(0.1, 1.0 - FR_HULL * hull_lv))))
 
 
 def merge_mult(s):
@@ -233,7 +235,7 @@ def capacity(s, stage):
     total = 0.0
     for u in s.units[stage]:
         total += m ** max(0, u_tier(u) - 1) * RARE_MULT[u_rare(u)]
-    return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * s.fr("fr_speed"))
+    return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * (s.fr("ln_speed") + s.fr("ln_speed2")))
 
 
 def products_per_sec(s, stage):
@@ -245,16 +247,16 @@ def buffer_cap(s):
 
 
 def sale_price(s):
-    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * s.fr("fr_sale"))
+    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * (s.fr("sp_sale") + s.fr("sp_sale2")))
 
 
 def slot_cap(s):
-    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0) + FR_SLOT * s.fr("fr_slot")
+    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0)
 
 
 def price(s, stage):
     st = s.lay["by_id"][stage]
-    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")) * max(0.1, 1.0 - FR_DISCOUNT * s.fr("fr_discount")))
+    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")) * max(0.1, 1.0 - FR_DISCOUNT * (s.fr("sp_discount") + s.fr("sp_discount2"))))
 
 
 def tick(s, dt):
@@ -536,10 +538,10 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
     s = State(planet, layout)
     if frontier:
         s.frontier = dict(frontier)
-        s.credits = START_CREDITS + FR_CREDITS * s.fr("fr_credits")
+        s.credits = START_CREDITS + FR_CREDITS * s.fr("la_credits") + FR_CREDITS2 * s.fr("la_credits2")
     if carry is not None:
         s.carry_from(carry)
-    need = ship_need(s.lay["need"], planet, s.fr("fr_hull")) if need is None else need
+    need = ship_need(s.lay["need"], planet, s.fr("sp_hull")) if need is None else need
     t, nxt = 0.0, 0.0
     hist, last_bn = [], None
     counts = {"buy": 0, "merge": 0, "tree": 0}
@@ -649,17 +651,13 @@ def parity_scenarios():
     return dict(scenarios=out)
 
 
-# ---- 脱出の開拓データ (C# の LineEscape.Reward と同じ式。小さな整数。Issue #80) ----
-# 惑星クリア 2 + floor(惑星番号÷2)、船の完成度 2、多く稼いだ分 0..1 (最高のマージ・残りの酸素は入れない)
-ESC_CLEAR_BASE, ESC_CLEAR_PER_PLANET, ESC_SHIP_POINTS = 2.0, 0.5, 2.0
-ESC_OVER_STEP, ESC_OVER_CAP, ESC_OVER_POINTS = 0.5, 1.0, 1.0
+# ---- 脱出の開拓データ (C# の LineEscape.ClearPoints と同じ式。Issue #121 のモックの案) ----
+# 惑星クリア 2 + floor(惑星番号÷3) (惑星0〜2 で 2、3〜5 で 3、6〜8 で 4)。稼いだ額では増えない。実績の分は入れない
+ESC_CLEAR_BASE, ESC_CLEAR_PLANETS = 2.0, 3
 
 
 def frontier_reward(need, earned, planet):
-    clear = ESC_CLEAR_BASE + math.floor(ESC_CLEAR_PER_PLANET * max(0, planet) + 1e-9)
-    ship = math.floor(ESC_SHIP_POINTS * min(1.0, earned / need) + 1e-9)
-    over = 0.0 if earned <= need else min(ESC_OVER_CAP, ESC_OVER_STEP * math.log2(earned / need))
-    return float(clear + ship + math.floor(ESC_OVER_POINTS * over + 1e-9))
+    return float(ESC_CLEAR_BASE + max(0, planet) // ESC_CLEAR_PLANETS)
 
 
 def escape_report(think=10.0, extras=(0, 5, 10, 20)):
@@ -681,8 +679,8 @@ def escape_report(think=10.0, extras=(0, 5, 10, 20)):
 
 
 # ---- 開拓ツリー: 周回の試算 (Issue #77) ----
-# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)。留守のノードは無くした (Issue #91)
-FR_ORDER = ["fr_speed", "fr_hull", "fr_sale", "fr_credits", "fr_discount", "fr_slot"]
+# 買い方: 遊ぶ速さに効くものを先に (高速化 → 船体 → 値上げ → 着陸資金 → 割引)
+FR_ORDER = ["ln_speed", "sp_hull", "sp_sale", "la_credits", "sp_discount", "sp_sale2", "sp_discount2", "la_credits2", "ln_speed2"]
 
 
 def frontier_shop(levels, data):
@@ -706,7 +704,7 @@ def frontier_report(laps=3, think=10.0):
         base = play(True, think, layout=lay, planet=planet, smart=True)
         r = play(True, think, layout=lay, planet=planet, smart=True, frontier=levels)
         need0 = ship_need(LAYOUTS[lay]["need"], planet, 0)
-        need1 = ship_need(LAYOUTS[lay]["need"], planet, levels.get("fr_hull", 0))
+        need1 = ship_need(LAYOUTS[lay]["need"], planet, levels.get("sp_hull", 0))
         reward = frontier_reward(need1, need1, planet)
         data += reward
         data = frontier_shop(levels, data)

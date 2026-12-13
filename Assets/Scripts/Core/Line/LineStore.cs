@@ -61,7 +61,7 @@ namespace WakuseiKojocho.Core.Line
         public const int MaxCards = 9, MinCards = 3;
 
         /// <summary>このショップで並べるカードの枚数 (6 + 着陸プロトコルの増減)。</summary>
-        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s)));
+        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s) + LineFrontier.CardBonus(s)));
 
         /// <summary>この設備のカードを買ったときの段位 (生まれつき Lv3 (プロトコル) で Lv3 から)。</summary>
         public static int TierOnBuy(LineState s, LineOffer o) => o == null ? 1 : Math.Max(o.Tier, LineProtocols.MinShopTier(s));
@@ -77,8 +77,20 @@ namespace WakuseiKojocho.Core.Line
         public static int Round(LineState s)
             => s == null ? 1 : Math.Min(Rounds, Elapsed(s) + 1);
 
-        /// <summary>もう終わったラウンドの区切りのうち、ショップを開く分 (0..Rounds-1。最後のラウンドの後は酸素切れなので開かない)。</summary>
-        public static int ShopsDue(LineState s) => s == null ? 0 : Math.Min(Rounds - 1, Elapsed(s));
+        /// <summary>
+        /// もう終わったラウンドの区切りのうち、ショップを開く分 (0..Rounds-1。最後のラウンドの後は酸素切れなので開かない)。
+        /// 開拓ツリー「早い初回ショップ」なら、最初のショップだけ早く開く。
+        /// </summary>
+        public static int ShopsDue(LineState s)
+        {
+            if (s == null) return 0;
+            int due = Math.Min(Rounds - 1, Elapsed(s));
+            if (due == 0 && s.ShopVisits == 0 && s.OxygenLeft <= FirstShopLeft(s) + 1e-6) due = 1;
+            return due;
+        }
+
+        /// <summary>最初のショップが開く酸素の残り (ふつうは 9:00。早い初回ショップで早まる)。</summary>
+        public static double FirstShopLeft(LineState s) => LineOxygen.Full - RoundSeconds + LineFrontier.EarlyShopSeconds(s);
 
         private static int Elapsed(LineState s)
             => Math.Max(0, (int)Math.Floor((LineOxygen.Full - s.OxygenLeft) / RoundSeconds + 1e-6));
@@ -87,6 +99,7 @@ namespace WakuseiKojocho.Core.Line
         public static double SecondsLeft(LineState s)
         {
             if (s == null || IsOpen(s)) return 0;
+            if (s.ShopVisits == 0 && s.OxygenLeft > FirstShopLeft(s) + 1e-6) return s.OxygenLeft - FirstShopLeft(s);
             double next = Math.Floor((s.OxygenLeft - 1e-6) / RoundSeconds) * RoundSeconds;
             return next <= 0 ? -1 : s.OxygenLeft - next;
         }
@@ -118,12 +131,26 @@ namespace WakuseiKojocho.Core.Line
             s.Rerolls = 0;
         }
 
-        /// <summary>入れ替えの値段 (1回ごとに倍。品ぞろえの特権 (プロトコル) の回数までは無料。無料の分は倍にしない)。</summary>
+        /// <summary>
+        /// 入れ替えの値段 (1回ごとに倍。品ぞろえの特権 (プロトコル)・入れ替え1回無料 (開拓ツリー) の回数までは無料。無料の分は倍にしない)。
+        /// 開拓ツリー「入れ替えの値引き」で安くなる。
+        /// </summary>
         public static double RerollCost(LineState s)
         {
             if (s == null) return RerollBase;
-            int free = LineProtocols.FreeRerolls(s);
-            return s.Rerolls < free ? 0 : Math.Round(RerollBase * Math.Pow(2, s.Rerolls - free));
+            int free = LineProtocols.FreeRerolls(s) + LineFrontier.FreeRerolls(s);
+            return s.Rerolls < free ? 0 : Math.Round(RerollBase * Math.Pow(2, s.Rerolls - free) * LineFrontier.RerollMultiplier(s));
+        }
+
+        /// <summary>
+        /// このカードをいま買う値段。開拓ツリー「ショップの常連」なら、このショップで最初に買う1枚は無料
+        /// (入れ替えても買ったカードは残るので、買ったカードがあるかで分かる)。
+        /// </summary>
+        public static double PriceFor(LineState s, LineOffer o)
+        {
+            if (o == null) return 0;
+            if (!o.Sold && s != null && LineFrontier.FreeCard(s) && !s.Offers.Exists(x => x.Sold)) return 0;
+            return o.Price;
         }
 
         public static bool CanReroll(LineState s) => IsOpen(s) && s.Credits >= RerollCost(s) - 1e-9 && s.Offers.Exists(o => !o.Sold);
@@ -153,7 +180,7 @@ namespace WakuseiKojocho.Core.Line
                 if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
             }
             else if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s, o.Stage)) return LineOfferState.Full;
-            return s.Credits >= o.Price - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
+            return s.Credits >= PriceFor(s, o) - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
         }
 
         /// <summary>i 枚目のカードを買う。設備はその工程の空き枠に入り、スキルは1段上がる。レア設備は図鑑に載る。</summary>
@@ -162,11 +189,13 @@ namespace WakuseiKojocho.Core.Line
             if (!IsOpen(s) || index < 0 || index >= s.Offers.Count) return false;
             var o = s.Offers[index];
             if (StateOf(s, o) != LineOfferState.CanBuy) return false;
-            s.Credits -= o.Price;
+            s.Credits -= PriceFor(s, o);
             if (o.IsSkill) s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1;
             else
             {
                 int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま
+                if (PrepHit(s, index)) tier++; // 仕込み (開拓ツリー): ときどき1つ上の Lv で届く
+                LastBuyTier = tier;
                 s.Units[o.Stage].Add(LineUnit.Make(tier, o.Rarity));
                 LineUnit.SortDesc(s.Units[o.Stage]);
                 s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
@@ -175,6 +204,17 @@ namespace WakuseiKojocho.Core.Line
             }
             o.Sold = true;
             return true;
+        }
+
+        /// <summary>最後に買った設備の段位 (仕込みで上がったかを画面で見る。セーブしない)。</summary>
+        public static int LastBuyTier;
+
+        /// <summary>仕込み (開拓ツリー) が当たるか (惑星・ショップの回数・入れ替え・カードの番号で決まる)。</summary>
+        private static bool PrepHit(LineState s, int index)
+        {
+            double p = LineFrontier.PrepChance(s);
+            if (p <= 0) return false;
+            unchecked { return new Random(((Seed(s) * 31 + index) * 31 + 4099) * 31 + s.Merges).NextDouble() < p; }
         }
 
         /// <summary>段位 tier の1台が Lv1 の何台分か (Lv1 = 1、Lv2 = 2、Lv3 = 4)。買うと、その分だけ値段が上がる。</summary>
@@ -201,6 +241,34 @@ namespace WakuseiKojocho.Core.Line
                 r -= w;
             }
             return TierWeights[TierWeights.Length - 1].Tier;
+        }
+
+        /// <summary>
+        /// この状態での、レア度ごとの出やすさ (レアの導き (プロトコル)・レア探知機・エピックの気配・伝説の噂 (開拓ツリー))。
+        /// </summary>
+        public static (int Rarity, double Weight)[] RareWeightsFor(LineState s)
+        {
+            double pm = LineProtocols.RareMultiplier(s);
+            var w = new (int, double)[RareWeights.Length];
+            for (int i = 0; i < RareWeights.Length; i++)
+            {
+                var (r, x) = RareWeights[i];
+                double v = x * pm * LineFrontier.RareWeightMultiplier(s, r);
+                if (r == LineUnit.MaxRarity) v += LineFrontier.LegendBonus(s);
+                w[i] = (r, v);
+            }
+            return w;
+        }
+
+        /// <summary>0..1 の値から、重みの表 weights でレア度を決める (順に区切り、残りは 0 = ふつう)。</summary>
+        public static int RarityFor(double r, (int Rarity, double Weight)[] weights)
+        {
+            foreach (var (rarity, w) in weights)
+            {
+                if (r < w) return rarity;
+                r -= w;
+            }
+            return 0;
         }
 
         /// <summary>0..1 の値からレア度を決める (RareWeights の順に区切り、残りは 0 = ふつう)。</summary>
@@ -253,7 +321,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 var n = skills[rng.Next(skills.Count)];
                 skills.Remove(n);
-                newSkills.Add(new LineOffer { Kind = LineOfferKind.Skill, Node = n.Id, Price = LineTree.NextCost(s, n) });
+                newSkills.Add(new LineOffer { Kind = LineOfferKind.Skill, Node = n.Id, Price = Math.Round(LineTree.NextCost(s, n) * LineFrontier.SkillPriceMultiplier(s)) }); // スキルの値引き (開拓ツリー)
             }
             count -= newSkills.Count;
             for (int i = 0; i < count; i++)
@@ -263,7 +331,7 @@ namespace WakuseiKojocho.Core.Line
                 string stage = free[rng.Next(free.Count)];
                 used.Add(stage);
                 int tier = TierFor(rng.NextDouble());
-                int rarity = RarityFor(rng.NextDouble(), LineProtocols.RareMultiplier(s)); // レアの導き (プロトコル)
+                int rarity = RarityFor(rng.NextDouble(), RareWeightsFor(s)); // レアの導き (プロトコル)・レア探知機など (開拓ツリー)
                 s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
             s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる

@@ -311,6 +311,9 @@ namespace WakuseiKojocho.UnitySide
             RefreshRank(); // 速さの段位・フルライン (LineGame.Rank.cs)
             RefreshProtocolPick(); // 着陸プロトコルを選ぶ (LineGame.Protocol.cs)
             RefreshProtocolStrip();
+            ShowPendingAchievements(); // 脱出で達成した実績 (着陸後の最初の更新で。LineGame.Achievements.cs)
+            if (!_demo) CheckAchievements(); // 新しく達成した実績を知らせて保存 (見本では出さない)
+            if (AchievementsOpen) RefreshAchievements();
             if (_s.ShipComplete && !_completeShown)
             {
                 _completeShown = true;
@@ -467,6 +470,7 @@ namespace WakuseiKojocho.UnitySide
                 case "complete": _s.Earned = Math.Max(_s.Earned, _s.ShipNeed); break;
                 // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
                 case "frontier": RunFrontierProbe(p); break;
+                case "ach": ProbeAchievements(p); break; // ach:open / close / check / grant:id / escape:id..
                 case "closecomplete": _completePanel.SetActive(false); break;
                 case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
                 case "ufo": ProbeUfo(p); break; // ufo:arrive / later / open / buy:id / close (LineGame.Ufo.cs)
@@ -525,7 +529,7 @@ namespace WakuseiKojocho.UnitySide
             try
             {
                 if (!SlotFile(_slot).Peek(ParseSave, out LineState d) || d == null) return "{\"none\":true}";
-                return "{\"frontier\":" + F(d.Frontier) + ",\"fr_credits\":" + LineFrontier.Level(d, "fr_credits") + "}";
+                return "{\"frontier\":" + F(d.Frontier) + ",\"la_credits\":" + LineFrontier.Level(d, LineFrontier.Credits) + "}";
             }
             catch (Exception e) { return "{\"error\":\"" + e.GetType().Name + "\"}"; }
         }
@@ -562,7 +566,7 @@ namespace WakuseiKojocho.UnitySide
             AppendShopJson(sb); // LineGame.Shop.cs
             AppendUfoJson(sb); // 交易UFO・アイテム・図鑑 (LineGame.Ufo.cs)
             AppendEventsJson(sb); // 天気・障害・ミニゲーム (LineGame.Events.cs)
-            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
+            if (_s != null) { AppendRankProbe(sb); AppendProtocolProbe(sb); AppendAchievementsProbe(sb); } // 段位・フルライン・着陸プロトコル (Issue #129 / #132)
             sb.Append(",\"settings\":").Append(_settingsPanel != null && _settingsPanel.activeSelf ? "true" : "false");
             sb.Append(",\"settingsCat\":\"").Append(_setCat.ToString()).Append('"');
             sb.Append(",\"confirm\":").Append(_confirmLayer != null && _confirmLayer.activeSelf ? "true" : "false");
@@ -590,6 +594,7 @@ namespace WakuseiKojocho.UnitySide
             bool firstFr = true;
             foreach (var fn in LineFrontier.Nodes)
             {
+                if (_s == null || LineFrontier.Level(_s, fn.Id) <= 0) continue; // 買った段だけ (127 ノードあるので)
                 if (!firstFr) sb.Append(',');
                 firstFr = false;
                 sb.Append('"').Append(fn.Id).Append("\":").Append(_s != null ? LineFrontier.Level(_s, fn.Id) : 0);

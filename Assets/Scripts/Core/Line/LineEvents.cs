@@ -86,7 +86,8 @@ namespace WakuseiKojocho.Core.Line
             if (LineProtocols.NoBadEvents(s)) { list.Add(new WeatherSpan(LineOxygen.Full, 0, LineWeather.Clear)); return list; } // 幸運の星図 (Issue #132)
             var rng = new Random(Seed(s, 104729, 0));
             double t = LineOxygen.Full;
-            double first = Calm(s) ? TutorialCalm : ClearMin + rng.NextDouble() * (ClearMax - ClearMin);
+            double stretch = 1.0 / LineFrontier.WeatherRateMultiplier(s); // 天候の頻度 (開拓ツリー): 晴れが長い
+            double first = Calm(s) ? TutorialCalm : (ClearMin + rng.NextDouble() * (ClearMax - ClearMin)) * stretch;
             list.Add(new WeatherSpan(t, t - first, LineWeather.Clear));
             t -= first;
             var prev = LineWeather.Clear;
@@ -99,10 +100,13 @@ namespace WakuseiKojocho.Core.Line
                 list.Add(new WeatherSpan(t, Math.Max(0, t - bad), w));
                 t -= bad;
                 if (t <= 0) break;
-                double clear = ClearMin + rng.NextDouble() * (ClearMax - ClearMin);
+                double clear = (ClearMin + rng.NextDouble() * (ClearMax - ClearMin)) * stretch;
                 list.Add(new WeatherSpan(t, Math.Max(0, t - clear), LineWeather.Clear));
                 t -= clear;
             }
+            // 鉄壁 (開拓ツリー): 最初の悪い天気が最初の障害より先なら、その悪い天気を晴れにする (障害が先なら障害を防ぐ。Plan)
+            if (LineFrontier.HasIronWall(s) && list.Count > 1 && list[1].Weather != LineWeather.Clear && list[1].Start >= FirstFaultLeft(s) - 1e-9)
+                list[1] = new WeatherSpan(list[1].Start, list[1].End, LineWeather.Clear);
             return list;
         }
 
@@ -174,8 +178,19 @@ namespace WakuseiKojocho.Core.Line
             s.FaultKind = LineFaultKind.None;
             s.FaultLeft = 0;
             var rng = new Random(Seed(s, 7907, s.FaultCount));
-            double gap = (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)) / LineProtocols.FaultRate(s); // ガラスの大砲で間が 1/3 (Issue #132)
-            s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : Math.Round(s.OxygenLeft - gap);
+            s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : Math.Round(s.OxygenLeft - FaultGap(s, rng));
+        }
+
+        /// <summary>障害が直ってから次の障害までの秒数 (ガラスの大砲 (プロトコル) で 1/3、障害の頻度 (開拓ツリー) で長く)。</summary>
+        private static double FaultGap(LineState s, Random rng)
+            => (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)) / LineProtocols.FaultRate(s) / LineFrontier.FaultRateMultiplier(s); // ガラスの大砲で間が 1/3 (Issue #132)
+
+        /// <summary>この惑星の最初の障害が起きる酸素の残り (Plan と同じ引き。鉄壁がどちらを防ぐかを決める)。</summary>
+        public static double FirstFaultLeft(LineState s)
+        {
+            var rng = new Random(Seed(s, 7907, -1));
+            double first = Calm(s) ? TutorialCalm + 60 : (120 + rng.NextDouble() * 80) / LineFrontier.FaultRateMultiplier(s);
+            return Math.Round(LineOxygen.Full - first);
         }
 
         /// <summary>確かめ用: 今すぐ障害を起こす。</summary>
@@ -184,7 +199,7 @@ namespace WakuseiKojocho.Core.Line
             if (s == null || s.Layout?.Get(stage) == null || kind == LineFaultKind.None) return;
             s.FaultStage = stage;
             s.FaultKind = kind;
-            s.FaultLeft = FaultNaturalSeconds;
+            s.FaultLeft = LineFrontier.RepairSeconds(s); // 自己修復 (開拓ツリー) で早く直る
             s.FaultCount++;
         }
 
@@ -199,9 +214,10 @@ namespace WakuseiKojocho.Core.Line
             s.FaultKind = LineFaultKind.None;
             s.FaultLeft = 0;
             s.FaultCount = 0;
-            var rng = new Random(Seed(s, 7907, -1));
-            double first = Calm(s) ? TutorialCalm + 60 : 120 + rng.NextDouble() * 80;
-            s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : Math.Round(LineOxygen.Full - first); // 幸運の星図なら起きない (Issue #132)
+            s.FaultNextAt = LineProtocols.NoBadEvents(s) ? -1 : FirstFaultLeft(s); // 幸運の星図なら起きない (Issue #132)
+            // 鉄壁 (開拓ツリー): 最初の障害が最初の悪い天気より先なら、その障害を防ぐ (次の障害は1回分あと)
+            if (s.FaultNextAt > 0 && LineFrontier.HasIronWall(s) && !FirstBadWeatherFirst(s))
+                s.FaultNextAt = Math.Round(s.FaultNextAt - FaultGap(s, new Random(Seed(s, 7907, -2))));
         }
 
         /// <summary>
@@ -239,6 +255,14 @@ namespace WakuseiKojocho.Core.Line
                 else s.FaultNextAt = Math.Round(s.OxygenLeft - 30); // 設備がまだ無い: 少しあとにもう一度
             }
             return r;
+        }
+
+        /// <summary>鉄壁なしの予定で、最初の悪い天気が最初の障害より先に来るか。</summary>
+        private static bool FirstBadWeatherFirst(LineState s)
+        {
+            var rng = new Random(Seed(s, 104729, 0));
+            double first = Calm(s) ? TutorialCalm : (ClearMin + rng.NextDouble() * (ClearMax - ClearMin)) / LineFrontier.WeatherRateMultiplier(s);
+            return LineOxygen.Full - first >= FirstFaultLeft(s) - 1e-9;
         }
 
         /// <summary>最初の惑星の1周目か (案内のあいだは穏やかにする)。</summary>

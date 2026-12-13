@@ -176,19 +176,20 @@ namespace WakuseiKojocho.Core.Line
         {
             string node = SpeedNodeOf(s, stage);
             double tree = node == null ? 1.0 : 1.0 + SpeedPerLevel * Level(s, node);
-            return tree * LineFrontier.SpeedMultiplier(s); // 開拓ツリー「生産ライン高速化」は全工程に効く
+            return tree * LineFrontier.StageSpeedMultiplier(s, stage); // 開拓ツリー「ライン高速化」(全工程) と「採掘の増速」など (工程の種類ごと)
         }
 
         /// <summary>置き場の上限 (直結コンベア (プロトコル) では上限なし = <see cref="NoBufferCap"/>)。</summary>
         public static double BufferCap(LineState s)
-            => LineProtocols.UnlimitedBuffer(s) ? NoBufferCap : LineDefs.BufferCap + BufferPerLevel * Level(s, BufferNode);
+            => LineProtocols.UnlimitedBuffer(s) ? NoBufferCap
+                : (LineDefs.BufferCap + BufferPerLevel * Level(s, BufferNode)) * LineFrontier.BufferMultiplier(s); // 開拓ツリー「置き場の拡張」
         /// <summary>上限なしの置き場の上限 (表示は「上限なし」)。</summary>
         public const double NoBufferCap = 1e12;
         public static double PriceMultiplier(LineState s) => Math.Max(0.1, 1.0 - DiscountPerLevel * Level(s, DiscountNode)) * LineFrontier.PriceMultiplier(s)
                                                          * LineProtocols.PriceMultiplier(s); // 半額の設備 (Issue #132)
         public static double SaleMultiplier(LineState s) => (1.0 + SalePerLevel * Level(s, SaleNode)) * LineFrontier.SaleMultiplier(s);
         public static double MergeMultiplier(LineState s) => LineDefs.MergeMultiplier + (Level(s, MergeTechNode) > 0 ? MergeTechBonus : 0);
-        public static int SlotBonus(LineState s) => (Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0) + LineFrontier.SlotBonus(s);
+        public static int SlotBonus(LineState s) => Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0;
 
         public static string GroupName(LineTreeGroup g) => g switch
         {
