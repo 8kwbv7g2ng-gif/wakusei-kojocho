@@ -1068,7 +1068,7 @@ async function core2EscapeCheck(browser, view, out) {
     await shot(page, view, 'core2-frontier-map8');
     // 実績 (一覧とお知らせ)
     await send('ach:grant:ach_protocol5');
-    await frames(page, 8);
+    await frames(page, 2); // お知らせは4秒で消える (CI のフレームは遅い)
     await shot(page, view, 'core2-ach-toast');
     await send('ach:open');
     await frames(page, 5);
@@ -1076,7 +1076,7 @@ async function core2EscapeCheck(browser, view, out) {
     await shot(page, view, 'core2-ach-list');
     await send('ach:close;frontier:close');
     await send('ach:escape:ach_spare:ach_comeback');
-    await frames(page, 8);
+    await frames(page, 2);
     await shot(page, view, 'core2-ach-land');
     // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
     await send('disk');

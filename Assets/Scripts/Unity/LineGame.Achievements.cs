@@ -85,6 +85,12 @@ namespace WakuseiKojocho.UnitySide
                 for (int i = 0; i < got.Count; i++) names.Append(i > 0 ? "・" : "").Append(got[i].Name);
                 ShowToast($"★ 実績を {got.Count}つ達成", names.ToString(), data, S.Gold, 4f);
             }
+            // 開拓ツリー・実績の一覧を開いていても見えるように、その上へ出す (演出の層と同じ広さの _root へ移す)
+            if (_toast != null && (FrontierOpen || AchievementsOpen))
+            {
+                _toast.SetParent(_root, false);
+                _toast.SetAsLastSibling();
+            }
             RefreshAchievementsButton();
         }
 
