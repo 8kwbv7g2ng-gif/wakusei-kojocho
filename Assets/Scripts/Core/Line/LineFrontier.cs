@@ -91,7 +91,9 @@ namespace WakuseiKojocho.Core.Line
         public const string Skip = "mg_skip", Skip2 = "mg_skip2", Prep = "mg_prep", Prep2 = "mg_prep2", Master = "mg_master";
         public const string FaultRate = "gd_fault", WeatherRate = "gd_weather", Repair = "gd_repair", IronWall = "gd_wall";
         public const string EarlyShop = "la_early_shop", Rush = "la_rush", Deft = "la_deft";
-        public const string RareFinder = "rr_finder", Epic = "rr_epic", Epic2 = "rr_epic2", Legend = "rr_legend", Legend2 = "rr_legend2", Polish = "rr_polish";
+        public const string RareFinder = "rr_finder", Epic = "rr_epic", Epic2 = "rr_epic2", Legend = "rr_legend", Legend2 = "rr_legend2", Polish = "rr_polish", RareUpgrade = "rr_upgrade";
+        /// <summary>職人の上限 I〜V (設備の最高 Lv を 5 → 30 へ +1／段)。</summary>
+        public static readonly string[] TierCapNodes = { "mg_cap1", "mg_cap2", "mg_cap3", "mg_cap4", "mg_cap5" };
 
         // ---- 効き目の数 ----
         public const double CreditsPerLevel = 50, Credits2PerLevel = 150;
@@ -174,25 +176,25 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "sp_voyage", Name = "大航海の船", Group = LineFrontierGroup.Ship, X = 6, Y = 0, Requires = "sp_discount2", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "hull", Big = true, Summary = "船の目標が1割減り、脱出のたびに開拓データが1つ多い", EffectLabel = "船の目標・開拓データ", EffectValue = On("−10%・脱出で +1") },
             // ---- マージと強化 ----
             new LineFrontierNode { Id = "mg_tech", Name = "合成の技術", Group = LineFrontierGroup.Merge, X = 1, Y = 1, Requires = null, Distance = 1, MaxLevel = 5, Costs = new[] { 1.0, 2, 3, 4, 5 }, Icon = "merge", Summary = "Lv5 までのマージで1段上がるときの速さの倍率が上がる", EffectLabel = "Lv5 までの1段の倍率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{0.1 * lv:0.0}" },
-            new LineFrontierNode { Id = "mg_cap1", Name = "職人の上限 I", Group = LineFrontierGroup.Merge, X = 2, Y = 2, Requires = "mg_tech", Distance = 2, MaxLevel = 5, Costs = new[] { 3.0, 5, 7, 9, 11 }, Icon = "merge", Planned = true, Summary = "設備の最高 Lv +1／段（5 → 10） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "mg_cap1", Name = "職人の上限 I", Group = LineFrontierGroup.Merge, X = 2, Y = 2, Requires = "mg_tech", Distance = 2, MaxLevel = 5, Costs = new[] { 3.0, 5, 7, 9, 11 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（5 → 10）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{5 + lv}" },
             new LineFrontierNode { Id = "mg_refund", Name = "マージ還元", Group = LineFrontierGroup.Merge, X = 1, Y = 2, Requires = "mg_tech", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "credits", Summary = "マージするたび、その工程の設備の値段の一部が Cr で戻る", EffectLabel = "マージで戻る額", EffectValue = lv => lv == 0 ? "なし" : $"設備の値段の {3 * lv}%" },
             new LineFrontierNode { Id = "mg_chain", Name = "連鎖の勢い", Group = LineFrontierGroup.Merge, X = 2, Y = 1, Requires = "mg_tech", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "speed", Summary = "マージした工程が5秒のあいだ速くなる", EffectLabel = "マージした工程 (5秒)", EffectValue = Pct(0.2, "+") },
-            new LineFrontierNode { Id = "mg_cap2", Name = "職人の上限 II", Group = LineFrontierGroup.Merge, X = 3, Y = 3, Requires = "mg_cap1", Distance = 3, MaxLevel = 5, Costs = new[] { 4.0, 6, 8, 10, 12 }, Icon = "merge", Planned = true, Summary = "設備の最高 Lv +1／段（10 → 15） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "mg_cap2", Name = "職人の上限 II", Group = LineFrontierGroup.Merge, X = 3, Y = 3, Requires = "mg_cap1", Distance = 3, MaxLevel = 5, Costs = new[] { 4.0, 6, 8, 10, 12 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（10 → 15）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{10 + lv}" },
             new LineFrontierNode { Id = "mg_skip", Name = "段飛ばしの勘", Group = LineFrontierGroup.Merge, X = 2, Y = 3, Requires = "mg_cap1", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "merge", Summary = "マージで、ときどき2段上がる", EffectLabel = "2段上がる確率", EffectValue = lv => lv == 0 ? "なし" : $"{2 * lv}%" },
             new LineFrontierNode { Id = "mg_prep", Name = "仕込み", Group = LineFrontierGroup.Merge, X = 3, Y = 2, Requires = "mg_cap1", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "merge", Summary = "ショップで買った設備が、ときどき1つ上の Lv で届く", EffectLabel = "買った設備が Lv+1", EffectValue = lv => lv == 0 ? "なし" : $"{5 * lv}% の確率" },
             new LineFrontierNode { Id = "mg_save", Name = "素材の節約", Group = LineFrontierGroup.Merge, X = 4, Y = 4, Requires = "mg_cap1", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "box", Planned = true, Summary = "強化に使う素材 −5%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "mg_high", Name = "高 Lv の倍率", Group = LineFrontierGroup.Merge, X = 3, Y = 4, Requires = "mg_cap1", Distance = 3, MaxLevel = 5, Costs = new[] { 4.0, 6, 8, 10, 12 }, Icon = "merge", Planned = true, Summary = "Lv6 からの 1 段の倍率 +0.02／段（×1.20 → ×1.30） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "mg_cap3", Name = "職人の上限 III", Group = LineFrontierGroup.Merge, X = 4, Y = 3, Requires = "mg_cap2", Distance = 4, MaxLevel = 5, Costs = new[] { 6.0, 9, 12, 15, 18 }, Icon = "merge", Planned = true, Summary = "設備の最高 Lv +1／段（15 → 20） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "mg_cap3", Name = "職人の上限 III", Group = LineFrontierGroup.Merge, X = 4, Y = 3, Requires = "mg_cap2", Distance = 4, MaxLevel = 5, Costs = new[] { 6.0, 9, 12, 15, 18 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（15 → 20）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{15 + lv}" },
             new LineFrontierNode { Id = "mg_refund2", Name = "マージ還元 II", Group = LineFrontierGroup.Merge, X = 2, Y = 4, Requires = "mg_skip", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "credits", Summary = "マージで戻る Cr がさらに増える", EffectLabel = "マージで戻る額", EffectValue = lv => lv == 0 ? "なし" : $"設備の値段の {3 * lv}%" },
             new LineFrontierNode { Id = "mg_great", Name = "強化の大成功", Group = LineFrontierGroup.Merge, X = 4, Y = 2, Requires = "mg_prep", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "merge", Planned = true, Summary = "強化で 4% の確率で 2 段上がる／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "mg_skip2", Name = "段飛ばしの勘 II", Group = LineFrontierGroup.Merge, X = 5, Y = 5, Requires = "mg_save", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "merge", Summary = "マージで2段上がる確率がさらに上がる", EffectLabel = "2段上がる確率", EffectValue = lv => lv == 0 ? "なし" : $"{2 * lv}%" },
             new LineFrontierNode { Id = "mg_kit", Name = "合成キットの知恵", Group = LineFrontierGroup.Merge, X = 4, Y = 5, Requires = "mg_save", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "box", Planned = true, Summary = "合成キット C11 が 2 段上げる (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "mg_cap4", Name = "職人の上限 IV", Group = LineFrontierGroup.Merge, X = 5, Y = 4, Requires = "mg_cap3", Distance = 5, MaxLevel = 5, Costs = new[] { 8.0, 12, 16, 20, 24 }, Icon = "merge", Planned = true, Summary = "設備の最高 Lv +1／段（20 → 25） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "mg_cap4", Name = "職人の上限 IV", Group = LineFrontierGroup.Merge, X = 5, Y = 4, Requires = "mg_cap3", Distance = 5, MaxLevel = 5, Costs = new[] { 8.0, 12, 16, 20, 24 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（20 → 25）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{20 + lv}" },
             new LineFrontierNode { Id = "mg_prep2", Name = "仕込み II", Group = LineFrontierGroup.Merge, X = 3, Y = 5, Requires = "mg_refund2", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "merge", Summary = "買った設備が1つ上の Lv で届く確率がさらに上がる", EffectLabel = "買った設備が Lv+1", EffectValue = lv => lv == 0 ? "なし" : $"{5 * lv}% の確率" },
             new LineFrontierNode { Id = "mg_save2", Name = "素材の節約 II", Group = LineFrontierGroup.Merge, X = 5, Y = 3, Requires = "mg_cap3", Distance = 5, MaxLevel = 3, Costs = new[] { 8.0, 12, 16 }, Icon = "box", Planned = true, Summary = "強化に使う素材 −5%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "mg_high2", Name = "高 Lv の倍率 II", Group = LineFrontierGroup.Merge, X = 6, Y = 6, Requires = "mg_skip2", Distance = 5, MaxLevel = 3, Costs = new[] { 8.0, 12, 16 }, Icon = "merge", Planned = true, Summary = "Lv6 からの 1 段の倍率 +0.02／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "mg_master", Name = "合成の極意", Group = LineFrontierGroup.Merge, X = 5, Y = 6, Requires = "mg_cap4", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "merge", Big = true, Summary = "マージで2段上がる確率に +10% (ほかの確率と足す)", EffectLabel = "2段上がる確率", EffectValue = On("+10%") },
-            new LineFrontierNode { Id = "mg_cap5", Name = "職人の上限 V", Group = LineFrontierGroup.Merge, X = 7, Y = 7, Requires = "mg_high2", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "merge", Planned = true, Summary = "設備の最高 Lv +1／段（25 → 30） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "mg_cap5", Name = "職人の上限 V", Group = LineFrontierGroup.Merge, X = 7, Y = 7, Requires = "mg_high2", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（25 → 30）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{25 + lv}" },
             // ---- ライン ----
             new LineFrontierNode { Id = "ln_speed", Name = "ライン高速化", Group = LineFrontierGroup.Line, X = 0, Y = 1, Requires = null, Distance = 1, MaxLevel = 5, Costs = new[] { 1.0, 2, 3, 4, 5 }, Icon = "speed", Summary = "全部の工程が速くなる", EffectLabel = "全工程の速さ", EffectValue = Pct(0.03, "+") },
             new LineFrontierNode { Id = "ln_mine", Name = "採掘の増速", Group = LineFrontierGroup.Line, X = 0, Y = 2, Requires = "ln_speed", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "speed", Summary = "採掘が速くなる", EffectLabel = "採掘の速さ", EffectValue = Pct(0.05, "+") },
@@ -250,7 +252,7 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "rr_polish", Name = "レア設備の磨き", Group = LineFrontierGroup.Rare, X = -3, Y = -3, Requires = "rr_epic", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "rare", Summary = "レア設備の速さの倍率が上がる (×1.5 → ×1.6 など)", EffectLabel = "レア設備の倍率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{0.1 * lv:0.0}" },
             new LineFrontierNode { Id = "rr_shop", Name = "レアショップの常連", Group = LineFrontierGroup.Rare, X = -3, Y = -2, Requires = "rr_epic", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "discount", Planned = true, Summary = "レア設備ショップ #104 の値段 −10%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "rr_legend", Name = "伝説の噂", Group = LineFrontierGroup.Rare, X = -2, Y = -3, Requires = "rr_epic", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "rare", Summary = "ショップに伝説の設備が出る確率が増える (0.5% → 1.5%)", EffectLabel = "伝説の出る確率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{lv}%" },
-            new LineFrontierNode { Id = "rr_upgrade", Name = "レア設備の強化", Group = LineFrontierGroup.Rare, X = -4, Y = -4, Requires = "rr_polish", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "rare", Planned = true, Summary = "レア設備も素材で +1 できる（ふつうはマージも強化もしない） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "rr_upgrade", Name = "レア設備の強化", Group = LineFrontierGroup.Rare, X = -4, Y = -4, Requires = "rr_polish", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "rare", Summary = "レア設備も Lv5 から先を素材で強化できる（取るまでは、レア設備は強化できない）", EffectLabel = "レア設備の強化", EffectValue = lv => lv > 0 ? "できる" : "できない" },
             new LineFrontierNode { Id = "rr_demerit", Name = "デメリットの緩和", Group = LineFrontierGroup.Rare, X = -4, Y = -3, Requires = "rr_polish", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "shield", Planned = true, Summary = "デメリット設備の困るところ −20%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "rr_lift", Name = "底上げ", Group = LineFrontierGroup.Rare, X = -3, Y = -4, Requires = "rr_polish", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "rare", Planned = true, Summary = "コモンのアイテムが 10% でレアになる／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "rr_key", Name = "レアの鍵の名手", Group = LineFrontierGroup.Rare, X = -4, Y = -2, Requires = "rr_shop", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "rare", Planned = true, Summary = "レアの鍵 C12 でエピックになる (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
@@ -408,6 +410,21 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>最初のスキルショップを早める秒数 (早い初回ショップ)。</summary>
         public static double EarlyShopSeconds(LineState s) => EarlyShopPerLevel * Level(s, EarlyShop);
+
+        // ---- マージと強化 (Lv30 化) ----
+        /// <summary>
+        /// 設備の最高 Lv。はじめは Lv5 (マージで届くところ) で、職人の上限 I〜V の段の合計だけ上がる (最高 Lv30)。
+        /// 強化 (LineShop.TryUpgrade) とボトルネック強化のアイテムはこれより上に上げない。上限より上の設備はそのまま残る。
+        /// </summary>
+        public static int TierCap(LineState s)
+        {
+            int cap = LineDefs.MergeMaxTier;
+            foreach (var id in TierCapNodes) cap += Level(s, id);
+            return Math.Min(LineDefs.MaxTier, cap);
+        }
+
+        /// <summary>レア設備を強化できるか (レア設備の強化 R41。取るまではふつうの設備だけ強化できる)。</summary>
+        public static bool CanUpgradeRare(LineState s) => Has(s, RareUpgrade);
 
         /// <summary>着いたときに置く設備の段位 (熟練工 Lv2・名工と着陸の手際 Lv3。無ければ 0)。種類は工程の設備の種類。</summary>
         public static int LandingTier(LineState s, FacilityKind kind)

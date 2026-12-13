@@ -93,7 +93,7 @@ namespace WakuseiKojocho.Core.Line
                     var units = s.Units[stage];
                     int i = LowestUnitIndex(s, stage);
                     int u = units[i];
-                    int up = Math.Min(LineDefs.MaxTier, LineUnit.Tier(u) + 1); // Lv30 が上限
+                    int up = LineUnit.Tier(u) + 1; // 職人の上限 (開拓ツリー) を超えないことは LowestUnitIndex が見ている
                     units[i] = LineUnit.Make(up, LineUnit.Rarity(u));
                     LineUnit.SortDesc(units);
                     s.BestTier = Math.Max(s.BestTier, up);
@@ -111,7 +111,7 @@ namespace WakuseiKojocho.Core.Line
             int best = 0;
             for (int i = 1; i < units.Count; i++)
                 if (LineUnit.CompareDesc(units[i], units[best]) > 0) best = i; // 段位が低いほう (同じならふつうのほう)
-            return LineUnit.Tier(units[best]) >= LineDefs.MaxTier ? -1 : best; // みんな Lv30 なら上げられない
+            return LineUnit.Tier(units[best]) >= LineFrontier.TierCap(s) ? -1 : best; // 一番低いのが職人の上限 (はじめは Lv5) なら上げられない
         }
 
         // ---- 効き目 (LineSim が使う) ----

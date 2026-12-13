@@ -361,12 +361,22 @@ def try_merge(s, stage, tier=0):
     return tier + 1
 
 
+TIER_CAP_NODES = ["mg_cap1", "mg_cap2", "mg_cap3", "mg_cap4", "mg_cap5"]
+
+
+def tier_cap(s):
+    """設備の最高 Lv (C# の LineFrontier.TierCap): Lv5 + 職人の上限 I〜V の段の合計 (最高 Lv30)。"""
+    return min(MAX_TIER, MERGE_MAX_TIER + sum(s.fr(n) for n in TIER_CAP_NODES))
+
+
 def try_upgrade(s, stage, tier):
-    """Lv5 以上の1台を、同じ工程の Lv の低い設備を素材にして1段上げる (C# の LineShop.TryUpgrade)。"""
+    """Lv5 以上の1台を、同じ工程の Lv の低い設備を素材にして1段上げる (C# の LineShop.TryUpgrade)。
+    職人の上限より上へは上げない。レア設備はレア設備の強化 (rr_upgrade) を取るまで強化しない。"""
     cost = upgrade_materials(tier + 1) if tier >= MERGE_MAX_TIER else 0
     units = s.units[stage]
-    same = sorted((u for u in units if u_tier(u) == tier), key=u_rare)
-    if cost <= 0 or not same or len(units) - 1 < cost:
+    rare_ok = s.fr("rr_upgrade") > 0
+    same = sorted((u for u in units if u_tier(u) == tier and (rare_ok or u_rare(u) == 0)), key=u_rare)
+    if tier + 1 > tier_cap(s) or cost <= 0 or not same or len(units) - 1 < cost:
         return 0
     target = same[-1]
     units.remove(target)
@@ -382,7 +392,7 @@ def best_upgrade(s, stage):
     """強化して、その工程が速くなる一番よい段位 (無ければ 0)。素材に高い Lv が混じって遅くなるなら選ばない。"""
     import copy
     before, best, gain = capacity(s, stage), 0, 1e-9
-    for t in sorted({u_tier(u) for u in s.units[stage] if MERGE_MAX_TIER <= u_tier(u) < MAX_TIER}):
+    for t in sorted({u_tier(u) for u in s.units[stage] if MERGE_MAX_TIER <= u_tier(u) < tier_cap(s)}):
         trial = copy.copy(s)
         trial.units = {k: list(v) for k, v in s.units.items()}
         if try_upgrade(trial, stage, t) and capacity(trial, stage) - before > gain:

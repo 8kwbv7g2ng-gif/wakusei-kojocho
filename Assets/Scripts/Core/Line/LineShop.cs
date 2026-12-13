@@ -111,13 +111,15 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>この段位の設備を1段強化するのに素材として消える台数 (Lv5→6 から。強化できない段位なら 0)。</summary>
         public static int UpgradeCost(int tier) => tier >= LineDefs.MergeMaxTier ? LineDefs.UpgradeMaterials(tier + 1) : 0;
 
-        /// <summary>強化する1台: その段位で一番レアな1台 (無ければ -1)。</summary>
-        private static int UpgradeTarget(List<int> units, int tier)
+        /// <summary>強化する1台: その段位で一番レアな1台 (レア設備の強化 R41 が無ければふつうの設備だけ。無ければ -1)。</summary>
+        private static int UpgradeTarget(LineState s, List<int> units, int tier)
         {
             int hi = -1;
+            bool rare = LineFrontier.CanUpgradeRare(s);
             foreach (int u in units)
             {
                 if (LineUnit.Tier(u) != tier) continue;
+                if (!rare && LineUnit.Rarity(u) > 0) continue;
                 if (hi < 0 || LineUnit.Rarity(u) > LineUnit.Rarity(hi)) hi = u;
             }
             return hi;
@@ -131,7 +133,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var list = new List<int>();
             if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return list;
-            int cost = UpgradeCost(tier), target = UpgradeTarget(units, tier);
+            int cost = UpgradeCost(tier), target = UpgradeTarget(s, units, tier);
             if (cost <= 0 || target < 0) return list;
             var rest = new List<int>(units);
             rest.Remove(target);
@@ -144,13 +146,14 @@ namespace WakuseiKojocho.Core.Line
             return list;
         }
 
-        /// <summary>この段位の設備を強化できるか (Lv5〜29 の1台があり、素材の台数が足り、凍結していない)。</summary>
+        /// <summary>この段位の設備を強化できるか (Lv5〜29 の強化できる1台があり、職人の上限の内で、素材の台数が足り、凍結していない)。</summary>
         public static bool CanUpgrade(LineState s, string stage, int tier)
         {
             if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
             if (LineSpecial.MergeBlocked(s)) return false; // 凍結 (特殊イベント #113)
             int cost = UpgradeCost(tier);
-            return cost > 0 && UpgradeTarget(units, tier) >= 0 && units.Count - 1 >= cost;
+            if (tier + 1 > LineFrontier.TierCap(s)) return false; // 職人の上限 (開拓ツリー)
+            return cost > 0 && UpgradeTarget(s, units, tier) >= 0 && units.Count - 1 >= cost;
         }
 
         /// <summary>強化できる一番高い段位 (Lv5〜29)。無ければ 0。</summary>
@@ -175,7 +178,7 @@ namespace WakuseiKojocho.Core.Line
             if (!CanUpgrade(s, stage, tier)) return 0;
             var units = s.Units[stage];
             var materials = UpgradeMaterials(s, stage, tier);
-            int target = UpgradeTarget(units, tier);
+            int target = UpgradeTarget(s, units, tier);
             units.Remove(target);
             foreach (int m in materials) units.Remove(m);
             int up = tier + 1;

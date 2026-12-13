@@ -973,6 +973,13 @@ namespace WakuseiKojocho.UnitySide
             else if (a == "zoom" && p.Length > 2 && float.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var z))
                 FrZoomAt(Vector2.zero, z / _frZoom);
             else if (a == "center") FrCenter();
+            else if (a == "set" && p.Length > 3 && LineFrontier.Find(p[2]) != null && int.TryParse(p[3], out int lv))
+            {
+                // ノードの段を直に決める (職人の上限・レア設備の強化の写真用)。0 で外す
+                if (lv <= 0) _s.FrontierTree.Remove(p[2]);
+                else _s.FrontierTree[p[2]] = Math.Min(lv, LineFrontier.Find(p[2]).MaxLevel);
+                Refresh();
+            }
         }
 
         // ---- ドット絵のアイコン (X が塗り) ----

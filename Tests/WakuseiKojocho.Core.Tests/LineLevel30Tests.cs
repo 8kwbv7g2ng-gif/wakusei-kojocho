@@ -9,7 +9,17 @@ namespace WakuseiKojocho.Core.Tests
     /// <summary>設備の Lv30 化 (案1): Lv5 まではマージ、Lv6 からは同じ工程の設備を素材にして強化。</summary>
     public class LineLevel30Tests
     {
+        /// <summary>職人の上限 I〜V を全部とレア設備の強化を取った形 (最高 Lv30・レアも強化できる)。</summary>
         private static LineState State(params int[] units)
+        {
+            var s = Bare(units);
+            foreach (var id in LineFrontier.TierCapNodes) s.FrontierTree[id] = 5;
+            s.FrontierTree[LineFrontier.RareUpgrade] = 1;
+            return s;
+        }
+
+        /// <summary>開拓ツリーを何も取っていない形 (最高 Lv5・レアは強化できない)。</summary>
+        private static LineState Bare(params int[] units)
         {
             var s = LineDemo.MidGame(0);
             s.Boosts.Clear();
@@ -170,6 +180,75 @@ namespace WakuseiKojocho.Core.Tests
             foreach (var k in s.Units.Keys.ToList()) s.Units[k] = new List<int> { 30 };
             s.Items[LineItems.BottleneckUp] = 1;
             Assert.False(LineItems.CanUse(s, LineItems.BottleneckUp));
+        }
+
+        [Fact]
+        public void TierCap_StartsAt5_AndEachCapLevelAddsOne()
+        {
+            var s = Bare(1);
+            Assert.Equal(5, LineFrontier.TierCap(s));
+            s.FrontierTree["mg_cap1"] = 3;
+            Assert.Equal(8, LineFrontier.TierCap(s));
+            s.FrontierTree["mg_cap5"] = 2;
+            Assert.Equal(10, LineFrontier.TierCap(s));
+            foreach (var id in LineFrontier.TierCapNodes) s.FrontierTree[id] = 5;
+            Assert.Equal(30, LineFrontier.TierCap(s));
+            Assert.Equal(5, LineFrontier.TierCapNodes.Length);
+            Assert.All(LineFrontier.TierCapNodes, id => Assert.False(LineFrontier.Find(id).Planned));
+            Assert.Equal("Lv10", LineFrontier.Find("mg_cap1").EffectValue(5));
+            Assert.Equal("Lv30", LineFrontier.Find("mg_cap5").EffectValue(5));
+        }
+
+        [Fact]
+        public void Upgrade_StopsAtTheCap_UntilTheTreeOpensIt()
+        {
+            var s = Bare(5, 1, 1);
+            Assert.False(LineShop.CanUpgrade(s, "Mine", 5));
+            Assert.Null(LineScreen.PreviewUpgrade(s, "Mine", 5));
+            Assert.Equal(0, LineShop.HighestUpgradableTier(s, "Mine"));
+            s.FrontierTree["mg_cap1"] = 1; // 最高 Lv6
+            Assert.Equal(6, LineShop.TryUpgrade(s, "Mine", 5));
+            Assert.False(LineShop.CanUpgrade(s, "Mine", 6));
+            // 上限より上の設備 (前の版で上げたものなど) はそのまま残る
+            var high = Bare(9, 1);
+            Assert.False(LineShop.CanUpgrade(high, "Mine", 9));
+            Assert.Equal(9, high.Units["Mine"].Max(LineUnit.Tier));
+        }
+
+        [Fact]
+        public void RareUpgrade_NeedsR41()
+        {
+            Assert.False(LineFrontier.Find(LineFrontier.RareUpgrade).Planned);
+            var s = Bare(LineUnit.Make(6, 1), 1, 1);
+            foreach (var id in LineFrontier.TierCapNodes) s.FrontierTree[id] = 5;
+            Assert.False(LineFrontier.CanUpgradeRare(s));
+            Assert.False(LineShop.CanUpgrade(s, "Mine", 6)); // レアの Lv6 しかない
+            // ふつうの Lv6 があれば、そちらを強化する (レアはそのまま)
+            s.Units["Mine"].Add(6);
+            LineUnit.SortDesc(s.Units["Mine"]);
+            Assert.Equal(7, LineShop.TryUpgrade(s, "Mine", 6));
+            Assert.Contains(LineUnit.Make(6, 1), s.Units["Mine"]);
+            Assert.Contains(LineUnit.Make(7, 0), s.Units["Mine"]);
+            // R41 を取るとレアも強化できる
+            s = Bare(LineUnit.Make(6, 1), 1, 1);
+            foreach (var id in LineFrontier.TierCapNodes) s.FrontierTree[id] = 5;
+            s.FrontierTree[LineFrontier.RareUpgrade] = 1;
+            Assert.True(LineFrontier.CanUpgradeRare(s));
+            Assert.Equal(7, LineShop.TryUpgrade(s, "Mine", 6));
+            Assert.Contains(LineUnit.Make(7, 1), s.Units["Mine"]);
+        }
+
+        [Fact]
+        public void BottleneckItem_StopsAtTheCap()
+        {
+            var s = Bare(5);
+            foreach (var k in s.Units.Keys.ToList()) s.Units[k] = new List<int> { 5 };
+            s.Items[LineItems.BottleneckUp] = 1;
+            Assert.False(LineItems.CanUse(s, LineItems.BottleneckUp));
+            s.FrontierTree["mg_cap1"] = 1;
+            Assert.True(LineItems.CanUse(s, LineItems.BottleneckUp));
+            Assert.True(LineItems.TryUse(s, LineItems.BottleneckUp));
+            Assert.True(s.BestTier >= 6);
         }
 
         [Fact]

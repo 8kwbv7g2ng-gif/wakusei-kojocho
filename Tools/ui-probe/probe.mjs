@@ -643,6 +643,13 @@ async function core2Check(page, view, out) {
     const keep = ((await probeState(page)).units.Plate || []).join(',');
     await cmd(page, 'units:Plate:9,5,1,1', 3);
     await frames(page, 2);
+    // 職人の上限 (開拓ツリー) が無いと Lv5 が最高: タップしても強化にならない
+    await press('Plate', 'Tile-Plate-1', (a, b) => !b.upgrading);
+    r.capBlocked = !(await probeState(page)).upgrading;
+    await frames(page, 2);
+    await shot(page, view, 'core2-upgrade-cap');
+    // 職人の上限 I〜V を全部取った形 (最高 Lv30)
+    await cmd(page, ['mg_cap1', 'mg_cap2', 'mg_cap3', 'mg_cap4', 'mg_cap5'].map((x) => `frontier:set:${x}:5`).join(';'), 3);
     await press('Plate', 'Tile-Plate-1', (a, b) => b.selected === 1 && b.upgrading);
     await frames(page, 2);
     await shot(page, view, 'core2-upgrade');
@@ -656,6 +663,7 @@ async function core2Check(page, view, out) {
     await shot(page, view, 'core2-lv30');
     r.lv30 = (await probeState(page)).units.Plate;
     if (keep) await cmd(page, 'units:Plate:' + keep, 3);
+    await cmd(page, ['mg_cap1', 'mg_cap2', 'mg_cap3', 'mg_cap4', 'mg_cap5'].map((x) => `frontier:set:${x}:0`).join(';'), 3);
   }
   // 設備はショップでだけ買える (Issue #89): 空き枠を押しても買えない。ショップを開いてカードを買い、入れ替え、工場へ戻る
   const unitsTotal = (x) => Object.values(x.units || {}).reduce((n, u) => n + u.length, 0);

@@ -921,6 +921,20 @@ namespace WakuseiKojocho.UnitySide
                 Refresh();
                 return;
             }
+            int cap = LineFrontier.TierCap(_s);
+            if (tier >= cap)
+            {
+                Say($"いまの最高 Lv は Lv{cap}。開拓ツリーの「職人の上限」で上げられる");
+                Refresh();
+                return;
+            }
+            var units = _s.Units.TryGetValue(stage, out var us) ? us : null;
+            if (units != null && idx < units.Count && LineUnit.Rarity(units[idx]) > 0 && !LineFrontier.CanUpgradeRare(_s))
+            {
+                Say("レア設備の強化は、開拓ツリーの「レア設備の強化」を取ると開く");
+                Refresh();
+                return;
+            }
             int cost = LineShop.UpgradeCost(tier);
             if (!LineShop.CanUpgrade(_s, stage, tier))
             {
