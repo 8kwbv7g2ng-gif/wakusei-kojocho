@@ -93,7 +93,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place(chip.rectTransform, TreePad + 268, TreePad + 8, 170, 48);
             var chipEdge = S.Image(chip.transform, "Edge", S.CutRing(6, 1), S.Line);
             S.Stretch(chipEdge.rectTransform);
-            var chipText = L(chip.transform, "Name", PlanetSetup.PlanetNames[Math.Max(0, _s.Planet) % PlanetSetup.PlanetNames.Length], 24, S.Sub, TextAlignmentOptions.Center);
+            var chipText = L(chip.transform, "Name", LineLayouts.PlanetName(_s.Planet), 24, S.Sub, TextAlignmentOptions.Center);
             S.Stretch(chipText.rectTransform, 8, 0, 8, 0);
             S.Fit(chipText, 14);
 

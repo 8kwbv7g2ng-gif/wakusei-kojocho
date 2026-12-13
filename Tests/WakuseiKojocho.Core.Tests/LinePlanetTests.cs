@@ -21,6 +21,31 @@ namespace WakuseiKojocho.Core.Tests
         public void PlanetPicksItsFactory(int planet, string id)
             => Assert.Equal(id, LineLayouts.ForPlanet(planet).Id);
 
+        [Theory]
+        [InlineData(0, "プロメテウス", "iron")]
+        [InlineData(3, "テンペスト", "tempest")]
+        [InlineData(4, "エリュシオン", "elysion")]
+        [InlineData(5, "プロメテウス", "iron")]     // 2周目
+        [InlineData(8, "テンペスト", "tempest")]
+        [InlineData(9, "エリュシオン", "elysion")]
+        [InlineData(13, "テンペスト", "tempest")]   // 3周目
+        [InlineData(-1, "プロメテウス", "iron")]
+        public void NameAndFactoryStayInStep(int planet, string name, string factory)
+        {
+            Assert.Equal(name, LineLayouts.PlanetName(planet));
+            Assert.Equal(factory, LineLayouts.ForPlanet(planet).Id);
+            Assert.Equal(LineLayouts.PlanetIndex(planet), LineLayouts.PlanetOrder.ToList().IndexOf(LineLayouts.ForPlanet(planet)));
+            if (planet >= 0) Assert.Equal($"惑星{planet} {name}", LineEscape.IntroTitle(planet));
+        }
+
+        [Fact]
+        public void EveryFactoryHasItsOwnName()
+        {
+            Assert.Equal(LineLayouts.PlanetOrder.Count, PlanetSetup.PlanetNames.Length);
+            for (int p = 0; p < 30; p++)
+                Assert.Equal(PlanetSetup.PlanetNames[LineLayouts.PlanetIndex(p)], LineLayouts.PlanetName(p));
+        }
+
         [Fact]
         public void Elysion_ThreeFlowsMerge_AndQuartzIsShared()
         {

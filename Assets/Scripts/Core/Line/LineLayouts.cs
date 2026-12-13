@@ -187,7 +187,17 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>惑星番号の工場。5つを同じ順でくり返す (惑星5 = 2周目のプロメテウス)。負の番号は惑星0。</summary>
-        public static LineLayout ForPlanet(int planet) => PlanetOrder[Math.Max(0, planet) % PlanetOrder.Count];
+        public static LineLayout ForPlanet(int planet) => PlanetOrder[PlanetIndex(planet)];
+
+        /// <summary>
+        /// 惑星番号 → 1周の中の番号 (0〜4)。工場・名前・背景・色はみんなこれで引く (惑星5以降も名前と工場がずれない)。
+        /// 負の番号は惑星0。
+        /// </summary>
+        public static int PlanetIndex(int planet) => Math.Max(0, planet) % PlanetOrder.Count;
+
+        /// <summary>惑星の名前 (工場と同じ番号で引く。惑星5 = 2周目のプロメテウス)。名前が足りなければ最後の名前。</summary>
+        public static string PlanetName(int planet)
+            => PlanetSetup.PlanetNames[Math.Min(PlanetIndex(planet), PlanetSetup.PlanetNames.Length - 1)];
 
         private static LineStageDef Stage(string id, string name, string output, double rate, double price, string speedNode,
             params (string item, double count)[] inputs)

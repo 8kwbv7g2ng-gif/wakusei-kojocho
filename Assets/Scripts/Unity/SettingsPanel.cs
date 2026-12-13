@@ -771,7 +771,7 @@ namespace WakuseiKojocho.UnitySide
             return c;
         }
 
-        private static string PlanetName(LineState s) => PlanetSetup.PlanetNames[Math.Max(0, s.Planet) % PlanetSetup.PlanetNames.Length];
+        private static string PlanetName(LineState s) => LineLayouts.PlanetName(s.Planet);
 
         private void RefreshData()
         {

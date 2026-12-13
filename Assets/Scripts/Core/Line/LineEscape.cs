@@ -84,7 +84,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>次の惑星の紹介の見出し:「惑星1 グレイシア」。</summary>
         public static string IntroTitle(int planet)
-            => $"惑星{Math.Max(0, planet)} {PlanetSetup.PlanetNames[Math.Max(0, planet) % PlanetSetup.PlanetNames.Length]}";
+            => $"惑星{Math.Max(0, planet)} {LineLayouts.PlanetName(planet)}";
 
         /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の目標・置ける台数)。</summary>
         public static string IntroBody(int planet) => IntroBody(planet, 1.0, 0);
