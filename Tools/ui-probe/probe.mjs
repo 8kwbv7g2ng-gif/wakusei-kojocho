@@ -1261,7 +1261,7 @@ async function core2TutorialCheck(browser, view, out) {
     await page.reload({ waitUntil: 'load', timeout: 180000 });
     res.reEntered = await enter('core2:continue');
     await frames(page, 10);
-    res.afterReload = await tut();
+    res.afterReload = await tut(); // 終えたデータでは 3 秒の数えも出さない (count:false)
     // タイトルへ戻り「はじめから」(1回目は確認、もう一度で今のデータを消して始める): 案内を終えていても手順1から出す (Issue #75)
     await send('settings:open;settings:cat:system;settings:confirm:title');
     await frames(page, 4);

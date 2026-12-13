@@ -95,6 +95,8 @@ namespace WakuseiKojocho.UnitySide
             if (!_tutReplay) StoreTutorial(_slot, step);
             if (LineTutorial.Active(step) && _tutLayer == null) BuildTutorial();
             EnterTutorialStep(step);
+            // 最後まで見たときだけ 3 秒数える (終えたデータを開いたときは数えない)
+            if (step == LineTutorial.Done && LineTutorial.Active(prev)) StartTutorialCountdown();
         }
 
         private void EnterTutorialStep(int step)
@@ -107,9 +109,6 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case LineTutorial.Fault: LineTutorial.ShowFault(_s); Refresh(); break;
                 case LineTutorial.Weather: LineTutorial.ShowWeather(_s, true); Refresh(); break;
-                case LineTutorial.Done:
-                    StartTutorialCountdown();
-                    break;
                 case LineTutorial.Skipped:
                     Say("案内をスキップした。酸素タイマーが動き出す。設定の「案内をもう一度見る」から、いつでも見られる");
                     break;
