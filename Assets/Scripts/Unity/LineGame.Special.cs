@@ -48,7 +48,7 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>見本 (?core=2&amp;demo) で、確かめ用の命令 (sp) が来たか (来るまで特殊イベントを進めない)。</summary>
         private bool _spArmed;
-        private string _spSeenId;
+        private string _spSeenId, _spBannerId, _spBandId;
         private LineSpecialPhase _spSeenPhase;
 
         // ---- ミニゲームの進み ----
@@ -194,7 +194,7 @@ namespace WakuseiKojocho.UnitySide
             _spGameTitle = L(t, "Title", "", 40, S.Text);
             S.Place(_spGameTitle.rectTransform, 40, 28, 700, 56);
             S.Fit(_spGameTitle, 22);
-            var ox = L(t, "Ox", "<color=#46D6C8>❚❚</color> 酸素 停止中", 22, S.Sub, TextAlignmentOptions.Right);
+            var ox = L(t, "Ox", "<color=#46D6C8>●</color> 酸素 停止中", 22, S.Sub, TextAlignmentOptions.Right);
             S.Place(ox.rectTransform, SpGameW - 360, 36, 320, 40);
             _spGameDesc = L(t, "Desc", "", 22, S.Sub);
             _spGameDesc.textWrappingMode = TextWrappingModes.Normal;
@@ -313,20 +313,22 @@ namespace WakuseiKojocho.UnitySide
                 _spShopPanel.SetActive(wantShop);
                 if (wantShop) { _spShopPanel.transform.SetAsLastSibling(); RefreshSpecialShop(); }
             }
-            if (wantGame) UpdateSpecialGame(Time.unscaledDeltaTime);
+            if (wantGame) UpdateSpecialGame(Mathf.Min(Time.unscaledDeltaTime, 0.1f)); // 止まったフレームでミニゲームの時間が飛ばないように
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
             bool modal = wantGame || wantShop || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen;
             bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice;
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
-            if (_spBanner.gameObject.activeSelf != banner)
+            if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))
             {
                 _spBanner.gameObject.SetActive(banner);
+                _spBannerId = banner ? def.Id : null;
                 if (banner) { _spBanner.SetAsLastSibling(); SetupSpecialBanner(def); }
             }
-            if (_spBand.gameObject.activeSelf != band)
+            if (_spBand.gameObject.activeSelf != band || (band && _spBandId != def.Id))
             {
                 _spBand.gameObject.SetActive(band);
+                _spBandId = band ? def.Id : null;
                 if (band) { _spBand.SetAsLastSibling(); SetupSpecialBand(def); }
             }
             if (banner) _spTime.text = $"<color=#9BB6B4>{NoticeWord(def)}</color> {ShopClock(Math.Max(0, _s.SpecialLeft))}";
@@ -727,7 +729,7 @@ namespace WakuseiKojocho.UnitySide
                 case "crystal":
                     _spDur = 10;
                     _spGameTitle.text = "結晶を集める";
-                    _spGameDesc.text = "◀ ▶ を押しているあいだ受け皿が動く。落ちてくる結晶を受け止めよう (小 ・中 ×3・大 ×10)";
+                    _spGameDesc.text = "← → を押しているあいだ受け皿が動く。落ちてくる結晶を受け止めよう (小 ・中 ×3・大 ×10)";
                     BuildCrystalPlay();
                     break;
                 case "raid":
@@ -951,12 +953,12 @@ namespace WakuseiKojocho.UnitySide
             _spCatcherRt = c.rectTransform;
             S.Place(_spCatcherRt, 0, SpPlayH - 44, 200, 22);
             _spCatcherRt.pivot = new Vector2(0.5f, 1);
-            var lb = S.Button(_spPlay, "CrLeft", "◀", S.ButtonKind.Normal, 40, null, _font);
+            var lb = S.Button(_spPlay, "CrLeft", "←", S.ButtonKind.Normal, 40, null, _font);
             S.Place((RectTransform)lb.transform, 0, SpPlayH + 10, 260, 80);
             var lr = lb.gameObject.AddComponent<HoldRelay>();
             lr.Down = () => _spLeft = true;
             lr.Up = () => _spLeft = false;
-            var rb = S.Button(_spPlay, "CrRight", "▶", S.ButtonKind.Normal, 40, null, _font);
+            var rb = S.Button(_spPlay, "CrRight", "→", S.ButtonKind.Normal, 40, null, _font);
             S.Place((RectTransform)rb.transform, SpPlayW - 260, SpPlayH + 10, 260, 80);
             var rr = rb.gameObject.AddComponent<HoldRelay>();
             rr.Down = () => _spRight = true;
@@ -992,7 +994,7 @@ namespace WakuseiKojocho.UnitySide
         private void SpawnRaider()
         {
             _spSpawned++;
-            var b = S.Button(_spPlay, "Raider", "▶", S.ButtonKind.Normal, 30, null, _font);
+            var b = S.Button(_spPlay, "Raider", "●", S.ButtonKind.Normal, 30, null, _font);
             var rt = (RectTransform)b.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
             rt.pivot = new Vector2(0.5f, 0.5f);
@@ -1028,7 +1030,7 @@ namespace WakuseiKojocho.UnitySide
             _spNeedleRt = S.Image(_spPlay, "Needle", null, S.Gold, false).rectTransform;
             S.Place(_spNeedleRt, 30, 70, 10, 130);
             _spNeedleRt.pivot = new Vector2(0.5f, 1);
-            var hold = S.Button(_spPlay, "Thrust", "◀◀ 長押しで逆噴射", S.ButtonKind.Primary, 32, null, _font);
+            var hold = S.Button(_spPlay, "Thrust", "←← 長押しで逆噴射", S.ButtonKind.Primary, 32, null, _font);
             S.Place((RectTransform)hold.transform, (SpPlayW - 520) / 2f, 236, 520, 100);
             var relay = hold.gameObject.AddComponent<HoldRelay>();
             relay.Down = () => _spHold = true;

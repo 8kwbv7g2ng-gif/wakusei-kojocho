@@ -1080,6 +1080,7 @@ async function core2EscapeCheck(browser, view, out) {
     await shot(page, view, 'core2-ach-land');
     // 特殊イベント (Issue #94〜#117): 知らせの札 → ミニゲーム → 結果、店、効いている間の帯
     const sp = async (c, n, label) => { await send(c); await frames(page, n); if (label) await shot(page, view, label); };
+    if (view.name.startsWith('phone-19.5x9')) { // 撮るのは 1 つの画面だけ (core2-c は 12 分に収まらない)
     await sp('rich;sp:start:signal', 3, 'core2-sp-banner');
     await sp('sp:accept', 3);
     await sp('sp:at:2.4', 2, 'core2-sp-signal');
@@ -1103,6 +1104,7 @@ async function core2EscapeCheck(browser, view, out) {
     await sp('sp:close;sp:held', 4, 'core2-sp-held');
     await sp('sp:use:sh_o2;sp:close', 3);
     res.special = (await page.evaluate(() => window.__wkProbe && window.__wkProbe.special)) || null;
+    }
     // 保存の中身 (メモリ上のファイル) を確かめてから、書き出しを待って開き直す
     await send('disk');
     await frames(page, 3);
