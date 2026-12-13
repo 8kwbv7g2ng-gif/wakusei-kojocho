@@ -10,18 +10,29 @@ namespace WakuseiKojocho.Core.Line
     }
 
     /// <summary>
-    /// 新核の最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。8 つの手順:
-    /// 着陸プロトコル → ショップ → Cr → マージ → 酸素タイマー → 障害 → 災害 (悪い天気) → 特殊イベント。初回だけ・スキップ可。
+    /// 新核の最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。9 つの手順:
+    /// 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素タイマー → 障害 → 災害 (悪い天気) → 特殊イベント。初回だけ・スキップ可。
     /// 案内のあいだは酸素タイマーを止める (画面の側)。終わったら 3 秒数えてから動き出す。
-    /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜8 = その手順の途中、
-    /// 9 = 終わった、-1 = スキップした (どちらも二度と出さない)。
+    /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜9 = その手順の途中、
+    /// 10 = 終わった、-1 = スキップした (どちらも二度と出さない)。施設ブーストを足す前 (8 手順) の番号は FromEightSteps で読み替える。
     /// 1・2・4 はゲームの状態で進み (プロトコルを選んだ・ショップで買って閉じた・マージした)、ほかは「次へ」。
     /// </summary>
     public static class LineTutorial
     {
-        public const int Undecided = 0, Protocol = 1, Shop = 2, Credits = 3, Merge = 4, Oxygen = 5, Fault = 6, Weather = 7, Special = 8,
-            Done = 9, Skipped = -1;
-        public const int StepCount = 8;
+        public const int Undecided = 0, Protocol = 1, Shop = 2, Credits = 3, Merge = 4, Boost = 5, Oxygen = 6, Fault = 7, Weather = 8, Special = 9,
+            Done = 10, Skipped = -1;
+        public const int StepCount = 9;
+
+        /// <summary>
+        /// 施設ブーストを足す前 (8 手順: 5 = 酸素 … 8 = 特殊イベント、9 = 終わった) に覚えた番号を今の番号にする。
+        /// 終えた・スキップしたはそのまま (施設ブーストの手順は見せない)。途中だった 5〜8 は 1 つ後ろへ。
+        /// </summary>
+        public static int FromEightSteps(int v)
+        {
+            if (v == Skipped || v <= Merge) return v;
+            if (v >= 9) return Done;
+            return v + 1;
+        }
         /// <summary>案内が終わってから酸素が動き出すまでの秒数。</summary>
         public const float StartDelay = 3f;
         /// <summary>見本の障害に出す残り秒数 (案内のあいだは酸素が止まっているので減らない)。</summary>
@@ -30,7 +41,7 @@ namespace WakuseiKojocho.Core.Line
         public const double SampleWeatherSeconds = 10;
         public const LineWeather SampleWeather = LineWeather.Sandstorm;
 
-        /// <summary>案内を出しているか (1〜8)。</summary>
+        /// <summary>案内を出しているか (1〜9)。</summary>
         public static bool Active(int step) => step >= Protocol && step <= Special;
 
         /// <summary>手順2・4で使う工程: 一番安い工程 (同じ値段なら先の工程。惑星0 では採掘)。</summary>
@@ -121,7 +132,7 @@ namespace WakuseiKojocho.Core.Line
             if (s == null) return step;
             if (step == Protocol && !LineProtocols.IsPicking(s)) step = Shop;
             if (step == Shop && Bought(s) && !LineStore.IsOpen(s)) step = Credits;
-            if (step == Merge && MaxTier(s, TargetStage(s)) >= 2) step = Oxygen;
+            if (step == Merge && MaxTier(s, TargetStage(s)) >= 2) step = Boost;
             return step;
         }
 
@@ -208,6 +219,10 @@ namespace WakuseiKojocho.Core.Line
                 case Merge:
                     if (replay || !CanMerge(s)) return new LineTutorialText("マージ", merge, null);
                     return new LineTutorialText("マージ", merge, mergeReady ? "「マージ」を押してみよう" : $"{name}の 2 台をタップしてみよう");
+                case Boost:
+                    return new LineTutorialText("施設ブースト",
+                        $"1 分のラウンドで 1 回、設備の右上の稲妻からミニゲームに挑戦。クリアで選んだ設備 1 台が {LineFacilityBoost.Seconds:0} 秒間 ×{LineFacilityBoost.Multiplier:0} 速。",
+                        null);
                 case Oxygen:
                     return new LineTutorialText("酸素タイマー", "酸素がなくなる前に、船を完成させて脱出する。船は出荷するほどできていく。", null);
                 case Fault:

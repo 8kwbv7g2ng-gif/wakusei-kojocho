@@ -1224,8 +1224,8 @@ async function core2BoostCheck(browser, view, out) {
 }
 
 /**
- * 最初の案内 (Issue #72。作り直しの 8 手順): 新しいデータ (まっさらなページ) で ?core=2 を始め、
- * 着陸プロトコル → ショップ → Cr → マージ → 酸素 → 障害 → 災害 → 特殊イベント → 案内おわり (3 秒) を順に進める。
+ * 最初の案内 (Issue #72。作り直しの手順。施設ブーストを足して 9 手順): 新しいデータ (まっさらなページ) で ?core=2 を始め、
+ * 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素 → 障害 → 災害 → 特殊イベント → 案内おわり (3 秒) を順に進める。
  * スキップの確認、開き直して「続きから」では出ないこと、別のスロットの「はじめから」ではまた出ること (Issue #75)、
  * 設定の「案内をもう一度見る」も見る。
  */
@@ -1282,17 +1282,20 @@ async function core2TutorialCheck(browser, view, out) {
     res.toMerge = await waitStep(4);
     await note('4-merge');
     await send('merge:Mine');
-    res.toOxygen = await waitStep(5);
-    await note('5-oxygen');
+    res.toBoost = await waitStep(5);
+    await note('5-boost');
     await send('tut:next');
-    res.toFault = await waitStep(6);
-    await note('6-fault');
+    res.toOxygen = await waitStep(6);
+    await note('6-oxygen');
     await send('tut:next');
-    res.toWeather = await waitStep(7);
-    await note('7-weather');
+    res.toFault = await waitStep(7);
+    await note('7-fault');
     await send('tut:next');
-    res.toSpecial = await waitStep(8);
-    await note('8-special');
+    res.toWeather = await waitStep(8);
+    await note('8-weather');
+    await send('tut:next');
+    res.toSpecial = await waitStep(9);
+    await note('9-special');
     // スキップの確認 →「案内を続ける」
     await send('tut:ask');
     await note('skip-ask');
@@ -1300,7 +1303,7 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 2);
     res.afterStay = await tut();
     await send('tut:next');
-    res.done = await waitStep(9);
+    res.done = await waitStep(10);
     await note('done');
     // 3 秒数えてから酸素が動き出す
     res.started = await until(() => window.__wkProbe && window.__wkProbe.oxygen && !window.__wkProbe.oxygen.paused && !window.__wkProbe.tutCountdown, null, 8000);

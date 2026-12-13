@@ -829,7 +829,9 @@ namespace WakuseiKojocho.UnitySide
         private void RefreshBoostTile(TileView t, string stage, int idx, bool selecting)
         {
             if (t.BoostBtn == null) return;
-            bool can = !selecting && !TutorialHolding && !LineTutorial.Active(_tutStep) && LineFacilityBoost.CanPick(_s, stage, idx);
+            // 案内のあいだは出さない (施設ブーストの手順だけ見せる。押せば挑戦もできる)
+            bool tutOk = _tutCountdown <= 0 && (!LineTutorial.Active(_tutStep) || _tutStep == LineTutorial.Boost);
+            bool can = !selecting && tutOk && LineFacilityBoost.CanPick(_s, stage, idx);
             if (t.BoostBtn.gameObject.activeSelf != can) t.BoostBtn.gameObject.SetActive(can);
             bool on = LineFacilityBoost.ActiveIndex(_s, stage) == idx;
             if (t.BoostRing.gameObject.activeSelf != on) t.BoostRing.gameObject.SetActive(on);
