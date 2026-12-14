@@ -154,6 +154,7 @@ namespace WakuseiKojocho.Core.Line
             bool wasDone = s.ShipComplete;
             s.Credits += earned;
             s.Earned += earned;
+            if (!wasDone && s.ShipComplete) s.CompleteOxygen = s.OxygenLeft; // 完成した時点の酸素を覚える (Issue #185)
             if (!wasDone && s.ShipComplete) LineSpecial.OnShipComplete(s); // 闇市の逆手「利払いの見返り」
             // 利子 (開拓ツリー): 遊んだ InterestSeconds 秒ごとに、持っている Cr の何% かが増える (出荷ではないので船の完成度には入れない)
             double rate = LineFrontier.InterestRate(s);

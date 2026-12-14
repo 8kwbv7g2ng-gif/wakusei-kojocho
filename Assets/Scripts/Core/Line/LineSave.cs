@@ -120,6 +120,8 @@ namespace WakuseiKojocho.Core.Line
         // 施設ブースト: 挑戦したラウンド・前のミニゲーム・ブーストしている設備と残り (挑戦中のミニゲームは保存しない)
         public int boostRoundUsed;
         public string boostLastGame;
+        /// <summary>船が完成したときの酸素 (Issue #185)。無ければ -1。セーブの版は上げない (無いときは -1 として読める)。</summary>
+        public double completeOxygen = -1;
         public string boostStage;
         public int boostUnit;
         public double boostLeft;
@@ -218,6 +220,7 @@ namespace WakuseiKojocho.Core.Line
             d.tailwindLeft = s.TailwindLeft;
             d.boostRoundUsed = s.BoostRoundUsed;
             d.boostLastGame = s.BoostLastGame ?? "";
+            d.completeOxygen = s.CompleteOxygen;
             d.boostStage = LineFacilityBoost.Active(s) ? s.BoostStage : "";
             d.boostUnit = LineFacilityBoost.Active(s) ? s.BoostUnit : 0;
             d.boostLeft = LineFacilityBoost.Active(s) ? s.BoostLeft : 0;
@@ -340,6 +343,7 @@ namespace WakuseiKojocho.Core.Line
                 s.TailwindLeft = Math.Min(60, Finite(d.tailwindLeft));
                 s.BoostRoundUsed = Math.Max(0, Math.Min(10000, d.boostRoundUsed));
                 s.BoostLastGame = LineFacilityBoost.IsGame(d.boostLastGame) ? d.boostLastGame : null;
+                s.CompleteOxygen = double.IsNaN(d.completeOxygen) || double.IsInfinity(d.completeOxygen) || d.completeOxygen < 0 ? -1 : Math.Min(LineOxygen.Full, d.completeOxygen);
                 if (!string.IsNullOrEmpty(d.boostStage) && s.Units.TryGetValue(d.boostStage, out var bu) && bu.Contains(d.boostUnit) && Finite(d.boostLeft) > 0)
                 {
                     s.BoostStage = d.boostStage;
