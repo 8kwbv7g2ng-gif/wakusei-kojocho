@@ -36,9 +36,9 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color TreeEdgeLock = ConsoleSkin.Hex(0x24343A);
         private static readonly Color TreeFillLock = ConsoleSkin.Hex(0x0C171C);
 
-        /// <summary>続けるスロットのデータで、開拓ツリーが解放されているか (1回遊び終えた = 脱出か酸素切れのやり直しがあった・開拓データを得た)。</summary>
+        /// <summary>続けるスロットのデータで、開拓ツリーが解放されているか (1回遊び終えた = 脱出か酸素切れのやり直しがあった)。</summary>
         internal static bool TreeUnlocked(LineState s)
-            => s != null && (s.Escapes > 0 || s.Retries > 0 || s.FrontierEarned > 0 || (s.FrontierTree != null && s.FrontierTree.Count > 0));
+            => LineFrontier.Unlocked(s); // ゲームの中 (LineGame.ShowFrontier) と同じ決まり。実績の◆だけでは解放しない (押してもツリーが開かなかった)
 
         private void BuildTitleTreeButton(RectTransform row)
         {

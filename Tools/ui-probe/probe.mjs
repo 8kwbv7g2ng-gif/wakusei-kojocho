@@ -980,6 +980,30 @@ async function core2RealStart(browser, view, out, quiet = false) {
           await send('core2:continue');
           o.backCore2 = await inCore2();
         }
+        // タイトルの「開拓ツリー」(不具合: 押してもツリーが開かずゲームに入った)。
+        // 実績の◆だけ (脱出・酸素切れはまだ) ならボタンは鍵付き。解放してから押すと、ゲームに入って開拓ツリーが開く
+        if (o.backCore2) {
+          const st = () => page.evaluate(() => window.__wkProbe || {}).catch(() => ({}));
+          await send('frontier:earned:3;settings:totitle');
+          if (await onTitle()) {
+            await frames(page, 3);
+            o.treeLockedByAchOnly = ((await st()).titleTree || {}).unlocked === false;
+            await send('core2:continue');
+            await inCore2();
+            await send('frontier:data:3;settings:totitle');
+            if (await onTitle()) {
+              await frames(page, 3);
+              o.treeUnlockedAfterPlay = ((await st()).titleTree || {}).unlocked === true;
+              await send('title:treepress');
+              o.treeCore2 = await inCore2();
+              await frames(page, 10);
+              o.treeOpen = (await st()).frontierOpen === true;
+              if (!quiet) await shot(page, view, 'core2-title-tree-open');
+              await send('frontier:close');
+            }
+          }
+          if (!(o.treeLockedByAchOnly && o.treeUnlockedAfterPlay && o.treeOpen)) res.failure = res.failure || 'タイトルの開拓ツリー: ' + JSON.stringify({ a: o.treeLockedByAchOnly, b: o.treeUnlockedAfterPlay, c: o.treeOpen });
+        }
       }
       o.errors = errs.length;
       o.frame = await page.evaluate(() => window.__wkProbe ? window.__wkProbe.frame : -1).catch(() => -2);
