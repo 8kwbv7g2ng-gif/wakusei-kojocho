@@ -188,7 +188,8 @@ namespace WakuseiKojocho.UnitySide
             BuildCategory(t, SettingsCategory.Game, 0, "ゲーム", "案内・カウントダウン・確認", LineGame.IconPlay);
             BuildCategory(t, SettingsCategory.Screen, 1, "画面", "演出・文字・見やすさ", LineGame.IconMonitor);
             BuildCategory(t, SettingsCategory.Sound, 2, "サウンドと振動", "BGM・効果音・振動", LineGame.IconSpeaker);
-            BuildCategory(t, SettingsCategory.Data, 3, "データ", _host.Title ? "記録・バージョン" : "ラン・記録・バージョン", LineGame.IconGear);
+            // 「データを消す」がここにあると分かるように、見出しの説明に「初期化」を入れる (Issue #190。変更前「記録・バージョン」「ラン・記録・バージョン」)
+            BuildCategory(t, SettingsCategory.Data, 3, "データ", _host.Title ? "記録・初期化・バージョン" : "ラン・記録・初期化", LineGame.IconGear);
             var vline = S.Image(t, "ColumnLine", null, S.Line);
             S.Place(vline.rectTransform, Pad + LeftW + 24, BodyTop, 1, PanelH - BodyTop - Pad);
 
@@ -677,7 +678,7 @@ namespace WakuseiKojocho.UnitySide
             }
             _recordValues[0].color = S.Teal;
 
-            Heading(page, "OtherHead", 336, "そのほか", null);
+            Heading(page, "OtherHead", 336, "そのほか", "データの初期化はここ"); // Issue #190
             float y = 372;
             if (!_host.Title)
             {
@@ -823,11 +824,16 @@ namespace WakuseiKojocho.UnitySide
             _host.QuitRun?.Invoke();
         }
 
+        /// <summary>
+        /// 「すべてのデータを消す」の確かめ。消えるものを1行ずつ並べる (Issue #190: 初期化の対象を画面に明示する。
+        /// 変更前は「保存中のラン・開拓ツリー・実績・記録・設定もすべて消えます。」の1行)。
+        /// 新核のセーブ (全スロット。開拓ツリー・開拓データ・実績・記録はセーブの中)・案内の進み具合・設定を消す。旧核のセーブは消さない。
+        /// </summary>
         private void AskWipe()
         {
             ConfirmKind = "wipe";
             _confirm.Show("すべてのデータを消しますか？", null,
-                _host.Title ? "保存中のラン・開拓ツリー・実績・記録・設定もすべて消えます。" : "開拓ツリー・実績・記録・設定もすべて消えます。",
+                $"保存中のラン（スロット 1〜{LineGame.SlotCount}）・開拓ツリー・開拓データ\n実績・記録（いちばん遠くなど）・案内の進み具合\n設定（音量・見やすさなど）",
                 "もう一度「消す」を押すと消えます（元に戻せません）", "もう一度で消す", true, () =>
                 {
                     ConfirmKind = null;
