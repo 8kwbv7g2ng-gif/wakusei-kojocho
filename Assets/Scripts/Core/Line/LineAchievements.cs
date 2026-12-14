@@ -59,7 +59,9 @@ namespace WakuseiKojocho.Core.Line
             Def("ach_rank_warp3", "ワープ III", LineAchievementGroup.Speed, "1つの惑星で速さの段位「ワープ III」に届く", 10, s => s.RankBest >= RankIndex("ワープ III"), null),
             // ---- 脱出の仕方 (脱出のときに判定) ----
             Def("ach_spare", "余裕の脱出", LineAchievementGroup.Escape, "酸素を 5:00 以上残して脱出する", 3, s => s.OxygenLeft >= 300 - 1e-9, null, true),
-            Def("ach_close", "ぎりぎりの脱出", LineAchievementGroup.Escape, "酸素の残り 0:10 以下で脱出する", 3, s => s.OxygenLeft <= 10 + 1e-9, null, true),
+            // 完成したときの酸素で見る (Issue #185: 完成のあとも酸素が減るので、完成してから待つだけでは取れない。変更前は脱出のときの残り酸素)。
+            // 記録が無いとき (古いセーブ・確かめ用) は脱出のときの残りで見る
+            Def("ach_close", "ぎりぎりの脱出", LineAchievementGroup.Escape, "酸素の残り 0:10 以下で船を完成させて脱出する", 3, s => (s.CompleteOxygen >= 0 ? s.CompleteOxygen : s.OxygenLeft) <= 10 + 1e-9, null, true),
             Def("ach_over4", "稼ぎすぎ", LineAchievementGroup.Escape, "船の目標の4倍を稼いでから脱出する", 5, s => s.Earned >= 4 * s.ShipNeed - 1e-9, null, true),
             Def("ach_comeback", "もう一度", LineAchievementGroup.Escape, "酸素が切れた惑星で、やり直して脱出する", 2, s => s.PlanetRetries > 0, null, true),
             // ---- 開拓 ----

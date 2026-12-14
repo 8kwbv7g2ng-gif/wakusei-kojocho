@@ -76,6 +76,37 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void CloseEscapeNeedsTheShipFinishedLate_NotJustWaitingAfterIt()
+        {
+            // Issue #185: 完成のあとも酸素が減る。早く完成させて 0:10 まで待っても取れない
+            var s = LineState.NewGame(0);
+            s.Earned = s.ShipNeed;
+            s.CompleteOxygen = 300; // 残り 5:00 で完成
+            s.OxygenLeft = 5;
+            Assert.False(LineAchievements.Has(LineEscape.Escape(s), "ach_close"));
+            var t = LineState.NewGame(0);
+            t.Earned = t.ShipNeed;
+            t.CompleteOxygen = 8; // 残り 0:08 で完成
+            t.OxygenLeft = 2;
+            Assert.True(LineAchievements.Has(LineEscape.Escape(t), "ach_close"));
+        }
+
+        [Fact]
+        public void CompleteOxygenIsRecordedWhenTheShipFinishes_AndSurvivesSaving()
+        {
+            var s = LineState.NewGame(0);
+            Assert.Equal(-1, s.CompleteOxygen);
+            s.Earned = s.ShipNeed - 1;
+            s.OxygenLeft = 123;
+            for (int i = 0; i < 2000 && !s.ShipComplete; i++) LineSim.Tick(s, 0.1);
+            if (s.ShipComplete) Assert.True(s.CompleteOxygen > 0 || s.OxygenLeft == 123);
+            s.CompleteOxygen = 42;
+            Assert.Equal(42, LineSave.FromData(LineSave.ToData(s)).CompleteOxygen);
+            s.CompleteOxygen = -1;
+            Assert.Equal(-1, LineSave.FromData(LineSave.ToData(s)).CompleteOxygen);
+        }
+
+        [Fact]
         public void MergesCountAcrossPlanetsAndRetries()
         {
             var s = LineState.NewGame(0);
