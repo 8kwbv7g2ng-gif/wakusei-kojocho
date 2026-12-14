@@ -192,6 +192,8 @@ class State:
         self.tree = {}
         self.frontier = {}  # 開拓ツリー (C# の LineState.FrontierTree。Issue #77)
         self.protocols = {}  # 着陸プロトコル (C# の LineState.Protocols。Issue #132): id → 段
+        self.boosts = {}  # しばらく効く品物 (C# の LineState.Boosts。Issue #187): id → 残り秒
+        self.need = 0.0  # 船の目標 (品物の値段の元。play が入れる)
 
     def carry_from(self, prev):
         """C# の LineCarry: 脱出で、設備・買った台数・惑星のスキルツリー・在庫・クレジットをそのまま次の惑星へ持っていく。
@@ -247,7 +249,7 @@ def ship_need(lay, planet, hull_lv):
 
 
 def merge_mult(s):
-    return MERGE_MULT + (MERGE_TECH if s.lv("merge_tech") > 0 else 0)
+    return MERGE_MULT + (MERGE_TECH if s.lv("merge_tech") > 0 else 0) + (1 if s.boosts.get("cv_catalyst", 0) > 0 else 0)  # 合成の触媒 (Issue #187)
 
 
 # ---- 着陸プロトコル (C# の LineProtocols。Issue #132 / #180) ----
@@ -450,7 +452,7 @@ def capacity(s, stage):
     c = base_capacity(s, stage)
     if proto_level(s, "P02") > 0 and stage == slowest_base(s):
         c *= proto_value(s, "P02")
-    return c
+    return c * item_speed(s)
 
 
 def slowest_base(s):
@@ -471,7 +473,7 @@ def buffer_cap(s):
 
 
 def sale_price(s):
-    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * (s.fr("sp_sale") + s.fr("sp_sale2"))) * proto_sale(s)
+    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * (s.fr("sp_sale") + s.fr("sp_sale2"))) * proto_sale(s) * item_sale(s)
 
 
 def slot_cap(s):
@@ -519,6 +521,10 @@ def tick(s, dt):
     s.credits += earned
     s.earned += earned
     s.play += dt
+    for k in list(s.boosts):  # 効いている品物は遊んだ秒数で減る (C# の LineItems.Tick)
+        s.boosts[k] -= dt
+        if s.boosts[k] <= 1e-9:
+            del s.boosts[k]
     return earned
 
 
@@ -753,11 +759,56 @@ def shop_rare(rng):
     return 0
 
 
+# ---- 品物のカード (C# の LineStore.DealItem / ItemPrice。Issue #187) ----
+# 毎回のショップに別枠で1枚。消費アイテム (交易UFOの4品) か効果アイテム (商船団の4品) を半々。値段は店の定価 × 1.25。
+# 試算で効き目を入れているのは、速さ・売値・マージ倍率・律速の工程 +1 Lv。酸素 +1 分と障害よけは、試算が酸素と障害を持たないので入れない (買わない)。
+ITEM_MARKUP, ITEM_EFFECT_CHANCE = 1.25, 0.5
+ITEM_SECONDS = {"line_boost": 60.0, "sale_boost": 60.0, "cv_boost": 60.0, "cv_sale": 60.0, "cv_catalyst": 45.0}
+ITEM_RATE = {"line_boost": 0.08, "sale_boost": 0.08, "oxygen": 0.10, "bottleneck_up": 0.12,
+             "cv_boost": 0.05, "cv_sale": 0.06, "cv_catalyst": 0.065, "cv_guard": 0.04}
+ITEM_CONSUMABLE = ["line_boost", "sale_boost", "oxygen", "bottleneck_up"]
+ITEM_EFFECT = ["cv_boost", "cv_sale", "cv_catalyst", "cv_guard"]
+ITEM_USELESS = ("oxygen", "cv_guard")
+
+
+def item_speed(s):
+    m = 2.0 if s.boosts.get("line_boost", 0) > 0 else 1.0
+    return m * (1.3 if s.boosts.get("cv_boost", 0) > 0 else 1.0)
+
+
+def item_sale(s):
+    m = 2.0 if s.boosts.get("sale_boost", 0) > 0 else 1.0
+    return m * (1.5 if s.boosts.get("cv_sale", 0) > 0 else 1.0)
+
+
+def item_price(s, item):
+    return max(10.0, csround(max(10.0, csround(s.need * ITEM_RATE[item] / 10) * 10) * ITEM_MARKUP / 10) * 10)
+
+
+def use_item(s, item):
+    """買った品物を、その場で使う (効果が試算に入るもの)。"""
+    if item in ITEM_SECONDS:
+        s.boosts[item] = s.boosts.get(item, 0.0) + ITEM_SECONDS[item]
+    elif item == "bottleneck_up":
+        bn = bottleneck(s)
+        units = s.units[bn]
+        i = min(range(len(units)), key=lambda k: u_tier(units[k]))
+        if u_tier(units[i]) < tier_cap(s):
+            units[i] = u_tier(units[i]) + 1 + RARE_STEP * u_rare(units[i])
+            sort_units(units)
+
+
+def deal_item(rng):
+    if rng.random() < ITEM_EFFECT_CHANCE:
+        return rng.choice(ITEM_EFFECT)
+    return rng.choice(ITEM_CONSUMABLE)
+
+
 def skill_nodes(s):
     return list(s.lay["speed"]) + list(TREE)
 
 
-def shop_visit(s, rng, visit, skills=True):
+def shop_visit(s, rng, visit, skills=True, items=True):
     """カードを配り、詰まりの工程 (とそれに近い工程) のカードを買えるだけ買い、スキルのカードも買える分だけ買う。
     乱数は C# と別 (傾向だけ見る)。"""
     stages = [st["id"] for st in s.lay["stages"]]
@@ -775,6 +826,7 @@ def shop_visit(s, rng, visit, skills=True):
         cards.append([stg, tier + RARE_STEP * rare])
     for c in cards:
         c.append(shop_price(s, c[0], u_tier(c[1])) * RARE_MULT[u_rare(c[1])])
+    item = deal_item(rng) if items else None  # 品物のカード (最初のショップにも出る。Issue #187)
     bought = 0
     while True:
         bn = bottleneck(s)
@@ -783,6 +835,9 @@ def shop_visit(s, rng, visit, skills=True):
                 and (c[0] == bn or products_per_sec(s, c[0]) < 1.5 * flow_bn)]
         if not opts:
             buy_skills(s, picks)
+            if item is not None and item not in ITEM_USELESS and s.credits >= item_price(s, item) - 1e-9:
+                s.credits -= item_price(s, item)  # 設備・スキルを買ったあとで買える分だけ。買ったらその場で使う
+                use_item(s, item)
             return bought
         c = min(opts, key=lambda c: (c[0] != bn, products_per_sec(s, c[0])))
         s.credits -= c[2]
@@ -840,6 +895,7 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
             line = min(products_per_sec(s, st["id"]) for st in s.lay["stages"])
             s.credits += csround(line * sale_price(s) * proto_value(s, "P28") * 60)
     need = ship_need(s.lay, planet, s.fr("sp_hull")) if need is None else need
+    s.need = need
     if s.protocols and proto_need(s) < 1.0:
         need = max(1.0, csround(need * proto_need(s)))
     t, nxt = 0.0, 0.0

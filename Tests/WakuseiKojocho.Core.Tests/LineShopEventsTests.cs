@@ -104,11 +104,11 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             LineStore.Open(s);
-            Assert.Equal(LineStore.Cards, s.Offers.Count);
+            Assert.Equal(LineStore.Cards + LineStore.ItemCards, s.Offers.Count); // 最初のショップにも品物のカード (Issue #187)
             Assert.DoesNotContain(s.Offers, o => o.IsSkill);
             LineStore.Close(s);
             LineStore.Open(s);
-            Assert.Equal(LineStore.Cards, s.Offers.Count);
+            Assert.Equal(LineStore.Cards + LineStore.ItemCards, s.Offers.Count); // 2回目から品物のカードが別枠で付く (Issue #187)
             var skills = s.Offers.Where(o => o.IsSkill).ToList();
             Assert.Equal(LineStore.SkillCards, skills.Count);
             Assert.Equal(skills.Count, skills.Select(o => o.Node).Distinct().Count());
@@ -118,7 +118,84 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.Equal(LineTreeNodeState.Available, LineTree.StateOf(s, n));
                 Assert.Equal(LineTree.NextCost(s, n), o.Price);
             }
-            Assert.Equal(LineStore.Cards - LineStore.SkillCards, s.Offers.Count(o => !o.IsSkill));
+            Assert.Equal(LineStore.Cards - LineStore.SkillCards, s.Offers.Count(o => o.IsUnit));
+        }
+
+        // ---- 品物のカード (Issue #187) ----
+
+        [Fact]
+        public void ItemCardComesFromTheFirstShop_AndIsReDealtByReroll()
+        {
+            var s = LineState.NewGame();
+            LineStore.Open(s);
+            Assert.Single(s.Offers, o => o.IsItem); // 最初のショップにも出る
+            LineStore.Close(s);
+            var seen = new HashSet<string>();
+            for (int k = 0; k < 60; k++)
+            {
+                LineStore.Open(s);
+                var items = s.Offers.Where(o => o.IsItem).ToList();
+                Assert.Single(items);
+                Assert.Same(items[0], s.Offers[s.Offers.Count - 1]); // いちばん後ろ
+                Assert.True(LineStore.IsShopItem(items[0].Item));
+                Assert.Equal(LineStore.ItemPrice(s, items[0].Item), items[0].Price);
+                seen.Add(items[0].Item);
+                LineStore.Close(s);
+            }
+            // 消費アイテムも効果アイテムも出る
+            Assert.Contains(seen, id => LineStore.IsEffectItem(id));
+            Assert.Contains(seen, id => !LineStore.IsEffectItem(id));
+
+            s.Credits = 1e6;
+            LineStore.Open(s);
+            Assert.True(LineStore.TryReroll(s));
+            Assert.Single(s.Offers, o => o.IsItem); // 入れ替えても1枚
+            int idx = s.Offers.FindIndex(o => o.IsItem);
+            Assert.True(LineStore.TryBuy(s, idx));
+            Assert.True(LineStore.TryReroll(s));
+            var after = s.Offers.Where(o => o.IsItem).ToList();
+            Assert.Single(after); // 買った品物は残り、新しく足さない
+            Assert.True(after[0].Sold);
+        }
+
+        [Fact]
+        public void ItemCardIsPricierThanTheUfoAndConvoy()
+        {
+            var s = LineState.NewGame();
+            foreach (var d in LineItems.All)
+                Assert.True(LineStore.ItemPrice(s, d.Id) > LineItems.PriceOf(s, d.Id));
+            foreach (var g in LineSpecial.ConvoyGoods)
+                Assert.True(LineStore.ItemPrice(s, g.Id) > LineSpecial.PriceOf(s, g) - 1e-9);
+        }
+
+        [Fact]
+        public void BuyingItemCards_ConsumableGoesToTheSlot_EffectWorksAtOnce()
+        {
+            var s = LineState.NewGame();
+            s.Credits = 1e6;
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = LineItems.Oxygen, Price = LineStore.ItemPrice(s, LineItems.Oxygen) });
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = "cv_boost", Price = LineStore.ItemPrice(s, "cv_boost") });
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = "cv_boost", Price = LineStore.ItemPrice(s, "cv_boost") });
+            Assert.True(LineStore.TryBuy(s, 0));
+            Assert.Equal(1, LineItems.Count(s, LineItems.Oxygen));
+            Assert.True(LineStore.TryBuy(s, 1));
+            Assert.True(LineStore.TryBuy(s, 2));
+            Assert.Equal(2 * LineSpecial.ConvoySeconds("cv_boost"), s.Boosts["cv_boost"], 6); // 重ねると時間がのびる
+            Assert.False(LineStore.TryBuy(s, 2)); // 買ったカードはもう買えない
+        }
+
+        [Fact]
+        public void ItemCardSurvivesSaveAndLoad()
+        {
+            var s = LineState.NewGame();
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = "cv_sale", Price = 123, Sold = true });
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = "no_such_item", Price = 5 });
+            var back = LineSave.FromData(LineSave.ToData(s));
+            var o = Assert.Single(back.Offers);
+            Assert.True(o.IsItem);
+            Assert.Equal("cv_sale", o.Item);
+            Assert.Equal(123, o.Price);
+            Assert.True(o.Sold);
         }
 
         [Fact]
@@ -154,7 +231,7 @@ namespace WakuseiKojocho.Core.Tests
             LineStore.Open(s);
             LineStore.Close(s);
             LineStore.Open(s);
-            Assert.Equal(LineStore.Cards, s.Offers.Count);
+            Assert.Equal(LineStore.Cards, s.Offers.Count(o => !o.IsItem));
             Assert.DoesNotContain(s.Offers, o => o.IsSkill);
         }
 
@@ -303,7 +380,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Earned = 10; s.Landing = LineCarry.From(s);
 
             var back = LineSave.FromData(LineSave.ToData(s));
-            Assert.Equal(8, LineSave.CurrentVersion);
+            Assert.Equal(9, LineSave.CurrentVersion);
             Assert.Equal(s.Units["Cool"], back.Units["Cool"]);
             Assert.Equal(s.Codex, back.Codex);
             Assert.Equal(3, LineItems.Count(back, LineItems.BottleneckUp));

@@ -43,6 +43,8 @@ namespace WakuseiKojocho.Core.Line
         public int kind;
         public string node;
         public int rarity;
+        /// <summary>版9から: 品物のカード (kind 2) の品の Id (Issue #187)。</summary>
+        public string item;
     }
 
     [Serializable]
@@ -169,8 +171,9 @@ namespace WakuseiKojocho.Core.Line
         /// 版8: スキルショップ・レア設備・図鑑・消費アイテム・交易UFO (Issue #81 #84 #88)。設備の段位にレア度を足した値 (LineUnit) を tiers に書く
         /// (ふつうの設備は段位のまま)。ショップのカードに種類・ノード・レア度。版7までのセーブは、交易UFOが来るかをその場で決める。
         /// 留守のノード (自律制御・留守番) は無くした (Issue #91): 残っていたら、その段の値段の合計を開拓データで返す。
+        /// 版9: ショップのカードに品物 (kind 2・item) を足した (Issue #187)。版8までのセーブはそのまま読める (品物のカードは無い)。
         /// </summary>
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = LineDefs.MaxTier; // Lv30 (読み込むときにこれより上は切り詰める)
@@ -188,7 +191,7 @@ namespace WakuseiKojocho.Core.Line
                 shopVisits = s.ShopVisits, rerolls = s.Rerolls
             };
             foreach (var o in s.Offers)
-                d.offers.Add(new LineOfferEntry { kind = (int)o.Kind, stage = o.Stage, tier = o.Tier, rarity = o.Rarity, node = o.Node, price = o.Price, sold = o.Sold });
+                d.offers.Add(new LineOfferEntry { kind = (int)o.Kind, stage = o.Stage, tier = o.Tier, rarity = o.Rarity, node = o.Node, item = o.Item, price = o.Price, sold = o.Sold });
             var codex = new List<string>(s.Codex);
             codex.Sort(StringComparer.Ordinal);
             d.codex.AddRange(codex);
@@ -376,7 +379,13 @@ namespace WakuseiKojocho.Core.Line
             if (d.offers != null)
                 foreach (var e in d.offers)
                 {
-                    if (e == null || s.Offers.Count >= LineStore.MaxCards) continue;
+                    if (e == null || s.Offers.Count >= LineStore.MaxOffers) continue;
+                    if (e.kind == (int)LineOfferKind.Item)
+                    {
+                        if (!LineStore.IsShopItem(e.item)) continue;
+                        s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = e.item, Price = Finite(e.price), Sold = e.sold });
+                        continue;
+                    }
                     if (e.kind == (int)LineOfferKind.Skill)
                     {
                         if (LineTree.Find(s.Layout, e.node) == null) continue;

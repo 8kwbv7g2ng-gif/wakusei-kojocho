@@ -260,7 +260,7 @@ namespace WakuseiKojocho.Core.Tests
             s.FrontierTree[LineFrontier.Reroll] = 3;
             s.FrontierTree[LineFrontier.Patron] = 1;
             LineStore.Open(s);
-            Assert.Equal(cards0 + 2, s.Offers.Count);
+            Assert.Equal(cards0 + 2, s.Offers.Count); // 品物のカードは最初のショップにも出るので cards0 に入っている (Issue #187)
             Assert.Equal(0, LineStore.RerollCost(s)); // 1回目は無料
             Assert.True(LineStore.TryReroll(s));
             Assert.Equal(Math.Round(LineStore.RerollBase * 0.4), LineStore.RerollCost(s)); // −60%

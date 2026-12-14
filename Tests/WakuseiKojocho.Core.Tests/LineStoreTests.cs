@@ -22,7 +22,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineStore.Advance(s));
             Assert.True(LineStore.IsOpen(s));
             Assert.Equal(2, LineStore.Round(s));
-            Assert.Equal(LineStore.Cards, s.Offers.Count);
+            Assert.Equal(LineStore.Cards + LineStore.ItemCards, s.Offers.Count);
             Assert.False(LineStore.Advance(s)); // 開いている間は開き直さない
             LineStore.Close(s);
             Assert.False(LineStore.Advance(s)); // 同じ区切りでは1回だけ
@@ -152,7 +152,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineStore.TryReroll(s));
             Assert.Equal(1000 - sold.Price - LineStore.RerollBase, s.Credits);
             Assert.Same(sold, s.Offers[0]);
-            Assert.Equal(LineStore.Cards, s.Offers.Count);
+            Assert.Equal(LineStore.Cards + LineStore.ItemCards, s.Offers.Count);
             Assert.Equal(LineStore.RerollBase * 2, LineStore.RerollCost(s));
         }
 

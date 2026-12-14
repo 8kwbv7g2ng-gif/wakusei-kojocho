@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace WakuseiKojocho.Core.Line
 {
     /// <summary>ショップのカードの種類。</summary>
-    public enum LineOfferKind { Unit = 0, Skill = 1 }
+    public enum LineOfferKind { Unit = 0, Skill = 1, Item = 2 }
 
-    /// <summary>ショップのカード1枚 (設備1台、またはスキル1段)。値段はカードが出たときに決まる。</summary>
+    /// <summary>ショップのカード1枚 (設備1台、スキル1段、または品物1つ)。値段はカードが出たときに決まる。</summary>
     public sealed class LineOffer
     {
         public LineOfferKind Kind;
@@ -18,15 +18,20 @@ namespace WakuseiKojocho.Core.Line
         public int Rarity;
         /// <summary>スキルのカード: スキルツリーのノードの Id (Issue #84)。</summary>
         public string Node;
+        /// <summary>品物のカード: 消費アイテム (LineItems) か効果アイテム (商船団の品 cv_*) の Id (Issue #187)。</summary>
+        public string Item;
         public double Price;
         /// <summary>このショップで買ったか。</summary>
         public bool Sold;
 
         public bool IsSkill => Kind == LineOfferKind.Skill;
+        public bool IsItem => Kind == LineOfferKind.Item;
+        /// <summary>設備のカード (スキルでも品物でもない)。</summary>
+        public bool IsUnit => Kind == LineOfferKind.Unit;
         /// <summary>設備のカードの1台の値 (LineUnit)。</summary>
         public int Unit => LineUnit.Make(Tier, Rarity);
 
-        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Node = Node, Price = Price, Sold = Sold };
+        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Node = Node, Item = Item, Price = Price, Sold = Sold };
     }
 
     /// <summary>カードを買えない理由 (画面の表示)。Locked はスキルの前提が足りない・上げきった。</summary>
@@ -46,6 +51,9 @@ namespace WakuseiKojocho.Core.Line
     /// - 買える分だけ何枚でも買える。置き場 (台数の上限) が満杯の工程のカードは買えない
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
+    /// - どのショップにも (最初のショップにも。変更前は2回目から)、別枠で品物のカードが <see cref="ItemCards"/> 枚つく (Issue #187)。消費アイテム (交易UFOの品) か
+    ///   効果アイテム (商船団の品。買うとすぐ効く) を半々で1つ。値段はそれぞれの店の <see cref="ItemMarkup"/> 倍
+    ///   (交易UFO・商船団は全部の品を定価で並べる。ショップはいつでも1つ買えるが割高、という分け方)
     /// 引きは惑星番号・何回目のショップか・入れ替え回数・やり直し回数から決める (乱数の状態はセーブしない)。
     /// 値を変えたら Tools/line_sim.py の --shop も合わせる。
     /// </summary>
@@ -58,8 +66,16 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>1回のショップのカードの枚数 (設備4枚 + スキル2枚。スキルが出せなければ設備で埋める)。</summary>
         public const int Cards = 6;
         public const int SkillCards = 2;
-        /// <summary>カードの枚数の上限・下限 (着陸プロトコルの品ぞろえの特権・黒字の賭けで増減する)。</summary>
+        /// <summary>カードの枚数の上限・下限 (着陸プロトコルの品ぞろえの特権・黒字の賭けで増減する)。品物のカードは入れない。</summary>
         public const int MaxCards = 9, MinCards = 3;
+        /// <summary>品物のカードの枚数 (設備・スキルとは別枠。Issue #187)。仮の値。</summary>
+        public const int ItemCards = 1;
+        /// <summary>並ぶカードの最大 (設備・スキル + 品物)。</summary>
+        public const int MaxOffers = MaxCards + ItemCards;
+        /// <summary>品物のカードが効果アイテムになる割合 (残りは消費アイテム)。仮の値。</summary>
+        public const double ItemEffectChance = 0.5;
+        /// <summary>品物のカードの値段: 交易UFO・商船団の値段の何倍か (いつでも買えるぶん割高)。仮の値。</summary>
+        public const double ItemMarkup = 1.25;
 
         /// <summary>このショップで並べるカードの枚数 (6 + 着陸プロトコルの増減)。</summary>
         public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s) + LineFrontier.CardBonus(s) + LineSpecial.CardBonus(s))); // 信号の解読・借りた酸素・封印 (特殊イベント)
@@ -126,6 +142,7 @@ namespace WakuseiKojocho.Core.Line
             s.SongNext = false;
             s.Offers.Clear();
             Deal(s, CardCount(s));
+            DealItem(s);
         }
 
         /// <summary>閉じる。残りのカードは消え、次はラウンドの区切りで開く。</summary>
@@ -171,18 +188,23 @@ namespace WakuseiKojocho.Core.Line
             s.SongNow = false; // 惑星の歌は入れ替えると終わる
             int keep = 0;
             var kept = new List<LineOffer>();
-            foreach (var o in s.Offers) if (o.Sold) { kept.Add(o); keep++; }
+            foreach (var o in s.Offers) if (o.Sold) { kept.Add(o); if (!o.IsItem) keep++; }
             // 入れ替えで、スキルは今買えるものから引き直す (買ったスキルのカードは残る)
             s.Offers.Clear();
             s.Offers.AddRange(kept);
             Deal(s, CardCount(s) - keep);
+            DealItem(s); // 品物のカードも、買っていなければ引き直す
             return true;
         }
 
         public static LineOfferState StateOf(LineState s, LineOffer o)
         {
             if (o.Sold) return LineOfferState.Sold;
-            if (o.IsSkill)
+            if (o.IsItem)
+            {
+                if (!IsShopItem(o.Item)) return LineOfferState.Locked;
+            }
+            else if (o.IsSkill)
             {
                 var n = LineTree.Find(s.Layout, o.Node);
                 if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
@@ -198,7 +220,8 @@ namespace WakuseiKojocho.Core.Line
             var o = s.Offers[index];
             if (StateOf(s, o) != LineOfferState.CanBuy) return false;
             s.Credits -= PriceFor(s, o);
-            if (o.IsSkill) s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1;
+            if (o.IsItem) GiveItem(s, o.Item);
+            else if (o.IsSkill) s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1;
             else
             {
                 int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま
@@ -312,7 +335,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var o in s.Offers)
             {
                 if (o.IsSkill) { usedNodes.Add(o.Node); skillsHeld++; }
-                else used.Add(o.Stage);
+                else if (o.IsUnit) used.Add(o.Stage);
             }
             // 惑星に着いて最初のショップは設備だけ。案内 (手順1) の工程を必ず1枚入れる
             bool first = s.ShopVisits <= 1;
@@ -344,6 +367,44 @@ namespace WakuseiKojocho.Core.Line
                 s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
             s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる
+        }
+
+        /// <summary>
+        /// 品物のカードを1枚つける (Issue #187)。最初のショップにも出す (変更前は出さなかった)。
+        /// もう品物のカードがあれば (買ったものが入れ替えで残っていれば) 足さない。引きは設備のカードと別の乱数なので、設備の並びは変わらない。
+        /// </summary>
+        private static void DealItem(LineState s)
+        {
+            if (ItemCards <= 0 || s.Offers.Exists(o => o.IsItem)) return;
+            var rng = new Random(unchecked(Seed(s) * 31 + 7919));
+            string id;
+            if (rng.NextDouble() < ItemEffectChance)
+                id = LineSpecial.ConvoyGoods[rng.Next(LineSpecial.ConvoyGoods.Count)].Id;
+            else
+                id = LineItems.All[rng.Next(LineItems.All.Count)].Id;
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = id, Price = ItemPrice(s, id) });
+        }
+
+        /// <summary>ショップで売る品か (消費アイテムか、商船団の効果アイテム)。</summary>
+        public static bool IsShopItem(string id) => LineItems.Find(id) != null || LineSpecial.FindConvoyGood(id) != null;
+
+        /// <summary>効果アイテム (買うとすぐ効く) か。false なら消費アイテム (アイテム枠に入る)。</summary>
+        public static bool IsEffectItem(string id) => LineSpecial.FindConvoyGood(id) != null;
+
+        /// <summary>品物のカードの値段: 交易UFO・商船団の値段 × <see cref="ItemMarkup"/> (10 Cr 単位)。</summary>
+        public static double ItemPrice(LineState s, string id)
+        {
+            if (s == null) return double.PositiveInfinity;
+            var g = LineSpecial.FindConvoyGood(id);
+            double basePrice = g != null ? Math.Max(10, Math.Round(s.ShipNeed * g.PriceRate / 10) * 10) : LineItems.PriceOf(s, id);
+            return double.IsInfinity(basePrice) ? basePrice : Math.Max(10, Math.Round(basePrice * ItemMarkup / 10) * 10);
+        }
+
+        /// <summary>買った品物を渡す: 効果アイテムはすぐ効き (重ねると時間がのびる)、消費アイテムはアイテム枠へ。</summary>
+        private static void GiveItem(LineState s, string id)
+        {
+            if (IsEffectItem(id)) s.Boosts[id] = (s.Boosts.TryGetValue(id, out var left) ? left : 0) + LineSpecial.ConvoySeconds(id);
+            else LineItems.Add(s, id);
         }
 
         private static LineOffer MakeUnit(LineState s, string stage, int tier, int rarity)
