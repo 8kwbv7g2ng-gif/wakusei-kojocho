@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERGELINE 合成と購入のボーナス（モック）</title>
+<meta name="claude:search" content="ゲーム「MERGELINE: Planet Factory」の設計モック。設備のマージで確率で特性が付いたりレア度が上がったりする演出と、ショップで設備を買ったときの当たりの演出を試せる。航法コンソール風の暗い画面にドット字体、金とティールの光。特性 12 種の一覧と確率の表つき。">
+<style>
+@font-face{font-family:PM;src:url(data:font/ttf;base64,/*FONT_REG*/) format("truetype")}
+@font-face{font-family:PM;font-weight:700;src:url(data:font/ttf;base64,/*FONT_BOLD*/) format("truetype")}
+:root{color-scheme:dark;--bg:#06121a;--ink:#e8f3f1;--sub:#9bb6b4;--dim:#5d7a7b;--teal:#46d6c8;--orange:#ff8a3d;--gold:#ffd36b;--red:#ff6b5e;--line:#1e4850;--cell:#0b1f27}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+html,body{height:100%;background:#000;color:var(--ink);font-family:PM,monospace;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#bar{position:fixed;left:0;right:0;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#03090c;border-bottom:1px solid var(--line)}
+#bar button{font:inherit;font-size:12px;color:var(--ink);background:#0f2a32;border:2px solid #24505a;padding:8px 12px;min-height:40px;cursor:pointer}
+#bar button[aria-pressed=true]{background:var(--orange);border-color:#ffb060;color:#1b0e05}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:var(--bg)}
+.cut{clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.view{position:absolute;inset:0;display:none}.view.on{display:block}
+.panel{position:absolute;background:rgba(8,24,32,.86);box-shadow:inset 0 0 0 2px var(--line)}
+.h{font-size:24px;color:var(--teal);font-weight:700}
+.sub{color:var(--sub)}.dim{color:var(--dim)}.gold{color:var(--gold)}.org{color:var(--orange)}.tl{color:var(--teal)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:64px;padding:0 24px;font:inherit;font-size:24px;color:var(--ink);background:#0f2a32;border:0;box-shadow:inset 0 0 0 2px #3a9c98;cursor:pointer}
+.btn.pri{height:72px;background:linear-gradient(#ffa060,#f27c30);color:#1b0e05;font-weight:700;font-size:36px;box-shadow:none}
+.btn.pri:disabled{background:#4a3a30;color:#8a7a70;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:24px;height:52px;padding:0 14px;color:var(--sub);background:#0b1f27;border:0;box-shadow:inset 0 0 0 2px #24505a;cursor:pointer}
+.chip[aria-pressed=true]{background:#11605d;color:#fff;box-shadow:inset 0 0 0 2px var(--teal)}
+/* 設備のタイル */
+.tile{position:absolute;width:220px;height:220px;background:#0a1a22;cursor:pointer;transition:transform .25s,opacity .25s,box-shadow .2s}
+.tile .fr{position:absolute;inset:0;box-shadow:inset 0 0 0 6px var(--lv)}
+.tile.r .fr{box-shadow:inset 0 0 0 6px var(--gold),inset 0 0 0 10px var(--lv)}
+.tile img{position:absolute;left:30px;top:22px;width:160px;height:160px;image-rendering:auto}
+.tile .lv{position:absolute;right:12px;bottom:10px;font-size:36px;font-weight:700;text-shadow:0 3px 0 #000}
+.tile .dia{position:absolute;left:12px;top:8px;font-size:24px;color:var(--gold);text-shadow:0 2px 0 #000;letter-spacing:-2px}
+.tile .trs{position:absolute;left:10px;bottom:10px;display:flex;gap:4px}
+.tile.sel{box-shadow:0 0 0 6px var(--teal)}
+.tile.mute{opacity:.32}
+.rainbow{animation:rb 2.4s linear infinite}
+@keyframes rb{0%{--lv:#ff6b5e}20%{--lv:#ffd36b}40%{--lv:#46d6c8}60%{--lv:#4a8cff}80%{--lv:#a26bff}100%{--lv:#ff6b5e}}
+@property --lv{syntax:'<color>';inherits:true;initial-value:#8a9ba0}
+/* 特性の札 */
+.tr{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;font-size:24px;font-weight:700;color:#06121a;background:var(--c);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.tr b{position:absolute;right:2px;bottom:-1px;font-size:12px;color:#06121a}
+.tr.big{width:72px;height:72px;font-size:48px}.tr.big b{font-size:24px;right:4px}
+/* マージの場 */
+#fx{position:absolute;inset:0;pointer-events:none}
+.aura{position:absolute;border-radius:50%;filter:blur(18px);opacity:0;animation:aura .5s ease-in-out 3 alternate}
+@keyframes aura{to{opacity:.9;transform:scale(1.15)}}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;animation:flash .35s ease-out forwards}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+.pop{position:absolute;font-size:60px;font-weight:700;text-shadow:0 4px 0 #000;animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.2);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+.stamp{animation:stamp .35s cubic-bezier(.3,1.7,.5,1) both}
+@keyframes stamp{from{transform:scale(3.2) rotate(-14deg);opacity:0}to{transform:scale(1);opacity:1}}
+.shake{animation:shake .3s linear}
+@keyframes shake{25%{translate:-6px 3px}50%{translate:5px -4px}75%{translate:-3px 2px}}
+.ring{position:absolute;border:8px solid var(--gold);border-radius:50%;animation:ring .9s ease-out both}
+@keyframes ring{from{width:0;height:0;opacity:1}to{width:640px;height:640px;opacity:0;translate:-320px -320px}}
+.banner{position:absolute;left:580px;transform:translateX(-50%);padding:16px 36px;font-size:36px;font-weight:700;white-space:nowrap;animation:bn .45s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes bn{from{opacity:0;transform:translate(-50%,-30px)}to{opacity:1;transform:translate(-50%,0)}}
+.banner small{display:block;font-size:24px;font-weight:400;margin-top:4px}
+/* ひらめき・確率 */
+.gauge{display:flex;gap:6px}.gauge i{width:40px;height:16px;background:#06141a;box-shadow:inset 0 0 0 2px var(--line)}.gauge i.on{background:var(--teal);box-shadow:none}
+.bar{position:relative;height:16px;background:#06141a;box-shadow:inset 0 0 0 2px var(--line)}.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--teal))}
+/* ショップのカード */
+.card{position:absolute;width:400px;height:600px;perspective:1400px}
+.card .in{position:absolute;inset:0;transition:transform .5s;transform-style:preserve-3d}
+.card.flip .in{transform:rotateY(180deg)}
+.card .f,.card .b{position:absolute;inset:0;backface-visibility:hidden;background:#0b1f27;box-shadow:inset 0 0 0 2px #24505a;padding:24px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.card .b{transform:rotateY(180deg);background:radial-gradient(circle at 50% 30%,#5a4410,#1a1406 70%);box-shadow:inset 0 0 0 4px var(--gold)}
+.card.rare .f{box-shadow:inset 0 0 0 4px var(--gold)}
+.card.done .f{opacity:.45}
+.card img{width:220px;height:220px}
+.hit{font-size:72px;font-weight:700;color:var(--gold);text-shadow:0 5px 0 #000;border:6px solid var(--gold);padding:0 20px;transform:rotate(-8deg)}
+.drop{animation:drop .5s cubic-bezier(.3,1.5,.5,1)}
+@keyframes drop{from{transform:translateY(-80px);opacity:0}}
+.toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);padding:16px 32px;font-size:24px;background:rgba(6,18,24,.96);box-shadow:inset 0 0 0 2px var(--gold);white-space:nowrap}
+/* 表 */
+table{border-collapse:collapse;width:100%;font-size:24px}
+td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--sub);font-weight:400}
+</style>
+<div id="bar">
+  <button data-v="merge" aria-pressed="true">マージ</button>
+  <button data-v="shop" aria-pressed="false">購入</button>
+  <button data-v="traits" aria-pressed="false">特性 12 種</button>
+  <button data-v="odds" aria-pressed="false">確率と決まり</button>
+</div>
+<div id="stage">
+
+<!-- ================= マージ ================= -->
+<section class="view on" id="v-merge">
+  <div class="panel cut" style="left:60px;top:60px;width:1040px;height:880px">
+    <div style="position:absolute;left:32px;top:24px;right:32px;display:flex;align-items:baseline;gap:20px">
+      <span class="h" style="font-size:36px">精錬</span><span class="sub" style="font-size:24px">4/5台</span>
+      <span style="margin-left:auto;font-size:48px;font-weight:700" id="mRate">15.0</span><span class="sub" style="font-size:24px">/分</span>
+    </div>
+    <div class="sub" style="position:absolute;left:32px;top:92px;font-size:24px">同じ Lv の 2 台を選ぶ（Lv2 の 2 台）</div>
+    <div id="field" style="position:absolute;left:32px;top:150px;width:976px;height:700px"></div>
+  </div>
+  <div class="panel cut" id="confirm" style="left:1140px;top:60px;width:720px;height:880px;padding:32px">
+    <div class="h">マージの確認</div>
+    <div id="cBody" class="sub" style="margin-top:24px;font-size:24px">設備を 2 台選ぶと、ここにマージの中身とボーナスの確率が出る。</div>
+  </div>
+  <div style="position:absolute;left:60px;top:968px;right:60px;display:flex;align-items:center;gap:16px">
+    <span class="sub" style="font-size:24px;flex:none">結果を試す</span>
+    <div class="chips" id="force"></div>
+  </div>
+  <div id="fx"></div>
+</section>
+
+<!-- ================= 購入 ================= -->
+<section class="view" id="v-shop">
+  <div style="position:absolute;left:60px;top:48px;right:60px;display:flex;align-items:center;gap:24px">
+    <span class="h" style="font-size:36px">スキルショップ</span><span class="sub" style="font-size:24px">ラウンド 3 終了　次はラウンド 4/10</span>
+    <span style="margin-left:auto;font-size:24px" class="sub">所持</span><span id="cr" style="font-size:36px;font-weight:700">1,240 Cr</span>
+    <span class="cut" style="padding:10px 18px;background:#2a2008;box-shadow:inset 0 0 0 2px var(--gold);font-size:24px"><span class="gold">当たり</span> <b id="odd" style="font-size:36px">15%</b></span>
+  </div>
+  <div id="cards"></div>
+  <div style="position:absolute;left:60px;top:968px;right:60px;display:flex;align-items:center;gap:16px">
+    <span class="sub" style="font-size:24px;flex:none">結果を試す</span>
+    <div class="chips" id="forceS"></div>
+    <button class="btn" id="reshop" style="margin-left:auto">カードを戻す</button>
+  </div>
+  <div id="sfx"></div>
+</section>
+
+<!-- ================= 特性 ================= -->
+<section class="view" id="v-traits">
+  <div class="h" style="position:absolute;left:60px;top:40px;font-size:36px">特性 12 種（札は 1 文字・系統で色分け・段は I / II / III）</div>
+  <div id="tgrid" style="position:absolute;left:60px;top:110px;right:60px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px"></div>
+</section>
+
+<!-- ================= 確率 ================= -->
+<section class="view" id="v-odds">
+  <div class="panel cut" style="left:60px;top:40px;width:880px;height:1000px;padding:32px" id="oddM"></div>
+  <div class="panel cut" style="left:980px;top:40px;width:880px;height:1000px;padding:32px" id="oddS"></div>
+</section>
+</div>
+<script>
+{
+const D = /*DATA*/;
+const $ = (s, r = document) => r.querySelector(s);
+const icon = (k) => 'data:image/png;base64,' + D.icons[k];
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = $('#stage');
+function fit() {
+  const top = $('#bar').offsetHeight, w = innerWidth, h = innerHeight - top, s = Math.min(w / 1920, h / 1080);
+  stage.style.transform = `translate(${(w - 1920 * s) / 2}px,${top + (h - 1080 * s) / 2}px) scale(${s})`;
+}
+addEventListener('resize', fit);
+for (const b of document.querySelectorAll('#bar button')) b.onclick = () => {
+  for (const x of document.querySelectorAll('#bar button')) x.setAttribute('aria-pressed', x === b);
+  for (const v of document.querySelectorAll('.view')) v.classList.toggle('on', v.id === 'v-' + b.dataset.v);
+};
+
+// ---------------- 特性 ----------------
+const G = { pro: ['生産', '#ff8a3d'], eco: ['経済', '#ffd36b'], def: ['守り', '#46d6c8'], risk: ['諸刃', '#ff6b5e'] };
+const T = [
+  ['spd', '俊', '俊足', 'pro', ['この設備 +15%', '+25%', '+40%']],
+  ['link', '連', '連携', 'pro', ['同じ工程のほかの設備 1 台ごとに +5%', '+8%', '+12%']],
+  ['brk', '破', '律速破り', 'pro', ['この工程が律速のあいだ ×1.5', '×1.75', '×2']],
+  ['start', '始', '始動', 'pro', ['ラウンドの始め 20 秒 ×2', '×2.5', '×3']],
+  ['dig', '掘', '掘り当て', 'pro', ['1 回ごとに 5% で 2 個', '8%', '12%']],
+  ['gold', '金', '金運', 'eco', ['動いているあいだ 売値 +2%', '+3%', '+5%']],
+  ['cut', '値', '値切り', 'eco', ['この工程のカード −10%', '−15%', '−20%']],
+  ['luck', '運', '幸運', 'eco', ['カードがレア設備になる率 +1%', '+1.5%', '+2%']],
+  ['buf', '庫', '大きな置き場', 'def', ['後ろの置き場 +20', '+30', '+45']],
+  ['wx', '候', '全天候', 'def', ['悪い天気の遅さ 1/2', '1/4', '受けない']],
+  ['tough', '堅', '頑丈', 'def', ['障害の −50% を −25% に', '−10%', '受けない']],
+  ['over', '過', '過給', 'risk', ['この設備 ×1.6・障害に 3 倍選ばれやすい', '×1.8', '×2']],
+].map(([id, ch, name, g, v]) => ({ id, ch, name, g, v }));
+const TR = Object.fromEntries(T.map((t) => [t.id, t]));
+const ROMAN = ['', 'I', 'II', 'III'];
+const desc = (t, lv) => lv === 1 ? t.v[0] : t.v[0] + ' → ' + t.v[lv - 1];
+const chip = (id, lv, big) => { const t = TR[id]; return `<span class="tr${big ? ' big' : ''}" style="--c:${G[t.g][1]}">${t.ch}<b>${ROMAN[lv]}</b></span>`; };
+$('#tgrid').innerHTML = T.map((t) => `<div class="cut" style="background:#0b1f27;box-shadow:inset 0 0 0 2px ${G[t.g][1]}55;padding:20px;height:300px">
+  <div style="display:flex;align-items:center;gap:16px">${chip(t.id, 1, true)}<div><div style="font-size:36px;font-weight:700">${t.name}</div><div style="font-size:24px;color:${G[t.g][1]}">${G[t.g][0]}</div></div></div>
+  <div style="margin-top:16px;font-size:24px;line-height:1.5">${t.v.map((v, i) => `<div><span class="sub">${ROMAN[i + 1]}</span>　${v}</div>`).join('')}</div></div>`).join('');
+
+// ---------------- マージ ----------------
+const LVC = ['', '#8a9ba0', '#4a8cff', '#a26bff', '#ff6bc1', '#ffd36b'];
+const RN = ['ふつう', '◆ レア', '◆◆ エピック', '◆◆◆ 伝説'];
+const RX = [1, 1.5, 2, 3];
+const CAP = [1, 1, 2, 3];
+let units, sel, pity = 3, busy = false, force = 'auto';
+function resetUnits() {
+  units = [
+    { lv: 2, r: 0, tr: [['spd', 1]] },
+    { lv: 2, r: 0, tr: [] },
+    { lv: 1, r: 1, tr: [] },
+    { lv: 3, r: 2, tr: [['gold', 1], ['tough', 1]] },
+  ];
+  sel = [];
+}
+const base = 3.75;
+const uRate = (u) => base * 2.5 ** (u.lv - 1) * RX[u.r] * (1 + (u.tr.find((t) => t[0] === 'spd')?.[1] ? [0, .15, .25, .4][u.tr.find((t) => t[0] === 'spd')[1]] : 0));
+function tileHTML(u, i) {
+  return `<div class="tile${u.r ? ' r' : ''}${u.lv >= 5 ? ' rainbow' : ''}" data-i="${i}" style="--lv:${LVC[u.lv]};left:${(i % 4) * 244}px;top:${Math.floor(i / 4) * 250}px">
+    <div class="fr"></div><img alt="" src="${icon('facility_smelter')}"><div class="dia">${'◆'.repeat(u.r)}</div>
+    <div class="trs">${u.tr.map(([id, lv]) => chip(id, lv)).join('')}</div><div class="lv" style="color:${LVC[u.lv]}">Lv${u.lv}</div></div>`;
+}
+function drawField() {
+  const f = $('#field');
+  f.innerHTML = units.map(tileHTML).join('');
+  const lv = sel.length ? units[sel[0]].lv : 0;
+  for (const el of f.querySelectorAll('.tile')) {
+    const i = +el.dataset.i;
+    if (sel.includes(i)) el.classList.add('sel');
+    else if (sel.length && (units[i].lv !== lv || units[i].lv >= 5)) el.classList.add('mute');
+    el.onclick = () => pick(i);
+  }
+  $('#mRate').textContent = units.reduce((a, u) => a + uRate(u), 0).toFixed(1);
+  drawConfirm();
+}
+function pick(i) {
+  if (busy) return;
+  if (sel.includes(i)) sel = sel.filter((x) => x !== i);
+  else if (!sel.length || (units[i].lv === units[sel[0]].lv && sel.length < 2)) sel.push(i);
+  else sel = [i];
+  drawField();
+}
+const traitOdds = (lv) => 10 + 2 * (lv - 2);
+const rareOdds = (r) => [3, 1.5, 0.5, 0][r];
+function drawConfirm() {
+  const c = $('#cBody');
+  if (sel.length < 2) { c.innerHTML = '設備を 2 台選ぶと、ここにマージの中身とボーナスの確率が出る。'; return; }
+  const a = units[sel[0]], b = units[sel[1]], lv = a.lv + 1, r = Math.max(a.r, b.r);
+  const res = { lv, r, tr: a.tr.concat(b.tr) };
+  const to = traitOdds(lv), ro = rareOdds(r), sure = pity >= 5;
+  c.innerHTML = `<div style="display:flex;align-items:center;gap:20px;margin-top:8px">
+      <div style="font-size:36px;color:${LVC[a.lv]}">Lv${a.lv}</div><div style="font-size:36px" class="sub">＋</div><div style="font-size:36px;color:${LVC[b.lv]}">Lv${b.lv}</div>
+      <div style="font-size:36px" class="org">→</div><div style="font-size:48px;font-weight:700;color:${LVC[lv]}">Lv${lv}</div></div>
+    <div style="margin-top:16px;font-size:24px;color:var(--ink)">精錬の速さ　<span class="sub">${(uRate(a) + uRate(b)).toFixed(1)}</span> → <b class="tl">${uRate(res).toFixed(1)}</b> /分</div>
+    <div style="margin-top:8px;font-size:24px">受け継ぐ特性　${res.tr.length ? res.tr.map(([id, l]) => chip(id, l)).join(' ') : '<span class="dim">なし</span>'}</div>
+    <div style="margin-top:28px;padding:20px;background:#0a1a22;box-shadow:inset 0 0 0 2px #24505a" class="cut">
+      <div style="font-size:24px;color:var(--gold);font-weight:700">ボーナス</div>
+      <div style="display:grid;grid-template-columns:200px 1fr 100px;gap:14px 16px;align-items:center;margin-top:14px;font-size:24px">
+        <span>特性</span><div class="bar"><i style="width:${sure ? 100 : to * 4}%"></i></div><b class="tl">${sure ? '必ず' : to + '%'}</b>
+        <span>レア昇格</span><div class="bar" style="--c:var(--gold)"><i style="width:${ro * 4}%;background:var(--gold)"></i></div><b class="gold">${ro}%</b>
+      </div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:20px;font-size:24px;white-space:nowrap"><span class="sub">ひらめき</span>
+        <div class="gauge">${[0, 1, 2, 3, 4].map((k) => `<i class="${k < pity ? 'on' : ''}"></i>`).join('')}</div>
+        <span class="sub">${sure ? '<b class="tl">次は特性が必ず付く</b>' : 'あと ' + (5 - pity) + ' 回外れると、次は必ず特性'}</span></div>
+    </div>
+    <div style="margin-top:28px;display:flex;gap:16px"><button class="btn pri cut" id="doMerge" style="flex:1">マージ</button><button class="btn cut" id="cancel">やめる</button></div>`;
+  $('#doMerge').onclick = doMerge;
+  $('#cancel').onclick = () => { sel = []; drawField(); };
+}
+const FORCE = [['auto', '確率どおり'], ['none', 'はずれ'], ['trait', '特性（重なって II）'], ['rare', 'レア昇格'], ['double', 'ダブル'], ['over', '枠あふれ']];
+$('#force').innerHTML = FORCE.map(([k, n]) => `<button class="chip cut" data-k="${k}" aria-pressed="${k === force}">${n}</button>`).join('');
+for (const b of document.querySelectorAll('#force .chip')) b.onclick = () => { force = b.dataset.k; for (const x of document.querySelectorAll('#force .chip')) x.setAttribute('aria-pressed', x === b); };
+
+const wait = (ms) => new Promise((r) => setTimeout(r, reduced ? 0 : ms));
+const randTrait = () => { const g = Math.random(); const grp = g < .5 ? 'pro' : g < .7 ? 'eco' : g < .92 ? 'def' : 'risk'; const c = T.filter((t) => t.g === grp); return c[Math.floor(Math.random() * c.length)].id; };
+function addTrait(list, id) {
+  const hit = list.find((t) => t[0] === id);
+  if (hit) { hit[1] = Math.min(3, hit[1] + 1); return hit[1]; }
+  list.push([id, 1]); return 1;
+}
+async function doMerge() {
+  if (busy || sel.length < 2) return;
+  busy = true;
+  const [ia, ib] = sel, a = units[ia], b = units[ib], lv = a.lv + 1;
+  let gotT = false, gotR = false, over = false;
+  if (force === 'auto') { gotT = pity >= 5 || Math.random() * 100 < traitOdds(lv); gotR = Math.random() * 100 < rareOdds(Math.max(a.r, b.r)); }
+  else { gotT = ['trait', 'double', 'over'].includes(force); gotR = force === 'rare' || force === 'double'; over = force === 'over'; }
+  const res = { lv, r: Math.max(a.r, b.r) + (gotR ? 1 : 0), tr: a.tr.map((t) => t.slice()).concat(b.tr.map((t) => t.slice())) };
+  let newId = null, newLv = 0;
+  if (gotT) { newId = force === 'trait' || force === 'double' ? 'spd' : force === 'over' ? 'brk' : randTrait(); }
+  pity = gotT ? 0 : Math.min(5, pity + 1);
+  // ---- 演出 ----
+  const fx = $('#fx'), field = $('#field').getBoundingClientRect(), st = stage.getBoundingClientRect(), sc = st.width / 1920;
+  const cx = 92 + 488, cy = 210 + 330;
+  const ea = $(`#field .tile[data-i="${ia}"]`), eb = $(`#field .tile[data-i="${ib}"]`);
+  for (const [el, dx] of [[ea, -120], [eb, 120]]) { el.style.zIndex = 5; el.style.transform = `translate(${cx - 92 - parseFloat(el.style.left) - 110 + dx}px,${cy - 210 - parseFloat(el.style.top) - 110}px)`; }
+  if (gotT || gotR) {
+    const col = gotT && gotR ? 'conic-gradient(#ff6b5e,#ffd36b,#46d6c8,#a26bff,#ff6b5e)' : gotR ? '#ffd36b' : '#46d6c8';
+    fx.innerHTML = `<div class="aura" style="left:${cx - 300}px;top:${cy - 200}px;width:600px;height:400px;background:${col}"></div>`;
+  }
+  await wait(700);
+  for (const el of [ea, eb]) { el.style.transform += ' scale(.2)'; el.style.opacity = 0; }
+  fx.innerHTML = `<div class="flash"></div>`;
+  units = units.filter((_, i) => i !== ia && i !== ib);
+  units.unshift(res);
+  sel = [];
+  if (gotT) newLv = addTrait(res.tr, newId);
+  const showTr = res.tr.slice();
+  if (over) { res.tr = [['spd', 1], ['gold', 1]]; }
+  drawField();
+  const t0 = $('#field .tile[data-i="0"]');
+  t0.style.transform = 'scale(1.25)'; t0.style.zIndex = 6;
+  fx.insertAdjacentHTML('beforeend', `<div class="pop" style="left:${92 + 110}px;top:${210 - 30}px;color:${LVC[lv]}">Lv${lv}！</div>`);
+  await wait(800);
+  if (gotR) {
+    fx.insertAdjacentHTML('beforeend', `<div class="ring" style="left:${92 + 110}px;top:${210 + 110}px"></div>`);
+    t0.classList.add('r');
+    fx.insertAdjacentHTML('beforeend', `<div class="banner cut" style="top:30px;background:linear-gradient(#5a4410,#2a1f06);box-shadow:inset 0 0 0 3px var(--gold);color:var(--gold)">レア昇格！　精錬炉 ${RN[res.r]}<small style="color:var(--ink)">速さ ×${RX[res.r]}　図鑑 NEW</small></div>`);
+    await wait(1000);
+  }
+  if (gotT) {
+    const trs = t0.querySelector('.trs');
+    const k = showTr.findIndex((t) => t[0] === newId);
+    const el = trs.children[Math.min(k, trs.children.length - 1)];
+    if (el) { el.classList.add('stamp'); t0.classList.add('shake'); }
+    const t = TR[newId];
+    const msg = newLv > 1 ? `特性 ${t.name} ${ROMAN[newLv - 1]} → ${ROMAN[newLv]}（重なって段が上がった）` : `特性 ${t.name} ${ROMAN[newLv]}`;
+    fx.insertAdjacentHTML('beforeend', `<div class="banner cut" style="top:${gotR ? 150 : 30}px;background:#0a2a2c;box-shadow:inset 0 0 0 3px ${G[t.g][1]}">${msg}<small class="sub">${desc(t, newLv)}</small></div>`);
+    await wait(900);
+  }
+  if (gotT && gotR) { fx.insertAdjacentHTML('beforeend', `<div class="pop" style="left:580px;top:560px;font-size:120px;text-shadow:none;background:linear-gradient(90deg,#ff6b5e,#ffd36b,#46d6c8,#a26bff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 0 #000)">ダブル！</div>`); await wait(1100); }
+  if (over) { await chooseTraits(showTr, CAP[res.r]); res.tr = chosen; }
+  await wait(1200);
+  fx.innerHTML = '';
+  if (units.length < 4) units.push({ lv: 2, r: 0, tr: [] }, { lv: 2, r: 0, tr: [] });
+  units = units.slice(0, 4);
+  busy = false;
+  drawField();
+}
+let chosen = [];
+function chooseTraits(list, cap) {
+  return new Promise((done) => {
+    const fx = $('#fx'), pickd = new Set();
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;inset:0;background:rgba(3,9,12,.8);pointer-events:auto;display:grid;place-items:center';
+    const paint = () => {
+      box.innerHTML = `<div class="panel cut" style="position:relative;width:1100px;padding:40px">
+        <div class="h" style="font-size:36px">残す特性を選ぶ</div>
+        <div class="sub" style="font-size:24px;margin-top:8px">◆ レアの設備に付けられる特性は ${cap} つ。選ばなかった特性は消える。選ぶあいだは工場と酸素が止まる。</div>
+        <div style="display:flex;gap:16px;margin-top:28px">${list.map(([id, lv], i) => { const t = TR[id]; return `<button class="cut" data-i="${i}" style="flex:1;font:inherit;color:var(--ink);background:${pickd.has(i) ? '#11605d' : '#0b1f27'};border:0;box-shadow:inset 0 0 0 ${pickd.has(i) ? 4 : 2}px ${pickd.has(i) ? 'var(--teal)' : '#24505a'};padding:20px;cursor:pointer;text-align:left">
+          ${chip(id, lv, true)}<div style="font-size:36px;font-weight:700;margin-top:12px">${t.name} ${ROMAN[lv]}</div><div class="sub" style="font-size:24px;margin-top:6px">${desc(t, lv)}</div></button>`; }).join('')}</div>
+        <div style="margin-top:28px;display:flex;justify-content:flex-end"><button class="btn pri cut" id="okTr" ${pickd.size === cap ? '' : 'disabled'}>これを残す（${pickd.size}/${cap}）</button></div></div>`;
+      for (const b of box.querySelectorAll('button[data-i]')) b.onclick = () => { const i = +b.dataset.i; if (pickd.has(i)) pickd.delete(i); else if (pickd.size < cap) pickd.add(i); paint(); };
+      const ok = box.querySelector('#okTr');
+      ok.onclick = () => { if (pickd.size !== cap) return; chosen = [...pickd].map((i) => list[i]); box.remove(); done(); };
+    };
+    paint();
+    fx.appendChild(box);
+  });
+}
+
+// ---------------- 購入 ----------------
+const SHOP = [['facility_miner', '採掘機', 1, 0, 95], ['facility_smelter', '精錬炉', 2, 0, 260], ['facility_processor', '加工機', 1, 1, 405], ['facility_assembler', '組立機', 1, 0, 380]];
+const PRIZE = [['trial', '試運転', 35, '買った設備が 30 秒 ×2', 'カウントダウンが明けてから 30 秒、速さ ×2'],
+  ['cash', 'キャッシュバック', 25, '払った Cr の 50% が戻る', '+{c} Cr'],
+  ['trait', '特性つき', 20, '特性を 1 つ付けて届く', '特性 {t}'],
+  ['up', '1 段上', 12, 'Lv +1 で届く', 'Lv{l} で届く'],
+  ['extra', 'おまけ', 6, '同じ設備がもう 1 台', 'もう 1 台（空きが無ければ 100% 返金）'],
+  ['rare', 'レア昇格', 2, 'レア度が 1 つ上がって届く', '◆ レアで届く']];
+let odds = 15, credits = 1240, forceS = 'auto';
+const FS = [['auto', '確率どおり'], ['miss', 'はずれ'], ...PRIZE.map((p) => [p[0], p[1]])];
+$('#forceS').innerHTML = FS.map(([k, n]) => `<button class="chip cut" data-k="${k}" aria-pressed="${k === forceS}">${n}</button>`).join('');
+for (const b of document.querySelectorAll('#forceS .chip')) b.onclick = () => { forceS = b.dataset.k; for (const x of document.querySelectorAll('#forceS .chip')) x.setAttribute('aria-pressed', x === b); };
+function drawShop() {
+  $('#cards').innerHTML = SHOP.map(([ic, name, lv, r, price], i) => `<div class="card${r ? ' rare' : ''}" data-i="${i}" style="left:${60 + i * 450}px;top:140px"><div class="in">
+    <div class="f cut"><div style="align-self:flex-start;font-size:24px" class="${r ? 'gold' : 'sub'}">${r ? '◆ レア設備' : '設備'}</div>
+      <img alt="" src="${icon(ic)}"><div style="font-size:36px;font-weight:700">${name}</div><div style="font-size:36px;color:${LVC[lv]}">Lv${lv}</div>
+      <div style="margin-top:auto;font-size:36px"><b>${price}</b> <span class="sub" style="font-size:24px">Cr</span></div>
+      <button class="btn pri cut buy" style="width:100%">購入</button></div>
+    <div class="b cut"></div></div></div>`).join('');
+  for (const c of document.querySelectorAll('.card')) c.querySelector('.buy').onclick = () => buy(+c.dataset.i);
+  $('#odd').textContent = odds + '%';
+  $('#cr').textContent = credits.toLocaleString() + ' Cr';
+}
+async function buy(i) {
+  const c = $(`.card[data-i="${i}"]`);
+  if (c.classList.contains('done') || c.classList.contains('flip')) return;
+  const [ic, name, lv, r, price] = SHOP[i];
+  credits -= price;
+  let prize = null;
+  if (forceS === 'auto') { if (Math.random() * 100 < odds) { let x = Math.random() * 100; prize = PRIZE.find((p) => (x -= p[2]) < 0) || PRIZE[0]; } }
+  else if (forceS !== 'miss') prize = PRIZE.find((p) => p[0] === forceS);
+  if (!prize) {
+    odds = Math.min(100, odds + 3);
+    c.classList.add('done'); c.querySelector('.buy').textContent = '購入済み';
+    drawShopHead();
+    toast(`${name} Lv${lv} を買った　<span class="sub">外れ。当たり ${odds}% に上がった</span>`, 'var(--teal)');
+    return;
+  }
+  odds = 15;
+  const t = TR[randTrait()];
+  const line = prize[4].replace('{c}', Math.round(price / 2)).replace('{t}', t.name + ' I').replace('{l}', lv + 1);
+  if (prize[0] === 'cash') credits += Math.round(price / 2);
+  c.querySelector('.b').innerHTML = `<div class="hit stamp" style="margin-top:40px">当たり！</div>
+    <div style="font-size:48px;font-weight:700;color:var(--gold);margin-top:48px">${prize[1]}</div>
+    <div style="font-size:24px;text-align:center;margin-top:8px">${line}</div>
+    ${prize[0] === 'trait' ? `<div style="margin-top:16px">${chip(t.id, 1, true)}</div>` : ''}
+    <div style="margin-top:auto;font-size:24px" class="sub">${name} Lv${prize[0] === 'up' ? lv + 1 : lv}${prize[0] === 'rare' || r ? ' ◆' : ''}</div>`;
+  c.classList.add('flip');
+  drawShopHead();
+  await wait(900);
+  toast(`ショップを閉じたら：<span class="gold">${name}</span> ${line}`, 'var(--gold)');
+}
+function drawShopHead() { $('#odd').textContent = odds + '%'; $('#cr').textContent = credits.toLocaleString() + ' Cr'; }
+function toast(html, col) {
+  const s = $('#sfx');
+  s.innerHTML = `<div class="toast cut drop" style="box-shadow:inset 0 0 0 2px ${col}">${html}</div>`;
+}
+$('#reshop').onclick = () => { credits = 1240; $('#sfx').innerHTML = ''; drawShop(); };
+
+// ---------------- 確率と決まり ----------------
+const row = (name, p, col, note) => `<tr><td style="width:230px">${name}</td><td style="width:300px"><div class="bar"><i style="width:${Math.min(100, p * (p < 5 ? 12 : 2.5))}%;background:${col}"></i></div></td><td style="width:110px"><b>${p}%</b></td><td class="sub" style="font-size:24px">${note || ''}</td></tr>`;
+$('#oddM').innerHTML = `<div class="h" style="font-size:36px">マージ（1 回ごとに 2 つを別々に判定）</div>
+  <table style="margin-top:20px"><tr><th colspan="4">特性（10% ＋ 2% ×（できる Lv − 2））</th></tr>
+  ${row('Lv2 ができる', 10, 'var(--teal)')}${row('Lv3', 12, 'var(--teal)')}${row('Lv4', 14, 'var(--teal)')}${row('Lv5・強化', 16, 'var(--teal)')}
+  <tr><th colspan="4">レア昇格</th></tr>
+  ${row('ふつう → レア', 3, 'var(--gold)')}${row('レア → エピック', 1.5, 'var(--gold)')}${row('エピック → 伝説', 0.5, 'var(--gold)')}</table>
+  <div style="margin-top:24px;font-size:24px;line-height:1.6">
+  <div><b class="tl">ひらめき</b>：特性が 5 回外れると、次は必ず付く（ランのあいだ持ち越す）</div>
+  <div><b class="gold">上限</b>：特性はふつう・レア 1／エピック 2／伝説 3。超えたら残す特性を選ぶ</div>
+  <div><b>受け継ぎ</b>：2 台の特性を全部。同じ特性は I → II → III</div>
+  <div><b>上乗せ</b>：オーロラ中はレア昇格 ×1.3、流星群中は特性 ×2</div>
+  <div class="sub">乱数はランの種・惑星・マージ回数で決まる（読み直しても同じ）</div></div>`;
+$('#oddS').innerHTML = `<div class="h" style="font-size:36px">購入（設備のカードを買うたび）</div>
+  <div style="margin-top:20px;font-size:24px">当たり率 <b class="gold" style="font-size:36px">15%</b>　外れるたびに +3%、当たると 15% に戻る</div>
+  <table style="margin-top:20px"><tr><th colspan="4">当たったときの中身</th></tr>
+  ${PRIZE.map((p) => row(p[1], p[2], 'var(--gold)', p[3])).join('')}</table>
+  <div style="margin-top:24px;font-size:24px;line-height:1.6">
+  <div>1 段上が最高 Lv を超えるとき・おまけの空きが無いときはキャッシュバックにする</div>
+  <div>スキルのカードは対象外。1 惑星でおよそ 2〜3 回当たる</div>
+  <div class="sub">数値はすべて仮。バランスは未試算</div></div>`;
+
+resetUnits(); drawField(); drawShop(); fit();
+}
+</script>
+</body>
+</html>
