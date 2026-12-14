@@ -17,6 +17,12 @@ namespace WakuseiKojocho.Core.Line
         /// Issue #186: 買った台数は惑星をまたいで数えるので、2周目には組立の Lv1 が 1 万 Cr を超え、Lv3 のカードは目標に近い値段になっていた。
         /// </summary>
         public const double PriceGrowth = 1.25;
+        /// <summary>
+        /// 惑星に着いたとき、どの工程も「買った台数」をこの値 × 惑星番号にそろえる (Issue #226)。
+        /// 前の惑星の買った台数をそのまま持ち越すと、着いたときの値段が工程ごと・遊び方ごとに 90 Cr〜14 万 Cr までばらついていた。
+        /// そろえると、着いたときの値段は「基本の値段 × 1.25^(惑星番号)」の同じ比になる。目標額は変えない。
+        /// </summary>
+        public const int StartBoughtPerPlanet = 1;
         /// <summary>工程の間の置き場の上限 (個)。満杯なら前の工程が止まり、空なら後ろの工程が待つ。</summary>
         public const double BufferCap = 60;
         /// <summary>惑星0の1工程あたりの台数の上限。惑星が1つ進むごとに +1。置ける台数 N で、マージで届く段位も N まで。</summary>

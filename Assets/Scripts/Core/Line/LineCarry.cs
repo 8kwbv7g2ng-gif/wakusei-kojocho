@@ -47,6 +47,8 @@ namespace WakuseiKojocho.Core.Line
                 foreach (int u in list) n.BestTier = Math.Max(n.BestTier, LineUnit.Tier(u));
             }
             foreach (var kv in Bought) n.Bought[kv.Key] = kv.Value;
+            // 着いたときの値段をどの工程も同じ段にそろえる (Issue #226。変更前: 前の惑星の買った台数をそのまま持ち越した)
+            foreach (var def in n.Layout.Stages) n.Bought[def.Id] = LineDefs.StartBoughtPerPlanet * Math.Max(0, n.Planet);
             foreach (var kv in Tree) n.Tree[kv.Key] = kv.Value;
             foreach (var kv in Buffer) n.Buffer[kv.Key] = kv.Value;
             n.Items.Clear();

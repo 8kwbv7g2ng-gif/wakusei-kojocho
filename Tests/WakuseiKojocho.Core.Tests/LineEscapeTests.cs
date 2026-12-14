@@ -42,7 +42,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, n.Planet);
             Assert.Equal(LineLayouts.ForPlanet(1).Id, n.Layout.Id);
             Assert.Equal(new List<int> { 3, 2 }, n.Units["Mine"]);                     // 設備はそのまま
-            Assert.Equal(3, n.Bought["Mine"]);                                         // 買った台数 (値段) もそのまま
+            Assert.Equal(LineDefs.StartBoughtPerPlanet * 1, n.Bought["Mine"]);         // 買った台数 (値段) は惑星番号にそろえる (Issue #226。変更前 3 をそのまま持ち越し)
             Assert.Equal(new List<int> { 1 }, n.Units["Cool"]);                        // 新しい工程は段位1を1台
             Assert.Equal(s.Units["Plate"], n.Units["Plate"]);                          // 次の工場に無い工程も持っておく
             Assert.Equal(12, n.Stock("Iron"));                                         // 在庫
@@ -157,6 +157,19 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("鉄板", note);
             Assert.DoesNotContain("パイプ", note); // パイプはグレイシアにもある
             Assert.Equal("", LineEscape.StoredNote(LineState.NewGame()));
+        }
+
+        [Fact]
+        public void StartPrices_AreTheSameForEveryStage_AfterLanding()
+        {
+            // Issue #226: 前の惑星でどれだけ買っていても、着いたときの値段は基本の値段 × 1.25^(惑星番号)
+            var s = LineState.NewGame(0);
+            s.Bought["Mine"] = 9; s.Bought["Ship"] = 0;
+            LineCarry.From(s).ApplyTo(LineState.NewGame(1)); // 例外が出ないこと
+            var n = LineState.NewGame(1);
+            LineCarry.From(s).ApplyTo(n);
+            foreach (var def in n.Layout.Stages)
+                Assert.Equal(LineDefs.StartBoughtPerPlanet, n.Bought[def.Id]);
         }
     }
 }
