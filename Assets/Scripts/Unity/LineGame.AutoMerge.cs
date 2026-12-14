@@ -6,10 +6,10 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 自動マージの入／切のボタン (Issue #198)。最初から入っていて、押すと切れる (もう一度で入る)。
+    /// 自動マージの入／切のボタン (Issue #198)。最初は切で、押すと入る (もう一度で切れる)。
     /// 決まりは Core の <see cref="LineProtocols.AutoMergeAll"/>:
-    /// 同じ Lv の2台がそろうと全部の工程で自動でマージする。レア設備は手動に任せる (着陸プロトコル「自動マージ」を持っているときだけレアも対象)。
-    /// 入のあいだも手動でマージできる。入／切はセーブに入り、惑星をまたいで残る (LineState.AutoMergeOff)。
+    /// 同じ Lv の2台がそろうと全部の工程で自動でマージする。レア設備は手動に任せる。
+    /// 入のあいだも手動でマージできる。入／切はセーブに入り、惑星をまたいで残る (LineState.AutoMergeOn)。
     /// ボタンは「残り酸素」の箱の倍速ボタンの下と、畳んだ右の帯の倍速ボタンの上。
     /// </summary>
     public sealed partial class LineGame
@@ -36,9 +36,9 @@ namespace WakuseiKojocho.UnitySide
         private void ToggleAutoMerge()
         {
             if (_s == null) return;
-            _s.AutoMergeOff = !_s.AutoMergeOff;
+            _s.AutoMergeOn = !_s.AutoMergeOn;
             Sound(Sfx.Click);
-            if (_s.AutoMergeOff) Say("自動マージを切った。マージは手で");
+            if (!_s.AutoMergeOn) Say("自動マージを切った。マージは手で");
             else
             {
                 Say("自動マージを入れた。同じ Lv が2台そろうと自動でマージする (レアは手動)");
@@ -52,7 +52,7 @@ namespace WakuseiKojocho.UnitySide
         private void RefreshAutoMerge()
         {
             if (_s == null) return;
-            bool on = !_s.AutoMergeOff;
+            bool on = _s.AutoMergeOn;
             string state = on ? "<color=#46D6C8>入</color>" : "切";
             if (_autoBtn != null) S.SetLabel(_autoBtn, "<size=70%>自動マージ</size> " + state);
             if (_autoRailBtn != null) S.SetLabel(_autoRailBtn, "<size=70%>自動</size>\n" + state);

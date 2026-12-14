@@ -15,10 +15,14 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void IsOnFromTheStart_AndMergesPairsOfTheSameLevel()
+        public void IsOffFromTheStart_AndMergesPairsOfTheSameLevelWhenOn()
         {
             var s = Game();
-            Assert.False(s.AutoMergeOff);
+            Assert.False(s.AutoMergeOn);
+            s.Units["Mine"].AddRange(new[] { 1, 1 });
+            Assert.Equal(0, LineProtocols.Tick(s, 0.1)); // 切のあいだは自動でまとまらない
+            s.Units["Mine"].Clear();
+            s.AutoMergeOn = true;
             s.Units["Mine"].AddRange(new[] { 1, 1, 1, 1 });
             // 1,1,1,1 → 2,2 → 3 とそろうところまで続く
             Assert.Equal(3, LineProtocols.Tick(s, 0.1));
@@ -30,7 +34,6 @@ namespace WakuseiKojocho.Core.Tests
         public void DoesNothing_WhenSwitchedOff_ButManualMergeStillWorks()
         {
             var s = Game();
-            s.AutoMergeOff = true;
             s.Units["Mine"].AddRange(new[] { 1, 1 });
             Assert.Equal(0, LineProtocols.Tick(s, 0.1));
             Assert.Equal(new[] { 1, 1 }, s.Units["Mine"]);
@@ -39,10 +42,11 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void LeavesRareUnitsToTheHand_UnlessTheProtocolIsHeld()
+        public void LeavesRareUnitsToTheHand()
         {
             var rare = LineUnit.Make(1, 1);
             var s = Game();
+            s.AutoMergeOn = true;
             s.Units["Mine"].AddRange(new[] { rare, rare, 1 });
             Assert.Equal(0, LineProtocols.Tick(s, 0.1)); // ふつうの 1 台しかないのでマージしない
             Assert.Equal(3, s.Units["Mine"].Count);
@@ -50,24 +54,31 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, LineProtocols.Tick(s, 0.1)); // ふつうの 2 台だけをマージ。レアは残る
             Assert.Equal(2, s.Units["Mine"].Count(u => LineUnit.Rarity(u) == 1));
             Assert.Contains(2, s.Units["Mine"]);
-
-            var p = Game();
-            p.Protocols[LineProtocols.AutoMerge] = 1; // 着陸プロトコル: レアも対象
-            p.Units["Mine"].AddRange(new[] { rare, rare });
-            Assert.Equal(1, LineProtocols.Tick(p, 0.1));
-            Assert.Equal(new[] { LineUnit.Make(2, 1) }, p.Units["Mine"]);
         }
 
         [Fact]
-        public void SurvivesSaveAndTheNextPlanet_AndOldSavesAreOn()
+        public void MergeFeeProtocol_ReturnsCreditsPerMerge_AndNoLongerAutoMerges()
+        {
+            var s = Game();
+            s.Protocols[LineProtocols.AutoMerge] = 1; // マージの手間賃 (P09)
+            s.Units["Mine"].AddRange(new[] { 1, 1 });
+            Assert.Equal(0, LineProtocols.Tick(s, 0.1)); // 自動マージは入れていないのでまとまらない
+            double before = s.Credits, price = LineShop.Price(s, "Mine");
+            Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
+            Assert.Equal(before + System.Math.Round(price * LineProtocols.MergeFeeRate), s.Credits, 6);
+        }
+
+        [Fact]
+        public void SurvivesSaveAndTheNextPlanet_AndOldSavesAreOff()
         {
             var s = LineState.NewGame();
-            s.AutoMergeOff = true;
+            Assert.False(s.AutoMergeOn);
+            s.AutoMergeOn = true;
             var back = LineSave.FromData(LineSave.ToData(s));
-            Assert.True(back.AutoMergeOff);
+            Assert.True(back.AutoMergeOn);
             var d = LineSave.ToData(LineState.NewGame());
-            d.autoMergeOff = false; // 古いセーブ (この項目が無い) は false で読まれる
-            Assert.False(LineSave.FromData(d).AutoMergeOff);
+            d.autoMergeOn = false; // 古いセーブ (この項目が無い) は false (切) で読まれる
+            Assert.False(LineSave.FromData(d).AutoMergeOn);
         }
     }
 }

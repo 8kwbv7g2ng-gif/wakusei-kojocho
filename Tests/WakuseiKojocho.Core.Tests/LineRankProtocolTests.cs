@@ -303,8 +303,9 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void MergeProtocols()
         {
-            // 自動マージ: 同じ Lv の2台がそろうとすぐまとまる
-            var auto = With(LineProtocols.AutoMerge);
+            // 自動マージ (Issue #198: 最初は切。入にすると同じ Lv の2台がそろうとすぐまとまる)
+            var auto = With(LineProtocols.Compound);
+            auto.AutoMergeOn = true;
             auto.Units["Mine"].Add(1);
             Assert.Equal(1, LineProtocols.Tick(auto, 0.1));
             Assert.Equal(new[] { 2 }, auto.Units["Mine"]);

@@ -71,7 +71,7 @@ namespace WakuseiKojocho.Core.Line
             D(StartBoost, "始動ブースト", 1, LineProtocolGroup.Line, "×2", E("各惑星の最初の 2 分、全工程の速さ ×2", "各惑星の最初の 3 分、全工程の速さ ×2", "各惑星の最初の 4 分、全工程の速さ ×2"), E("2分", "3分", "4分")),
             D(FullSync, "フルライン同調", 1, LineProtocolGroup.Line, "5秒", E("フルラインになるまで 10 秒 → 5 秒、ごほうび +10% → +30%", "フルラインになるまで 4 秒、ごほうび +40%", "フルラインになるまで 3 秒、ごほうび +50%"), E("5秒・+30%", "4秒・+40%", "3秒・+50%")),
             D(RankWind, "段位の追い風", 1, LineProtocolGroup.Line, "×1.5", E("速さの段位が上がるたび、30 秒間 全工程 ×1.5", "速さの段位が上がるたび、45 秒間 全工程 ×1.5", "速さの段位が上がるたび、60 秒間 全工程 ×1.5"), E("30秒", "45秒", "60秒")),
-            D(AutoMerge, "自動マージ", 1, LineProtocolGroup.Merge, "自", E("自動マージがレア設備もマージするようになる (ふつうの自動マージはレア以外だけ)")),
+            D(AutoMerge, "マージの手間賃", 1, LineProtocolGroup.Merge, "20%", E("マージするたび、その工程の設備の買値の 20% の Cr が戻る")), // (変更前 「自動マージ」: Issue #198 で自動マージが最初から入ったので差し替え)
             D(LuckyMerge, "大当たりマージ", 2, LineProtocolGroup.Merge, "25%", E("マージで 25% の確率で 2 段上がる", "マージで 40% の確率で 2 段上がる", "マージで 55% の確率で 2 段上がる"), E("25%", "40%", "55%")),
             D(BornLv3, "生まれつき Lv3", 2, LineProtocolGroup.Merge, "Lv3", E("買った設備が Lv3 から始まる")),
             D(Alchemy, "素材の錬成", 2, LineProtocolGroup.Merge, "½", E("Lv6 からの強化に使う素材が半分"), notReady: "Lv6 からの強化 (素材) がまだ無い"),
@@ -367,6 +367,15 @@ namespace WakuseiKojocho.Core.Line
         public static double LuckyMergeChance(LineState s) => V(s, LuckyMerge, 0.25, 0.40, 0.55);
 
         /// <summary>ショップの設備のカードの段位の下限 (生まれつき Lv3 で 3。無ければ 1)。</summary>
+        /// <summary>マージの手間賃 (P09): マージ 1 回ごとに戻る Cr の割合 (その工程の設備の買値に対して)。</summary>
+        public const double MergeFeeRate = 0.2;
+
+        /// <summary>マージのたびに呼ぶ。マージの手間賃 (P09) の Cr を返す。</summary>
+        public static void OnMerge(LineState s, string stage)
+        {
+            if (s != null && Has(s, AutoMerge)) s.Credits += Math.Round(LineShop.Price(s, stage) * MergeFeeRate);
+        }
+
         public static int MinShopTier(LineState s) => Has(s, BornLv3) ? 3 : 1;
 
         // ---------------- 毎フレーム ----------------
@@ -386,18 +395,18 @@ namespace WakuseiKojocho.Core.Line
                 double rate = V(s, Compound, 0.01, 0.015, 0.02); // (変更前 3% / 4% / 5%。持っているだけで 10 分で約 6 倍に増えた)
                 for (int k = before; k < after; k++) s.Credits += Math.Max(0, s.Credits) * rate;
             }
-            return s.AutoMergeOff ? 0 : AutoMergeAll(s);
+            return s.AutoMergeOn ? AutoMergeAll(s) : 0;
         }
 
         /// <summary>
-        /// 自動マージ (Issue #198): 全部の工程で、同じ Lv の2台がそろっていたらマージする。最初から入っていて、切ることもできる (AutoMergeOff)。
-        /// レア設備は手動に任せ、着陸プロトコル「自動マージ」(P09) を持っているときだけレア設備もマージする。
+        /// 自動マージ (Issue #198): 全部の工程で、同じ Lv の2台がそろっていたらマージする。最初は切で、ボタンで入にできる (AutoMergeOn。変更前は入が既定で AutoMergeOff)。
+        /// レア設備は手動に任せ、レア以外だけマージする。
         /// マージした回数を返す。
         /// </summary>
         public static int AutoMergeAll(LineState s)
         {
             if (s == null || s.Layout == null) return 0;
-            bool plainOnly = !Has(s, AutoMerge);
+            const bool plainOnly = true; // 着陸プロトコル P09 の効果を差し替えたので、レアはいつも手動 (変更前は P09 でレアも対象)
             int merged = 0;
             foreach (var def in s.Layout.Stages)
                 for (int guard = 0; guard < 16; guard++)

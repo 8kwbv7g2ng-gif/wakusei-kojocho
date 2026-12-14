@@ -147,6 +147,7 @@ namespace WakuseiKojocho.Core.Line
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
             LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)
+            LineProtocols.OnMerge(s, stage); // マージの手間賃 (着陸プロトコル P09)
             return up;
         }
 
