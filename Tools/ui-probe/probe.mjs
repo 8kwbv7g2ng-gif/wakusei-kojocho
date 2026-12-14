@@ -691,6 +691,11 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-sides');
   out.layout['core2-sides'] = measureLayout(await full(page), rect);
   await cmd(page, 'sides:off', 4);
+  // ヘッダーの「スキル」は外した (Issue #193): 持っているスキルはスキルショップの「持っているスキル」から開く
+  await cmd(page, 'shop:open', 4);
+  await press('', 'ShopSkills', (a, b) => b.tree === true);
+  r.taps[r.taps.length - 1].stage = 'ツリー';
+  await cmd(page, 'tree:close;shop:close', 4);
   await cmd(page, 'tree:open', 4);
   await frames(page, 2);
   // スキルの画面 (見るだけ。Issue #84): ノードをタップして選べるか。「スキルショップで買う」は押しても段が上がらないか。路線の一覧のタップで選択が移るか
