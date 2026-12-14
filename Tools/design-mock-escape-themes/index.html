@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>design-mock-escape-themes（Issue #182 惑星クリア演出・提案モック）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+/* ===== UiSkin トークン（仮置き：実値は UiSkin から差し替え。ここ以外に色コードは書かない） ===== */
+:root{
+  --bg0:#0b1020;      /* 背景 */
+  --panel:#131b33;    /* パネル */
+  --panel2:#1a2442;   /* パネル（濃） */
+  --line:#2c3b63;     /* 罫線 */
+  --text:#e8eeff;     /* 本文 */
+  --dim:#8c9bc2;      /* 補助文字 */
+  --orange:#ff8a2b;   /* 押すもの・ゴール */
+  --teal:#2fd4c6;     /* 情報・選択中 */
+  --gold:#f4c542;     /* ★・実績・レア */
+  --red:#e5484d;      /* 削除・警告のみ（このモックでは未使用） */
+  /* 文字サイズ 6段階（仮置き） */
+  --fs1:10px; --fs2:12px; --fs3:14px; --fs4:16px; --fs5:20px; --fs6:28px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg0);color:var(--text);font-family:'DotGothic16',monospace;font-size:var(--fs3);line-height:1.7}
+a{color:var(--teal)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 12px 64px}
+header.top{padding:20px 0 8px}
+h1{font-size:var(--fs6);margin:0 0 4px;font-weight:normal}
+h2{font-size:var(--fs5);margin:40px 0 8px;font-weight:normal;border-left:6px solid var(--orange);padding-left:10px}
+h3{font-size:var(--fs4);margin:20px 0 6px;font-weight:normal;color:var(--teal)}
+p{margin:6px 0}
+small,.s2{font-size:var(--fs2);color:var(--dim)}
+.s1{font-size:var(--fs1);color:var(--dim)}
+.banner{border:2px solid var(--teal);background:var(--panel);padding:10px 12px;font-size:var(--fs2)}
+.banner b{color:var(--teal);font-weight:normal}
+.kari{display:inline-block;border:1px solid var(--teal);color:var(--teal);font-size:var(--fs1);padding:0 4px;margin-left:4px;line-height:1.5;vertical-align:middle}
+.prop{display:inline-block;border:1px solid var(--dim);color:var(--dim);font-size:var(--fs1);padding:0 4px;margin-left:4px;line-height:1.5;vertical-align:middle}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg0);border-bottom:2px solid var(--line);padding:6px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+nav.tabs a{font-size:var(--fs2);text-decoration:none;color:var(--text);border:1px solid var(--line);padding:2px 8px;background:var(--panel)}
+nav.tabs a:hover{border-color:var(--teal);color:var(--teal)}
+.seg{display:inline-flex;margin-left:auto;border:1px solid var(--line)}
+.seg button{font:inherit;font-size:var(--fs2);background:var(--panel);color:var(--dim);border:0;border-right:1px solid var(--line);padding:2px 10px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--teal);color:var(--bg0)}
+.card{background:var(--panel);border:2px solid var(--line);padding:12px;margin:12px 0}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+table{border-collapse:collapse;width:100%;font-size:var(--fs2)}
+th,td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+th{background:var(--panel2);font-weight:normal;color:var(--teal)}
+.sw{display:inline-block;width:10px;height:10px;margin-right:3px;vertical-align:-1px;border:1px solid var(--line)}
+/* 時間軸 */
+.tl{position:relative;margin:8px 0 0;padding-left:116px}
+.tl .ruler{position:relative;height:22px;border-bottom:2px solid var(--line);font-size:var(--fs1);color:var(--dim)}
+.tl .ruler i{position:absolute;top:0;transform:translateX(-50%);font-style:normal}
+.tl .ruler i::after{content:"";position:absolute;left:50%;top:14px;height:8px;border-left:1px solid var(--dim)}
+.lane{position:relative;height:36px;margin:6px 0;border-bottom:1px dashed var(--line)}
+.lane>label{position:absolute;left:-116px;top:0;width:110px;font-size:var(--fs1);line-height:1.3;color:var(--dim)}
+.bar{position:absolute;top:2px;height:30px;font-size:var(--fs1);line-height:1.2;padding:2px 4px;overflow:hidden;border:1px solid var(--line);white-space:nowrap}
+.bar.com{background:var(--panel2);color:var(--text)}
+.bar.sw2{background:var(--teal);color:var(--bg0);border-color:var(--teal)}
+.bar.env{background:var(--teal);border:0;color:var(--bg0)}
+.mk{position:absolute;top:0;bottom:-6px;border-left:1px dashed var(--orange);z-index:2}
+.mk span{position:absolute;top:-16px;left:-14px;font-size:var(--fs1);color:var(--orange)}
+.se{position:absolute;top:2px;height:30px;border:1px solid var(--gold);color:var(--gold);font-size:var(--fs1);padding:2px 4px;line-height:1.2;overflow:hidden;white-space:nowrap}
+@media(max-width:620px){.tl{padding-left:0}.lane>label{position:static;display:block;width:auto;height:16px}.lane>label br{display:none}.lane{height:58px;margin:10px 0}.bar,.se{top:22px;height:30px}.bar.env{top:22px}.lane>span.s1{top:32px!important}}
+/* 惑星カード */
+.planet{border:2px solid var(--line);background:var(--panel);margin:14px 0;padding:12px}
+.planet h3{margin:0 0 2px;color:var(--text);font-size:var(--fs5)}
+.planet h3 em{font-style:normal;color:var(--teal);font-size:var(--fs4);margin-left:8px}
+.frames{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.frames.wide{grid-template-columns:1fr}
+@media(min-width:900px){.frames.wide{grid-template-columns:repeat(3,1fr)}}
+figure{margin:0}
+.svgbox{border:2px solid var(--line);background:var(--bg0);line-height:0;overflow:hidden}
+.svgbox svg{width:100%;height:auto;display:block}
+figcaption{font-size:var(--fs2);margin-top:4px;line-height:1.4}
+figcaption b{font-weight:normal;color:var(--teal)}
+/* 星図アニメ */
+.seg-new{stroke-dasharray:100;stroke-dashoffset:100;animation:draw 2.4s steps(14) infinite}
+@keyframes draw{0%{stroke-dashoffset:100}60%,100%{stroke-dashoffset:0}}
+.pulse{animation:pulse 1.2s steps(2) infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.seg-new,.pulse{animation:none;stroke-dashoffset:0}}
+pre{background:var(--bg0);border:1px solid var(--line);padding:8px;font:inherit;font-size:var(--fs2);overflow:auto;margin:6px 0}
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:6px;align-items:center}
+.flow .ar{font-size:var(--fs5);color:var(--orange);text-align:center}
+@media(max-width:700px){.flow{grid-template-columns:1fr}.flow .ar{transform:rotate(90deg)}}
+ul{margin:4px 0;padding-left:20px}
+.leg span{display:inline-block;margin-right:12px;font-size:var(--fs2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>惑星クリア演出　提案モック</h1>
+  <div class="s2">MERGELINE: Planet Factory / Issue #182 / Tools/design-mock-escape-themes</div>
+  <div class="banner" style="margin-top:10px">
+    <b>この画面は「提案」です。</b>決定事項ではありません。選ぶのはあなたです。<br>
+    時間・確率・個数などの数値はすべて<span class="kari">仮</span>です。色は UiSkin の4色（オレンジ／ティール／ゴールド／赤）と背景系のみ。赤は警告専用なのでこのモックでは使っていません。<br>
+    <span class="s1">注：既存の design-mock-escape / warp / planets / frontier-map / meteor / ufo は、このセッションからは中身を参照できていません。ここでは「航法コンソール」の言語（太い罫線・ドット字体・UiSkin色）に合わせた想定です。実物と並べてのズレ確認をお願いします。UiSkin の実際の色コード・文字サイズ6段階の実値も仮置きです。</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <a href="#A">A 構造図</a><a href="#B">B 惑星別</a><a href="#C">C 土台の比較</a><a href="#D">D ハプニング／タイムラプス</a>
+  <span class="seg" role="group" aria-label="表示比率">
+    <button data-ar="0.5625" aria-pressed="true">スマホ 9:16</button>
+    <button data-ar="0.4286" aria-pressed="false">スマホ 9:21</button>
+    <button data-ar="1.6" aria-pressed="false">PC 1280x800</button>
+  </span>
+</nav>
+
+<!-- ===================== A ===================== -->
+<h2 id="A">A　打ち上げ演出の構造図（共通／差し替え）</h2>
+<p>6秒<span class="kari">仮</span>の打ち上げを「共通パート」と「惑星ごとの差し替えパート」の2層に分ける案です。</p>
+<div class="leg card" style="padding:8px">
+  <span><i class="sw" style="background:var(--panel2)"></i>共通（全惑星で同じ）</span>
+  <span><i class="sw" style="background:var(--teal)"></i>差し替え（惑星データで変わる）</span>
+  <span><i class="sw" style="background:var(--gold)"></i>締めの効果音（差し替え）</span>
+  <span><i class="sw" style="background:var(--orange)"></i>主要3フレームの位置（B で描く）</span>
+</div>
+
+<div class="card">
+  <div class="tl" id="timeline">
+    <div class="ruler" id="ruler"></div>
+    <div class="lane"><label>共通<br>船・炎・煙・UI</label>
+      <div class="bar com" style="left:0;width:25%">カウントダウン 0〜1.5</div>
+      <div class="bar com" style="left:25%;width:16.67%">点火・煙 〜2.5</div>
+      <div class="bar com" style="left:41.67%;width:25%">大気圏通過 〜4.0</div>
+      <div class="bar com" style="left:66.67%;width:13.33%">分離 〜4.8</div>
+      <div class="bar com" style="left:80%;width:20%">ワープ 〜6.0</div>
+    </div>
+    <div class="lane"><label>差替①<br>背景・空の色</label>
+      <div class="bar sw2" style="left:0;width:100%;background:linear-gradient(90deg,var(--teal),color-mix(in srgb,var(--teal) 35%,var(--bg0)))">bg_planet_* ＋ 空グラデーション（地平 → 昼 → 宇宙 の3段で切替）</div>
+    </div>
+    <div class="lane"><label>差替②<br>パーティクル</label>
+      <div class="bar env" style="left:25%;width:55%;height:30px;padding:0;clip-path:polygon(0 100%,30.3% 0,75.8% 0,100% 100%)"></div>
+      <span class="s1" style="position:absolute;left:41%;top:8px;color:var(--bg0)">量：弱 → 最大 → 消える</span>
+    </div>
+    <div class="lane"><label>差替③<br>締めの効果音</label>
+      <div class="se" style="left:83.33%;width:13.3%">◆5.0 〜5.8</div>
+    </div>
+    <div class="mk" style="left:26.67%"><span>①1.6</span></div>
+    <div class="mk" style="left:53.33%"><span>②3.2</span></div>
+    <div class="mk" style="left:80%"><span>③4.8</span></div>
+  </div>
+  <p class="s2">①カウントダウン直後（t≒1.6秒）／②大気圏（t≒3.2秒）／③ワープ直前（t≒4.8秒）。数値はすべて<span class="kari">仮</span>。</p>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h3 style="margin-top:0">共通パート（全惑星で同じ見た目）</h3>
+    <ul>
+      <li>船の絵（※脱出回数での成長は C2 で別管理）</li>
+      <li>炎の長さ・色（オレンジ＋ゴールドの芯）</li>
+      <li>煙の出方（地上で広がる → 尾を引く）</li>
+      <li>カウントダウン表示、ブースター分離、ワープの光</li>
+      <li>宇宙の星（大気圏を抜けたあと）</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">差し替えパート（惑星データで決まる）</h3>
+    <ul>
+      <li>背景（bg_planet_*）と地平のシルエット</li>
+      <li>空の色（3段階：地平 / 大気圏 / 宇宙際）</li>
+      <li>パーティクルの種類・量・動き</li>
+      <li>締めの効果音（名称と鳴る位置）</li>
+      <li>（D）低確率ハプニングの混ざり方は共通ルール</li>
+    </ul>
+  </div>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">データの持たせ方（提案）</h3>
+  <p class="s2">惑星の定義に <b style="color:var(--teal);font-weight:normal">escapeThemeId</b> を1つ持たせます。Core は文字列IDだけを持ち、表示の中身は Unity 側が ID から引きます。新しい惑星はデータにIDを書くだけです。</p>
+<pre>planet: glacia
+  escapeThemeId: "aurora"      // Core はこの文字列だけを知る
+
+theme "aurora"   // Unity 側（ScriptableObject など）
+  background : bg_planet_glacia
+  skyStops   : [地平, 大気圏, 宇宙際]  // UiSkin の色トークン参照
+  particles  : aurora_curtain, diamond_dust
+  closingSe  : se_escape_glacia_chime  @5.0s</pre>
+</div>
+
+<!-- ===================== B ===================== -->
+<h2 id="B">B　惑星別の打ち上げ演出（5惑星 × 主要3フレーム）</h2>
+<p>船・炎・煙・星・ワープの光は5惑星で<b style="color:var(--teal);font-weight:normal">まったく同じ</b>です。違うのは背景・空の色・パーティクルだけです。右上の切替でスマホ（9:16 / 9:21）と PC を確認できます。</p>
+<div id="planets"></div>
+
+<div class="card">
+  <h3 style="margin-top:0">予備案：砂の惑星「砂嵐」（今の5惑星にはいません）</h3>
+  <p class="s2">Issue の例にある砂は、将来の惑星用の予備案です。空＝オレンジ寄りの薄いゴールド（空の下端）、パーティクル＝横に流れる細かい粒（量：多、速度：速）、締めSE＝乾いた風の「ヒュオオ」。現5惑星では使いません。</p>
+</div>
+
+<!-- ===================== C ===================== -->
+<h2 id="C">C　土台にする演出の比較</h2>
+<p>どちらも「脱出するたびに進んだ実感が残る」案です。<b style="color:var(--orange);font-weight:normal">両方描いたので、選んでください</b>（片方だけ・両方・どちらも採用しない、すべて可）。</p>
+
+<h3>C1　星図にラインがつながる（タイトル「MERGELINE」に合わせた路線図風）</h3>
+<p class="s2">線は縦・横・45度だけで描きます（路線図）。確定した線はティール、今いる惑星はオレンジの点滅枠、未踏は破線の枠です。5回目で最後の線が最初の惑星に合流して輪になり、全体がゴールドに変わります（提案）。</p>
+<div class="grid g3" id="maps"></div>
+
+<h3>C2　船が少しずつ立派になる（脱出回数で増える）</h3>
+<p class="s2">段階の回数（0 / 3 / 10 / 25）は<span class="kari">仮</span>です。パーツは足し算で増え、前の段階の見た目は残ります。</p>
+<div class="grid g4" id="ships"></div>
+<div class="card">
+<table>
+<tr><th>段階</th><th>脱出回数<span class="kari">仮</span></th><th>増えるもの</th><th>色（UiSkin）</th><th>累計パーツ<span class="kari">仮</span></th></tr>
+<tr><td>0</td><td>0回〜</td><td>素の船体・窓・フィン・ノズル</td><td>本文色、窓＝ティール</td><td>5</td></tr>
+<tr><td>1</td><td>3回〜</td><td>サイドブースター×2（機首つき）</td><td>補助色</td><td>7</td></tr>
+<tr><td>2</td><td>10回〜</td><td>胴の塗装帯、アンテナ</td><td>ティール</td><td>9</td></tr>
+<tr><td>3</td><td>25回〜</td><td>機首・フィンのゴールド塗装、大翼、星章★、大型ノズル</td><td>ゴールド（実績・レア）</td><td>13</td></tr>
+</table>
+</div>
+
+<h3>C3　両方を採用した場合の画面の流れ（打ち上げ → ワープ → 星図）</h3>
+<div class="card">
+  <div class="flow" id="flow"></div>
+  <p class="s2">時間配分は 打ち上げ6.0秒＋ワープ約1.5秒＋星図約2.5秒（合計約10秒）<span class="kari">仮</span>。船の成長（C2）はワープ画面で「船が成長した」帯を出し、そのまま星図（C1）で線を引く流れです。タップで早送りできる前提です。</p>
+</div>
+
+<!-- ===================== D ===================== -->
+<h2 id="D">D　余力があれば</h2>
+<h3>D1　低確率ハプニング（隕石・UFO が横切る）</h3>
+<p class="s2">差し替えパートの「上」に重ね、船・炎・煙の「下」に置きます（船の後ろを通る）。素材は全惑星共通で、惑星テーマの色には染めません。出現は大気圏の区間（2.8〜3.6秒<span class="kari">仮</span>）のみ。確率は 隕石5% / UFO2% <span class="kari">仮</span>。<br>
+<span class="s1">既存の design-mock-meteor / design-mock-ufo は参照できていないため、ここでは簡易の絵です。実物の見た目に差し替える前提の提案です。</span></p>
+<div class="grid g2">
+  <div class="card"><h3 style="margin-top:0">隕石（例：グレイシア・大気圏）</h3><div class="frames wide" id="hap1"></div></div>
+  <div class="card"><h3 style="margin-top:0">UFO（例：エリュシオン・大気圏）</h3><div class="frames wide" id="hap2"></div></div>
+</div>
+<div class="card">
+  <p class="s2" style="margin-top:0">重なり順（下から上）</p>
+  <table>
+    <tr><th>順</th><th>レイヤー</th><th>共通／差替</th></tr>
+    <tr><td>1</td><td>背景・空</td><td>差替</td></tr>
+    <tr><td>2</td><td>テーマのパーティクル</td><td>差替</td></tr>
+    <tr><td>3</td><td>ハプニング（隕石・UFO）</td><td>共通素材（発生は低確率）</td></tr>
+    <tr><td>4</td><td>煙 → 炎 → 船</td><td>共通</td></tr>
+  </table>
+</div>
+
+<h3>D2　脱出後の工場タイムラプス（画面案）</h3>
+<p class="s2">脱出直後に、その惑星の工場が育った様子を約3秒<span class="kari">仮</span>で見せる案です。「ここまで作った」を振り返って、星図へ進みます。タップでスキップ。</p>
+<div class="grid g3" id="tlapse"></div>
+
+</div><!-- /wrap -->
+
+<script>
+/* ============ 共通ヘルパ ============ */
+var H=240;
+function rng(seed){var a=seed;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var V=function(c){return 'var(--'+c+')'};
+var m=function(c,p){return 'color-mix(in srgb, var(--'+c+') '+p+'%, var(--bg0))'};
+var f1=function(n){return (+n).toFixed(1)};
+function rect(x,y,w,h,f,o,t){return '<rect x="'+f1(x)+'" y="'+f1(y)+'" width="'+w+'" height="'+h+'" style="fill:'+f+';opacity:'+(o==null?1:o)+'"'+(t?' transform="'+t+'"':'')+'/>'}
+function poly(pts,f,o){return '<polygon points="'+pts.map(function(p){return f1(p[0])+','+f1(p[1])}).join(' ')+'" style="fill:'+f+';opacity:'+(o==null?1:o)+'"/>'}
+function line(x1,y1,x2,y2,c,w,o){return '<line x1="'+f1(x1)+'" y1="'+f1(y1)+'" x2="'+f1(x2)+'" y2="'+f1(y2)+'" style="stroke:'+c+';stroke-width:'+w+';opacity:'+(o==null?1:o)+'"/>'}
+function circ(x,y,r,f,o){return '<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="'+f1(r)+'" style="fill:'+f+';opacity:'+o+'"/>'}
+var uid=0;
+
+/* ============ 船（共通）：tier 0〜3 ============ */
+function ship(tier,flame){
+  var s='';
+  if(tier>=3){ /* 大翼 */
+    s+=poly([[-6,-2],[-17,11],[-12,13],[-6,8]],V('gold'),.9)+poly([[6,-2],[17,11],[12,13],[6,8]],V('gold'),.9);
+  }
+  if(tier>=1){ /* サイドブースター */
+    s+=rect(-11,-2,4,17,V('dim'))+rect(7,-2,4,17,V('dim'));
+    s+=poly([[-11,-2],[-7,-2],[-9,-7]],V('text'))+poly([[7,-2],[11,-2],[9,-7]],V('text'));
+  }
+  var finC=tier>=3?V('gold'):V('dim');
+  s+=poly([[-6,6],[-12,18],[-6,16]],finC)+poly([[6,6],[12,18],[6,16]],finC);
+  s+=rect(-6,-10,12,26,V('text'));
+  s+=poly([[0,-22],[-6,-10],[6,-10]],tier>=3?V('gold'):V('text'));
+  s+=rect(-2.5,-6,5,5,V('teal'));
+  if(tier>=2){s+=rect(-6,5,12,3,V('teal'));s+=line(0,-22,0,-29,V('dim'),1)+rect(-1.5,-31,3,3,V('teal'));}
+  if(tier>=3){ /* 星章 */
+    var st=[],i;for(i=0;i<10;i++){var r=i%2?1.4:3.2,a=-Math.PI/2+i*Math.PI/5;st.push([r*Math.cos(a),11+r*Math.sin(a)])}
+    s+=poly(st,V('gold'));
+  }
+  s+=rect(tier>=3?-4:-3,16,tier>=3?8:6,tier>=3?4:3,V('dim'));
+  return s;
+}
+function flame(len,w){
+  var y=19,wd=w||4;
+  return poly([[-wd,y],[wd,y],[0,y+len]],V('orange'))+poly([[-wd/2,y],[wd/2,y],[0,y+len*.6]],V('gold'));
+}
+
+/* ============ 惑星定義（提案） ============ */
+var PL=[
+ {id:'prometheus',name:'プロメテウス',theme:'夜明けの灯（ともしび）',
+  sky:[[m('orange',14),m('gold',40)],[m('teal',6),m('orange',24)],[m('teal',0),m('gold',12)]],
+  colors:[['gold','灯の粒・地平の朝日'],['orange','空の上端・稜線'],['teal','夜側の空']],
+  ptc:'小さな光の粒（金・2〜3px）が下から上へゆっくり昇る。量：中（36粒 仮）、ふらふら縦ゆれ。',
+  se:'se_escape_prometheus_bell：やわらかいベル1音（5.0秒 仮）',
+  note:'最初の惑星。静かで、火ではなく「灯り」が灯る印象。'},
+ {id:'glacia',name:'グレイシア',theme:'オーロラ',
+  sky:[[m('teal',12),m('teal',34)],[m('teal',8),m('teal',22)],[m('teal',0),m('teal',10)]],
+  colors:[['teal','オーロラの幕・空'],['text','氷の粒']],
+  ptc:'ティールのカーテン状の帯が上空で揺れる（大気圏で最大）＋小さな氷の粒（◇）がゆっくり降る。量：帯3本・氷24粒（仮）。',
+  se:'se_escape_glacia_chime：澄んだ氷のチャイム「キーン」（5.0秒 仮）',
+  note:'横に長いゆっくりした動き。静かだが華やか。'},
+ {id:'vulcan',name:'ヴォルカン',theme:'噴火',
+  sky:[[m('orange',10),m('orange',42)],[m('orange',8),m('orange',26)],[m('teal',0),m('orange',12)]],
+  colors:[['orange','溶岩・空の下端'],['gold','火の粉の芯'],['dim','灰']],
+  ptc:'火の粉（オレンジ／金・2〜3px）が下から勢いよく吹き上がる＋灰（補助色）が降る。量：多（42粒＋灰18粒 仮）、速い。',
+  se:'se_escape_vulcan_boom：低い爆発音「ドン」＋余韻（5.0秒 仮）',
+  note:'赤は警告専用なので使わず、オレンジとゴールドで溶岩を表現。'},
+ {id:'tempest',name:'テンペスト',theme:'嵐',
+  sky:[[m('dim',18),m('dim',34)],[m('dim',14),m('dim',28)],[m('teal',0),m('dim',12)]],
+  colors:[['dim','雲'],['teal','雨'],['gold','稲妻']],
+  ptc:'斜めの雨筋（ティール）が高速で流れ、大気圏で稲妻（ゴールド）が1回光る。量：雨48本（仮）、ななめ落下。',
+  se:'se_escape_tempest_thunder：雷鳴「ゴロゴロ → バリッ」（5.0秒 仮）',
+  note:'ガス惑星なので地面はなく、雲海の上から打ち上がる。'},
+ {id:'elysium',name:'エリュシオン',theme:'光の花吹雪',
+  sky:[[m('teal',14),m('gold',30)],[m('teal',10),m('gold',18)],[m('teal',0),m('gold',10)]],
+  colors:[['gold','花びら・空の下端'],['teal','花びら・輪']],
+  ptc:'光の花びら（金とティール・3×2px）が左右にゆれながらふわりと降る。量：中（30枚 仮）、ゆっくり。',
+  se:'se_escape_elysium_harp：ハープの上昇アルペジオ（5.0秒 仮）',
+  note:'楽園。大気圏では「昇りながら花が降る」ので上昇感が逆に際立つ。'}
+];
+
+/* ============ 背景シルエット（差替） ============ */
+function bgShape(id,W,dy){
+  var s='<g transform="translate(0 '+f1(dy)+')">',r=rng(7),i,n;
+  if(id==='prometheus'){
+    s+=circ(W*.72,H*.78,H*.12,V('gold'),.5);
+    s+='<path d="M0 '+H+' L0 '+H*.8+' Q '+W*.25+' '+H*.7+' '+W*.5+' '+H*.79+' T '+W+' '+H*.76+' L '+W+' '+H+'Z" style="fill:'+m('orange',10)+'"/>';
+    s+='<path d="M0 '+H+' L0 '+H*.88+' Q '+W*.3+' '+H*.82+' '+W*.6+' '+H*.9+' T '+W+' '+H*.86+' L '+W+' '+H+'Z" style="fill:'+m('orange',5)+'"/>';
+    for(i=0;i<3;i++)s+=rect(W*(.12+i*.08),H*.9,2,2,V('gold'),.9);
+  }else if(id==='glacia'){
+    n=Math.max(6,Math.round(W/22));var pts=[[0,H]];
+    for(i=0;i<=n;i++){pts.push([i*W/n,H*(.72+.12*r())]);if(i<n)pts.push([(i+.5)*W/n,H*(.83+.05*r())])}
+    pts.push([W,H]);s+=poly(pts,m('teal',12));
+    for(i=0;i<n;i++)s+=poly([[i*W/n+2,H*.9],[(i+.35)*W/n,H*.8],[(i+.45)*W/n,H*.9]],m('teal',26),.5);
+  }else if(id==='vulcan'){
+    s+=poly([[-W*.02,H],[W*.16,H*.74],[W*.23,H*.7],[W*.34,H*.7],[W*.42,H*.74],[W*.62,H]],m('orange',7));
+    s+='<ellipse cx="'+f1(W*.285)+'" cy="'+f1(H*.7)+'" rx="'+f1(W*.055)+'" ry="'+f1(H*.012)+'" style="fill:'+V('orange')+';opacity:.9"/>';
+    s+=line(W*.28,H*.71,W*.25,H*.84,V('orange'),1.5,.8)+line(W*.3,H*.71,W*.34,H*.82,V('orange'),1.5,.8);
+    s+=poly([[W*.4,H],[W*.55,H*.88],[W,H*.86],[W,H]],m('orange',5));
+  }else if(id==='tempest'){
+    for(i=0;i<5;i++){s+='<ellipse cx="'+f1(r()*W)+'" cy="'+f1(H*(.78+.05*i))+'" rx="'+f1(W*(.35+.2*r()))+'" ry="'+f1(H*.05)+'" style="fill:'+m('dim',26+i*4)+';opacity:.85"/>'}
+    s+=rect(0,H*.94,W,H*.06,m('dim',34));
+  }else{
+    s+='<circle cx="'+f1(W*.78)+'" cy="'+f1(H*.22)+'" r="'+f1(H*.3)+'" style="fill:none;stroke:'+V('teal')+';stroke-width:2;opacity:.35"/>';
+    s+='<path d="M0 '+H+' L0 '+H*.82+' Q '+W*.3+' '+H*.74+' '+W*.55+' '+H*.82+' T '+W+' '+H*.78+' L '+W+' '+H+'Z" style="fill:'+m('gold',12)+'"/>';
+    s+='<path d="M0 '+H+' L0 '+H*.9+' Q '+W*.35+' '+H*.85+' '+W*.7+' '+H*.92+' T '+W+' '+H*.89+' L '+W+' '+H+'Z" style="fill:'+m('gold',7)+'"/>';
+    s+='<ellipse cx="'+f1(W*.2)+'" cy="'+f1(H*.62)+'" rx="14" ry="3" style="fill:'+m('gold',16)+'"/>'+'<ellipse cx="'+f1(W*.82)+'" cy="'+f1(H*.58)+'" rx="10" ry="2.5" style="fill:'+m('gold',16)+'"/>';
+  }
+  return s+'</g>';
+}
+
+/* ============ パーティクル（差替） ============ */
+function particles(id,st,W,a,u){
+  var r=rng(31+st*13+id.length),s='',i,n,x,y,sz;
+  if(id==='prometheus'){
+    n=Math.round(36*a);
+    for(i=0;i<n;i++){x=r()*W;y=H*(.1+r()*.8);sz=r()<.2?3:2;s+=rect(x,y,sz,sz,V('gold'),.5+r()*.5)+rect(x+sz/2-.5,y+sz+1,1,5,V('gold'),.25)}
+  }else if(id==='glacia'){
+    var gid='au'+u;s+='<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:'+V('teal')+';stop-opacity:.9"/><stop offset="1" style="stop-color:'+V('teal')+';stop-opacity:0"/></linearGradient></defs>';
+    for(var k=0;k<3;k++){
+      var x0=W*(k*.3),x1=W*(k*.3+.45),step=3;
+      for(x=x0;x<x1;x+=step){var hh=H*(.22+.16*Math.sin(x*.12+k*2)),y0=H*(.05+.07*k)+5*Math.sin(x*.07+k);
+        s+='<rect x="'+f1(x)+'" y="'+f1(y0)+'" width="2.4" height="'+f1(hh)+'" style="fill:url(#'+gid+');opacity:'+f1(.6*a)+'"/>'}
+    }
+    n=Math.round(24*a);
+    for(i=0;i<n;i++){x=r()*W;y=r()*H*.9;s+=rect(x,y,2,2,V('text'),.8,'rotate(45 '+f1(x+1)+' '+f1(y+1)+')')}
+  }else if(id==='vulcan'){
+    n=Math.round(42*a);
+    for(i=0;i<n;i++){x=W*(.15+r()*.6);y=H*(.1+r()*.8);sz=r()<.25?3:2;s+=rect(x,y,sz,sz,r()<.6?V('orange'):V('gold'),.6+r()*.4)+rect(x+sz/2-.5,y+sz,1,6+r()*8,V('orange'),.3)}
+    n=Math.round(18*a);
+    for(i=0;i<n;i++){x=r()*W;y=r()*H*.9;s+=rect(x,y,2,2,V('dim'),.5)+rect(x+.5,y-5,1,5,V('dim'),.2)}
+  }else if(id==='tempest'){
+    n=Math.round(48*a);
+    for(i=0;i<n;i++){x=r()*W*1.1;y=r()*H;s+=line(x,y,x-3,y+10,V('teal'),1,.55)}
+    n=Math.round(6*a);
+    for(i=0;i<n;i++){x=r()*W*.6;y=r()*H*.8;s+=line(x,y,x+20+r()*20,y,V('dim'),1,.3)}
+    if(st===1){
+      s+=rect(0,0,W,H,V('gold'),.07);
+      s+='<polyline points="'+[[.2,0],[.26,.12],[.2,.14],[.3,.3],[.24,.32],[.34,.5]].map(function(p){return f1(p[0]*W)+','+f1(p[1]*H)}).join(' ')+'" style="fill:none;stroke:'+V('gold')+';stroke-width:2"/>';
+    }
+  }else{
+    n=Math.round(30*a);
+    for(i=0;i<n;i++){x=r()*W;y=r()*H;s+=rect(x,y,3,2,r()<.5?V('gold'):V('teal'),.85,'rotate('+Math.round(r()*180)+' '+f1(x+1.5)+' '+f1(y+1)+')')}
+    n=Math.round(14*a);
+    for(i=0;i<n;i++){s+=rect(r()*W,r()*H,1,1,V('text'),.5)}
+  }
+  return s;
+}
+
+/* ============ ハプニング（共通素材） ============ */
+function happening(kind,W){
+  var s='',i;
+  if(kind==='meteor'){
+    for(i=0;i<6;i++)s+=line(W*.9+i*3,H*.1-i*2,W*.58+i*1.5,H*.34-i*1,V('text'),3-i*.4,.8-i*.12);
+    s+=line(W*.9,H*.1,W*.56,H*.35,V('orange'),2,.8)+rect(W*.56-2,H*.35-2,5,5,V('orange'));
+  }else if(kind==='ufo'){
+    var x=W*.2,y=H*.26;
+    s+=line(x+14,y,x+60,y,V('dim'),1,.5)+line(x+22,y+4,x+60,y+4,V('dim'),1,.3);
+    s+='<ellipse cx="'+f1(x)+'" cy="'+f1(y-3)+'" rx="6" ry="4" style="fill:'+V('teal')+';opacity:.9"/>';
+    s+='<ellipse cx="'+f1(x)+'" cy="'+f1(y)+'" rx="13" ry="4" style="fill:'+V('dim')+'"/>';
+    for(i=-1;i<=1;i++)s+=rect(x+i*6-1,y-.5,2,2,V('gold'));
+  }
+  return s;
+}
+
+/* ============ フレーム生成 ============ */
+var CY=[.58,.46,.38], FL=[10,26,18], T=['1.6','3.2','4.8'];
+function frame(pl,st,ar,extra){
+  var W=Math.round(H*ar),cx=W/2,cy=H*CY[st],u=++uid,gid='sk'+u,s='';
+  var sk=pl.sky[st];
+  s+='<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:'+sk[0]+'"/><stop offset="1" style="stop-color:'+sk[1]+'"/></linearGradient></defs>';
+  s+='<rect width="'+W+'" height="'+H+'" style="fill:url(#'+gid+')"/>';
+  /* 共通：宇宙の星 */
+  if(st>=1){var rs=rng(99),n=st===1?10:36,i;for(i=0;i<n;i++){var sx=rs()*W,sy=rs()*H*(st===1?.4:.9);s+=rect(sx,sy,1,1,V('text'),.6)}}
+  /* 差替：背景シルエット */
+  if(st===0)s+=bgShape(pl.id,W,0);else if(st===1)s+=bgShape(pl.id,W,H*.16);
+  /* 差替：パーティクル */
+  s+=particles(pl.id,st,W,[.3,1,.4][st],u);
+  /* ハプニング（共通素材） */
+  if(extra)s+=happening(extra,W);
+  /* 共通：ワープの予兆 */
+  if(st===2){var k;for(k=0;k<14;k++){var an=-Math.PI*(.1+.8*k/13),L=22+(k%3)*10;s+=line(cx+Math.cos(an)*14,cy-26+Math.sin(an)*14,cx+Math.cos(an)*(14+L),cy-26+Math.sin(an)*(14+L),V('teal'),1,.35)}}
+  /* 共通：煙 */
+  var rm=rng(5),j;
+  if(st===0){for(j=0;j<12;j++)s+=circ(cx+(j-5.5)*W*.04,H*.8+rm()*5,6+rm()*7,V('text'),.32)}
+  else if(st===1){for(j=0;j<7;j++)s+=circ(cx+(rm()-.5)*6,cy+22+FL[1]+j*12,3+j*1.6,V('text'),Math.max(.06,.36-.045*j))}
+  else{for(j=0;j<3;j++)s+=circ(cx+(rm()-.5)*4,cy+24+FL[2]+j*10,3+j*1.5,V('text'),.15)}
+  /* 共通：船・炎 */
+  s+='<g transform="translate('+f1(cx)+' '+f1(cy)+')">'+flame(FL[st],st===0?3:4)+ship(0)+'</g>';
+  /* 共通：ブースター分離 */
+  if(st===2){s+=rect(cx-22,cy+40,3,12,V('dim'),1,'rotate(-18 '+f1(cx-20)+' '+f1(cy+46)+')')+rect(cx+19,cy+48,3,12,V('dim'),1,'rotate(22 '+f1(cx+20)+' '+f1(cy+54)+')')}
+  return '<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="'+pl.name+' '+['カウントダウン直後','大気圏','ワープ直前'][st]+'">'+s+'</svg>';
+}
+var CAP=['① カウントダウン直後','② 大気圏','③ ワープ直前'];
+function fig(pl,st,ar,extra,capExtra){
+  return '<figure><div class="svgbox">'+frame(pl,st,ar,extra)+'</div><figcaption><b>'+CAP[st]+'</b><span class="kari">t≒'+T[st]+'秒 仮</span>'+(capExtra||'')+'</figcaption></figure>';
+}
+
+/* ============ 惑星カード描画 ============ */
+function renderPlanets(ar){
+  var h='';
+  PL.forEach(function(pl){
+    h+='<div class="planet"><h3>'+pl.name+'<em>'+pl.theme+'</em><span class="prop">提案</span></h3>';
+    h+='<div class="frames'+(ar>1?' wide':'')+'">'+[0,1,2].map(function(st){return fig(pl,st,ar)}).join('')+'</div>';
+    h+='<table><tr><th style="width:110px">使う色</th><td>'+pl.colors.map(function(c){return '<i class="sw" style="background:'+V(c[0])+'"></i>'+({gold:'ゴールド',orange:'オレンジ',teal:'ティール',dim:'補助色',text:'本文色'})[c[0]]+'：'+c[1]}).join('　')+'</td></tr>';
+    h+='<tr><th>パーティクル</th><td>'+pl.ptc+'</td></tr><tr><th>締めの効果音</th><td>'+pl.se+'</td></tr><tr><th>メモ</th><td>'+pl.note+'</td></tr></table></div>';
+  });
+  document.getElementById('planets').innerHTML=h;
+  var gl=PL[1],el=PL[4];
+  document.getElementById('hap1').innerHTML=fig(gl,1,ar,'meteor','<br><span class="s1">発生 5% 仮</span>');
+  document.getElementById('hap2').innerHTML=fig(el,1,ar,'ufo','<br><span class="s1">発生 2% 仮</span>');
+}
+
+/* ============ 時間軸ルーラー ============ */
+(function(){var r=document.getElementById('ruler'),h='',i;for(i=0;i<=6;i++)h+='<i style="left:'+(i/6*100)+'%">'+i+'s</i>';r.innerHTML=h})();
+
+/* ============ C1 星図 ============ */
+var NODES=[{n:'プロメテウス',x:60,y:240,lx:60,ly:258,a:'middle'},{n:'グレイシア',x:60,y:160,lx:72,ly:166,a:'start'},{n:'ヴォルカン',x:120,y:100,lx:120,ly:86,a:'middle'},{n:'テンペスト',x:180,y:100,lx:180,ly:86,a:'middle'},{n:'エリュシオン',x:180,y:180,lx:170,ly:184,a:'end'}];
+var SEGS=['M60 240 L60 160','M60 160 L120 100','M120 100 L180 100','M180 100 L180 180','M180 180 L180 240 L60 240'];
+function starmap(step,cap){
+  var done=step===5?5:step, nodesReached=Math.min(5,step+1), cur=step===5?0:step;
+  var col=step===5?'gold':'teal', s='';
+  for(var i=0;i<5;i++){
+    if(i<done){var isNew=(i===done-1);
+      s+='<path d="'+SEGS[i]+'" pathLength="100" class="'+(isNew?'seg-new':'')+'" style="fill:none;stroke:'+V(col)+';stroke-width:4;stroke-linejoin:round;stroke-linecap:square"/>';
+    }else if(i===done&&step<5){
+      s+='<path d="'+SEGS[i]+'" style="fill:none;stroke:'+V('line')+';stroke-width:2;stroke-dasharray:4 4"/>';
+    }
+  }
+  NODES.forEach(function(nd,i){
+    var reached=i<nodesReached&&!(i===0&&step<5&&false), isCur=(i===cur);
+    var fill=(i<nodesReached)?V(col):V('bg0'), stroke=(i<nodesReached)?V(col):V('dim');
+    s+='<rect x="'+(nd.x-7)+'" y="'+(nd.y-7)+'" width="14" height="14" style="fill:'+fill+';stroke:'+stroke+';stroke-width:2'+(i<nodesReached?'':';stroke-dasharray:3 2')+'"/>';
+    if(isCur)s+='<rect class="pulse" x="'+(nd.x-11)+'" y="'+(nd.y-11)+'" width="22" height="22" style="fill:none;stroke:'+V('orange')+';stroke-width:2"/>';
+    s+='<text x="'+nd.lx+'" y="'+nd.ly+'" text-anchor="'+nd.a+'" style="font-size:10px;fill:'+(i<nodesReached?V('text'):V('dim'))+';font-family:inherit">'+nd.n+'</text>';
+  });
+  if(step===5)s+='<text x="120" y="150" text-anchor="middle" style="font-size:12px;fill:'+V('gold')+';font-family:inherit">★ 1周 つながった</text>';
+  return '<figure><div class="svgbox"><svg viewBox="0 0 240 272" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="星図 脱出'+step+'回目">'+s+'</svg></div><figcaption><b>'+cap+'</b></figcaption></figure>';
+}
+document.getElementById('maps').innerHTML=
+  starmap(1,'1周目・1回目の脱出<br><span class="s1">プロメテウス → グレイシア。最初の1本が引かれる。</span>')+
+  starmap(3,'1周目・3回目の脱出<br><span class="s1">テンペストまで。次の目標（破線）が見えている。</span>')+
+  starmap(5,'1周目・5回目の脱出<br><span class="s1">最後の線が最初の惑星に合流して輪になり、ゴールドに変わる。</span>');
+
+/* ============ C2 船の段階 ============ */
+(function(){
+  var lab=['段階0　0回〜','段階1　3回〜','段階2　10回〜','段階3　25回〜'],h='';
+  [0,1,2,3].forEach(function(t){
+    h+='<figure><div class="svgbox"><svg viewBox="0 0 120 150" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="船 段階'+t+'">'+
+      '<rect width="120" height="150" style="fill:'+m('teal',6)+'"/>'+
+      '<g transform="translate(60 76) scale(2.2)">'+flame(12,3)+ship(t)+'</g></svg></div><figcaption><b>'+lab[t]+'</b><span class="kari">仮</span></figcaption></figure>';
+  });
+  document.getElementById('ships').innerHTML=h;
+})();
+
+/* ============ C3 流れ ============ */
+(function(){
+  var pl=PL[1],ar=.5625;
+  var warp='<svg viewBox="0 0 135 240" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="135" height="240" style="fill:'+V('bg0')+'"/>';
+  for(var k=0;k<24;k++){var an=k/24*Math.PI*2,r1=14+(k%3)*6,r2=60+(k%4)*22;warp+=line(67+Math.cos(an)*r1,100+Math.sin(an)*r1,67+Math.cos(an)*r2,100+Math.sin(an)*r2,V('teal'),k%2?1:2,.7)}
+  warp+='<g transform="translate(67 100) scale(1.3)">'+ship(2)+'</g>';
+  warp+='<rect x="6" y="196" width="123" height="30" style="fill:'+V('panel')+';stroke:'+V('gold')+';stroke-width:2"/>'+
+        '<text x="67" y="214" text-anchor="middle" style="font-size:10px;fill:'+V('gold')+';font-family:inherit">船が成長（10回目）</text></svg>';
+  var f1h='<figure><div class="svgbox">'+frame(pl,2,ar)+'</div><figcaption><b>1 打ち上げ</b><span class="kari">6.0秒 仮</span><br><span class="s1">B の演出（惑星で変わる）</span></figcaption></figure>';
+  var f2h='<figure><div class="svgbox">'+warp+'</div><figcaption><b>2 ワープ</b><span class="kari">約1.5秒 仮</span><br><span class="s1">船の段階アップを帯で通知（C2）</span></figcaption></figure>';
+  var f3h='<figure>'+starmap(2,'3 星図<span class="kari">約2.5秒 仮</span><br><span class="s1">線が1本伸びる（C1）</span>').replace('<figure>','').replace('</figure>','')+'</figure>';
+  document.getElementById('flow').innerHTML=f1h+'<div class="ar">→</div>'+f2h+'<div class="ar">→</div>'+f3h;
+})();
+
+/* ============ D2 タイムラプス ============ */
+(function(){
+  var caps=[['脱出直前','工場の状態そのまま'],['数秒後','タイルが増えていく'],['終了','★ がつく（実績）']],cnt=[12,28,40],h='';
+  caps.forEach(function(c,fi){
+    var s='<rect width="160" height="120" style="fill:'+m('teal',5)+'"/>',i,r=rng(3),x,y;
+    for(i=0;i<40;i++){x=8+(i%8)*18;y=14+Math.floor(i/8)*20;
+      if(i<cnt[fi]){var rare=(fi===2&&i%11===3);s+=rect(x,y,14,14,rare?V('gold'):m('teal',55))+rect(x+4,y+4,6,6,V('bg0'),.5)}
+      else s+='<rect x="'+x+'" y="'+y+'" width="14" height="14" style="fill:none;stroke:'+V('line')+';stroke-width:1;stroke-dasharray:2 2"/>';
+    }
+    s+='<rect x="0" y="116" width="'+(160*(fi+1)/3)+'" height="4" style="fill:'+V('orange')+'"/>';
+    h+='<figure><div class="svgbox"><svg viewBox="0 0 160 120" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="工場タイムラプス '+c[0]+'">'+s+'</svg></div><figcaption><b>'+(fi+1)+' '+c[0]+'</b><br><span class="s1">'+c[1]+'（タイル数 '+cnt[fi]+' 仮）。下の帯＝残り時間</span></figcaption></figure>';
+  });
+  document.getElementById('tlapse').innerHTML=h;
+})();
+
+/* ============ 比率切替 ============ */
+var curAr=.5625;
+document.querySelectorAll('.seg button').forEach(function(b){
+  b.addEventListener('click',function(){
+    document.querySelectorAll('.seg button').forEach(function(x){x.setAttribute('aria-pressed','false')});
+    b.setAttribute('aria-pressed','true');curAr=parseFloat(b.dataset.ar);renderPlanets(curAr);
+  });
+});
+renderPlanets(curAr);
+</script>
+</body>
+</html>
