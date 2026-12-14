@@ -1153,9 +1153,21 @@ async function core2EscapeCheck(browser, view, out) {
     await send('protocol:close');
     await send('shop:in:1800');
     await shot(page, view, 'core2-escape-planet1');
-    // 開拓ツリー (Issue #77): 開く → 着陸資金を買う → 閉じる。開き直しても段が残ること
+    // 開拓ツリー (Issue #183): 遊んでいる途中にヘッダーから開くと見るだけ。買おうとしても開拓データは減らない
     await send('frontier:open');
     res.frontierOpened = await until(() => window.__wkProbe && window.__wkProbe.frontierOpen);
+    await frames(page, 5);
+    res.readonlyCanBuy = await page.evaluate(() => window.__wkProbe && window.__wkProbe.frontierCanBuy);
+    const dataBefore = (await st()).frontier;
+    await send('frontier:sel:la_credits');
+    await frames(page, 4);
+    await shot(page, view, 'core2-frontier-readonly');
+    await send('frontier:buy:la_credits');
+    await frames(page, 3);
+    res.readonlyKept = (await st()).frontier === dataBefore;
+    if (res.readonlyCanBuy !== false || !res.readonlyKept) res.failure = res.failure || '遊んでいる途中の開拓ツリーで買えてしまう (Issue #183)';
+    // 開拓ツリー (Issue #77): ゲームの外 (タイトル・酸素切れのあと) と同じ開き方 → 着陸資金を買う → 閉じる。開き直しても段が残ること
+    await send('frontier:close;frontier:open:shop');
     await frames(page, 5);
     await shot(page, view, 'core2-frontier-tree');
     await send('frontier:buy:la_credits');

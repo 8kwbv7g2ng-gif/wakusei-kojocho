@@ -669,6 +669,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"escape\":\"").Append(_escapeConfirm != null && _escapeConfirm.activeSelf ? "confirm"
                 : _escapeShow != null && _escapeShow.activeSelf ? "show" : StarmapOpen ? "starmap" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
             sb.Append(",\"frontierOpen\":").Append(FrontierOpen ? "true" : "false");
+            sb.Append(",\"frontierCanBuy\":").Append(FrontierOpen && _frCanBuy ? "true" : "false"); // Issue #183: 遊んでいる途中は見るだけ
             sb.Append(",\"frontierUnlocked\":").Append(_s != null && LineFrontier.Unlocked(_s) ? "true" : "false");
             sb.Append(",\"frontierDot\":").Append(_frBtnDot != null && _frBtnDot.enabled ? "true" : "false");
             sb.Append(",\"frontierSel\":\"").Append(_frSel ?? "").Append('"');

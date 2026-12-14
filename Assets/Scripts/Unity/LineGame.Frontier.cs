@@ -21,7 +21,8 @@ namespace WakuseiKojocho.UnitySide
     /// - 右 (w444): 選んだノードの詳細。段・説明・効き目 (今 → 後)・前提・この先・値段・購入後・購入
     ///
     /// 入口はヘッダーの「開拓データ」ボタン。初めて開拓データを得るまでは鍵付きの「開拓ツリー 1回挑むと解放」(押すと説明だけ出す)。
-    /// 買えるノードがあれば右上にオレンジの点。追加予定のノード (Design の案。Issue #119 で未承認) は形だけ見せ、買えない。
+    /// Issue #183: 買えるのはゲームの外 (タイトルの「開拓ツリー」・酸素切れの「開拓ツリーを見る」。どちらもランの合間) から開いたときだけ。
+    /// 遊んでいる途中にヘッダーから開いたときは見るだけ (購入ボタンは「購入はタイトルで」)。追加予定のノード (Design の案。Issue #119 で未承認) は形だけ見せ、買えない。
     /// </summary>
     public sealed partial class LineGame
     {
@@ -61,6 +62,8 @@ namespace WakuseiKojocho.UnitySide
         private RectTransform _frDTicks;
         private string _frDTicksFor;
         private Button _frBuy;
+        /// <summary>このパネルで開拓ツリーを買えるか (ゲームの外から開いたときだけ。Issue #183)。</summary>
+        private bool _frCanBuy;
 
         private sealed class FrNodeView
         {
@@ -130,7 +133,7 @@ namespace WakuseiKojocho.UnitySide
                 _frBtnEdge.color = S.Line;
                 _frBtnLabel.text = "<color=#5D7A7B>開拓ツリー <size=70%>1回挑むと解放</size></color>";
             }
-            _frBtnDot.enabled = open && LineFrontier.AnyAffordable(_s);
+            _frBtnDot.enabled = false; // 遊んでいる途中は買えないので「買える」の点は出さない (Issue #183。変更前 open && LineFrontier.AnyAffordable(_s))
         }
 
         private void OpenFrontier()
@@ -142,12 +145,14 @@ namespace WakuseiKojocho.UnitySide
                 Say("開拓ツリー (1回挑むと解放): 脱出するか酸素が切れると開拓データが手に入り、惑星をまたいで残る強化を買えるようになる");
                 return;
             }
-            ShowFrontier();
+            ShowFrontier(false); // 遊んでいる途中は見るだけ (Issue #183)
         }
 
-        private void ShowFrontier()
+        /// <summary>開拓ツリーを開く。canBuy はゲームの外 (タイトル・酸素切れのあと) から来たときだけ true。</summary>
+        private void ShowFrontier(bool canBuy)
         {
             if (_frPanel == null || !LineFrontier.Unlocked(_s)) return;
+            _frCanBuy = canBuy;
             if (_frSel == null || (_frSel != FrHub && LineFrontier.Find(_frSel) == null))
             {
                 // 最初は買えるノードのうち一番安いもの (無ければ本部)
@@ -169,12 +174,19 @@ namespace WakuseiKojocho.UnitySide
         private void CloseFrontier()
         {
             if (_frPanel != null) _frPanel.SetActive(false);
+            _frCanBuy = false; // 次にヘッダーから開いたら見るだけ
         }
 
         private void OnFrontierBuy(string id)
         {
             var n = LineFrontier.Find(id);
             if (n == null) return;
+            if (!_frCanBuy)
+            {
+                Sound(Sfx.Fail);
+                Say("開拓ツリーの強化は、タイトル画面の「開拓ツリー」か、酸素切れのあとに買える");
+                return;
+            }
             if (LineFrontier.TryBuy(_s, id))
             {
                 Sound(Sfx.Purchase);
@@ -968,6 +980,14 @@ namespace WakuseiKojocho.UnitySide
                 S.SetLabel(_frBuy, $"開拓データが あと {Num(cost - _s.Frontier)} 足りない");
                 S.SetEnabled(_frBuy, false);
             }
+            else if (!_frCanBuy)
+            {
+                // 遊んでいる途中は見るだけ (Issue #183)。値段と買えることは見せる
+                _frDPrice.text = $"◆ {Num(cost)}";
+                _frDAfter.text = "<color=#9BB6B4>タイトル画面の「開拓ツリー」で買える</color>";
+                S.SetLabel(_frBuy, "購入はタイトルで");
+                S.SetEnabled(_frBuy, false);
+            }
             else
             {
                 _frDPrice.text = $"◆ {Num(cost)}";
@@ -978,13 +998,13 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// プローブ: frontier:open / close / sel:&lt;id&gt; / buy:&lt;id&gt; / data:&lt;量&gt; (確かめ用に足す) / earned:&lt;量&gt; (実績の◆だけ。解放しない) /
+        /// プローブ: frontier:open (遊んでいる途中と同じ、見るだけ) / open:shop (ゲームの外から開いたのと同じ、買える) / close / sel:&lt;id&gt; / buy:&lt;id&gt; / data:&lt;量&gt; (確かめ用に足す) / earned:&lt;量&gt; (実績の◆だけ。解放しない) /
         /// filter:0|1|2 / search:&lt;文字&gt; / zoom:&lt;倍率&gt; / center。
         /// </summary>
         private void RunFrontierProbe(string[] p)
         {
             string a = p.Length > 1 ? p[1] : "";
-            if (a == "open") ShowFrontier();
+            if (a == "open") ShowFrontier(p.Length > 2 && p[2] == "shop");
             else if (a == "close") CloseFrontier();
             else if (a == "sel" && p.Length > 2 && (p[2] == FrHub || LineFrontier.Find(p[2]) != null)) { _frSel = p[2]; RefreshFrontier(); }
             else if (a == "buy" && p.Length > 2) { _frSel = p[2]; OnFrontierBuy(p[2]); }
