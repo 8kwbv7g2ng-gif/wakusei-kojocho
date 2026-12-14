@@ -51,7 +51,7 @@ namespace WakuseiKojocho.Core.Line
     /// - 買える分だけ何枚でも買える。置き場 (台数の上限) が満杯の工程のカードは買えない
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
-    /// - 2回目のショップからは、別枠で品物のカードが <see cref="ItemCards"/> 枚つく (Issue #187)。消費アイテム (交易UFOの品) か
+    /// - どのショップにも (最初のショップにも。変更前は2回目から)、別枠で品物のカードが <see cref="ItemCards"/> 枚つく (Issue #187)。消費アイテム (交易UFOの品) か
     ///   効果アイテム (商船団の品。買うとすぐ効く) を半々で1つ。値段はそれぞれの店の <see cref="ItemMarkup"/> 倍
     ///   (交易UFO・商船団は全部の品を定価で並べる。ショップはいつでも1つ買えるが割高、という分け方)
     /// 引きは惑星番号・何回目のショップか・入れ替え回数・やり直し回数から決める (乱数の状態はセーブしない)。
@@ -370,12 +370,12 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
-        /// 品物のカードを1枚つける (Issue #187)。惑星に着いて最初のショップには出さない (案内と、設備をそろえる回なので)。
+        /// 品物のカードを1枚つける (Issue #187)。最初のショップにも出す (変更前は出さなかった)。
         /// もう品物のカードがあれば (買ったものが入れ替えで残っていれば) 足さない。引きは設備のカードと別の乱数なので、設備の並びは変わらない。
         /// </summary>
         private static void DealItem(LineState s)
         {
-            if (ItemCards <= 0 || s.ShopVisits <= 1 || s.Offers.Exists(o => o.IsItem)) return;
+            if (ItemCards <= 0 || s.Offers.Exists(o => o.IsItem)) return;
             var rng = new Random(unchecked(Seed(s) * 31 + 7919));
             string id;
             if (rng.NextDouble() < ItemEffectChance)

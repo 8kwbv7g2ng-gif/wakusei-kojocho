@@ -104,7 +104,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             LineStore.Open(s);
-            Assert.Equal(LineStore.Cards, s.Offers.Count);
+            Assert.Equal(LineStore.Cards + LineStore.ItemCards, s.Offers.Count); // 最初のショップにも品物のカード (Issue #187)
             Assert.DoesNotContain(s.Offers, o => o.IsSkill);
             LineStore.Close(s);
             LineStore.Open(s);
@@ -124,11 +124,11 @@ namespace WakuseiKojocho.Core.Tests
         // ---- 品物のカード (Issue #187) ----
 
         [Fact]
-        public void ItemCardComesFromTheSecondShop_AndIsReDealtByReroll()
+        public void ItemCardComesFromTheFirstShop_AndIsReDealtByReroll()
         {
             var s = LineState.NewGame();
             LineStore.Open(s);
-            Assert.DoesNotContain(s.Offers, o => o.IsItem); // 最初のショップは設備だけ
+            Assert.Single(s.Offers, o => o.IsItem); // 最初のショップにも出る
             LineStore.Close(s);
             var seen = new HashSet<string>();
             for (int k = 0; k < 60; k++)

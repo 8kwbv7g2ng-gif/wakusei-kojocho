@@ -239,7 +239,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineStore.RerollBase, LineStore.RerollCost(wide));
             Assert.Equal(5, LineStore.CardCount(With(LineProtocols.Gamble)));
             LineStore.Open(wide);
-            Assert.Equal(8, wide.Offers.Count);
+            Assert.Equal(8 + LineStore.ItemCards, wide.Offers.Count);
         }
 
         [Fact]
