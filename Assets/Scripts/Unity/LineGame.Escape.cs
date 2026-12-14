@@ -19,7 +19,8 @@ namespace WakuseiKojocho.UnitySide
 
         private Button _escapeButton;
         private GameObject _escapeConfirm, _escapeShow, _escapeIntro;
-        private TextMeshProUGUI _escapeReward, _introTitle, _introBody, _introFrontier;
+        private TextMeshProUGUI _escapeReward, _introTitle, _introBody, _introFrontier, _escapeTitle;
+        private Button _escapeCancel;
         private Image _escapeFlash;
         private float _escapeShowAt = -1f;
         private LineState _escaped; // 脱出した後の状態 (保存は済み。着陸で画面を作り直す)
@@ -54,6 +55,8 @@ namespace WakuseiKojocho.UnitySide
             var b = box.transform;
             var title = L(b, "Title", "脱出しますか？", 44, S.Text);
             S.Place(title.rectTransform, 48, 36, 1084, 60);
+            S.Fit(title, 24);
+            _escapeTitle = title;
             _escapeReward = L(b, "Reward", "", 30, S.Orange);
             S.Place(_escapeReward.rectTransform, 48, 98, 1084, 76);
             S.Fit(_escapeReward, 18);
@@ -65,6 +68,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place((RectTransform)go.transform, 1180 - 48 - 360, 650, 360, 76);
             var cancel = S.Button(b, "EscapeCancel", "やめる", S.ButtonKind.Normal, 26, CloseEscapeConfirm, _font);
             S.Place((RectTransform)cancel.transform, 1180 - 48 - 360 - 24 - 240, 650, 240, 76);
+            _escapeCancel = cancel;
             _escapeConfirm.SetActive(false);
 
             // ---- 演出 (打ち上げ。押すと1秒後から飛ばせる。LineGame.EscapeShow.cs) ----
@@ -72,6 +76,8 @@ namespace WakuseiKojocho.UnitySide
 
             // ---- 次の惑星の紹介 ----
             _escapeIntro = Dim("EscapeIntro");
+            // 後ろの (離れた惑星の) 工場は見せない (Issue #171。ヘッダーのクレジットが止まったまま紹介の数字とずれて見えた)
+            _escapeIntro.GetComponent<Image>().color = new Color(2 / 255f, 8 / 255f, 12 / 255f, 0.97f);
             var ibox = S.Panel(_escapeIntro.transform, "Box", S.PanelFill, S.Teal, 14);
             Center(ibox.rectTransform, 1180, 620);
             var ib = ibox.transform;
@@ -123,7 +129,13 @@ namespace WakuseiKojocho.UnitySide
 
         // ---------------- 流れ ----------------
 
-        private void OpenEscapeConfirm()
+        /// <summary>
+        /// 脱出の確かめを開く。justCompleted は船が完成した瞬間 (Issue #171): 見出しを「船が完成した！」にして遊んだ時間とマージの回数を添え、
+        /// 「やめる」を「続けて遊ぶ」にする (完成の知らせと確かめを 1 つにした)。
+        /// </summary>
+        private void OpenEscapeConfirm() => OpenEscapeConfirm(false);
+
+        private void OpenEscapeConfirm(bool justCompleted)
         {
             if (!LineEscape.CanEscape(_s) || _escapeConfirm == null) return;
             if (_completePanel != null) _completePanel.SetActive(false);
@@ -135,6 +147,11 @@ namespace WakuseiKojocho.UnitySide
             foreach (var r in LineOxygen.Breakdown(_s, true))
                 parts.Append(parts.Length > 0 ? "・" : "").Append(r.Label).Append(" +").Append(Num(r.Points));
             _escapeReward.text = $"開拓データ +{LineEscape.EscapeTotal(_s):0} を獲得　→　{LineEscape.IntroTitle(_s.Planet + 1)} へ\n<size=70%><color=#9BB6B4>{parts}</color></size>";
+            if (_escapeTitle != null)
+                _escapeTitle.text = justCompleted
+                    ? $"船が完成した！ 脱出しますか？  <size=55%><color=#9BB6B4>遊んだ時間 {Math.Floor(_s.PlaySeconds / 60):0}分{Math.Floor(_s.PlaySeconds % 60):00}秒・マージ {_s.Merges}回</color></size>"
+                    : "脱出しますか？";
+            if (_escapeCancel != null) S.SetLabel(_escapeCancel, justCompleted ? "続けて遊ぶ" : "やめる");
             _escapeConfirm.SetActive(true);
             _escapeConfirm.transform.SetAsLastSibling();
         }
@@ -192,6 +209,8 @@ namespace WakuseiKojocho.UnitySide
             if (n == null) return;
             _introTitle.text = LineEscape.IntroTitle(n.Planet);
             _introBody.text = LineEscape.IntroBody(n.Planet, LineFrontier.HullMultiplier(n), LineTree.SlotBonus(n));
+            string stored = LineEscape.StoredNote(n); // この工場に無い工程の設備はしまっておく (Issue #171)
+            if (stored.Length > 0) _introBody.text += $"\n<size=80%><color=#46D6C8>{stored}</color></size>";
             _introFrontier.text = $"開拓データ {n.Frontier:0}（脱出 {n.Escapes} 回目）　クレジットは {n.Credits:0} Cr から";
             _escapeIntro.SetActive(true);
             _escapeIntro.transform.SetAsLastSibling();

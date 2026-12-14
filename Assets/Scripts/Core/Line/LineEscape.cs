@@ -98,6 +98,30 @@ namespace WakuseiKojocho.Core.Line
             return $"{l.Name}。{twist}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }
 
+        /// <summary>
+        /// 次の惑星の紹介に添える、持っていった設備のひとこと (Issue #171)。次の工場に無い工程の設備は捨てずにしまっておく
+        /// (LineCarry。くり返しで同じ工場に戻ったときに使う) が、画面から消えるので、どこへ行ったか分かるように書く。
+        /// しまう設備が無ければ空。
+        /// </summary>
+        public static string StoredNote(LineState next)
+        {
+            if (next?.Layout == null) return "";
+            var names = new List<string>();
+            foreach (var kv in next.Units)
+            {
+                if (kv.Value == null || kv.Value.Count == 0 || next.Layout.HasStage(kv.Key)) continue;
+                string name = kv.Key;
+                foreach (var l in LineLayouts.All)
+                {
+                    var d = l.Get(kv.Key);
+                    if (d != null) { name = d.Name; break; }
+                }
+                if (!names.Contains(name)) names.Add(name);
+            }
+            if (names.Count == 0) return "";
+            return $"設備は工程ごとにそのまま持っていく。この工場に無い{string.Join("・", names)}の設備は、しまっておいて同じ工場に戻ったときに使う";
+        }
+
         /// <summary>惑星ごとのひねり (docs/core2-slice.md の表)。</summary>
         public static string TwistOf(int planet)
         {
