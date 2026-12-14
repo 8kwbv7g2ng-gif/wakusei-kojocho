@@ -29,7 +29,10 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color LogoMid = ConsoleSkin.Hex(0xB04E18);
         private static readonly Color LogoDeep = ConsoleSkin.Hex(0x5A2408);
         private static readonly Color CopyColor = ConsoleSkin.Hex(0xCFF3EE);
-        private static readonly Color ContinueSubColor = ConsoleSkin.Hex(0x5A2A08);
+        private static readonly Color ContinueSubColor = ConsoleSkin.Hex(0x3A1A04); // オレンジの上で読めるよう濃いめ
+
+        /// <summary>「発進」の2行目。キャッチコピー (不時着した惑星で、帰る船を完成させよう) と食い違わない言い方にする。</summary>
+        internal const string LaunchSubText = "工場を建てて脱出をめざす";
 
         /// <summary>登場の演出の長さ (秒)。この間に画面を押すと最後まで飛ばす。</summary>
         internal const float TitleIntroSeconds = 2.7f;
@@ -296,9 +299,9 @@ namespace WakuseiKojocho.UnitySide
             var jpShadow = _launchJp.gameObject.AddComponent<Shadow>();
             jpShadow.effectColor = new Color(1f, 0.86f, 0.7f, 0.55f);
             jpShadow.effectDistance = new Vector2(0f, -3f);
-            _continueSub = ConsoleSkin.Label(crt, "Sub", "惑星へ向けて出発", 15, ContinueSubColor, TextAlignmentOptions.TopLeft, fontAsset);
-            ConsoleSkin.Place(_continueSub.rectTransform, 116f, 82f, 310f, 22f);
-            ConsoleSkin.Fit(_continueSub, 11);
+            _continueSub = ConsoleSkin.Label(crt, "Sub", LaunchSubText, 17, ContinueSubColor, TextAlignmentOptions.TopLeft, fontAsset);
+            ConsoleSkin.Place(_continueSub.rectTransform, 116f, 80f, 310f, 24f);
+            ConsoleSkin.Fit(_continueSub, 12);
             _launchSweep = ConsoleSkin.Image(crt, "Sweep", ConsoleSkin.Glow(), new Color(1f, 1f, 1f, 0f), sliced: false);
             _launchSweep.raycastTarget = false;
             ConsoleSkin.Place(_launchSweep.rectTransform, 0f, -40f, 120f, 192f);
@@ -528,7 +531,7 @@ namespace WakuseiKojocho.UnitySide
             if (_launchEn != null) _launchEn.text = any ? "CONTINUE" : "LAUNCH";
             if (_launchJp != null) _launchJp.text = any ? "再開" : "発進";
             if (_continueSub != null)
-                _continueSub.text = !any ? "惑星へ向けて出発"
+                _continueSub.text = !any ? LaunchSubText
                     : slot > 0 ? ContinueSubText(_slotSummaries[slot - 1])
                     : "データが読めない";
             ConsoleSkin.SetEnabled(_titleNewButton, any);

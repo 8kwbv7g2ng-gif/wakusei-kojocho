@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using WakuseiKojocho.Core;
 using WakuseiKojocho.Core.Line;
@@ -28,6 +29,10 @@ namespace WakuseiKojocho.UnitySide
         private GameObject _treeLock, _treeTip, _treeNew, _treeToast;
         private TextMeshProUGUI _treeToastPts;
         private bool _treeShown, _treeUnlocked, _treeIsNew;
+        // 鍵付きの説明は出しっぱなしにしない (ロケットに重なるため)。PC はボタンに乗せている間、スマホは押してから数秒だけ出す
+        private bool _treeTipAllowed, _treeTipHover;
+        private float _treeTipUntil;
+        private const float TreeTipSeconds = 3f;
         private int _treeSlot;
 
         private static readonly Color TreeText = ConsoleSkin.Hex(0x7FE8FF);
@@ -53,6 +58,10 @@ namespace WakuseiKojocho.UnitySide
             _treeButton.transition = Selectable.Transition.None;
             _treeButton.navigation = new Navigation { mode = Navigation.Mode.None };
             _treeButton.onClick.AddListener(OnTitleTreePressed);
+            var relay = _treeEdge.gameObject.AddComponent<TitleTreeTipRelay>(); // 鍵付きで押せない間も、乗せる・押すは受け取れる
+            relay.Entered = () => _treeTipHover = true;
+            relay.Exited = () => _treeTipHover = false;
+            relay.Pressed = () => { if (_treeTipAllowed) _treeTipUntil = Time.unscaledTime + TreeTipSeconds; };
             _treeFill = ConsoleSkin.Image(_treeBtn, "Fill", ConsoleSkin.Cut(9), TreeFillOn);
             ConsoleSkin.Stretch(_treeFill.rectTransform, 2, 2, 2, 2);
 
@@ -202,7 +211,9 @@ namespace WakuseiKojocho.UnitySide
             string n = Math.Floor(pts).ToString("0");
             _treePts.text = _treeUnlocked ? $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>" : "<color=#6E8288>1 回遊ぶと解放</color>";
             _treeLock.SetActive(!_treeUnlocked);
-            _treeTip.SetActive(_treeShown && !_treeUnlocked);
+            _treeTipAllowed = _treeShown && !_treeUnlocked;
+            if (!_treeTipAllowed) { _treeTipHover = false; _treeTipUntil = 0f; }
+            _treeTip.SetActive(false); // 出すかどうかは毎フレーム (AnimateTitleButtons)
             _treeNew.SetActive(_treeIsNew);
             _treeDot.gameObject.SetActive(_treeUnlocked && !_treeIsNew && pts >= 1);
             _treeButton.interactable = _treeUnlocked;
@@ -235,6 +246,7 @@ namespace WakuseiKojocho.UnitySide
             string n = Math.Floor(pts).ToString("0");
             _treePts.text = $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>";
             _treeLock.SetActive(false);
+            _treeTipAllowed = false;
             _treeTip.SetActive(false);
             _treeNew.SetActive(_treeIsNew);
             _treeDot.gameObject.SetActive(!_treeIsNew && pts >= 1);
@@ -256,6 +268,11 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>毎フレーム: 「>>>」が順に点く・光の帯・点の脈・解放の光 (演出 OFF・控えめなら止める)。</summary>
         private void AnimateTitleButtons(float now, bool fx)
         {
+            if (_treeTip != null)
+            {
+                bool tipOn = _treeTipAllowed && (_treeTipHover || now < _treeTipUntil);
+                if (_treeTip.activeSelf != tipOn) _treeTip.SetActive(tipOn);
+            }
             for (int i = 0; i < _launchChevrons.Count; i++)
             {
                 float p = fx ? Mathf.Repeat(now - i * 0.2f, 1.2f) / 1.2f : 0.5f;
@@ -287,5 +304,15 @@ namespace WakuseiKojocho.UnitySide
                 _treeGlow.color = new Color(0.5f, 0.91f, 1f, a);
             }
         }
+    }
+
+    /// <summary>タイトルの開拓ツリーのボタンに乗せた・外した・押したを GameUI へ渡すだけ (鍵付きの説明を出すため)。</summary>
+    internal sealed class TitleTreeTipRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler
+    {
+        public Action Entered, Exited, Pressed;
+
+        public void OnPointerEnter(PointerEventData eventData) => Entered?.Invoke();
+        public void OnPointerExit(PointerEventData eventData) => Exited?.Invoke();
+        public void OnPointerDown(PointerEventData eventData) => Pressed?.Invoke();
     }
 }
