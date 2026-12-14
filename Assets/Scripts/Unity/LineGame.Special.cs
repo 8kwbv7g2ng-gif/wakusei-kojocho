@@ -817,7 +817,7 @@ namespace WakuseiKojocho.UnitySide
                 case "gamble":
                     _spDur = 0;
                     _spGameTitle.text = "宇宙人の賭博師";
-                    _spGameDesc.text = $"「ひとつ勝負しないか？ 当たれば {(LineSpecial.Amplified(_s) ? 3 : 2)} 倍、はずれたら 0 だ」　1 回だけの勝負 (持っている Cr の半分まで)";
+                    _spGameDesc.text = $"「ひとつ勝負しないか？ 当たれば {(LineSpecial.Amplified(_s) ? 3 : 2)} 倍、はずれたら 0 だ」　1 回だけの勝負 (持っている Cr の{(LineFrontier.Level(_s, "ev_gamble") > 0 ? " 6 割" : "半分")}まで)";
                     BuildGamblePlay();
                     break;
                 default:

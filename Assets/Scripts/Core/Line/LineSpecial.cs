@@ -93,10 +93,10 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 効き目 (仮) ----
         public const double MeteorMergeBonus = 1, CometSpeed = 1.5, EclipseSale = 1.5, GravitySpeed = 0.7;
-        public const double AuroraPerStack = 0.3, WarpSeconds = 60, WarpPerLevel = 15;
-        public const double SignalSeconds = 8, SignalPerLevel = 2, EclipseSalePerLevel = 0.25;
-        public const double WeightPerLevel = 0.3, BubblePerLevel = 0.25, ChancePerLevel = 0.1;
-        public const double GambleShare = 0.5;
+        public const double AuroraPerStack = 0.3, AuroraPerStackAfter = 0.35, WarpSeconds = 60, WarpPerLevel = 15;
+        public const double SignalSeconds = 8, SignalPerLevel = 2, CrystalNetPerLevel = 0.2, EclipseSalePerLevel = 0.25;
+        public const double WeightPerLevel = 0.3, BubblePerLevel = 0.25, ChancePerLevel = 0.1, TowerChargeCut = 10;
+        public const double GambleShare = 0.5, GambleShareBig = 0.6;
         // ---- 開拓ツリー「守り」方向・宝箱の鍵 ----
         public const double GuardPerLevel = 0.2, CleanerPerLevel = 5, TollCut = 0.25, AvoidShare = 0.75;
         public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, ChestRarePerLevel = 0.15;
@@ -213,7 +213,7 @@ namespace WakuseiKojocho.Core.Line
             string node = d.Id switch
             {
                 "whale" => "ev_whale", "convoy" => "ev_convoy", "aurora" => "ev_aurora", "eclipse" => "ev_eclipse",
-                "crystal" => "ev_crystal", "pirate" => "ev_treasure_map", _ => null,
+                "crystal" => "ev_crystal", "pirate" => "ev_treasure_map", "song" => "ev_song", _ => null,
             };
             double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
             if (d.Id == "raid" && LineFrontier.Level(s, "gd_pirate") > 0) w *= AvoidShare;      // 海賊よけ
@@ -221,7 +221,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         // ---- 開拓ツリー「イベント」方向の効き目 ----
-        public static double AuroraPer(LineState s) => AuroraPerStack;
+        public static double AuroraPer(LineState s) => LineFrontier.Level(s, "ev_aurora_after") > 0 ? AuroraPerStackAfter : AuroraPerStack;
         /// <summary>日食の売値 (日食の値上げ・イベント増幅は上乗せ分を 2 倍)。</summary>
         public static double EclipseSaleOf(LineState s) => 1 + (EclipseSale - 1 + EclipseSalePerLevel * LineFrontier.Level(s, "ev_eclipse_sale")) * Amp(s);
         public static int WarpSecondsOf(LineState s) => (int)((WarpSeconds + WarpPerLevel * LineFrontier.Level(s, "ev_warp")) * Amp(s));
@@ -261,9 +261,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>信号受信のミニゲームの制限時間 (秒)。</summary>
         public static double SignalTime(LineState s) => SignalSeconds + SignalPerLevel * LineFrontier.Level(s, "ev_signal");
         /// <summary>結晶の雨の受け皿の幅の倍率。</summary>
-        public static double CrystalNet(LineState s) => 1.0;
+        public static double CrystalNet(LineState s) => 1 + CrystalNetPerLevel * LineFrontier.Level(s, "ev_crystal_net");
         /// <summary>信号塔のチャージにかかる生産の秒数。</summary>
-        public static double TowerCharge(LineState s, LineSpecialDef d) => d.Active;
+        public static double TowerCharge(LineState s, LineSpecialDef d) => Math.Max(10, d.Active - TowerChargeCut * LineFrontier.Level(s, "ev_tower"));
 
         /// <summary>知らせに出す説明 (開拓ツリーで変わる数字を入れる)。</summary>
         public static string SummaryOf(LineState s, LineSpecialDef d)
@@ -733,7 +733,7 @@ namespace WakuseiKojocho.Core.Line
         public static double CrystalUnit(LineState s) => s == null ? 0 : Math.Max(5, Math.Round(s.ShipNeed * CrystalRate)) * Amp(s);
 
         /// <summary>賭博師に賭けられる上限 (持っている Cr の半分)。</summary>
-        public static double GambleMax(LineState s) => s == null ? 0 : Math.Floor(s.Credits * GambleShare);
+        public static double GambleMax(LineState s) => s == null ? 0 : Math.Floor(s.Credits * (LineFrontier.Level(s, "ev_gamble") > 0 ? GambleShareBig : GambleShare));
 
         /// <summary>コイントス (heads = 表)。当たれば賭けた Cr が 2 倍、はずれなら 0。当たったら true。</summary>
         public static bool GambleFlip(LineState s, double bet, bool heads)

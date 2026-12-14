@@ -28,15 +28,15 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void TheTreeHas87NodesIn8Groups()
+        public void TheTreeHas94NodesIn8Groups()
         {
-            Assert.Equal(87, LineFrontier.Nodes.Count); // Issue #197 で 127 → 87
-            Assert.Equal(213, LineFrontier.Nodes.Sum(n => n.MaxLevel)); // (変更前 284)
-            Assert.Equal(1648, LineFrontier.Nodes.Sum(n => n.Costs.Sum()));
-            Assert.Equal(87, LineFrontier.Nodes.Select(n => n.Id).Distinct().Count());
-            Assert.Equal(87, LineFrontier.Nodes.Select(n => (n.X, n.Y)).Distinct().Count()); // 位置は重ならない
+            Assert.Equal(94, LineFrontier.Nodes.Count); // Issue #197 で 127 → 87
+            Assert.Equal(223, LineFrontier.Nodes.Sum(n => n.MaxLevel)); // (変更前 284)
+            Assert.Equal(1768, LineFrontier.Nodes.Sum(n => n.Costs.Sum()));
+            Assert.Equal(94, LineFrontier.Nodes.Select(n => n.Id).Distinct().Count());
+            Assert.Equal(94, LineFrontier.Nodes.Select(n => (n.X, n.Y)).Distinct().Count()); // 位置は重ならない
             foreach (LineFrontierGroup g in Enum.GetValues(typeof(LineFrontierGroup)))
-                Assert.True(LineFrontier.Nodes.Count(n => n.Group == g && n.Big) <= 1, g.ToString()); // 分類ごとに大ノードは多くて1つ (ラインとレアは Issue #197 で無くなった)
+                Assert.Single(LineFrontier.Nodes, n => n.Group == g && n.Big); // 分類ごとに大ノードは1つ (Issue #197 でラインとレアも置き直した)
             foreach (var n in LineFrontier.Nodes)
             {
                 Assert.True(n.Requires == null || LineFrontier.Find(n.Requires) != null, n.Id);
@@ -132,7 +132,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.False(LineFrontier.TryBuy(s, n.Id));
                 Assert.NotEqual(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, n));
             }
-            Assert.Equal(87, LineFrontier.Nodes.Count(n => !n.Planned)); // (変更前 107。Issue #197 で減らした)
+            Assert.Equal(94, LineFrontier.Nodes.Count(n => !n.Planned)); // (変更前 107。Issue #197 で減らした)
         }
 
         [Fact]
@@ -398,7 +398,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             Assert.Null(LineFrontier.Find("sp_headstart2"));
             Assert.Equal(8 + 12 + 16, LineFrontier.Refund("sp_headstart2", 3));
-            Assert.Equal(12, LineFrontier.Refund("ev_aurora_after", 1));
+            Assert.Equal(8, LineFrontier.Refund("gd_hole", 1));
             var d = new LineSaveData { version = 9, planet = 1, escapes = 1, frontier = 4 };
             d.frontierTree.Add(new LineTreeEntry { id = "sp_headstart2", level = 2 });
             d.frontierTree.Add(new LineTreeEntry { id = "sp_sale", level = 1 });
@@ -496,7 +496,7 @@ namespace WakuseiKojocho.Core.Tests
             var speed = LineFrontier.Find(LineFrontier.Speed);
             Assert.Equal("+3%", LineFrontier.EffectAfter(s, speed));
             Assert.Equal("−2%", LineFrontier.EffectAfter(s, LineFrontier.Find(LineFrontier.Hull)));
-            Assert.Equal((0, 38), LineFrontier.GroupLevels(s, LineFrontierGroup.Line));
+            Assert.Equal((0, 39), LineFrontier.GroupLevels(s, LineFrontierGroup.Line));
         }
     }
 }
