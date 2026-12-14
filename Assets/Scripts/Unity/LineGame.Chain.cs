@@ -1124,7 +1124,9 @@ namespace WakuseiKojocho.UnitySide
                     v.Chip.text = sr.GainIfFixed > 1.005 ? $"▼ 律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "▼ 律速";
                     v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
                 case LineFlowState.Slowed:
-                    v.Chip.text = "▼ 減速中"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.SlowFill; v.ChipEdge.color = S.SlowRed; break;
+                    // 後ろの置き場が満杯で出せずに待っているだけ (故障や災害ではない)。赤だと悪いことが起きているように見えるので、
+                    // 「材料待ち」と対になる「出口待ち」として灰で見せる (Issue #165)
+                    v.Chip.text = "出口待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.Sub; break;
                 case LineFlowState.Waiting:
                     v.Chip.text = "材料待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.WaitFill; break;
                 default:

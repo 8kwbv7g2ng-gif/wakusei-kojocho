@@ -27,6 +27,53 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void UnitCardNameNamesTheStageWhenMachinesAreShared()
+        {
+            // Issue #164: 鉄板とパイプはどちらも加工機。カードで見分けられるよう、何を作るかを添える
+            var l = LineLayouts.Iron;
+            Assert.Equal("加工機（鉄板）", LineScreen.UnitCardName(l, "Plate"));
+            Assert.Equal("加工機（パイプ）", LineScreen.UnitCardName(l, "Pipe"));
+            Assert.Equal("採掘機", LineScreen.UnitCardName(l, "Mine"));      // 1つしかなければ名前だけ
+            Assert.Equal("出荷ポート", LineScreen.UnitCardName(l, "Ship"));
+            // グレイシア: 採掘場が2つ、精錬炉が2つ (精錬と冷却)
+            Assert.Equal("採掘機（氷結水）", LineScreen.UnitCardName(LineLayouts.Glacia, "MineIce"));
+            Assert.StartsWith("精錬炉（", LineScreen.UnitCardName(LineLayouts.Glacia, "Cool"));
+            Assert.NotEqual(LineScreen.UnitCardName(LineLayouts.Glacia, "Smelt"), LineScreen.UnitCardName(LineLayouts.Glacia, "Cool"));
+        }
+
+        [Fact]
+        public void EtaDoesNotJumpWhenTheLineStallsBriefly()
+        {
+            // Issue #166: 障害や災害で出荷が数秒止まっても、「完成まで」の見込みは大きく跳ねない
+            var s = LineState.NewGame();
+            for (int i = 0; i < 120; i++) LineSim.Tick(s, 0.5);
+            double before = LineAnalysis.Report(s).EtaSeconds;
+            Assert.True(before > 0);
+            var ship = s.Status[s.Layout.ShipStage.Id];
+            double eta = ship.EtaFlow;
+            // 出荷が 2 秒止まったことにする (Tick の平滑化と同じ式で、速さ 0 を 2 秒)
+            ship.EtaFlow += (0 - ship.EtaFlow) * System.Math.Min(1.0, 2.0 / LineSim.EtaSmoothingSeconds);
+            double after = LineAnalysis.Report(s).EtaSeconds;
+            Assert.True(after < before * 1.15, $"{before} -> {after}");
+            Assert.True(ship.EtaFlow > eta * 0.85);
+        }
+
+        [Fact]
+        public void MergePreviewEtaStartsFromTheShownEta()
+        {
+            // Issue #166: マージの予告は、いま出している見込みにライン全体の伸びを掛けたもの (理屈の最大の速さで割らない)
+            var s = LineState.NewGame();
+            s.Units["Smelt"] = new List<int> { 1, 1 };
+            for (int i = 0; i < 120; i++) LineSim.Tick(s, 0.5);
+            double now = LineAnalysis.Report(s).EtaSeconds;
+            var p = LineScreen.PreviewMerge(s, "Smelt", 1);
+            Assert.NotNull(p);
+            double expected = now / (p.LineAfter / p.LineBefore);
+            Assert.Equal(expected, p.EtaAfterSeconds, 3);
+            Assert.True(p.EtaAfterSeconds <= now + 1e-6);
+        }
+
+        [Fact]
         public void PreviewMergeShowsStageAndLineGainWithoutChangingState()
         {
             var s = LineState.NewGame();
