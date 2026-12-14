@@ -24,9 +24,10 @@ namespace WakuseiKojocho.UnitySide
 
         private RectTransform _treeBtn;
         private Button _treeButton;
-        private Image _treeEdge, _treeFill, _treeIcon, _treeDot, _treeGlow;
+        private Image _treeIcon, _treeDot, _treeGlow;
+        private TitlePlate _treePlate; // 鉄板のボタン (GameUI.TitleArt.cs)
         private TextMeshProUGUI _treeLabel, _treePts;
-        private GameObject _treeLock, _treeTip, _treeNew, _treeToast;
+        private GameObject _treeLock, _treeTip, _treeNew, _treeToast, _treeTape;
         private TextMeshProUGUI _treeToastPts;
         private bool _treeShown, _treeUnlocked, _treeIsNew;
         // 鍵付きの説明は出しっぱなしにしない (ロケットに重なるため)。PC はボタンに乗せている間、スマホは押してから数秒だけ出す
@@ -36,10 +37,8 @@ namespace WakuseiKojocho.UnitySide
         private int _treeSlot;
 
         private static readonly Color TreeText = ConsoleSkin.Hex(0x7FE8FF);
-        private static readonly Color TreeEdgeOn = ConsoleSkin.Hex(0x2E8C98);
         private static readonly Color TreeFillOn = ConsoleSkin.Hex(0x0F3A44);
         private static readonly Color TreeEdgeLock = ConsoleSkin.Hex(0x24343A);
-        private static readonly Color TreeFillLock = ConsoleSkin.Hex(0x0C171C);
 
         /// <summary>続けるスロットのデータで、開拓ツリーが解放されているか (1回遊び終えた = 脱出か酸素切れのやり直しがあった)。</summary>
         internal static bool TreeUnlocked(LineState s)
@@ -50,27 +49,34 @@ namespace WakuseiKojocho.UnitySide
             _treeGlow = ConsoleSkin.Image(row, "TreeGlow", ConsoleSkin.Glow(), new Color(0.5f, 0.91f, 1f, 0f), sliced: false);
             _treeGlow.raycastTarget = false;
 
-            _treeEdge = ConsoleSkin.Image(row, "TitleTree", ConsoleSkin.Cut(10), TreeEdgeOn);
-            _treeEdge.raycastTarget = true;
-            _treeBtn = _treeEdge.rectTransform;
-            _treeButton = _treeEdge.gameObject.AddComponent<Button>();
-            _treeButton.targetGraphic = _treeEdge;
-            _treeButton.transition = Selectable.Transition.None;
-            _treeButton.navigation = new Navigation { mode = Navigation.Mode.None };
-            _treeButton.onClick.AddListener(OnTitleTreePressed);
-            var relay = _treeEdge.gameObject.AddComponent<TitleTreeTipRelay>(); // 鍵付きで押せない間も、乗せる・押すは受け取れる
+            // 鉄板のボタン (Issue #163)。鍵付きの間は暗く、立入禁止のテープを貼る
+            _treePlate = MakeTitlePlate(row, "TitleTree", "Title/btn_steel", TreeW, PlateH, TreeFillOn, OnTitleTreePressed);
+            _treeBtn = _treePlate.Root;
+            _treeButton = _treePlate.Button;
+            var relay = _treeBtn.gameObject.AddComponent<TitleTreeTipRelay>(); // 鍵付きで押せない間も、乗せる・押すは受け取れる
             relay.Entered = () => _treeTipHover = true;
             relay.Exited = () => _treeTipHover = false;
             relay.Pressed = () => { if (_treeTipAllowed) _treeTipUntil = Time.unscaledTime + TreeTipSeconds; };
-            _treeFill = ConsoleSkin.Image(_treeBtn, "Fill", ConsoleSkin.Cut(9), TreeFillOn);
-            ConsoleSkin.Stretch(_treeFill.rectTransform, 2, 2, 2, 2);
+            var body = _treePlate.Body;
 
-            // 木の形のアイコン (モックの SVG を四角と線で)
-            var icon = ConsoleSkin.Rect(_treeBtn, "Icon");
-            icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1f);
-            icon.pivot = new Vector2(0.5f, 1f);
-            icon.anchoredPosition = new Vector2(0f, -12f);
-            icon.sizeDelta = new Vector2(30f, 30f);
+            // 立入禁止のテープ (文字の後ろに置いて、文字は読めるように)
+            var tapeRt = ConsoleSkin.Rect(body, "Tape");
+            ConsoleSkin.Stretch(tapeRt);
+            var tape = tapeRt.gameObject.AddComponent<RawImage>();
+            tape.raycastTarget = false;
+            var tapeTex = Resources.Load<Texture2D>("Title/btn_tape");
+            if (tapeTex != null)
+            {
+                tapeTex.filterMode = FilterMode.Point;
+                tapeTex.wrapMode = TextureWrapMode.Clamp;
+                tape.texture = tapeTex;
+            }
+            else tape.color = new Color(1f, 0.77f, 0.16f, 0.2f);
+            _treeTape = tapeRt.gameObject;
+
+            // 木の形のアイコン (四角と線で。左の注意の帯の右)
+            var icon = ConsoleSkin.Rect(body, "Icon");
+            ConsoleSkin.Place(icon, 50f, (PlateH - 30f) / 2f, 30f, 30f);
             _treeIcon = ConsoleSkin.Image(icon, "Stem", null, TreeText);
             ConsoleSkin.Place(_treeIcon.rectTransform, 14f, 12f, 2.5f, 14f);
             foreach (var (x, y) in new[] { (12f, 2f), (4f, 6f), (20f, 6f) })
@@ -88,41 +94,48 @@ namespace WakuseiKojocho.UnitySide
             var root = ConsoleSkin.Image(icon, "Root", ConsoleSkin.CutRing(1, 2), TreeText);
             ConsoleSkin.Place(root.rectTransform, 12f, 22f, 6f, 6f);
 
-            _treeLabel = ConsoleSkin.Label(_treeBtn, "Label", "開拓ツリー", 26, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Center, fontAsset);
-            ConsoleSkin.Place(_treeLabel.rectTransform, 0f, 44f, TreeW, 32f);
-            _treePts = ConsoleSkin.Label(_treeBtn, "Pts", "", 18, TreeText, TextAlignmentOptions.Center, fontAsset);
-            ConsoleSkin.Place(_treePts.rectTransform, 0f, 78f, TreeW, 24f);
+            _treeLabel = ConsoleSkin.Label(body, "Label", "開拓ツリー", 30, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            ConsoleSkin.Place(_treeLabel.rectTransform, PlateTextX, 0f, 250f, PlateH);
+            ConsoleSkin.Fit(_treeLabel, 18);
+            var lsh = _treeLabel.gameObject.AddComponent<Shadow>(); // テープの上でも読めるように
+            lsh.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            lsh.effectDistance = new Vector2(2f, -2f);
+            _treePts = ConsoleSkin.Label(body, "Pts", "", 20, TreeText, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(_treePts.rectTransform, PlateTextX + 250f, 0f, TreeW - PlateTextX - 250f - 28f, PlateH);
             ConsoleSkin.Fit(_treePts, 13);
+            var psh = _treePts.gameObject.AddComponent<Shadow>();
+            psh.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            psh.effectDistance = new Vector2(2f, -2f);
 
             // 使える開拓データがあるときの点 (右上で脈打つ)
-            _treeDot = ConsoleSkin.Image(_treeBtn, "Dot", ConsoleSkin.Disc(), TreeText, sliced: false);
-            ConsoleSkin.Place(_treeDot.rectTransform, TreeW - 24f, 10f, 14f, 14f);
+            _treeDot = ConsoleSkin.Image(body, "Dot", ConsoleSkin.Disc(), TreeText, sliced: false);
+            ConsoleSkin.Place(_treeDot.rectTransform, TreeW - 26f, 12f, 14f, 14f);
 
             // 鍵 (右上に少しはみ出す)
-            var lockBox = ConsoleSkin.Image(_treeBtn, "Lock", ConsoleSkin.Cut(6), TreeEdgeLock);
+            var lockBox = ConsoleSkin.Image(body, "Lock", ConsoleSkin.Cut(6), TreeEdgeLock);
             ConsoleSkin.Place(lockBox.rectTransform, TreeW - 28f, -14f, 40f, 40f);
             var shackle = ConsoleSkin.Image(lockBox.transform, "Shackle", ConsoleSkin.CutRing(3, 3), ConsoleSkin.Hex(0x8AA0A6));
             ConsoleSkin.Place(shackle.rectTransform, 13f, 7f, 14f, 14f);
-            var body = ConsoleSkin.Image(lockBox.transform, "Body", ConsoleSkin.Cut(2), ConsoleSkin.Hex(0x8AA0A6));
-            ConsoleSkin.Place(body.rectTransform, 10f, 16f, 20f, 16f);
-            var hole = ConsoleSkin.Image(body.transform, "Hole", null, TreeEdgeLock);
+            var lbody = ConsoleSkin.Image(lockBox.transform, "Body", ConsoleSkin.Cut(2), ConsoleSkin.Hex(0x8AA0A6));
+            ConsoleSkin.Place(lbody.rectTransform, 10f, 16f, 20f, 16f);
+            var hole = ConsoleSkin.Image(lbody.transform, "Hole", null, TreeEdgeLock);
             ConsoleSkin.Place(hole.rectTransform, 8.5f, 5f, 3f, 6f);
             _treeLock = lockBox.gameObject;
 
             // NEW (左上)
-            var nb = ConsoleSkin.Image(_treeBtn, "New", ConsoleSkin.Cut(4), TreeText);
+            var nb = ConsoleSkin.Image(body, "New", ConsoleSkin.Cut(4), TreeText);
             ConsoleSkin.Place(nb.rectTransform, -10f, -14f, 56f, 26f);
             var nt = ConsoleSkin.Label(nb.transform, "Text", "NEW", 16, ConsoleSkin.Hex(0x04211A), TextAlignmentOptions.Center, fontAsset);
             ConsoleSkin.Stretch(nt.rectTransform);
             _treeNew = nb.gameObject;
 
-            // 鍵付きのときの説明 (ボタンの上)
+            // 鍵付きのときの説明 (ボタンの右。乗せた・押したときだけ)
             var tip = ConsoleSkin.Panel(_treeBtn, "Tip", new Color(6 / 255f, 18 / 255f, 24 / 255f, 0.97f), ConsoleSkin.Hex(0x2E5E66), 10);
             tip.raycastTarget = false;
             var trt = tip.rectTransform;
-            trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 1f);
-            trt.pivot = new Vector2(0.5f, 0f);
-            trt.anchoredPosition = new Vector2(0f, 12f);
+            trt.anchorMin = trt.anchorMax = new Vector2(1f, 0.5f);
+            trt.pivot = new Vector2(0f, 0.5f);
+            trt.anchoredPosition = new Vector2(16f, 0f);
             trt.sizeDelta = new Vector2(380f, 108f);
             var tt = ConsoleSkin.Label(tip.transform, "Title", "開拓ツリー（まだ使えない）", 20, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.TopLeft, fontAsset);
             ConsoleSkin.Place(tt.rectTransform, 16f, 12f, 348f, 26f);
@@ -134,23 +147,24 @@ namespace WakuseiKojocho.UnitySide
             ConsoleSkin.Fit(tb, 12);
             _treeTip = tip.gameObject;
 
-            // 解放の知らせ (ボタンの並びの上)
+            // 解放の知らせ (メニューの下。位置は LayoutTitleRow)
             var toast = ConsoleSkin.Panel(_titleStage, "TreeToast", new Color(6 / 255f, 18 / 255f, 24 / 255f, 0.96f), TreeText, 10);
             toast.raycastTarget = false;
             var ort = toast.rectTransform;
-            ort.anchorMin = ort.anchorMax = new Vector2(0.5f, 1f);
-            ort.pivot = new Vector2(0.5f, 1f);
-            ort.anchoredPosition = new Vector2(0f, -748f);
-            ort.sizeDelta = new Vector2(660f, 96f);
-            var th = ConsoleSkin.Label(toast.transform, "Head", "開拓ツリーが解放された", 28, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.TopLeft, fontAsset);
-            ConsoleSkin.Place(th.rectTransform, 28f, 16f, 440f, 34f);
+            ort.anchorMin = ort.anchorMax = new Vector2(0f, 1f);
+            ort.pivot = new Vector2(0f, 1f);
+            ort.anchoredPosition = new Vector2(MenuX, -(MenuY + LaunchH + PlateH + 2f * TitleGap));
+            ort.sizeDelta = new Vector2(TreeW, 96f);
+            var th = ConsoleSkin.Label(toast.transform, "Head", "開拓ツリーが解放された", 26, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.TopLeft, fontAsset);
+            ConsoleSkin.Place(th.rectTransform, 24f, 14f, 340f, 34f);
+            ConsoleSkin.Fit(th, 18);
             var tsub = ConsoleSkin.Label(toast.transform, "Sub", "集めた開拓データで、ずっと残る強化を買える", 18, ConsoleSkin.Sub, TextAlignmentOptions.TopLeft, fontAsset);
-            ConsoleSkin.Place(tsub.rectTransform, 28f, 56f, 460f, 24f);
+            ConsoleSkin.Place(tsub.rectTransform, 24f, 54f, 360f, 24f);
             ConsoleSkin.Fit(tsub, 13);
             var tcap = ConsoleSkin.Label(toast.transform, "Cap", "いま使える", 16, ConsoleSkin.Sub, TextAlignmentOptions.TopRight, fontAsset);
-            ConsoleSkin.Place(tcap.rectTransform, 480f, 14f, 156f, 20f);
+            ConsoleSkin.Place(tcap.rectTransform, TreeW - 180f, 14f, 156f, 20f);
             _treeToastPts = ConsoleSkin.Label(toast.transform, "Pts", "", 40, TreeText, TextAlignmentOptions.TopRight, fontAsset);
-            ConsoleSkin.Place(_treeToastPts.rectTransform, 460f, 36f, 176f, 46f);
+            ConsoleSkin.Place(_treeToastPts.rectTransform, TreeW - 200f, 36f, 176f, 46f);
             ConsoleSkin.Fit(_treeToastPts, 24);
             _treeToast = toast.gameObject;
             _treeToast.SetActive(false);
@@ -158,36 +172,34 @@ namespace WakuseiKojocho.UnitySide
             AddReveal(_treeBtn, 1.9f, 0.5f, 12f);
         }
 
-        /// <summary>ボタンを横に並べ直す (セーブの有無・開拓ツリーを出すか)。並びの幅で真ん中に寄せる。</summary>
+        /// <summary>ボタンを縦に並べ直す (セーブの有無・開拓ツリーを出すか)。上から 発進/再開 → 開拓ツリー → 新しく発進。</summary>
         private void LayoutTitleRow(bool any, bool tree)
         {
             if (_titleRow == null) return;
-            // 左から: はじめから (データがあるときだけ) → 発進/再開 → 開拓ツリー
-            var items = new List<(RectTransform rt, float w)>();
-            if (_titleNewButton != null) { _titleNewButton.gameObject.SetActive(any); if (any) items.Add(((RectTransform)_titleNewButton.transform, NewW)); }
-            if (_continueButton != null) items.Add(((RectTransform)_continueButton.transform, LaunchW));
-            if (_treeBtn != null) { _treeBtn.gameObject.SetActive(tree); if (tree) items.Add((_treeBtn, TreeW)); }
-            float total = -TitleGap;
-            foreach (var it in items) total += it.w + TitleGap;
-            float x = (TitleRowW - total) / 2f;
+            var items = new List<(RectTransform rt, float h)>();
+            if (_continueButton != null) items.Add(((RectTransform)_continueButton.transform, LaunchH));
+            if (_treeBtn != null) { _treeBtn.gameObject.SetActive(tree); if (tree) items.Add((_treeBtn, PlateH)); }
+            if (_titleNewButton != null) { _titleNewButton.gameObject.SetActive(any); if (any) items.Add(((RectTransform)_titleNewButton.transform, PlateH)); }
+            float y = 0f;
             foreach (var it in items)
             {
-                ConsoleSkin.Place(it.rt, x, 0f, it.w, LaunchH);
+                ConsoleSkin.Place(it.rt, 0f, y, LaunchW, it.h);
                 // reveal は anchoredPosition を動かすので、元の位置を覚え直す
                 foreach (var r in _titleReveals) if (r.Rt == it.rt) r.Base = it.rt.anchoredPosition;
-                x += it.w + TitleGap;
+                y += it.h + TitleGap;
             }
             if (_continueGlow != null)
             {
-                var c = (RectTransform)_continueButton.transform;
-                ConsoleSkin.Place(_continueGlow.rectTransform, c.anchoredPosition.x - 40f, -40f, LaunchW + 80f, LaunchH + 80f);
+                ConsoleSkin.Place(_continueGlow.rectTransform, -40f, -40f, LaunchW + 80f, LaunchH + 80f);
                 foreach (var r in _titleReveals) if (r.Rt == _continueGlow.rectTransform) r.Base = _continueGlow.rectTransform.anchoredPosition;
             }
             if (_treeGlow != null && _treeBtn != null)
             {
-                ConsoleSkin.Place(_treeGlow.rectTransform, _treeBtn.anchoredPosition.x - 50f, -50f, TreeW + 100f, LaunchH + 100f);
+                ConsoleSkin.Place(_treeGlow.rectTransform, -50f, -_treeBtn.anchoredPosition.y - 50f, TreeW + 100f, PlateH + 100f);
                 _treeGlow.gameObject.SetActive(tree);
             }
+            if (_treeToast != null) // 解放の知らせはメニューのすぐ下
+                ((RectTransform)_treeToast.transform).anchoredPosition = new Vector2(MenuX, -(MenuY + y + 6f));
         }
 
         /// <summary>開拓ツリーのボタンの中身 (RefreshTitleButtons から)。</summary>
@@ -204,12 +216,11 @@ namespace WakuseiKojocho.UnitySide
             }
             _treeIsNew = _treeUnlocked && PlayerPrefs.GetInt(TreeSeenPref, 0) == 0;
             if (_treeBtn == null) return;
-            _treeEdge.color = _treeUnlocked ? TreeEdgeOn : TreeEdgeLock;
-            _treeFill.color = _treeUnlocked ? TreeFillOn : TreeFillLock;
-            _treeLabel.color = _treeUnlocked ? ConsoleSkin.Hex(0xE8FBF8) : ConsoleSkin.Hex(0x6E8288);
+            if (_treeTape != null) _treeTape.SetActive(!_treeUnlocked); // 鍵付きの間は立入禁止のテープ (板の暗さは押せるかどうかで TitlePlateHover が決める)
+            _treeLabel.color = _treeUnlocked ? ConsoleSkin.Hex(0xE8FBF8) : ConsoleSkin.Hex(0x9AAEB2);
             foreach (var g in _treeIcon.transform.parent.GetComponentsInChildren<Image>()) g.color = _treeUnlocked ? TreeText : ConsoleSkin.Hex(0x4A5E64);
             string n = Math.Floor(pts).ToString("0");
-            _treePts.text = _treeUnlocked ? $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>" : "<color=#6E8288>1 回遊ぶと解放</color>";
+            _treePts.text = _treeUnlocked ? $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>" : "<color=#9AAEB2>1 回遊ぶと解放</color>";
             _treeLock.SetActive(!_treeUnlocked);
             _treeTipAllowed = _treeShown && !_treeUnlocked;
             if (!_treeTipAllowed) { _treeTipHover = false; _treeTipUntil = 0f; }
@@ -239,8 +250,8 @@ namespace WakuseiKojocho.UnitySide
             _treeUnlocked = true;
             _treeIsNew = !seen;
             _treeSlot = 0;
-            _treeEdge.color = TreeEdgeOn;
-            _treeFill.color = TreeFillOn;
+            if (_treeTape != null) _treeTape.SetActive(false);
+            _treeButton.interactable = true; // 見た目だけ (押しても _treeSlot が 0 なので何もしない)
             _treeLabel.color = ConsoleSkin.Hex(0xE8FBF8);
             foreach (var g in _treeIcon.transform.parent.GetComponentsInChildren<Image>()) g.color = TreeText;
             string n = Math.Floor(pts).ToString("0");

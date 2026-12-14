@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "Assets/Resources/Backgrounds/title_right.png")
+SRC = os.path.join(ROOT, "Assets/Resources/Title/title_right.png")  # ドット絵 (1 ドット = 1px。4 倍に広げて使う)
 OUT = os.path.join(ROOT, "Assets/Resources/Escape")
 
 # ロケットの輪郭 (1920x1080 の座標)
@@ -148,9 +148,15 @@ def dots(im, cell=4):
     return Image.fromarray(a).resize((w, h), Image.NEAREST)
 
 
+def big(path):
+    """タイトルのドット絵を 1920x1080 (1 ドット = 4px) に広げて読む。"""
+    im = Image.open(path).convert("RGBA")
+    return im.resize((im.width * 4, im.height * 4), Image.NEAREST) if im.width < 1920 else im
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    src = Image.open(SRC).convert("RGBA")
+    src = big(SRC)
     arr = np.array(src)
     rocket = src.copy()
     rocket.putalpha(Image.fromarray(np.minimum(np.array(src.getchannel("A")), np.array(mask(src.size, 0)))))
@@ -168,7 +174,7 @@ def main():
                 pad[y, x] = arr[y - 170, x]
     # 埋めた所だけ少しぼかして筋を目立たなくする
     # (ドット絵の版では埋めた所をぼかさない。行ごとの補間のまま)
-    back = Image.open(os.path.join(ROOT, "Assets/Resources/Backgrounds/title_back.png")).convert("RGBA")
+    back = big(os.path.join(ROOT, "Assets/Resources/Title/title_back.png"))
     back.alpha_composite(Image.fromarray(pad))
     patch = np.array(back)
     patch[..., 3] = np.where(hole, 255, 0)

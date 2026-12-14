@@ -9,7 +9,7 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 脱出の打ち上げ演出 (Issue #85。モック Tools/design-mock-escape)。6 秒で
     /// 点火 (3-2-1) → 離陸 (煙・揺れ) → 大気圏を上昇 (空が暗くなる) → ブースター分離 → 軌道に到達 (惑星の弧・「脱出！」) → ワープ (光の線・白く光る)。
-    /// 発射台・街・惑星はタイトル画面と同じ絵 (Backgrounds/title_*)。ロケットはタイトルの絵から切り出したもの (Resources/Escape。Tools/make_escape_art.py)。
+    /// 発射台・地面・空はタイトル画面と同じ絵 (Title/title_*。1 ドット = 1px のドット絵を広げる)。ロケットはタイトルの絵から切り出したもの (Resources/Escape。Tools/make_escape_art.py)。
     /// 動きはモックの CSS の keyframes を、そのまま折れ線で写した (時刻は 6 秒に対する % )。
     /// 演出を減らす設定では、動かさずに打ち上げ前の絵と「脱出！」を 2 秒だけ出す。
     /// </summary>
@@ -62,8 +62,8 @@ namespace WakuseiKojocho.UnitySide
 
             // 遠景: 空・月・惑星・発射塔 (タイトルの絵)。ロケットのあった所は当て布で埋める
             _esFar = Group(_esStage, "Far");
-            Raw(_esFar, "Back", "Backgrounds/title_back", 0, 0, StageW, StageH);
-            Raw(_esFar, "Right", "Backgrounds/title_right", 0, 0, StageW, StageH);
+            Raw(_esFar, "Back", "Title/title_back", 0, 0, StageW, StageH);
+            Raw(_esFar, "Right", "Title/title_right", 0, 0, StageW, StageH);
             Raw(_esFar, "Patch", "Escape/escape_patch", 1212, 316, 222, 510);
 
             // 宇宙 (大気圏を抜けると空が暗くなる)・星・流れる光の筋
@@ -93,7 +93,7 @@ namespace WakuseiKojocho.UnitySide
 
             // 近景: 街並み (タイトルの絵) と発射台の煙
             _esNear = Group(_esStage, "Near");
-            Raw(_esNear, "City", "Backgrounds/title_front", 0, 0, StageW, StageH);
+            Raw(_esNear, "City", "Title/title_front", 0, 0, StageW, StageH);
             var puffTex = Resources.Load<Texture2D>("Escape/escape_puff");
             var puffSprite = puffTex != null ? Sprite.Create(puffTex, new Rect(0, 0, puffTex.width, puffTex.height), new Vector2(0.5f, 0.5f)) : S.Disc();
             Color[] greys = { Hex(0x8FA0A4), Hex(0xC9D3D6), Hex(0xAEB9BC), Hex(0xE4E9E6) };
