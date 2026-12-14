@@ -21,6 +21,11 @@ namespace WakuseiKojocho.Core.Line
         public const double LatestLeft = 420;   // 酸素の残り 7:00 より後に来る
         public const double EarliestLeft = 150; // 酸素の残り 2:30 より前に来る
         public const double StaySeconds = 90;
+        /// <summary>
+        /// ショップが開くこれだけ前 (秒) には来ない (Issue #168)。来た直後にショップに切り替わると、買った品を使う前に画面が変わってしまう。
+        /// ショップが開いた直後 (区切りの後 5 秒) も避ける。
+        /// </summary>
+        public const double ShopMargin = 20;
 
         /// <summary>この惑星に来るか・いつ来るかを決める (着いたとき・やり直したときに呼ぶ)。</summary>
         public static void Plan(LineState s)
@@ -32,9 +37,9 @@ namespace WakuseiKojocho.Core.Line
             var rng = new Random(Seed(s));
             if (rng.NextDouble() >= VisitChance * LineProtocols.UfoChanceMultiplier(s)) { s.UfoAt = -1; return; } // 幸運の星図で2倍 (Issue #132)
             double at = EarliestLeft + rng.NextDouble() * (LatestLeft - EarliestLeft);
-            // 1分ごとのショップの区切りの前後 5秒は避ける
+            // 1分ごとのショップの区切りの前 ShopMargin 秒と後 5 秒は避ける (Issue #168。r は次のショップまでの秒数)
             double r = at % LineStore.RoundSeconds;
-            if (r < 5) at += 5 - r; else if (r > LineStore.RoundSeconds - 5) at -= r - (LineStore.RoundSeconds - 5);
+            if (r < ShopMargin) at += ShopMargin - r; else if (r > LineStore.RoundSeconds - 5) at -= r - (LineStore.RoundSeconds - 5);
             s.UfoAt = Math.Round(at);
         }
 
@@ -54,6 +59,14 @@ namespace WakuseiKojocho.Core.Line
             if (s.UfoState == LineUfoState.Here && SecondsLeft(s) <= 0) { s.UfoState = LineUfoState.Gone; return false; }
             if (s.UfoState != LineUfoState.Waiting || s.UfoAt <= 0 || s.ShipComplete || s.OxygenLeft <= 0) return false;
             if (s.OxygenLeft > s.UfoAt + 1e-6) return false;
+            // 酸素が増えた (酸素 +1分) などで区切りがずれ、もうすぐショップが開くなら、ショップのあと 5 秒まで待つ (Issue #168)
+            double toShop = LineStore.SecondsLeft(s);
+            if (toShop > 0 && toShop < ShopMargin && !LineStore.IsOpen(s))
+            {
+                double later = s.OxygenLeft - toShop - 5;
+                s.UfoAt = later > 0 ? later : -1;
+                return false;
+            }
             s.UfoState = LineUfoState.Here;
             if (SecondsLeft(s) <= 0) { s.UfoState = LineUfoState.Gone; return false; } // 飛ばしすぎて、もう去った
             return true;

@@ -229,7 +229,7 @@ namespace WakuseiKojocho.UnitySide
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
             int speed = GameSpeed; // 倍速 (LineGame.Speed.cs): ゲームの時間をまとめて speed 倍で進める
             if (!LineOxygen.Out(_s) && !ShopOpen && !ShopHolding && !DangerConfirmOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialStopsFactory // 特殊イベントの店・ミニゲームも止める (信号の解読は止めない)
-                && !BoostOpen // 施設ブーストのミニゲームも (LineGame.Boost.cs)
+                && !BoostOpen && !BoostPickOpen // 施設ブーストのミニゲームと、その前の確かめも (LineGame.Boost.cs。Issue #168)
                 && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {
                 for (int i = 0; i < speed; i++) LineSim.Tick(_s, dt); // 1回の幅は変えない (置き場の計算の刻みが粗くならないように)
