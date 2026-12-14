@@ -622,7 +622,7 @@ namespace WakuseiKojocho.UnitySide
                 v.Empty.onClick.AddListener(() => OnBuy(id));
                 v.EmptyGroup = img.gameObject.AddComponent<CanvasGroup>();
                 v.EmptyText = L(img.transform, "Label", "", v.Compact ? 17 : 26, S.Sub, TextAlignmentOptions.Center);
-                v.EmptyText.textWrappingMode = TextWrappingModes.Normal;
+                v.EmptyText.textWrappingMode = TextWrappingModes.NoWrap; // 折り返さずに縮める (Issue #173)
                 S.Stretch(v.EmptyText.rectTransform, 6, 6, 6, 6);
                 S.Fit(v.EmptyText, 11);
                 cells++;
@@ -1198,7 +1198,8 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.Empty != null)
             {
-                v.EmptyText.text = "空き\n<size=80%>ショップで買う</size>";
+                // 小さい枠 (1列に2段ある工程) では「ショップで買 / う」と折り返されるので「空き」だけにする (Issue #173)
+                v.EmptyText.text = v.Compact ? "空き" : "空き\n<size=80%>ショップで買う</size>";
                 v.EmptyText.color = S.Dim;
                 v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
                 v.Empty.GetComponent<Image>().color = S.EmptyDash;
