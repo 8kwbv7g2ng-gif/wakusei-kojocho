@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
     ///   スキルツリー・設定を開いている間は右上に「止まっている」の札 (工場は動き続ける)。
     /// - ラスト1分: 箱が赤くなって縁が点滅し、「♪ 速く」。上に警告の帯を4秒、BGM を同じ音程のままテンポ 1.25 倍の急ぎ版に (Issue #123)。
     /// - ラスト10秒: チェーンの上に大きな数字で数える。
-    /// - 酸素切れ: 工場を止めて結果の画面 (開拓データの内訳・持っている量の前後)。「もう一度挑む」で同じ惑星を最初から。
+    /// - 酸素切れ: 工場を止めて結果の画面 (開拓データの内訳・持っている量の前後)。真っ暗なゲームオーバーの画面から「タイトルへ」(Issue #225。変更前「もう一度挑む」で同じ惑星を最初から)。
     /// </summary>
     public sealed partial class LineGame
     {
@@ -113,12 +113,13 @@ namespace WakuseiKojocho.UnitySide
 
             // 酸素切れの結果
             _oxResult = Dim("OxygenResult");
-            var box = S.Panel(_oxResult.transform, "Box", S.PanelFill, S.SlowRed, 14);
+            _oxResult.GetComponent<Image>().color = Color.black; // ゲームオーバーは真っ暗 (Issue #225。変更前: 薄い暗幕)
+            var box = S.Panel(_oxResult.transform, "Box", Color.black, S.SlowRed, 14);
             Center(box.rectTransform, 980, 700);
             var b = box.transform;
-            var title = L(b, "Title", "酸素切れ", 52, S.SlowRed, TextAlignmentOptions.Center);
+            var title = L(b, "Title", "ゲームオーバー", 52, S.SlowRed, TextAlignmentOptions.Center);
             S.Place(title.rectTransform, 40, 32, 900, 66);
-            var sub = L(b, "Sub", "船は完成しなかったが、集めた記録は残る", 26, S.Sub, TextAlignmentOptions.Center);
+            var sub = L(b, "Sub", "酸素が尽きた。船は完成しなかったが、集めた記録は残る", 26, S.Sub, TextAlignmentOptions.Center);
             S.Place(sub.rectTransform, 40, 102, 900, 38);
             S.Fit(sub, 16);
             var head = L(b, "Head", "開拓ポイント", 24, S.Teal);
@@ -139,10 +140,9 @@ namespace WakuseiKojocho.UnitySide
             _oxResultHave = L(b, "Have", "", 24, S.Sub, TextAlignmentOptions.Right);
             S.Place(_oxResultHave.rectTransform, 80, 470, 820, 36);
             S.Fit(_oxResultHave, 14);
-            var tree = S.Button(b, "OxygenFrontier", "開拓ツリーを見る", S.ButtonKind.Normal, 28, () => RetryPlanet(true), _font);
-            S.Place((RectTransform)tree.transform, 80, 560, 400, 88);
-            var retry = S.Button(b, "OxygenRetry", "もう一度挑む", S.ButtonKind.Primary, 32, () => RetryPlanet(false), _font);
-            S.Place((RectTransform)retry.transform, 500, 560, 400, 88);
+            // 酸素切れはゲームオーバー: タイトルへ移る。やり直しはタイトルから (Issue #225。変更前「開拓ツリーを見る」「もう一度挑む」)
+            var toTitle = S.Button(b, "OxygenToTitle", "タイトルへ", S.ButtonKind.Primary, 32, GameOverToTitle, _font);
+            S.Place((RectTransform)toTitle.transform, 290, 560, 400, 88);
             _oxResult.SetActive(false);
             if (s_frontierAfterRetry)
             {
@@ -260,8 +260,11 @@ namespace WakuseiKojocho.UnitySide
             _oxResult.transform.SetAsLastSibling();
         }
 
-        /// <summary>「もう一度挑む」/「開拓ツリーを見る」: 開拓データを持って同じ惑星を最初から (保存してから画面を作り直す)。</summary>
-        private void RetryPlanet(bool openFrontier)
+        /// <summary>
+        /// ゲームオーバー: 開拓データなどの扱いは今まで通り (同じ惑星を最初から始める状態を保存) にして、タイトル画面へ。
+        /// 保存できなかったときは移らない。
+        /// </summary>
+        private void GameOverToTitle()
         {
             var next = LineOxygen.Retry(_s);
             if (next == null) return;
@@ -270,16 +273,10 @@ namespace WakuseiKojocho.UnitySide
             {
                 var before = _s;
                 _s = next;
-                if (!Save()) { _s = before; Say("保存できなかったので、やり直せなかった"); return; }
+                if (!Save()) { _s = before; Say("保存できなかったので、タイトルへ戻れなかった"); return; }
             }
             if (_audio != null) _audio.SetBgmUrgent(false);
-            if (_canvasRoot != null) Destroy(_canvasRoot.gameObject);
-            enabled = false;
-            var host = gameObject;
-            int slot = _slot;
-            s_frontierAfterRetry = openFrontier;
-            Destroy(this);
-            Attach(host, slot, false); // 同じスロットを読み直す (見本は保存しないので、見本に戻る)
+            ReturnToTitle(false); // 上で保存済み
         }
     }
 }

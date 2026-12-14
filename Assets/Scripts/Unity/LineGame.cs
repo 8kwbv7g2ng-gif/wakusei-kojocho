@@ -543,7 +543,7 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 // 酸素 (Issue #80): oxygen:<残り秒> / oxygen:retry
                 case "oxygen":
-                    if (p.Length > 1 && p[1] == "retry") RetryPlanet(false);
+                    if (p.Length > 1 && p[1] == "retry") GameOverToTitle();
                     else if (p.Length > 1)
                     {
                         _s.OxygenLeft = Math.Max(0, double.Parse(p[1], CultureInfo.InvariantCulture));
