@@ -85,6 +85,31 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void DirectBuy_IsLv1Only_CostsThreeShopCards_AndGrowsThePriceLikeALv2Card()
+        {
+            var s = LineState.NewGame();
+            s.Credits = 100000;
+            Assert.Equal(90, LineShop.DirectPrice(s, "Smelt")); // ショップの Lv1 (30 Cr) の3倍
+            double lv2Card = LineStore.PriceOf(s, "Smelt", 2);
+            Assert.True(LineShop.TryBuyDirect(s, "Smelt"));
+            Assert.Equal(100000 - 90, s.Credits);
+            Assert.Equal(new List<int> { 1, 1 }, LineShop.Tiers(s, "Smelt")); // いつも Lv1 (レアにならない)
+            // 次の値段は2台分上がる (Lv2 のカードを買ったのと同じ)
+            var viaShop = LineState.NewGame();
+            viaShop.Bought["Smelt"] = 2;
+            Assert.Equal(LineShop.Price(viaShop, "Smelt"), LineShop.Price(s, "Smelt"));
+            Assert.True(lv2Card < LineShop.DirectPrice(LineState.NewGame(), "Smelt") * 2);
+            Assert.True(LineShop.TryBuyDirect(s, "Smelt"));
+            Assert.False(LineShop.TryBuyDirect(s, "Smelt")); // 惑星0は3台まで
+            var poor = LineState.NewGame();
+            poor.Credits = 89;
+            Assert.False(LineShop.CanBuyDirect(poor, "Smelt"));
+            Assert.False(LineShop.TryBuyDirect(poor, "Smelt"));
+            Assert.Equal(89, poor.Credits);
+            Assert.False(LineShop.CanBuyDirect(s, "NoSuchStage"));
+        }
+
+        [Fact]
         public void Buy_CostsMoney_GrowsThePrice_AndStopsAtTheSlotCap()
         {
             var s = LineState.NewGame();

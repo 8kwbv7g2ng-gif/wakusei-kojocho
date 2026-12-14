@@ -610,7 +610,7 @@ namespace WakuseiKojocho.UnitySide
             int cells = sr.Tiers.Count;
             if (sr.Units < sr.SlotCap)
             {
-                // 空き枠は1つだけ見せる (設備はショップで買う。タップで次のショップの時間。いくつ空いているかは見出しの「2/3台」)
+                // 空き枠は1つだけ見せる (タップで Lv1 を直接買う。Lv2 から上はショップ。いくつ空いているかは見出しの「2/3台」)
                 var img = S.Image(v.Content, "Empty-" + v.Id, S.Dashed(), S.EmptyDash);
                 img.type = Image.Type.Tiled;
                 img.raycastTarget = true;
@@ -1198,9 +1198,11 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.Empty != null)
             {
-                // 小さい枠 (1列に2段ある工程) では「ショップで買 / う」と折り返されるので「空き」だけにする (Issue #173)
-                v.EmptyText.text = v.Compact ? "空き" : "空き\n<size=80%>ショップで買う</size>";
-                v.EmptyText.color = S.Dim;
+                // タップで Lv1 を直接買う (LineShop.TryBuyDirect)。小さい枠 (1列に2段ある工程) は値段だけ (Issue #173)
+                string price = Num(LineShop.DirectPrice(_s, sr.Id)) + " Cr";
+                bool can = LineShop.CanBuyDirect(_s, sr.Id);
+                v.EmptyText.text = v.Compact ? "+ " + price : $"Lv1 を買う\n<size=80%>{price}</size>";
+                v.EmptyText.color = can ? S.Teal : S.Dim;
                 v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
                 v.Empty.GetComponent<Image>().color = S.EmptyDash;
             }

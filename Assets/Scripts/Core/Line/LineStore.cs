@@ -33,7 +33,8 @@ namespace WakuseiKojocho.Core.Line
     public enum LineOfferState { CanBuy, Poor, Full, Sold, Locked }
 
     /// <summary>
-    /// ラウンドごとのスキルショップ (Issue #84 / #89。設備の直接購入をやめたので、設備はここでだけ手に入る。モック Tools/design-mock-skillshop)。
+    /// ラウンドごとのスキルショップ (Issue #84 / #89。モック Tools/design-mock-skillshop)。Lv2 から上の設備・レア設備はここでだけ手に入る
+    /// (Lv1 は空き枠から割高で直接買える。LineShop.TryBuyDirect)。
     /// - 酸素 (10分) の1分ごとを1ラウンドとみなす (<see cref="Rounds"/> ラウンド)。ラウンドの終わり (酸素の残り 9:00, 8:00 … 1:00) に開く。
     ///   開いている間は酸素も止まるので、ラウンドの区切りは酸素の目盛りといつも同じ。最初のショップは着いて1分後
     /// - カードは <see cref="Cards"/> 枚。スキルのカードが <see cref="SkillCards"/> 枚まで (今買えるノードから。Issue #84)、残りは設備1台

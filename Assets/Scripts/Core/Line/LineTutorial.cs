@@ -245,9 +245,9 @@ namespace WakuseiKojocho.Core.Line
                     return new LineTutorialText("着陸プロトコル", "惑星に着くたび、強いアップグレードを 1 つ選べる。ランが終わるまで効く。",
                         replay ? null : "1 つ選んでみよう");
                 case Shop:
-                    if (replay) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。上の「スキルショップ」が次までの時間。", null);
+                    if (replay) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。上の「スキルショップ」が次までの時間。Lv1 は空き枠を押すと割高で直接買える。", null);
                     if (Bought(s)) return new LineTutorialText("ショップ", "ほかのカードも買える。買い終わったらショップを閉じよう。", "ショップを閉じると次へ");
-                    if (CanCloseShop(s)) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。", "ショップを閉じると次へ");
+                    if (CanCloseShop(s)) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。Lv1 は空き枠を押すと割高で直接買える。", "ショップを閉じると次へ");
                     return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く（いまは案内のために開いている）。",
                         $"「{name}」のカードを買ってみよう");
                 case Credits:
