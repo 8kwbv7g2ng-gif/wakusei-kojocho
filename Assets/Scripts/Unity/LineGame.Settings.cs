@@ -80,7 +80,7 @@ namespace WakuseiKojocho.UnitySide
 
         private bool DangerConfirmOpen => _danger != null && _danger.IsOpen;
 
-        /// <summary>いまのランをやめる: 終わった印を付けて保存し、タイトルへ (次に入るとき惑星0 の新しいランになる。開拓ポイントは足さない)。</summary>
+        /// <summary>いまのランをやめる: 終わった印を付けて保存し、タイトルへ (次に入るとき惑星0 の新しいランになる。残ったクレジットの分だけ開拓ポイントを足す)。</summary>
         private void QuitRun()
         {
             if (_demo || _s == null) { Say("見本ではランをやめられない"); return; }

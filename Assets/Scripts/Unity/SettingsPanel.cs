@@ -814,7 +814,7 @@ namespace WakuseiKojocho.UnitySide
             if (!MotionPrefs.ConfirmDanger) { DoQuitRun(); return; }
             ConfirmKind = "quit";
             _confirm.Show("いまのランをやめますか？", $"{PlanetName(s)}（惑星 {Math.Max(0, s.Planet)}）・船 {Math.Floor(s.Completion * 100):0}%",
-                "このランは終わりになり、続きからは遊べません。\n開拓ポイントはもらえません。", null, "ランをやめる", true, DoQuitRun);
+                "このランは終わりになり、続きからは遊べません。\n" + LineRun.CreditNote(s), null, "ランをやめる", true, DoQuitRun);
         }
 
         private void DoQuitRun()

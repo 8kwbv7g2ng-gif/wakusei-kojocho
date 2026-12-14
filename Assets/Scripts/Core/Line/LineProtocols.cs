@@ -62,7 +62,7 @@ namespace WakuseiKojocho.Core.Line
         public static readonly IReadOnlyList<LineProtocolDef> All = new[]
         {
             D(FullThrottle, "全開運転", 2, LineProtocolGroup.Line, "×1.5", E("全工程の速さ ×1.5", "全工程の速さ ×1.8", "全工程の速さ ×2.1"), E("×1.5", "×1.8", "×2.1")),
-            D(BottleneckFix, "律速の自動補正", 3, LineProtocolGroup.Line, "×2", E("いちばん遅い工程は、いつも速さ ×2", "いちばん遅い工程は、いつも速さ ×2.5", "いちばん遅い工程は、いつも速さ ×3"), E("×2", "×2.5", "×3")),
+            D(BottleneckFix, "律速の自動補正", 3, LineProtocolGroup.Line, "×1.75", E("いちばん遅い工程は、いつも速さ ×1.75", "いちばん遅い工程は、いつも速さ ×2.1", "いちばん遅い工程は、いつも速さ ×2.5"), E("×1.75", "×2.1", "×2.5")),
             D(DoubleMine, "二重採掘", 1, LineProtocolGroup.Line, "×2", E("採掘で出る数 ×2", "採掘で出る数 ×3", "採掘で出る数 ×4"), E("×2", "×3", "×4")),
             D(DirectBelt, "直結コンベア", 2, LineProtocolGroup.Line, "∞", E("工程の間の置き場の上限なし。満杯で止まらない")),
             D(ExtraSlot, "増設許可", 2, LineProtocolGroup.Line, "+1", E("全工程に置ける台数 +1", "全工程に置ける台数 +2", "全工程に置ける台数 +3"), E("+1", "+2", "+3")),
@@ -278,8 +278,10 @@ namespace WakuseiKojocho.Core.Line
             return Math.Max(0, V(s, StartBoost, 120, 180, 240) - s.PlaySeconds);
         }
 
-        /// <summary>律速の自動補正: いちばん遅い工程に掛ける倍率 (持っていなければ 1)。</summary>
-        public static double BottleneckMultiplier(LineState s) => Has(s, BottleneckFix) ? V(s, BottleneckFix, 2.0, 2.5, 3.0) : 1.0;
+        /// <summary>律速の自動補正: いちばん遅い工程に掛ける倍率 (持っていなければ 1)。
+        /// Issue #172: ×2/×2.5/×3 だとライン全体で平均 ×1.76 (段1) になり、全開運転 (×1.5) より明らかに強かったので下げた。
+        /// 段ごとのライン全体の平均は約 ×1.6/×1.8/×2.0 で、全開運転と同じくらい。</summary>
+        public static double BottleneckMultiplier(LineState s) => Has(s, BottleneckFix) ? V(s, BottleneckFix, 1.75, 2.1, 2.5) : 1.0;
 
         /// <summary>段位の追い風の秒数 (持っていなければ 0)。</summary>
         public static double TailwindSeconds(LineState s) => V(s, RankWind, 30, 45, 60);

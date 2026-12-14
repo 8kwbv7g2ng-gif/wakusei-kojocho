@@ -211,12 +211,12 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void BottleneckFixDoublesTheSlowestStageOnly()
+        public void BottleneckFixSpeedsUpTheSlowestStageOnly()
         {
             var s = With(LineProtocols.BottleneckFix);
             var plain = LineState.NewGame(0);
             string slow = LineAnalysis.Bottleneck(plain);
-            Assert.Equal(LineSim.Capacity(plain, slow) * 2, LineSim.Capacity(s, slow), 6);
+            Assert.Equal(LineSim.Capacity(plain, slow) * 1.75, LineSim.Capacity(s, slow), 6);
             foreach (var def in s.Layout.Stages)
                 if (def.Id != slow) Assert.Equal(LineSim.Capacity(plain, def.Id), LineSim.Capacity(s, def.Id), 6);
         }

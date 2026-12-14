@@ -91,7 +91,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _demo = LineEntry.Demo;
             _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load(_slot);
-            // 新しいラン: タイトルの「発進」「新しく発進」・やめたランのデータで入った (開拓ポイントは足さない)
+            // 新しいラン: タイトルの「発進」「新しく発進」・やめたランのデータで入った (残ったクレジットの分だけ開拓ポイントを足す。Issue #169)
             if (!_demo && _s != null && (_newGame || _s.RunOver))
             {
                 if (HasSave(_slot)) _s = LineRun.Abandon(_s, UnityEngine.Random.Range(1, int.MaxValue));
