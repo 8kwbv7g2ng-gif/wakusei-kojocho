@@ -121,6 +121,7 @@ namespace WakuseiKojocho.UnitySide
             }
 
             BuildEscapeThemeParticles(); // 差し替えパート: 惑星ごとの粒 (街並みの上・ロケットの下)
+            BuildEscapeThemeFx(); // 差し替えパート: オーロラ・稲妻 (遠景の中と、粒の上)
 
             // ロケット (ブースター・炎ごと、モックの回転の中心 (1324, 576) で動かす)
             _esRocket = Group(_esStage, "Rocket");
