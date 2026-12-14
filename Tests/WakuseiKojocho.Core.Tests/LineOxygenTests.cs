@@ -50,6 +50,24 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Null(LineOxygen.Retry(s));
             Assert.True(LineOxygen.SpentAfterComplete(s));
             Assert.True(LineEscape.CanEscape(s));
+            Assert.True(LineEscape.MustLaunch(s)); // 強制発射 (Issue #192)
+            var next = LineEscape.Escape(s);
+            Assert.NotNull(next); // ふつうの脱出と同じに次の惑星へ
+            Assert.Equal(s.Planet + 1, next.Planet);
+            Assert.Equal(LineOxygen.Full, next.OxygenLeft);
+        }
+
+        [Fact]
+        public void NoForcedLaunchBeforeZeroOrWithoutTheShip()
+        {
+            var s = LineState.NewGame(0);
+            s.Earned = s.Layout.ShipRequirement;
+            s.OxygenLeft = 0.5;
+            Assert.False(LineEscape.MustLaunch(s));
+            var t = LineState.NewGame(0);
+            t.OxygenLeft = 0;
+            Assert.False(LineEscape.MustLaunch(t)); // 船が無ければ酸素切れ
+            Assert.True(LineOxygen.Out(t));
         }
 
         [Theory]

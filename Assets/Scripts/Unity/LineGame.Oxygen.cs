@@ -157,6 +157,8 @@ namespace WakuseiKojocho.UnitySide
                 if (LineOxygen.Out(_s)) Sound(Sfx.Fail); // 船が完成したあとに尽きたときは失敗ではない (Issue #185)
                 Save();
             }
+            UpdateForcedLaunch(); // 完成したまま尽きたら強制発射 (Issue #192。LineGame.Escape.cs)
+            if (_s == null) return; // 発射して工場を止めた
             bool outNow = LineOxygen.Out(_s);
             if (outNow && !_oxResult.activeSelf) ShowOxygenResult();
             else if (!outNow && _oxResult.activeSelf) _oxResult.SetActive(false); // 確かめ用に酸素を戻したとき
