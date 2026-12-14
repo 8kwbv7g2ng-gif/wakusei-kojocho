@@ -342,7 +342,7 @@ namespace WakuseiKojocho.UnitySide
             Choices(conf, "Confirm", new[] { "出す", "出さない" }, () => MotionPrefs.ConfirmDanger ? 0 : 1, i => MotionPrefs.SetInt(MotionPrefs.ConfirmKey, i == 0 ? 1 : 0));
 
             Heading(page, "AgainHead", 284, "もう一度見る", null);
-            var tut = Row(page, "Tutorial", 320, "案内をもう一度見る", $"次のランの始めに、案内（{LineTutorial.StepCount} つ）をもう一度出す", WideW);
+            var tut = Row(page, "Tutorial", 320, "案内をもう一度見る", $"次のランの始めに、案内（{LineTutorial.ShownCount} つ）をもう一度出す", WideW);
             var tutChip = Chip(tut, "TutorialNext", "次のランで見る", RightW - WideW, 4, WideW, WideH, () =>
             {
                 Click();
@@ -357,7 +357,7 @@ namespace WakuseiKojocho.UnitySide
                 bool on = PlayerPrefs.GetInt(MotionPrefs.TutorialNextKey, 0) == 1;
                 SetChip(tutChip, on, true);
                 tutChip.Label.text = on ? "次のランで出す" : "次のランで見る";
-                tutDesc.text = on ? "次のランの始めに出す（もう一度押すと取りやめ）" : $"次のランの始めに、案内（{LineTutorial.StepCount} つ）をもう一度出す";
+                tutDesc.text = on ? "次のランの始めに出す（もう一度押すと取りやめ）" : $"次のランの始めに、案内（{LineTutorial.ShownCount} つ）をもう一度出す";
             }, null));
             var op = Row(page, "Opening", 392, "オープニングをもう一度見る", "30 秒のオープニングムービー（タップ 2 回でスキップ）", WideW);
             var watch = Wide(op, "Watch", "見る", RightW - WideW, 4, false, () => _host.PlayOpening?.Invoke());

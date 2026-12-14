@@ -16,12 +16,36 @@ namespace WakuseiKojocho.Core.Line
     /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜9 = その手順の途中、
     /// 10 = 終わった、-1 = スキップした (どちらも二度と出さない)。施設ブーストを足す前 (8 手順) の番号は FromEightSteps で読み替える。
     /// 1・2・4 はゲームの状態で進み (プロトコルを選んだ・ショップで買って閉じた・マージした)、ほかは「次へ」。
+    /// Issue #167: 手順3 は「ラインと律速」(つながりと、オレンジ枠の律速を直すと全体が速くなること)。
+    /// 障害 (7)・災害 (8) は起きたときにトーストで説明が出るので見せない (番号は端末に覚えた値のために残し、Shown で飛ばす)。
+    /// 見せる手順は 7 つ (ShownCount)。「案内 n / 7」の n は DisplayIndex。
     /// </summary>
     public static class LineTutorial
     {
         public const int Undecided = 0, Protocol = 1, Shop = 2, Credits = 3, Merge = 4, Boost = 5, Oxygen = 6, Fault = 7, Weather = 8, Special = 9,
             Done = 10, Skipped = -1;
         public const int StepCount = 9;
+        /// <summary>見せる手順の数 (障害・災害を除く。Issue #167)。</summary>
+        public const int ShownCount = 7;
+
+        /// <summary>この手順を見せるか (障害・災害は起きたときの説明に任せる。Issue #167)。</summary>
+        public static bool Shown(int step) => Active(step) && step != Fault && step != Weather;
+
+        /// <summary>「次へ」で進む先 (見せない手順を飛ばす)。最後の手順の次は Done。</summary>
+        public static int NextStep(int step)
+        {
+            int n = step + 1;
+            while (n <= Special && !Shown(n)) n++;
+            return n > Special ? Done : n;
+        }
+
+        /// <summary>「案内 n / 7」の n (1 から)。見せない手順は直前の手順の番号。</summary>
+        public static int DisplayIndex(int step)
+        {
+            int k = 0;
+            for (int i = Protocol; i <= Math.Min(step, Special); i++) if (Shown(i)) k++;
+            return Math.Max(1, k);
+        }
 
         /// <summary>
         /// 施設ブーストを足す前 (8 手順: 5 = 酸素 … 8 = 特殊イベント、9 = 終わった) に覚えた番号を今の番号にする。
@@ -144,6 +168,7 @@ namespace WakuseiKojocho.Core.Line
             if (step == Protocol && !LineProtocols.IsPicking(s)) step = Shop;
             if (step == Shop && Bought(s) && !LineStore.IsOpen(s)) step = Credits;
             if (step == Merge && MaxTier(s, TargetStage(s)) >= 2) step = Boost;
+            if (step == Fault || step == Weather) step = Special; // 見せなくなった手順の途中で閉じていた (Issue #167)
             return step;
         }
 
@@ -226,7 +251,8 @@ namespace WakuseiKojocho.Core.Line
                     return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く（いまは案内のために開いている）。",
                         $"「{name}」のカードを買ってみよう");
                 case Credits:
-                    return new LineTutorialText("クレジット（Cr）", "製品を出荷すると Cr がたまる。Cr でショップの品を買う。", null);
+                    // Issue #167: いちばん大事な「ラインのつながり」と「律速」をここで見せる (Cr の説明もいっしょに)
+                    return new LineTutorialText("ラインと律速", "原料は左から右へ流れ、出荷すると Cr がたまる。オレンジ枠の「律速」(いちばん遅い工程) を速くすると全体が速くなる。", null);
                 case Merge:
                     if (replay || !CanMerge(s)) return new LineTutorialText("マージ", merge, null);
                     return new LineTutorialText("マージ", merge, mergeReady ? "「マージ」を押してみよう" : $"{name}の 2 台をタップしてみよう");
@@ -241,7 +267,7 @@ namespace WakuseiKojocho.Core.Line
                 case Weather:
                     return new LineTutorialText("災害（悪い天気）", "砂嵐などの悪い天気が来ると、決まった工程が遅くなる。数分で晴れる。", null);
                 case Special:
-                    return new LineTutorialText("特殊イベント", "ときどき特殊イベントが発生するかも？ よいことも悪いことも起きる。来たらその場で説明が出る。", null);
+                    return new LineTutorialText("障害・天気・特殊イベント", "障害や悪い天気、特殊イベントは、起きたときにその場で説明が出る。よいことも悪いことも起きる。", null);
                 default:
                     return new LineTutorialText("", "", null);
             }
