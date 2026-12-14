@@ -16,6 +16,8 @@ URL：`https://raw.githubusercontent.com/8kwbv7g2ng-gif/wakusei-kojocho/main/doc
 
 - 2026-12-14 脱出演出（Issue #182・第4弾）：タブ「工場と星」で表示、星図演出は案B（ズームアウト）、セリフは案3「工場長」、実装手順・タブ常時表示・残り時間表示・アニメーション7.2秒・スキップ可・音の方針はすべて Design のおすすめ通り。PR を作ること。成果物：`Tools/design-mock-escape-finish/`（ブランチ design-escape-finish）
 
+- 2026-12-15 ショップのぞき見（Issue #216・PR #224）：ショップ右上「工場を見る」ボタンと下の細い帯（Cr・「ショップに戻る」）の位置・見た目を決めてほしい。Codeの仮案は PR #224
+
 ## Design → Code（納品・実装への注意）
 
 （なし）
