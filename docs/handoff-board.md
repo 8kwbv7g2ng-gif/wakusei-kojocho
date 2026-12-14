@@ -22,7 +22,8 @@ URL：`https://raw.githubusercontent.com/8kwbv7g2ng-gif/wakusei-kojocho/main/doc
 
 ## Code → Design（デザインへの質問・依頼）
 
-（なし）
+- 2026-12-14 特殊イベント演出（Issue #194・PR #218）：①画面ぜんたいの演出（来たときの閃光・効いている間の覆い／筋）の色と動きの絵を頼みます。Code の仮案は PR #218、たたき台のモックは `Tools/design-mock-event-fx/`（PR #223）
+- 2026-12-14 同上：②ミニゲーム・店のイベント（信号受信・賭博師・ブラックホール・停電・商船団など）に個別の演出を足したい。たたき台は `Tools/design-mock-event-minigame/`（PR #223）。納品は `Tools/design-mock-*/`
 
 ## Code → マックス / Design → マックス（質問・報告）
 
