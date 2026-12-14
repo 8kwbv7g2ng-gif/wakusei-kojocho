@@ -35,6 +35,7 @@ def upgrade_materials(to_tier):
         return 0
     return 1 if to_tier <= 10 else 2 if to_tier <= 20 else 3
 PRICE_GROWTH = 1.25
+START_BOUGHT_PER_PLANET = 1  # Issue #226: 惑星に着いたとき、どの工程も「買った台数」をこの値 × 惑星番号にそろえる (C# の LineDefs.StartBoughtPerPlanet)
 BUFFER_CAP = 60.0
 BASE_SLOT_CAP = 3
 
@@ -199,6 +200,8 @@ class State:
             if v:
                 self.units[k] = list(v)
         self.bought.update(prev.bought)
+        for sid in self.bought:  # 着いたときの値段をどの工程も同じ段にそろえる (Issue #226。変更前: 前の惑星の買った台数をそのまま持ち越した)
+            self.bought[sid] = START_BOUGHT_PER_PLANET * self.planet
         self.buffer.update(prev.buffer)
         self.tree = dict(prev.tree)
         self.protocols = dict(prev.protocols)
