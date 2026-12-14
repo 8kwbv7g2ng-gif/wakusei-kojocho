@@ -302,6 +302,14 @@ namespace WakuseiKojocho.UnitySide
             return s;
         }
 
+        /// <summary>
+        /// 字の大きさを字体 (PixelMplus12。12 ドット) のドットがそろう 12 の倍数に丸める (いちばん近い倍数、いちばん小さくて 12)。
+        /// 字の大きさを入れる所はすべてここを通す。丸め方を変えるときはここだけ直す。
+        /// 0 以下 (未設定) はそのまま。自動で縮める字 (Fit・enableAutoSizing) は、最大だけ丸めて最小は丸めない (狭い所で縮められるように。縮めたときだけ 12 の倍数から外れる)。
+        /// </summary>
+        public static float PixelSize(float size)
+            => size <= 0f ? size : Mathf.Max(12f, Mathf.Floor(size / 12f + 0.5f) * 12f);
+
         public static TextMeshProUGUI Label(Transform parent, string name, string text, float size, Color color,
             TextAlignmentOptions align = TextAlignmentOptions.Left, TMP_FontAsset font = null)
         {
@@ -309,7 +317,7 @@ namespace WakuseiKojocho.UnitySide
             var tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) tmp.font = font;
             tmp.text = text;
-            tmp.fontSize = size;
+            tmp.fontSize = ConsoleSkin.PixelSize(size);
             tmp.color = color;
             tmp.alignment = align;
             tmp.richText = true;
@@ -323,7 +331,7 @@ namespace WakuseiKojocho.UnitySide
         public static void Fit(TextMeshProUGUI t, float min)
         {
             t.enableAutoSizing = true;
-            t.fontSizeMax = t.fontSize;
+            t.fontSizeMax = ConsoleSkin.PixelSize(t.fontSize);
             t.fontSizeMin = Mathf.Min(min, t.fontSize);
         }
 

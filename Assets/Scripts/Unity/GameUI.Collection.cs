@@ -38,7 +38,7 @@ namespace WakuseiKojocho.UnitySide
             view.StockText.fontStyle = FontStyles.Bold;
             view.StockText.enableAutoSizing = true;
             view.StockText.fontSizeMin = 8;
-            view.StockText.fontSizeMax = 15;
+            view.StockText.fontSizeMax = ConsoleSkin.PixelSize(15);
             view.StockText.textWrappingMode = TextWrappingModes.NoWrap;
             SetAnchors((RectTransform)view.StockText.transform, Vector2.zero, Vector2.one, new Vector2(3, 1), new Vector2(-3, -1));
             view.StockBadge.SetActive(false);

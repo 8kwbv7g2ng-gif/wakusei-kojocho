@@ -172,7 +172,7 @@ namespace WakuseiKojocho.UnitySide
             lrt.offsetMax = new Vector2(-4f, 0f);
             _pickaxeLabel.enableAutoSizing = true;
             _pickaxeLabel.fontSizeMin = 13;
-            _pickaxeLabel.fontSizeMax = 18;
+            _pickaxeLabel.fontSizeMax = ConsoleSkin.PixelSize(18);
             var hold = _pickaxeButton.gameObject.AddComponent<HoldRelay>();
             hold.Down = () => PressPickaxe(fromKey: false);
             hold.Up = ReleasePickaxe;

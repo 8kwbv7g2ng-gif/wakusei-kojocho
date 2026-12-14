@@ -244,7 +244,7 @@
 - ボタンは工事現場の鉄板（`Title/btn_*.png`）。発進/再開は黄橙の板に上下の注意の帯、ほかは鉄の板に左の注意の帯（新しく発進は赤）。乗せると右へ少し出て明るく、押すと沈む（演出の動き「控えめ」では出ない）。鍵付きの開拓ツリーは暗い板に立入禁止のテープ。設定と実績はボルト留めの小さな鉄板
 - 鍵付きの開拓ツリーの説明は、ボタンに乗せている間（PC）か押してから 3 秒（スマホ）だけ、ボタンの右に出す
 - タイトル右下の版は「v1.0」だけ（save の版は遊んでいる画面と設定に出す）
-- 字体を DotGothic16 から PixelMplus12（12 ドットのドット字体。M+ FONT LICENSE。`Assets/Resources/Fonts/PixelMplus12-Regular/Bold.ttf` とライセンス文 `PixelMplus-LICENSE.txt`。`Tools/fonts/make_pixelmplus.py` で置く）に変えた。字体に無い — › − 〜 の 4 つは形の近い字へ割り当てを足した。太字は Bold の字体を使う。ドットがそろうのは 12 の倍数の大きさ（タイトルは 12 の倍数にそろえた。ほかの画面の大きさはそのまま）
+- 字体を DotGothic16 から PixelMplus12（12 ドットのドット字体。M+ FONT LICENSE。`Assets/Resources/Fonts/PixelMplus12-Regular/Bold.ttf` とライセンス文 `PixelMplus-LICENSE.txt`。`Tools/fonts/make_pixelmplus.py` で置く）に変えた。字体に無い — › − 〜 の 4 つは形の近い字へ割り当てを足した。太字は Bold の字体を使う。ドットがそろうのは 12 の倍数の大きさ。字の大きさはすべて `ConsoleSkin.PixelSize` を通して 12 の倍数に丸める（いちばん近い倍数、最小 12。自動で縮める字は最大だけ丸め、最小は丸めない）
 
 ## 音とタップの演出（2026-12-09 実装）
 - 音声ファイルは使わず、起動時にコードで波形を合成する（`GameAudio.cs` の `SoundSynth`。サイン波・三角波・奇数倍音を少し足した柔らかい矩形波に、立ち上がりと指数の減衰を掛ける）。`AudioSource` は BGM 用と効果音用の2つをコードで作り、GameBootstrap の GameObject に付ける。シーンに `AudioListener` が無ければ同じ所に付ける

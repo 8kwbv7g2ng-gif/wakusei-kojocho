@@ -350,7 +350,7 @@ namespace WakuseiKojocho.UnitySide
                 MotionPrefs.SetInt(MotionPrefs.TutorialNextKey, on ? 0 : 1);
                 RefreshAll();
             });
-            tutChip.Label.fontSize = 26;
+            tutChip.Label.fontSize = ConsoleSkin.PixelSize(26);
             var tutDesc = tut.Find("Desc").GetComponent<TextMeshProUGUI>();
             _refreshers.Add((() =>
             {
@@ -1225,14 +1225,14 @@ namespace WakuseiKojocho.UnitySide
                 {
                     t.enableAutoSizing = true;
                     t.fontSizeMin = m.Min;
-                    t.fontSizeMax = m.Max * GameSettings.LargeTextScale;
+                    t.fontSizeMax = ConsoleSkin.PixelSize(m.Max * GameSettings.LargeTextScale);
                 }
                 else
                 {
                     t.enableAutoSizing = m.Auto;
                     t.fontSizeMin = m.Min;
-                    t.fontSizeMax = m.Max;
-                    if (!m.Auto) t.fontSize = m.Size;
+                    t.fontSizeMax = ConsoleSkin.PixelSize(m.Max);
+                    if (!m.Auto) t.fontSize = ConsoleSkin.PixelSize(m.Size);
                 }
             }
         }

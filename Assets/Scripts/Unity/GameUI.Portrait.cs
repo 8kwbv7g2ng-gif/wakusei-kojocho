@@ -141,7 +141,7 @@ namespace WakuseiKojocho.UnitySide
             // 念のため、幅 (と高さ) に入らないときだけ自動で縮める。折り返さず 1 行 (改行は書いたとおり) のまま縮める
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.enableAutoSizing = true;
-            t.fontSizeMax = t.fontSize;
+            t.fontSizeMax = ConsoleSkin.PixelSize(t.fontSize);
             t.fontSizeMin = Mathf.Round(t.fontSize * 0.5f);
             var rt = (RectTransform)t.transform;
             rt.anchorMin = new Vector2(0, 1);

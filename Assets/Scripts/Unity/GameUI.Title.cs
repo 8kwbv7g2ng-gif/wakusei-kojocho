@@ -199,7 +199,7 @@ namespace WakuseiKojocho.UnitySide
                 label.alignment = TextAlignmentOptions.Left;
                 label.enableAutoSizing = true; // 2行目 (最終プレイ・開拓データ) まで行の高さに収める
                 label.fontSizeMin = 13;
-                label.fontSizeMax = 22;
+                label.fontSizeMax = ConsoleSkin.PixelSize(22);
                 var lrt = (RectTransform)label.transform;
                 lrt.offsetMin = new Vector2(20, 6);
                 lrt.offsetMax = new Vector2(-20, -6);
@@ -221,7 +221,7 @@ namespace WakuseiKojocho.UnitySide
             _slotStatus.color = NoteTextColor;
             _slotStatus.enableAutoSizing = true;
             _slotStatus.fontSizeMin = 13;
-            _slotStatus.fontSizeMax = 18;
+            _slotStatus.fontSizeMax = ConsoleSkin.PixelSize(18);
             var sle = _slotStatus.gameObject.AddComponent<LayoutElement>();
             sle.minHeight = 52;
             sle.preferredHeight = 52;
@@ -290,7 +290,7 @@ namespace WakuseiKojocho.UnitySide
                 text.raycastTarget = false;
                 text.enableAutoSizing = true; // 名前・条件・進み具合の3行を行の高さに収める
                 text.fontSizeMin = 12;
-                text.fontSizeMax = 18;
+                text.fontSizeMax = ConsoleSkin.PixelSize(18);
                 SetAnchors((RectTransform)text.transform, Vector2.zero, Vector2.one, new Vector2(16, 6), new Vector2(-16, -6));
                 _achievementRows.Add(new AchievementRow { Def = a, Bg = rowBg, Text = text });
             }
