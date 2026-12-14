@@ -302,7 +302,7 @@ namespace WakuseiKojocho.UnitySide
             var input = map.gameObject.AddComponent<FieldViewportInput>();
             input.Began = OnFrDragBegin;
             input.Moved = OnFrDrag;
-            input.Ended = _ => _frDragging = false;
+            input.Ended = OnFrDragEnd;
             input.Scrolled = OnFrScroll;
 
             _frContent = S.Rect(map.transform, "MapContent");
@@ -425,7 +425,7 @@ namespace WakuseiKojocho.UnitySide
             var relay = v.Fill.gameObject.AddComponent<FieldViewportInput>();
             relay.Began = OnFrDragBegin;
             relay.Moved = OnFrDrag;
-            relay.Ended = _ => _frDragging = false;
+            relay.Ended = OnFrDragEnd;
             relay.Scrolled = OnFrScroll;
             v.Dash = S.Image(v.Rect, "Dash", S.Dashed(), S.EmptyDash);
             v.Dash.type = Image.Type.Tiled;
@@ -624,6 +624,9 @@ namespace WakuseiKojocho.UnitySide
 
         private bool _frDragMoved;
 
+        /// <summary>タップとみなす指のぶれ (インチ)。0.1 インチ ≒ 2.5mm、指先の接地のずれほど。</summary>
+        private const float FrTapSlopInch = 0.1f;
+
         /// <summary>画面の点 → 地図の窓の中の点 (窓の真ん中が原点、y 上)。</summary>
         private bool FrScreenToViewport(Vector2 screen, Camera cam, out Vector2 local)
             => RectTransformUtility.ScreenPointToLocalPointInRectangle(_frViewport, screen, cam, out local);
@@ -634,14 +637,36 @@ namespace WakuseiKojocho.UnitySide
             _frDragging = FrScreenToViewport(e.position, e.pressEventCamera, out _frDragLast);
         }
 
+        /// <summary>
+        /// ドラッグの終わり。「動かした」の印もここで下ろす (Issue #184)。
+        /// 前は次のドラッグの始まりでしか下ろさなかったので、一度地図を動かすと、そのあとのノードのタップが全部無視されていた
+        /// (買ったあとに別のノードを探して地図を動かすと、どれも選べなくなった)。
+        /// StandaloneInputModule は指を離したとき「クリック → ドラッグの終わり」の順に送るので、動かした直後の離しは今まで通り無視される。
+        /// </summary>
+        private void OnFrDragEnd(PointerEventData e)
+        {
+            _frDragging = false;
+            _frDragMoved = false;
+        }
+
         private void OnFrDrag(PointerEventData e)
         {
             if (!_frDragging || _frPinchLast > 0f) return;
             if (!FrScreenToViewport(e.position, e.pressEventCamera, out var p)) return;
-            if ((p - _frDragLast).sqrMagnitude > 0.01f) _frDragMoved = true;
+            // 押した所から指の幅ほど動いたら「動かした」(Issue #184)。前は少しでも動けば立てていた (変更前 0.01 の2乗)。
+            // iPhone ではタップでも指が数画素ぶれてドラッグが始まるので、ノードを押しても選べないことがあった
+            if ((e.position - e.pressPosition).magnitude > FrTapSlop()) _frDragMoved = true;
             _frContent.anchoredPosition += p - _frDragLast;
             _frDragLast = p;
             ApplyFrTransform();
+        }
+
+        /// <summary>タップとみなす指のぶれの幅 (画面の画素)。dpi が分からない端末は EventSystem の値の2倍。</summary>
+        private static float FrTapSlop()
+        {
+            float byDpi = Screen.dpi > 0f ? Screen.dpi * FrTapSlopInch : 0f;
+            float byEs = EventSystem.current != null ? EventSystem.current.pixelDragThreshold * 2f : 20f;
+            return Mathf.Max(byDpi, byEs);
         }
 
         private void OnFrScroll(PointerEventData e)
