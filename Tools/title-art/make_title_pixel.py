@@ -8,13 +8,13 @@
   title_right.png  投光器・塔型クレーン・発射塔・足場と作業員・作りかけの帰還船・発射台 (透過。右端からの距離を保つ)
   title_front.png  地面・墜落した船・居住ドーム・精錬所・ベルト・手前の配管・暗がり (透過。横に伸ばす)
   title_fx.json    動く部品の一覧 (座標は 1920x1080)
-  btn_primary.png / btn_steel.png / btn_danger.png / btn_tape.png / btn_icon.png  ボタンの鉄板と立入禁止のテープ
+  btn_primary.png / btn_steel.png / btn_danger.png / btn_small.png / btn_tape.png  ボタンの鉄板と立入禁止のテープ
 
 決まりごと:
   - 帰還船の輪郭は Tools/make_escape_art.py の BODY と同じ (脱出の演出がここから切り出す)。絵を描き変えたら
     python3 Tools/make_escape_art.py を流して Resources/Escape を作り直す。
   - 右の層の動く部品 (発射塔の灯り・溶接・発射台の灯り・蒸気) は前の版と同じ位置。発射塔と発射台はそこに合わせて描く。
-  - 左 (x 0-700, y 380-760) はメニューの後ろ。暗くして建物を置かない。
+  - 左 (x 0-700, y 340-880) はメニューの後ろ。暗くして建物を置かない。
 使い方: python3 Tools/title-art/make_title_pixel.py
 """
 import json
@@ -241,11 +241,11 @@ def build_back(rng, fx):
 
 # ============================================================ 右: 投光器・塔型クレーン・発射塔・足場と作業員・帰還船・発射台
 
-BODY = [(1324, 326), (1342, 344), (1362, 376), (1376, 410), (1380, 444),
-        (1380, 680), (1424, 758), (1424, 802), (1380, 780), (1380, 800),
-        (1362, 802), (1362, 822), (1288, 822), (1288, 802), (1268, 800),
-        (1268, 780), (1222, 802), (1222, 758), (1268, 680),
-        (1268, 444), (1272, 410), (1286, 376), (1306, 344)]
+BODY = [(1324, 316), (1334, 330), (1346, 356), (1356, 390), (1362, 424), (1364, 450),
+        (1364, 690), (1408, 760), (1412, 806), (1364, 786), (1364, 800),
+        (1350, 802), (1354, 822), (1294, 822), (1298, 802), (1284, 800),
+        (1284, 786), (1236, 806), (1240, 760), (1284, 690),
+        (1284, 450), (1286, 424), (1292, 390), (1302, 356), (1314, 330)]
 
 STEEL_D = (14, 30, 38)
 STEEL_M = (28, 52, 60)
@@ -254,7 +254,7 @@ HELMET = (255, 176, 40)
 SUIT = (52, 104, 150)
 
 # 前の版から位置を変えない動く部品 (発射塔の灯り・溶接・発射台の灯り・蒸気)
-RIGHT_FX = json.loads('[{"k":"blink","layer":"right","circle":false,"x":1476,"y":422,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":-1.0},{"k":"blink","layer":"right","circle":false,"x":1476,"y":592,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":0.0},{"k":"blink","layer":"right","circle":false,"x":1476,"y":752,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":-1.0},{"k":"blink","layer":"right","circle":false,"x":1281,"y":290,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":0},{"k":"weld","layer":"right","circle":false,"x":1374,"y":636,"w":8,"h":8,"color":"#FFE07A","o":1,"L":0,"dur":0.9,"delay":0},{"k":"padl","layer":"right","circle":false,"x":1206,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":0.0},{"k":"padl","layer":"right","circle":false,"x":1230,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-0.2},{"k":"padl","layer":"right","circle":false,"x":1254,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-0.4},{"k":"padl","layer":"right","circle":false,"x":1278,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":-0.6},{"k":"padl","layer":"right","circle":false,"x":1302,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-0.8},{"k":"padl","layer":"right","circle":false,"x":1326,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-1.0},{"k":"padl","layer":"right","circle":false,"x":1350,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":-1.2},{"k":"padl","layer":"right","circle":false,"x":1374,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-1.4},{"k":"padl","layer":"right","circle":false,"x":1398,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-1.6},{"k":"padl","layer":"right","circle":false,"x":1422,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":-1.8},{"k":"vapor","layer":"right","circle":true,"x":1268,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":0.0},{"k":"vapor","layer":"right","circle":true,"x":1286,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-1.1},{"k":"vapor","layer":"right","circle":true,"x":1304,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-2.2},{"k":"vapor","layer":"right","circle":true,"x":1322,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-3.3},{"k":"vapor","layer":"right","circle":true,"x":1340,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-4.4}]')
+RIGHT_FX = json.loads('[{"k":"blink","layer":"right","circle":false,"x":1476,"y":422,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":-1.0},{"k":"blink","layer":"right","circle":false,"x":1476,"y":592,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":0.0},{"k":"blink","layer":"right","circle":false,"x":1476,"y":752,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":-1.0},{"k":"blink","layer":"right","circle":false,"x":1281,"y":290,"w":7,"h":7,"color":"#FF8A3D","o":1,"L":0,"dur":2,"delay":0},{"k":"weld","layer":"right","circle":false,"x":1354,"y":616,"w":8,"h":8,"color":"#FFE07A","o":1,"L":0,"dur":0.9,"delay":0},{"k":"padl","layer":"right","circle":false,"x":1206,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":0.0},{"k":"padl","layer":"right","circle":false,"x":1230,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-0.2},{"k":"padl","layer":"right","circle":false,"x":1254,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-0.4},{"k":"padl","layer":"right","circle":false,"x":1278,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":-0.6},{"k":"padl","layer":"right","circle":false,"x":1302,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-0.8},{"k":"padl","layer":"right","circle":false,"x":1326,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-1.0},{"k":"padl","layer":"right","circle":false,"x":1350,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":-1.2},{"k":"padl","layer":"right","circle":false,"x":1374,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-1.4},{"k":"padl","layer":"right","circle":false,"x":1398,"y":856,"w":10,"h":5,"color":"#46D6C8","o":1,"L":0,"dur":1.6,"delay":-1.6},{"k":"padl","layer":"right","circle":false,"x":1422,"y":856,"w":10,"h":5,"color":"#FF8A3D","o":1,"L":0,"dur":1.6,"delay":-1.8},{"k":"vapor","layer":"right","circle":true,"x":1268,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":0.0},{"k":"vapor","layer":"right","circle":true,"x":1286,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-1.1},{"k":"vapor","layer":"right","circle":true,"x":1304,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-2.2},{"k":"vapor","layer":"right","circle":true,"x":1322,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-3.3},{"k":"vapor","layer":"right","circle":true,"x":1340,"y":804,"w":44,"h":44,"color":"#C9DCDD","o":1,"L":0,"dur":5.5,"delay":-4.4}]')
 
 
 def worker(a, x, y, facing=1, arm=None):
@@ -342,8 +342,8 @@ def build_right(fx):
     rect(a, 323, 75, 324, 85, (40, 62, 68))
     rect(a, 322, 85, 325, 86, (90, 110, 116))
     for y in (117, 162):
-        rect(a, 344, y, 351, y + 3, (24, 44, 52))
-        rect(a, 344, y, 351, y + 1, (60, 84, 90))
+        rect(a, 341, y, 351, y + 3, (24, 44, 52))
+        rect(a, 341, y, 351, y + 1, (60, 84, 90))
     worker(a, 359, 150, facing=-1)                          # 発射塔の上の作業員
     worker(a, 357, 107, facing=-1, arm=(3, -2))
 
@@ -353,11 +353,11 @@ def build_right(fx):
     for y in range(116, 206, 8):
         line(a, 296, y, 301, y + 7, (30, 48, 54))
     for y in (140, 166):
-        rect(a, 292, y, 317, y + 2, (90, 70, 40))           # 板
-        rect(a, 292, y, 317, y + 1, (150, 116, 60))
+        rect(a, 292, y, 321, y + 2, (90, 70, 40))           # 板
+        rect(a, 292, y, 321, y + 1, (150, 116, 60))
         rect(a, 292, y - 5, 293, y, (200, 170, 40))          # 手すり (黄色)
         rect(a, 292, y - 5, 305, y - 4, (200, 170, 40))
-    worker(a, 309, 140, facing=1, arm=(4, 0))
+    worker(a, 314, 140, facing=1, arm=(4, 0))
     worker(a, 299, 166, facing=1)
     rect(a, 312, 164, 315, 166, (90, 104, 110))             # 工具箱
     put(a, 313, 163, (255, 138, 61))
@@ -368,47 +368,56 @@ def build_right(fx):
 
     def ship(x, y):
         mask[y, x] = True
-        if y < 103:
-            return (255, 196, 130) if x < 328 else (255, 138, 61) if x < 336 else (196, 90, 40)
+        if y < 109:  # 長い先端 (ノーズコーン)
+            if y < 84:
+                return (255, 236, 200)  # 先の白い針
+            return (255, 196, 130) if x < 327 else (255, 138, 61) if x < 335 else (196, 90, 40)
         if y >= 200:
             return (60, 74, 82) if x < 334 else (40, 52, 58)
-        if x < 317 or x > 344:
-            return (240, 122, 44) if x < 317 else (180, 80, 32)
-        rel = (x - 317) / 28
+        if x < 321 or x > 340:  # 後退した細い翼
+            return (240, 122, 44) if x < 321 else (180, 80, 32)
+        rel = (x - 321) / 19
         c = (244, 247, 242) if rel < 0.12 else (214, 222, 222) if rel < 0.72 else (150, 166, 172)
         if rel > 0.6 and dith(x, y, (rel - 0.6) * 2):
             c = (150, 166, 172)
         return c
 
     fill_poly(a, body, ship)
-    for y in (120, 145, 176):
-        for x in range(317, 345):
+    for y in range(109, 112):  # 先端と胴の継ぎ目 (暗い帯)
+        for x in range(321, 341):
             if mask[y, x]:
-                put(a, x, y, (170, 184, 188) if x < 338 else (118, 134, 140))
-    for y in range(112, 198, 6):  # リベット
-        for x in (319, 342):
+                put(a, x, y, (60, 74, 82) if y == 110 else (118, 134, 140))
+    for y in (138, 152, 178):
+        for x in range(321, 341):
+            if mask[y, x]:
+                put(a, x, y, (170, 184, 188) if x < 335 else (118, 134, 140))
+    for y in range(116, 198, 6):  # リベット
+        for x in (323, 338):
             if mask[y, x]:
                 put(a, x, y, (160, 172, 176))
-    wx, wy = 331, 130
-    for y in range(wy - 5, wy + 6):
-        for x in range(wx - 5, wx + 6):
+    wx, wy = 331, 124
+    for y in range(wy - 4, wy + 5):
+        for x in range(wx - 4, wx + 5):
             d = math.hypot(x + 0.5 - wx, y + 0.5 - wy)
-            if d <= 5:
-                put(a, x, y, INK if d > 4.2 else (200, 210, 210) if d > 3.3 else (70, 214, 200))
-    put(a, wx - 2, wy - 2, (232, 255, 250))
-    put(a, wx - 1, wy - 2, (160, 240, 230))
-    for y in range(160, 165):
-        for x in range(317, 345):
+            if d <= 4:
+                put(a, x, y, INK if d > 3.3 else (200, 210, 210) if d > 2.5 else (70, 214, 200))
+    put(a, wx - 1, wy - 2, (232, 255, 250))
+    rect(a, 324, 130, 338, 131, (90, 104, 110))           # 窓の下の小窓の列
+    for x in range(325, 338, 3):
+        put(a, x, 130, (70, 214, 200))
+    for y in range(162, 166):
+        for x in range(321, 341):
             if mask[y, x]:
                 put(a, x, y, (255, 176, 40) if (x + y) % 6 < 3 else INK)
-    for y in range(148, 160):
-        for x in range(337, 345):
+    for y in range(146, 158):
+        for x in range(335, 341):
             if mask[y, x]:
                 put(a, x, y, (90, 104, 110) if (y % 4 == 0 or x == 340) else (26, 38, 46))
-    rect(a, 326, 168, 333, 175, INK)
-    rect(a, 327, 169, 332, 174, (30, 44, 52))
-    rect(a, 328, 170, 331, 171, (255, 180, 100))
-    for x in range(317, 345):
+    rect(a, 327, 168, 335, 175, INK)
+    rect(a, 328, 169, 334, 174, (30, 44, 52))
+    rect(a, 329, 170, 333, 171, (255, 180, 100))
+    put(a, 331, 72, (255, 90, 60))                          # 先の灯り
+    for x in range(321, 341):
         if mask[184, x]:
             put(a, x, 184, (70, 214, 200))
             put(a, x, 185, (40, 150, 140))
@@ -422,7 +431,7 @@ def build_right(fx):
             put(a, x, 209, (255, 176, 40))
     for x in range(292, 368, 6):
         rect(a, x, 212, x + 1, 219, (20, 38, 44))
-    rect(a, 322, 205, 341, 209, (24, 40, 46))
+    rect(a, 323, 205, 339, 209, (24, 40, 46))
     for x in (294, 310, 348, 364):
         rect(a, x, 219, x + 2, 222, (10, 22, 28))
 
@@ -721,14 +730,6 @@ def tape(w, h):
     return a
 
 
-def icon_plate(w, h):
-    a = plate(w, h, "steel")
-    for y in range(2, h - 2):  # 縦の帯は外して、四隅のボルトだけ
-        for x in range(2, 6):
-            a[y, x, :3] = (22, 40, 46)
-    return a
-
-
 def save_png(arr, path):
     Image.fromarray(arr, "RGBA").save(path)  # 1 ドット = 1px (ゲームが Point で広げる)
 
@@ -746,13 +747,13 @@ def main():
     data = {"note": "Tools/title-art/make_title_pixel.py で作ったタイトルの動く部品 (座標は 1920x1080。ドット絵版)", "items": fx}
     with open(FX, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-    # ボタンの板 (GameUI.TitleArt.cs の大きさと同じ: 主 560x128 / ほか 560x88 / 右上 72x64)
+    # ボタンの板 (GameUI.TitleArt.cs の大きさと同じ: 主 560x128 / ほか 560x88 / 設定・実績 560x72)
     t = TITLE
     save_png(plate(140, 32, "primary"), os.path.join(t, "btn_primary.png"))
     save_png(plate(140, 22, "steel"), os.path.join(t, "btn_steel.png"))
     save_png(plate(140, 22, "danger"), os.path.join(t, "btn_danger.png"))
     save_png(tape(140, 22), os.path.join(t, "btn_tape.png"))
-    save_png(icon_plate(18, 16), os.path.join(t, "btn_icon.png"))
+    save_png(plate(140, 18, "steel"), os.path.join(t, "btn_small.png"))
     print("fx", len(fx))
 
 

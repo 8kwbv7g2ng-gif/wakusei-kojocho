@@ -364,6 +364,8 @@ namespace WakuseiKojocho.UnitySide
             _titleRunOver = any && PeekTitleRunOver();
             if (_titleRunOver) any = false;
             RefreshTitleButtons(any); // セーブの有無で「続きから」と「はじめから」を入れ替える (GameUI.TitleArt.cs)
+            if (_titleAchCount != null) // メニューの「実績」の右に、解放した数
+                _titleAchCount.text = $"{Achievements.UnlockedCount(bootstrap.Profile)} / {Achievements.All.Count}";
             if (_titleNote != null)
             {
                 _titleNote.text = _startupNoteSeen ? ""

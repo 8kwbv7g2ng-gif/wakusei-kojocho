@@ -75,16 +75,21 @@ namespace WakuseiKojocho.UnitySide
         private Button _titleNewButton, _titleSlotsButton;
         // 「発進/再開」の中身 (Issue #122)
         // 並び (Issue #163): 左上にロゴ (1400 幅の組みを LogoScale 倍)、その下に縦のメニュー。大きさは鉄板の絵 (btn_*.png) と同じ
-        private const float LogoX = 80f, LogoY = 72f, LogoScale = 0.62f;
-        private const float MenuX = 120f, MenuY = 400f;
-        private const float LaunchW = 560f, LaunchH = 128f, TreeW = 560f, NewW = 560f, PlateH = 88f, TitleGap = 18f;
+        // ロゴの組みは 1400 幅の中にドット絵 (909 幅) を真ん中に置いたもの。左端を LogoX にそろえる
+        private const float LogoX = 96f, LogoY = 72f, LogoScale = 0.9f, LogoArtW = 909f;
+        private const float MenuX = 120f, MenuY = 340f;
+        private const float LaunchW = 560f, LaunchH = 128f, TreeW = 560f, NewW = 560f, PlateH = 88f, SmallH = 72f, TitleGap = 18f;
         private const float PlateTextX = 96f; // 鉄板のボタンの文字の左 (左の注意の帯とアイコンの右)
         private static readonly Color LaunchInk = ConsoleSkin.Hex(0x1B0E05);
         private RectTransform _titleRow;
         private TextMeshProUGUI _launchEn, _launchJp;
         private Image _launchSweep;
         private readonly List<RectTransform> _launchChevrons = new List<RectTransform>();
-        private RectTransform _titleCorner;   // 右上の設定・実績 (ノッチで隠れないよう寄せる。Issue #71)
+        private RectTransform _titleLogo;     // 左上のロゴ (ノッチの分だけ右へ寄せる)
+        private Button _titleSettingsButton, _titleAchButton;
+        private TextMeshProUGUI _titleAchCount; // 「実績」の右の 3 / 16
+        private float _titleLeftInset;        // 左のノッチ・角の丸みで隠れる幅 (設計の座標)
+        private Vector2 _titleSafeMin = Vector2.zero;
         private float _titleSafeCheckAt;
         private Vector2 _titleSafeMax = Vector2.one;
         private TextMeshProUGUI _continueSub;
@@ -236,7 +241,8 @@ namespace WakuseiKojocho.UnitySide
             var logoWrap = ConsoleSkin.Rect(_titleStage, "TitleLogo");
             logoWrap.anchorMin = logoWrap.anchorMax = new Vector2(0f, 1f);
             logoWrap.pivot = new Vector2(0f, 1f);
-            logoWrap.anchoredPosition = new Vector2(LogoX, -LogoY);
+            logoWrap.anchoredPosition = new Vector2(LogoLeft(0f), -LogoY);
+            _titleLogo = logoWrap;
             logoWrap.sizeDelta = new Vector2(1400f, 300f);
             logoWrap.localScale = new Vector3(LogoScale, LogoScale, 1f);
             AddReveal(logoWrap, 0.3f, 1.0f, 30f);
@@ -279,7 +285,7 @@ namespace WakuseiKojocho.UnitySide
             row.anchorMin = row.anchorMax = new Vector2(0f, 1f);
             row.pivot = new Vector2(0f, 1f);
             row.anchoredPosition = new Vector2(MenuX, -MenuY);
-            row.sizeDelta = new Vector2(LaunchW, LaunchH + 2f * (PlateH + TitleGap));
+            row.sizeDelta = new Vector2(LaunchW, LaunchH + 2f * PlateH + 2f * SmallH + 4f * TitleGap);
             _titleRow = row;
 
             _continueGlow = ConsoleSkin.Image(row, "ContinueGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.35f), sliced: false);
@@ -346,18 +352,11 @@ namespace WakuseiKojocho.UnitySide
             srt.anchoredPosition = new Vector2(0f, -1000f);
             srt.sizeDelta = new Vector2(220f, 44f);
             AddReveal(srt, 2.15f, 0.5f, 8f);
-            LayoutTitleRow(false, false);
 
-            // ---- 右上: 設定・実績 (ボルト留めの小さな鉄板) ----
-            var corner = ConsoleSkin.Rect(_titleStage, "TitleCorner");
-            _titleCorner = corner;
-            corner.anchorMin = corner.anchorMax = new Vector2(1f, 1f);
-            corner.pivot = new Vector2(1f, 1f);
-            corner.anchoredPosition = new Vector2(-32f, -28f);
-            corner.sizeDelta = new Vector2(156f, 64f);
-            TitleIconButton(corner, "TitleSettings", 0f, UiIcons.Gear(), OpenSettingsPanel);
-            TitleIconButton(corner, "TitleAchievements", 84f, UiIcons.Trophy(), OpenAchievementsPanel);
-            AddReveal(corner, 2.2f, 0.5f, 12f);
+            // ---- 設定・実績 (メニューのいちばん下。小さめの鉄板) ----
+            _titleSettingsButton = TitleMenuSmall(row, "TitleSettings", "設定", UiIcons.Gear(), OpenSettingsPanel, 2.15f, out _);
+            _titleAchButton = TitleMenuSmall(row, "TitleAchievements", "実績", UiIcons.Trophy(), OpenAchievementsPanel, 2.25f, out _titleAchCount);
+            LayoutTitleRow(false, false);
 
             // ---- 起動時の知らせ (左下) ----
             _titleNote = ConsoleSkin.Label(_titleStage, "TitleNote", "", 18, NoteTextColor, TextAlignmentOptions.BottomLeft, fontAsset);
@@ -389,19 +388,29 @@ namespace WakuseiKojocho.UnitySide
             return v.StartsWith("v") || v.StartsWith("V") ? v : "v" + v;
         }
 
-        private void TitleIconButton(RectTransform parent, string name, float x, Sprite icon, UnityEngine.Events.UnityAction onClick)
+        /// <summary>メニューの小さめの鉄板 (設定・実績): 左にアイコン、文字、右に添え書き (実績の数など)。</summary>
+        private Button TitleMenuSmall(RectTransform parent, string name, string label, Sprite icon,
+            UnityEngine.Events.UnityAction onClick, float revealAt, out TextMeshProUGUI note)
         {
-            var p = MakeTitlePlate(parent, name, "Title/btn_icon", 72f, 64f, ConsoleSkin.Hex(0x1C3036), onClick);
-            ConsoleSkin.Place(p.Root, x, 0f, 72f, 64f);
-            if (icon == null) return;
-            var img = ConsoleSkin.Image(p.Body, "Icon", icon, UiIcons.TintFor(icon, ConsoleSkin.Hex(0xE8FBF8)), sliced: false);
-            img.preserveAspect = true;
-            var rt = img.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(30f, 30f);
+            var p = MakeTitlePlate(parent, name, "Title/btn_small", LaunchW, SmallH, ConsoleSkin.Hex(0x1C3036), onClick);
+            if (icon != null)
+            {
+                var img = ConsoleSkin.Image(p.Body, "Icon", icon, UiIcons.TintFor(icon, ConsoleSkin.Hex(0x9BB6B4)), sliced: false);
+                img.preserveAspect = true;
+                ConsoleSkin.Place(img.rectTransform, 50f, (SmallH - 30f) / 2f, 30f, 30f);
+            }
+            var t = ConsoleSkin.Label(p.Body, "Label", label, 26, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            ConsoleSkin.Place(t.rectTransform, PlateTextX, 0f, 250f, SmallH);
+            ConsoleSkin.Fit(t, 16);
+            note = ConsoleSkin.Label(p.Body, "Note", "", 20, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(note.rectTransform, PlateTextX + 250f, 0f, LaunchW - PlateTextX - 250f - 28f, SmallH);
+            ConsoleSkin.Fit(note, 12);
+            AddReveal(p.Root, revealAt, 0.5f, 12f);
+            return p.Button;
         }
+
+        /// <summary>ロゴの組み (1400 幅) の左の位置: ドット絵の左端が LogoX + 左の隠れる幅 に来るように。</summary>
+        private static float LogoLeft(float inset) => LogoX + inset - (1400f - LogoArtW) / 2f * LogoScale;
 
         // ================= 鉄板のボタン (Issue #163) =================
 
@@ -664,17 +673,28 @@ namespace WakuseiKojocho.UnitySide
             if (Time.unscaledTime >= _titleSafeCheckAt) // ノッチ・角の丸みで隠れる幅 (?core=2 は画面の端まで描く。Issue #71)
             {
                 _titleSafeCheckAt = Time.unscaledTime + 0.5f;
-                SafeArea.Anchors(out _, out var smax);
-                if (smax != _titleSafeMax) { _titleSafeMax = smax; _titleStageSize = Vector2.zero; }
+                SafeArea.Anchors(out var smin, out var smax);
+                if (smax != _titleSafeMax || smin != _titleSafeMin) { _titleSafeMax = smax; _titleSafeMin = smin; _titleStageSize = Vector2.zero; }
             }
             if (size == _titleStageSize || size.x < 1f || size.y < 1f) return;
             _titleStageSize = size;
             float s = TitleStageScale(size.x, size.y);
             _titleStage.localScale = new Vector3(s, s, 1f);
             _titleStage.sizeDelta = new Vector2(Mathf.Max(TitleW, size.x / s), TitleH);
-            if (_titleCorner != null) // 右上のボタンを、右と上の隠れる幅だけ内側へ
-                _titleCorner.anchoredPosition = new Vector2(-32f - (1f - _titleSafeMax.x) * size.x / s,
-                                                            -28f - (1f - _titleSafeMax.y) * size.y / s);
+            // 左のロゴとメニューを、左の隠れる幅 (横向きのスマホのノッチ) だけ右へ
+            _titleLeftInset = _titleSafeMin.x * size.x / s;
+            if (_titleRow != null) _titleRow.anchoredPosition = new Vector2(MenuX + _titleLeftInset, -MenuY);
+            if (_titleLogo != null)
+            {
+                _titleLogo.anchoredPosition = new Vector2(LogoLeft(_titleLeftInset), _titleLogo.anchoredPosition.y);
+                foreach (var r in _titleReveals) if (r.Rt == _titleLogo) r.Base = new Vector2(LogoLeft(_titleLeftInset), r.Base.y);
+            }
+            if (_titleNote != null) _titleNote.rectTransform.anchoredPosition = new Vector2(MenuX + _titleLeftInset, 40f);
+            if (_treeToast != null)
+            {
+                var trt = (RectTransform)_treeToast.transform;
+                trt.anchoredPosition = new Vector2(MenuX + _titleLeftInset, trt.anchoredPosition.y);
+            }
         }
 
         private static void ApplyReveal(Reveal r, float t)

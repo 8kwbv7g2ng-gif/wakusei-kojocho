@@ -153,7 +153,7 @@ namespace WakuseiKojocho.UnitySide
             var ort = toast.rectTransform;
             ort.anchorMin = ort.anchorMax = new Vector2(0f, 1f);
             ort.pivot = new Vector2(0f, 1f);
-            ort.anchoredPosition = new Vector2(MenuX, -(MenuY + LaunchH + PlateH + 2f * TitleGap));
+            ort.anchoredPosition = new Vector2(MenuX, -(MenuY + LaunchH + PlateH + 2f * SmallH + 4f * TitleGap));
             ort.sizeDelta = new Vector2(TreeW, 96f);
             var th = ConsoleSkin.Label(toast.transform, "Head", "開拓ツリーが解放された", 26, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.TopLeft, fontAsset);
             ConsoleSkin.Place(th.rectTransform, 24f, 14f, 340f, 34f);
@@ -172,14 +172,19 @@ namespace WakuseiKojocho.UnitySide
             AddReveal(_treeBtn, 1.9f, 0.5f, 12f);
         }
 
-        /// <summary>ボタンを縦に並べ直す (セーブの有無・開拓ツリーを出すか)。上から 発進/再開 → 開拓ツリー → 新しく発進。</summary>
+        /// <summary>
+        /// ボタンを縦に並べ直す (セーブの有無・開拓ツリーを出すか)。
+        /// データなし: 発進 → 開拓ツリー → 設定 → 実績。データあり: 新しく発進 → 再開 → 開拓ツリー → 設定 → 実績。
+        /// </summary>
         private void LayoutTitleRow(bool any, bool tree)
         {
             if (_titleRow == null) return;
             var items = new List<(RectTransform rt, float h)>();
+            if (_titleNewButton != null) { _titleNewButton.gameObject.SetActive(any); if (any) items.Add(((RectTransform)_titleNewButton.transform, PlateH)); }
             if (_continueButton != null) items.Add(((RectTransform)_continueButton.transform, LaunchH));
             if (_treeBtn != null) { _treeBtn.gameObject.SetActive(tree); if (tree) items.Add((_treeBtn, PlateH)); }
-            if (_titleNewButton != null) { _titleNewButton.gameObject.SetActive(any); if (any) items.Add(((RectTransform)_titleNewButton.transform, PlateH)); }
+            if (_titleSettingsButton != null) items.Add(((RectTransform)_titleSettingsButton.transform, SmallH));
+            if (_titleAchButton != null) items.Add(((RectTransform)_titleAchButton.transform, SmallH));
             float y = 0f;
             foreach (var it in items)
             {
@@ -188,9 +193,10 @@ namespace WakuseiKojocho.UnitySide
                 foreach (var r in _titleReveals) if (r.Rt == it.rt) r.Base = it.rt.anchoredPosition;
                 y += it.h + TitleGap;
             }
-            if (_continueGlow != null)
+            if (_continueGlow != null && _continueButton != null)
             {
-                ConsoleSkin.Place(_continueGlow.rectTransform, -40f, -40f, LaunchW + 80f, LaunchH + 80f);
+                float cy = -((RectTransform)_continueButton.transform).anchoredPosition.y;
+                ConsoleSkin.Place(_continueGlow.rectTransform, -40f, cy - 40f, LaunchW + 80f, LaunchH + 80f);
                 foreach (var r in _titleReveals) if (r.Rt == _continueGlow.rectTransform) r.Base = _continueGlow.rectTransform.anchoredPosition;
             }
             if (_treeGlow != null && _treeBtn != null)
@@ -199,7 +205,7 @@ namespace WakuseiKojocho.UnitySide
                 _treeGlow.gameObject.SetActive(tree);
             }
             if (_treeToast != null) // 解放の知らせはメニューのすぐ下
-                ((RectTransform)_treeToast.transform).anchoredPosition = new Vector2(MenuX, -(MenuY + y + 6f));
+                ((RectTransform)_treeToast.transform).anchoredPosition = new Vector2(MenuX + _titleLeftInset, -(MenuY + y + 6f));
         }
 
         /// <summary>開拓ツリーのボタンの中身 (RefreshTitleButtons から)。</summary>

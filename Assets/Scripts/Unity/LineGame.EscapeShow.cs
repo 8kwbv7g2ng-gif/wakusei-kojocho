@@ -125,16 +125,16 @@ namespace WakuseiKojocho.UnitySide
             var glowImg = S.Image(_esGlow, "Glow", S.Glow(), new Color(1f, 0.54f, 0.24f, 0.55f), false);
             S.Stretch(glowImg.rectTransform);
             _esGlowGroup = _esGlow.gameObject.AddComponent<CanvasGroup>();
-            _esFlameL = Raw(_esRocket, "FlameL", "Escape/escape_flame_small", 1238, 808, 28, 92, pivotTop: true);
+            _esFlameL = Raw(_esRocket, "FlameL", "Escape/escape_flame_small", 1254, 808, 28, 92, pivotTop: true);
             _esFlameLGroup = _esFlameL.gameObject.AddComponent<CanvasGroup>();
-            _esFlameR = Raw(_esRocket, "FlameR", "Escape/escape_flame_small", 1382, 808, 28, 92, pivotTop: true);
+            _esFlameR = Raw(_esRocket, "FlameR", "Escape/escape_flame_small", 1366, 808, 28, 92, pivotTop: true);
             _esFlameRGroup = _esFlameR.gameObject.AddComponent<CanvasGroup>();
             _esFlame = Raw(_esRocket, "Flame", "Escape/escape_flame", 1284, 822, 80, 218, pivotTop: true);
             _esFlameGroup = _esFlame.gameObject.AddComponent<CanvasGroup>();
-            // ブースター (左は絵のまま、右は左右反転)。炎はブースターと一緒に落ちる
-            _esBoostL = Raw(_esRocket, "BoosterL", "Escape/escape_booster", 1236, 556, 32, 256, center: true);
+            // ブースター (左は絵のまま、右は左右反転)。炎はブースターと一緒に落ちる。細い帰還船 (胴 x 1284-1364) の両脇に付ける
+            _esBoostL = Raw(_esRocket, "BoosterL", "Escape/escape_booster", 1252, 556, 32, 256, center: true);
             _esBoostLGroup = _esBoostL.gameObject.AddComponent<CanvasGroup>();
-            _esBoostR = Raw(_esRocket, "BoosterR", "Escape/escape_booster", 1380, 556, 32, 256, center: true);
+            _esBoostR = Raw(_esRocket, "BoosterR", "Escape/escape_booster", 1364, 556, 32, 256, center: true);
             _esBoostR.localScale = new Vector3(-1, 1, 1);
             _esBoostRGroup = _esBoostR.gameObject.AddComponent<CanvasGroup>();
             _esFlameL.SetParent(_esBoostL, true);
@@ -340,10 +340,10 @@ namespace WakuseiKojocho.UnitySide
             _esRocket.localScale = new Vector3(Key(p, RkT, RkSx), Key(p, RkT, RkSy), 1);
             // ブースター分離 (60% から外へ回りながら落ちる)
             var bt = new float[] { 60, 72, 80 };
-            _esBoostL.anchoredPosition = new Vector2(1236 + 16 + Key(p, bt, new float[] { 0, -140, -220 }), -(556 + 128) - Key(p, bt, new float[] { 0, 360, 620 }));
+            _esBoostL.anchoredPosition = new Vector2(1252 + 16 + Key(p, bt, new float[] { 0, -140, -220 }), -(556 + 128) - Key(p, bt, new float[] { 0, 360, 620 }));
             _esBoostL.localEulerAngles = new Vector3(0, 0, Key(p, bt, new float[] { 0, 38, 60 }));
             _esBoostLGroup.alpha = Key(p, new float[] { 72, 80 }, new float[] { 1, 0 });
-            _esBoostR.anchoredPosition = new Vector2(1380 + 16 + Key(p, bt, new float[] { 0, 140, 220 }), -(556 + 128) - Key(p, bt, new float[] { 0, 380, 640 }));
+            _esBoostR.anchoredPosition = new Vector2(1364 + 16 + Key(p, bt, new float[] { 0, 140, 220 }), -(556 + 128) - Key(p, bt, new float[] { 0, 380, 640 }));
             _esBoostR.localEulerAngles = new Vector3(0, 0, -Key(p, bt, new float[] { 0, 38, 60 }));
             _esBoostRGroup.alpha = _esBoostLGroup.alpha;
             // 炎 (本体: 点火で小さく → 離陸で大きく → ワープでさらに伸びる。ブースター: 分離で消える)。ちらつきは 0.06 秒ごと
