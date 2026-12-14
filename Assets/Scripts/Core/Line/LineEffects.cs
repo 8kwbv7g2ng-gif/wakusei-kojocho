@@ -63,9 +63,9 @@ namespace WakuseiKojocho.Core.Line
             }
             double start = LineProtocols.StartBoostLeft(s);
             if (start > 0)
-                rows.Add(R("start", "始動ブースト", "全工程の速さ ×3", "×3", "rocket", start, start + s.PlaySeconds, false));
+                rows.Add(R("start", "始動ブースト", $"全工程の速さ ×{LineProtocols.StartBoostMultiplier:0.#}", $"×{LineProtocols.StartBoostMultiplier:0.#}", "rocket", start, start + s.PlaySeconds, false));
             if (s.TailwindLeft > 0)
-                rows.Add(R("tailwind", "段位の追い風", "全工程の速さ ×2", "×2", "speed", s.TailwindLeft, LineProtocols.TailwindSeconds(s), false));
+                rows.Add(R("tailwind", "段位の追い風", $"全工程の速さ ×{LineProtocols.TailwindMultiplier:0.#}", $"×{LineProtocols.TailwindMultiplier:0.#}", "speed", s.TailwindLeft, LineProtocols.TailwindSeconds(s), false));
 
             if (LineFacilityBoost.Active(s))
                 rows.Add(R("facboost", "設備ブースト", $"{StageName(s, s.BoostStage)}の設備 1 台の速さ ×{LineFacilityBoost.Multiplier:0}", $"×{LineFacilityBoost.Multiplier:0}", "speed",

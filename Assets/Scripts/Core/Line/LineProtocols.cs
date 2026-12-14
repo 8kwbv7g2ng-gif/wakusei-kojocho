@@ -41,6 +41,8 @@ namespace WakuseiKojocho.Core.Line
     /// - 酸素切れのやり直しでは選び直さない (着いたときに選んだものはそのまま)
     /// 30種のうち、仕組みがまだ無い2種 (Lv6 からの素材・Lv6 からの倍率) は引きに出さない (<see cref="LineProtocolDef.NotReady"/>)。
     /// 数はモックの仮の値。モックに重ねたときの値が無いものは、ここで決めた仮の値。
+    /// Issue #180: 倍率系 (×2・×3 など) は強すぎた (5 惑星ぶん掛け合わさり、試算でエリュシオンが平均 1.4 分で終わった) ので
+    /// 1 段で ×1.2〜×1.5 ほどに下げた。変更前の値は各所の (変更前 …) に残す。
     /// </summary>
     public static class LineProtocols
     {
@@ -61,23 +63,23 @@ namespace WakuseiKojocho.Core.Line
 
         public static readonly IReadOnlyList<LineProtocolDef> All = new[]
         {
-            D(FullThrottle, "全開運転", 2, LineProtocolGroup.Line, "×1.5", E("全工程の速さ ×1.5", "全工程の速さ ×1.8", "全工程の速さ ×2.1"), E("×1.5", "×1.8", "×2.1")),
-            D(BottleneckFix, "律速の自動補正", 3, LineProtocolGroup.Line, "×1.75", E("いちばん遅い工程は、いつも速さ ×1.75", "いちばん遅い工程は、いつも速さ ×2.1", "いちばん遅い工程は、いつも速さ ×2.5"), E("×1.75", "×2.1", "×2.5")),
-            D(DoubleMine, "二重採掘", 1, LineProtocolGroup.Line, "×2", E("採掘で出る数 ×2", "採掘で出る数 ×3", "採掘で出る数 ×4"), E("×2", "×3", "×4")),
+            D(FullThrottle, "全開運転", 2, LineProtocolGroup.Line, "×1.2", E("全工程の速さ ×1.2", "全工程の速さ ×1.35", "全工程の速さ ×1.5"), E("×1.2", "×1.35", "×1.5")),
+            D(BottleneckFix, "律速の自動補正", 3, LineProtocolGroup.Line, "×1.3", E("いちばん遅い工程は、いつも速さ ×1.3", "いちばん遅い工程は、いつも速さ ×1.45", "いちばん遅い工程は、いつも速さ ×1.6"), E("×1.3", "×1.45", "×1.6")),
+            D(DoubleMine, "二重採掘", 1, LineProtocolGroup.Line, "×1.5", E("採掘で出る数 ×1.5", "採掘で出る数 ×2", "採掘で出る数 ×2.5"), E("×1.5", "×2", "×2.5")),
             D(DirectBelt, "直結コンベア", 2, LineProtocolGroup.Line, "∞", E("工程の間の置き場の上限なし。満杯で止まらない")),
             D(ExtraSlot, "増設許可", 2, LineProtocolGroup.Line, "+1", E("全工程に置ける台数 +1", "全工程に置ける台数 +2", "全工程に置ける台数 +3"), E("+1", "+2", "+3")),
-            D(StartBoost, "始動ブースト", 1, LineProtocolGroup.Line, "×3", E("各惑星の最初の 2 分、全工程の速さ ×3", "各惑星の最初の 3 分、全工程の速さ ×3", "各惑星の最初の 4 分、全工程の速さ ×3"), E("2分", "3分", "4分")),
+            D(StartBoost, "始動ブースト", 1, LineProtocolGroup.Line, "×2", E("各惑星の最初の 2 分、全工程の速さ ×2", "各惑星の最初の 3 分、全工程の速さ ×2", "各惑星の最初の 4 分、全工程の速さ ×2"), E("2分", "3分", "4分")),
             D(FullSync, "フルライン同調", 1, LineProtocolGroup.Line, "5秒", E("フルラインになるまで 10 秒 → 5 秒、ごほうび +10% → +30%", "フルラインになるまで 4 秒、ごほうび +40%", "フルラインになるまで 3 秒、ごほうび +50%"), E("5秒・+30%", "4秒・+40%", "3秒・+50%")),
-            D(RankWind, "段位の追い風", 1, LineProtocolGroup.Line, "×2", E("速さの段位が上がるたび、30 秒間 全工程 ×2", "速さの段位が上がるたび、45 秒間 全工程 ×2", "速さの段位が上がるたび、60 秒間 全工程 ×2"), E("30秒", "45秒", "60秒")),
+            D(RankWind, "段位の追い風", 1, LineProtocolGroup.Line, "×1.5", E("速さの段位が上がるたび、30 秒間 全工程 ×1.5", "速さの段位が上がるたび、45 秒間 全工程 ×1.5", "速さの段位が上がるたび、60 秒間 全工程 ×1.5"), E("30秒", "45秒", "60秒")),
             D(AutoMerge, "自動マージ", 1, LineProtocolGroup.Merge, "自", E("同じ Lv の設備が 2 台そろうと、自動でマージする")),
             D(LuckyMerge, "大当たりマージ", 2, LineProtocolGroup.Merge, "25%", E("マージで 25% の確率で 2 段上がる", "マージで 40% の確率で 2 段上がる", "マージで 55% の確率で 2 段上がる"), E("25%", "40%", "55%")),
             D(BornLv3, "生まれつき Lv3", 2, LineProtocolGroup.Merge, "Lv3", E("買った設備が Lv3 から始まる")),
             D(Alchemy, "素材の錬成", 2, LineProtocolGroup.Merge, "½", E("Lv6 からの強化に使う素材が半分"), notReady: "Lv6 からの強化 (素材) がまだ無い"),
             D(HighResonance, "高 Lv の共鳴", 3, LineProtocolGroup.Merge, "↑", E("Lv6 からの 1 段の倍率 ×1.2 → ×1.35"), notReady: "Lv6 から倍率が変わる仕組みがまだ無い"),
-            D(HighPrice, "高値の専売", 2, LineProtocolGroup.Money, "×2", E("出荷の売値 ×2", "出荷の売値 ×2.5", "出荷の売値 ×3"), E("×2", "×2.5", "×3")),
-            D(HalfPrice, "半額の設備", 2, LineProtocolGroup.Money, "½", E("設備の値段が半分", "設備の値段が 4 割", "設備の値段が 3 割"), E("半分", "4割", "3割")),
-            D(Compound, "複利の口座", 1, LineProtocolGroup.Money, "3%", E("10 秒ごとに、持っている Cr の +3%", "10 秒ごとに、持っている Cr の +4%", "10 秒ごとに、持っている Cr の +5%"), E("3%", "4%", "5%")),
-            D(GoldenRule, "黄金律", 1, LineProtocolGroup.Money, "×10", E("出荷 10 個に 1 個、その売値 ×10", "出荷 10 個に 1 個、その売値 ×15", "出荷 10 個に 1 個、その売値 ×20"), E("×10", "×15", "×20")),
+            D(HighPrice, "高値の専売", 2, LineProtocolGroup.Money, "×1.3", E("出荷の売値 ×1.3", "出荷の売値 ×1.45", "出荷の売値 ×1.6"), E("×1.3", "×1.45", "×1.6")),
+            D(HalfPrice, "設備の値引き", 2, LineProtocolGroup.Money, "−30", E("設備の値段 −30%", "設備の値段 −40%", "設備の値段 −50%"), E("−30%", "−40%", "−50%")),
+            D(Compound, "複利の口座", 1, LineProtocolGroup.Money, "1%", E("10 秒ごとに、持っている Cr の +1%", "10 秒ごとに、持っている Cr の +1.5%", "10 秒ごとに、持っている Cr の +2%"), E("1%", "1.5%", "2%")),
+            D(GoldenRule, "黄金律", 1, LineProtocolGroup.Money, "×4", E("出荷 10 個に 1 個、その売値 ×4", "出荷 10 個に 1 個、その売値 ×5.5", "出荷 10 個に 1 個、その売値 ×7"), E("×4", "×5.5", "×7")),
             D(WideShop, "品ぞろえの特権", 1, LineProtocolGroup.Shop, "+2", E("スキルショップのカード +2 枚、毎回 1 回目の入れ替えが無料", "スキルショップのカード +2 枚、毎回 2 回目まで入れ替えが無料", "スキルショップのカード +3 枚、毎回 3 回目まで入れ替えが無料"), E("+2枚", "+2枚・2回", "+3枚・3回")),
             D(LongItems, "効果の持続", 2, LineProtocolGroup.Shop, "×2", E("効果アイテムの時間 ×2", "効果アイテムの時間 ×2.5", "効果アイテムの時間 ×3"), E("×2", "×2.5", "×3")),
             D(BigCargo, "大きな荷台", 1, LineProtocolGroup.Shop, "+2", E("交易UFOで買った品が 2 個になる", "交易UFOで買った品が 3 個になる", "交易UFOで買った品が 4 個になる"), E("2個", "3個", "4個")),
@@ -86,11 +88,11 @@ namespace WakuseiKojocho.Core.Line
             D(LightHull, "軽量船体", 3, LineProtocolGroup.OxygenShip, "−20", E("船の目標の Cr −20%", "船の目標の Cr −30%", "船の目標の Cr −40%"), E("−20%", "−30%", "−40%")),
             D(LuckyStars, "幸運の星図", 3, LineProtocolGroup.Event, "◎", E("悪い天気と設備の障害が来なくなり、交易UFOが必ず来る")),
             D(EventAmp, "イベント増幅", 2, LineProtocolGroup.Event, "×2", E("よい特殊イベントの効き目 ×2")),
-            D(LastStand, "背水の陣", 2, LineProtocolGroup.Cost, "×2.5", E("全工程の速さ ×2.5", "全工程の速さ ×3", "全工程の速さ ×3.5"), E("×2.5", "×3", "×3.5"), "酸素の減り +30%"),
-            D(FocusMine, "一点集中", 1, LineProtocolGroup.Cost, "×3", E("採掘の速さ ×3、出荷の売値 ×1.5", "採掘の速さ ×4、出荷の売値 ×1.5", "採掘の速さ ×5、出荷の売値 ×1.5"), E("×3", "×4", "×5"), "ほかの工程に置ける台数 −1"),
+            D(LastStand, "背水の陣", 2, LineProtocolGroup.Cost, "×1.5", E("全工程の速さ ×1.5", "全工程の速さ ×1.7", "全工程の速さ ×1.9"), E("×1.5", "×1.7", "×1.9"), "酸素の減り +30%"),
+            D(FocusMine, "一点集中", 1, LineProtocolGroup.Cost, "×2", E("採掘の速さ ×2、出荷の売値 ×1.2", "採掘の速さ ×2.5、出荷の売値 ×1.2", "採掘の速さ ×3、出荷の売値 ×1.2"), E("×2", "×2.5", "×3"), "ほかの工程に置ける台数 −1"),
             D(Loan, "高利貸し", 1, LineProtocolGroup.Cost, "Cr", E("各惑星に着いたとき、5 分ぶんの売上の Cr をもらう", "各惑星に着いたとき、7 分ぶんの売上の Cr をもらう", "各惑星に着いたとき、9 分ぶんの売上の Cr をもらう"), E("5分", "7分", "9分"), "出荷の売値 −20%"),
-            D(GlassCannon, "ガラスの大砲", 3, LineProtocolGroup.Cost, "×3", E("全工程の速さ ×3", "全工程の速さ ×3.5", "全工程の速さ ×4"), E("×3", "×3.5", "×4"), "故障しやすさ ×3"),
-            D(Gamble, "黒字の賭け", 2, LineProtocolGroup.Cost, "×3", E("出荷の売値 ×3", "出荷の売値 ×3.5", "出荷の売値 ×4"), E("×3", "×3.5", "×4"), "スキルショップのカード −1 枚"),
+            D(GlassCannon, "ガラスの大砲", 3, LineProtocolGroup.Cost, "×1.5", E("全工程の速さ ×1.5", "全工程の速さ ×1.7", "全工程の速さ ×1.9"), E("×1.5", "×1.7", "×1.9"), "故障しやすさ ×3"),
+            D(Gamble, "黒字の賭け", 2, LineProtocolGroup.Cost, "×1.5", E("出荷の売値 ×1.5", "出荷の売値 ×1.7", "出荷の売値 ×1.9"), E("×1.5", "×1.7", "×1.9"), "スキルショップのカード −1 枚"),
         };
 
         public static LineProtocolDef Find(string id)
@@ -245,9 +247,9 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.Protocols.Count == 0) return 1.0;
             double m = 1.0;
-            if (Has(s, FullThrottle)) m *= V(s, FullThrottle, 1.5, 1.8, 2.1);
-            if (Has(s, LastStand)) m *= V(s, LastStand, 2.5, 3.0, 3.5);
-            if (Has(s, GlassCannon)) m *= V(s, GlassCannon, 3.0, 3.5, 4.0);
+            if (Has(s, FullThrottle)) m *= V(s, FullThrottle, 1.2, 1.35, 1.5); // (変更前 1.5 / 1.8 / 2.1)
+            if (Has(s, LastStand)) m *= V(s, LastStand, 1.5, 1.7, 1.9);      // (変更前 2.5 / 3.0 / 3.5)
+            if (Has(s, GlassCannon)) m *= V(s, GlassCannon, 1.5, 1.7, 1.9);  // (変更前 3.0 / 3.5 / 4.0)
             return m;
         }
 
@@ -256,8 +258,8 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.Protocols.Count == 0 || !IsMine(s, stage)) return 1.0;
             double m = 1.0;
-            if (Has(s, DoubleMine)) m *= V(s, DoubleMine, 2, 3, 4);
-            if (Has(s, FocusMine)) m *= V(s, FocusMine, 3, 4, 5);
+            if (Has(s, DoubleMine)) m *= V(s, DoubleMine, 1.5, 2, 2.5); // (変更前 2 / 3 / 4)
+            if (Has(s, FocusMine)) m *= V(s, FocusMine, 2, 2.5, 3);     // (変更前 3 / 4 / 5)
             return m;
         }
 
@@ -266,10 +268,17 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.Protocols.Count == 0) return 1.0;
             double m = 1.0;
-            if (StartBoostLeft(s) > 0) m *= 3.0;
-            if (s.TailwindLeft > 0) m *= 2.0;
+            if (StartBoostLeft(s) > 0) m *= StartBoostMultiplier;
+            if (s.TailwindLeft > 0) m *= TailwindMultiplier;
             return m;
         }
+
+        /// <summary>始動ブーストの間の全工程の速さ (変更前 ×3)。</summary>
+        public const double StartBoostMultiplier = 2.0;
+        /// <summary>段位の追い風の間の全工程の速さ (変更前 ×2)。</summary>
+        public const double TailwindMultiplier = 1.5;
+        /// <summary>一点集中の売値 (変更前 ×1.5)。</summary>
+        public const double FocusMineSale = 1.2;
 
         /// <summary>始動ブーストの残り秒数 (この惑星で遊んだ秒数で数える。持っていなければ 0)。</summary>
         public static double StartBoostLeft(LineState s)
@@ -280,8 +289,8 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>律速の自動補正: いちばん遅い工程に掛ける倍率 (持っていなければ 1)。
         /// Issue #172: ×2/×2.5/×3 だとライン全体で平均 ×1.76 (段1) になり、全開運転 (×1.5) より明らかに強かったので下げた。
-        /// 段ごとのライン全体の平均は約 ×1.6/×1.8/×2.0 で、全開運転と同じくらい。</summary>
-        public static double BottleneckMultiplier(LineState s) => Has(s, BottleneckFix) ? V(s, BottleneckFix, 1.75, 2.1, 2.5) : 1.0;
+        /// Issue #180: 全開運転を ×1.2 に下げたのに合わせ、同じくらいの比で下げた (変更前 1.75 / 2.1 / 2.5)。</summary>
+        public static double BottleneckMultiplier(LineState s) => Has(s, BottleneckFix) ? V(s, BottleneckFix, 1.3, 1.45, 1.6) : 1.0;
 
         /// <summary>段位の追い風の秒数 (持っていなければ 0)。</summary>
         public static double TailwindSeconds(LineState s) => V(s, RankWind, 30, 45, 60);
@@ -291,16 +300,16 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.Protocols.Count == 0) return 1.0;
             double m = 1.0;
-            if (Has(s, HighPrice)) m *= V(s, HighPrice, 2.0, 2.5, 3.0);
-            if (Has(s, GoldenRule)) m *= 0.9 + V(s, GoldenRule, 10, 15, 20) / 10.0;
-            if (Has(s, FocusMine)) m *= 1.5;
+            if (Has(s, HighPrice)) m *= V(s, HighPrice, 1.3, 1.45, 1.6);           // (変更前 2.0 / 2.5 / 3.0)
+            if (Has(s, GoldenRule)) m *= 0.9 + V(s, GoldenRule, 4, 5.5, 7) / 10.0; // (変更前 10 / 15 / 20)
+            if (Has(s, FocusMine)) m *= FocusMineSale;
             if (Has(s, Loan)) m *= 0.8;
-            if (Has(s, Gamble)) m *= V(s, Gamble, 3.0, 3.5, 4.0);
+            if (Has(s, Gamble)) m *= V(s, Gamble, 1.5, 1.7, 1.9);                  // (変更前 3.0 / 3.5 / 4.0)
             return m;
         }
 
-        /// <summary>設備の値段 (半額の設備)。</summary>
-        public static double PriceMultiplier(LineState s) => Has(s, HalfPrice) ? V(s, HalfPrice, 0.5, 0.4, 0.3) : 1.0;
+        /// <summary>設備の値段 (設備の値引き。変更前は「半額の設備」0.5 / 0.4 / 0.3 で、買える量が 2〜3 倍になっていた)。</summary>
+        public static double PriceMultiplier(LineState s) => Has(s, HalfPrice) ? V(s, HalfPrice, 0.7, 0.6, 0.5) : 1.0;
 
         /// <summary>置ける台数の増減 (増設許可 +、一点集中は採掘のほかの工程 −1)。stage が null なら全工程に効く分だけ。</summary>
         public static int SlotBonus(LineState s, string stage)
@@ -374,7 +383,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 // LineSim.Tick が PlaySeconds を進めた後に呼ぶ: 10秒の区切りをまたいだ回数だけ増やす
                 int before = (int)Math.Floor((s.PlaySeconds - dt) / 10.0 + 1e-9), after = (int)Math.Floor(s.PlaySeconds / 10.0 + 1e-9);
-                double rate = V(s, Compound, 0.03, 0.04, 0.05);
+                double rate = V(s, Compound, 0.01, 0.015, 0.02); // (変更前 3% / 4% / 5%。持っているだけで 10 分で約 6 倍に増えた)
                 for (int k = before; k < after; k++) s.Credits += Math.Max(0, s.Credits) * rate;
             }
             int merged = 0;
