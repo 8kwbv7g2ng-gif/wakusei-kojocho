@@ -846,6 +846,16 @@ namespace WakuseiKojocho.Core.Line
             new LineSpecialGood { Id = "cv_guard", Name = "障害よけ", Plus = "障害が起きない　3 分", PriceRate = 0.04 },
         };
 
+        /// <summary>商船団の品が効く秒数 (スキルショップの品のカードも同じ。Issue #187)。</summary>
+        public static double ConvoySeconds(string id) => id == "cv_guard" ? 180 : id == "cv_catalyst" ? 45 : 60;
+
+        /// <summary>商船団の品を探す (無ければ null)。</summary>
+        public static LineSpecialGood FindConvoyGood(string id)
+        {
+            foreach (var g in ConvoyGoods) if (g.Id == id) return g;
+            return null;
+        }
+
         public static readonly IReadOnlyList<LineSpecialGood> ShadyGoods = new[]
         {
             new LineSpecialGood { Id = "sh_oil", Name = "暴走オイル", Plus = "全工程の速さ ×2 (60 秒)", Minus = "全工程 停止 (20 秒)", MinusWhen = "そのあと", PriceRate = 0.05 },
@@ -951,7 +961,7 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialSold.Add(g.Id);
             switch (s.SpecialId)
             {
-                case "convoy": s.Boosts[g.Id] = Left(s, g.Id) + (g.Id == "cv_guard" ? 180 : g.Id == "cv_catalyst" ? 45 : 60) * Amp(s); break; // イベント増幅で時間 2 倍
+                case "convoy": s.Boosts[g.Id] = Left(s, g.Id) + ConvoySeconds(g.Id) * Amp(s); break; // イベント増幅で時間 2 倍
                 case "shadyfleet": BuyFleet(s, g.Id); break;
                 case "shady": s.Items[g.Id] = (s.Items.TryGetValue(g.Id, out var n) ? n : 0) + 1; break; // 消費アイテム (アイテム枠へ)
                 case "blackmarket":

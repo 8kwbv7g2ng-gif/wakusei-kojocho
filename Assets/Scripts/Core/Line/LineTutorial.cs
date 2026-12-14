@@ -138,7 +138,7 @@ namespace WakuseiKojocho.Core.Line
         {
             string stage = TargetStage(s);
             if (s == null || stage == null) return null;
-            foreach (var o in s.Offers) if (!o.IsSkill && !o.Sold && o.Stage == stage) return o;
+            foreach (var o in s.Offers) if (o.IsUnit && !o.Sold && o.Stage == stage) return o;
             return null;
         }
 

@@ -716,6 +716,14 @@ async function core2Check(page, view, out) {
       const node = st.shop.offers[si].node;
       await press('', 'ShopBuy' + si, (a, b) => (b.treeLv[node] || 0) === (a.treeLv[node] || 0) + 1);
     } else r.taps.push({ stage: 'スキルショップ', label: 'ShopBuy(skill)', ok: false, why: 'スキルのカードが無い' });
+    // 品物のカード (Issue #187): 2回目からのショップには、いちばん右に品物のカードが1枚つく
+    {
+      const offers = (await probeState(page)).shop.offers;
+      const items = offers.filter((o) => o.kind === 'item');
+      r.shopItem = items.length ? items[0].item : null;
+      if (items.length !== 1 || offers[offers.length - 1].kind !== 'item')
+        r.taps.push({ stage: 'スキルショップ', label: 'ShopItemCard', ok: false, why: `品物のカードが ${items.length} 枚 (1 枚・いちばん右のはず)` });
+    }
     // レア設備 (Issue #88): 1枚目の設備のカードをエピックにして買う → 閉じるとレア設備の演出と図鑑 NEW
     await cmd(page, 'shop:rare:0:2', 3);
     await frames(page, 2);

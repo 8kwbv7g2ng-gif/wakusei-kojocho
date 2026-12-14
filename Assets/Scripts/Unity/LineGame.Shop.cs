@@ -16,6 +16,7 @@ namespace WakuseiKojocho.UnitySide
     /// - 開いている間は工場も酸素も止まる (「停止中」)
     /// - カードは6枚 (設備4枚 + スキル2枚。最初のショップは設備だけ)。買える分だけ何枚でも買える
     /// - 設備のカードはまれにレア設備 (金の◆。Issue #88)。買うとレア設備の演出と図鑑の NEW (LineGame.Codex.cs)
+    /// - 2回目のショップからは、いちばん右に品物のカードが1枚 (消費アイテムか効果アイテム。Issue #187。見た目は仮: モックに無い)
     /// - 「入れ替え」で売れ残りのカードを配り直す (回すたびに値段が倍)
     /// - 「工場へ戻る」で閉じる。残りのカードは消え、次のショップまでの1分が始まる
     /// </summary>
@@ -34,7 +35,7 @@ namespace WakuseiKojocho.UnitySide
         }
 
         private GameObject _shopPanel;
-        private readonly ShopCardView[] _shopCards = new ShopCardView[LineStore.MaxCards]; // 枚数は着陸プロトコルで 3〜9 枚 (Issue #132)
+        private readonly ShopCardView[] _shopCards = new ShopCardView[LineStore.MaxOffers]; // 枚数は着陸プロトコルで 3〜9 枚 (Issue #132) + 品物 (Issue #187)
         private TextMeshProUGUI _shopCredits, _shopOx, _shopNext, _hdrShop;
         private Button _shopReroll, _shopBack;
         private Image _hdrShopBox;
@@ -84,7 +85,7 @@ namespace WakuseiKojocho.UnitySide
             var hr = S.Image(b, "Line", null, S.Line);
             S.Place(hr.rectTransform, 32, 110, ShopW - 64, 2);
 
-            for (int i = 0; i < LineStore.MaxCards; i++)
+            for (int i = 0; i < LineStore.MaxOffers; i++)
                 _shopCards[i] = BuildShopCard(b, i, 0, 134);
             LayoutShopCards(LineStore.Cards);
 
@@ -200,7 +201,7 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private void LayoutShopCards(int n)
         {
-            n = Mathf.Clamp(n, 1, LineStore.MaxCards);
+            n = Mathf.Clamp(n, 1, LineStore.MaxOffers);
             if (n == _shopLaidOut) return;
             _shopLaidOut = n;
             float total = n * ShopCardW + (n - 1) * ShopCardGap;
@@ -232,16 +233,18 @@ namespace WakuseiKojocho.UnitySide
                 v.Root.gameObject.SetActive(true);
                 var o = _s.Offers[i];
                 var st = LineStore.StateOf(_s, o);
-                if (o.IsSkill) RefreshSkillCard(v, o, st);
+                if (o.IsItem) RefreshItemCard(v, o);
+                else if (o.IsSkill) RefreshSkillCard(v, o, st);
                 else RefreshUnitCard(v, o, st, report);
 
+                bool rare = o.IsUnit && o.Rarity > 0;
                 Color edge = st == LineOfferState.CanBuy ? S.Orange
                     : st == LineOfferState.Sold ? S.Teal
                     : st == LineOfferState.Full || st == LineOfferState.Locked ? S.Hex(0x2E5E66)
-                    : !o.IsSkill && o.Rarity > 0 ? S.Gold : S.Line;
+                    : rare ? S.Gold : S.Line;
                 v.Edge.color = edge;
-                v.Edge.sprite = S.CutRing(14, st == LineOfferState.CanBuy || (!o.IsSkill && o.Rarity > 0) ? 3 : 2);
-                v.Root.color = st == LineOfferState.Sold ? S.Hex(0x0C2229) : !o.IsSkill && o.Rarity > 0 ? S.Hex(0x2A2410) : S.Hex(0x0F2A33);
+                v.Edge.sprite = S.CutRing(14, st == LineOfferState.CanBuy || rare ? 3 : 2);
+                v.Root.color = st == LineOfferState.Sold ? S.Hex(0x0C2229) : rare ? S.Hex(0x2A2410) : S.Hex(0x0F2A33);
                 double price = LineStore.PriceFor(_s, o); // ショップの常連 (開拓ツリー): 最初の1枚は 0
                 string label = st switch
                 {
@@ -330,6 +333,43 @@ namespace WakuseiKojocho.UnitySide
                 : $"<color=#9BB6B4><size=85%>{r.Now}</size> →</color> {r.After}{unit}";
         }
 
+        /// <summary>
+        /// 品物のカード (Issue #187)。効果アイテムは買うとすぐ効き、消費アイテムはアイテムの欄に入る。
+        /// 見た目は仮 (スキルショップのモックに品物のカードは無い。設備・スキルのカードの形を借りた)。
+        /// </summary>
+        private void RefreshItemCard(ShopCardView v, LineOffer o)
+        {
+            bool effect = LineStore.IsEffectItem(o.Item);
+            var good = LineSpecial.FindConvoyGood(o.Item);
+            var def = LineItems.Find(o.Item);
+            string icon = ShopItemIcon(o.Item);
+            string key = "i:" + o.Item;
+            if (v.IconKey != key)
+            {
+                ClearWell(v);
+                var img = S.Image(v.Well, "Icon", MaskSprite("fr-" + icon, FrontierIcon(icon)), EffectIconColor(icon), false);
+                S.Stretch(img.rectTransform, 30, 30, 30, 30);
+                v.IconKey = key;
+            }
+            v.Rare.text = "";
+            v.Group.text = effect ? "<color=#46D6C8>効果アイテム</color>" : "<color=#46D6C8>消費アイテム</color>";
+            v.Name.text = good?.Name ?? def?.Name ?? o.Item;
+            v.Tag.text = effect ? "買うとすぐ効く" : $"持っている {LineItems.Count(_s, o.Item)}個";
+            v.Sub.text = effect ? "重ねて買うと時間がのびる" : "好きなときにタップで使う";
+            v.Desc.text = good?.Plus ?? def?.Description ?? "";
+            v.Rate.text = "";
+        }
+
+        /// <summary>品物のカードのアイコン (ステータス欄の効き目・アイテムの欄と同じ絵)。</summary>
+        private static string ShopItemIcon(string id) => id switch
+        {
+            "cv_boost" => "speed",
+            "cv_sale" => "sale",
+            "cv_catalyst" => "merge",
+            "cv_guard" => "shield",
+            _ => ItemIcon(id),
+        };
+
         private static void ClearWell(ShopCardView v)
         {
             for (int k = v.Well.childCount - 1; k >= 0; k--)
@@ -345,16 +385,21 @@ namespace WakuseiKojocho.UnitySide
             string stage = o.Stage;
             double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
             var st = LineStore.StateOf(_s, o);
-            bool codexNew = !o.IsSkill && LineCodex.IsNew(_s, stage, o.Rarity);
+            bool codexNew = o.IsUnit && LineCodex.IsNew(_s, stage, o.Rarity);
             int placed = LineStore.TierOnBuy(_s, o); // 置く段位 (生まれつき Lv3。着陸プロトコル)
-            double unitBefore = o.IsSkill ? 0 : LineScreen.UnitPerMin(_s, stage, LineUnit.Make(placed, 0));
+            double unitBefore = o.IsUnit ? LineScreen.UnitPerMin(_s, stage, LineUnit.Make(placed, 0)) : 0;
             var skillBefore = SkillSnapshot();
             if (LineStore.TryBuy(_s, index))
             {
                 Sound(Sfx.Purchase);
-                bool prep = !o.IsSkill && LineStore.LastBuyTier > placed; // 仕込み (開拓ツリー): 1段上で届いた
+                bool prep = o.IsUnit && LineStore.LastBuyTier > placed; // 仕込み (開拓ツリー): 1段上で届いた
                 if (prep) placed = LineStore.LastBuyTier;
-                if (o.IsSkill)
+                if (o.IsItem)
+                {
+                    string name = LineSpecial.FindConvoyGood(o.Item)?.Name ?? LineItems.Find(o.Item)?.Name ?? o.Item;
+                    Say(LineStore.IsEffectItem(o.Item) ? $"「{name}」が効き始めた (工場に戻ると時間が進む)" : $"「{name}」をアイテムの欄に入れた。好きなときにタップで使う");
+                }
+                else if (o.IsSkill)
                 {
                     var n = LineTree.Find(_s.Layout, o.Node);
                     Say($"スキル「{n?.Name}」を {LineTree.Level(_s, o.Node)}段にした");
@@ -373,7 +418,7 @@ namespace WakuseiKojocho.UnitySide
                 Save();
                 Refresh();
                 RefreshShop();
-                if (!o.IsSkill)
+                if (o.IsUnit)
                 {
                     _pendingBuyFx = stage;
                     _pendingBuyLine = lineBefore;
@@ -464,7 +509,7 @@ namespace WakuseiKojocho.UnitySide
                 RefreshShop();
             }
             else if (a == "rare" && p.Length > 3 && int.TryParse(p[2], out int ri) && int.TryParse(p[3], out int rr)
-                     && ri >= 0 && ri < _s.Offers.Count && !_s.Offers[ri].IsSkill)
+                     && ri >= 0 && ri < _s.Offers.Count && _s.Offers[ri].IsUnit)
             {
                 var o = _s.Offers[ri];
                 o.Rarity = Mathf.Clamp(rr, 0, LineUnit.MaxRarity);
@@ -487,7 +532,8 @@ namespace WakuseiKojocho.UnitySide
             {
                 var o = _s.Offers[i];
                 if (i > 0) sb.Append(',');
-                sb.Append("{\"kind\":\"").Append(o.IsSkill ? "skill" : "unit").Append("\",\"node\":\"").Append(o.Node ?? "")
+                sb.Append("{\"kind\":\"").Append(o.IsItem ? "item" : o.IsSkill ? "skill" : "unit").Append("\",\"node\":\"").Append(o.Node ?? "")
+                  .Append("\",\"item\":\"").Append(o.Item ?? "")
                   .Append("\",\"rarity\":").Append(o.Rarity)
                   .Append(",\"stage\":\"").Append(o.Stage ?? "").Append("\",\"tier\":").Append(o.Tier)
                   .Append(",\"price\":").Append(o.Price.ToString("0.###", CultureInfo.InvariantCulture))
