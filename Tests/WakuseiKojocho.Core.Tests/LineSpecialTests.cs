@@ -173,8 +173,8 @@ namespace WakuseiKojocho.Core.Tests
             var s = Mid(2);
             Assert.Equal(30, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
             Assert.Equal(30, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
-            double toll = LineSpecial.RaidToll(s), raidW = LineSpecial.WeightOf(s, LineSpecial.Find("raid")), holeW = LineSpecial.WeightOf(s, LineSpecial.Find("blackhole"));
-            foreach (var id in new[] { "gd_quake", "gd_power", "gd_freeze", "gd_anchor", "gd_cleaner", "gd_aim", "gd_tether", "gd_toll", "gd_pirate", "gd_hole", "rr_chest" })
+            double toll = LineSpecial.RaidToll(s), raidW = LineSpecial.WeightOf(s, LineSpecial.Find("raid"));
+            foreach (var id in new[] { "gd_quake", "gd_power", "gd_freeze", "gd_cleaner", "gd_toll", "gd_pirate", "rr_chest" })
             {
                 var n = LineFrontier.Find(id);
                 Assert.False(n.Planned, id);
@@ -182,15 +182,11 @@ namespace WakuseiKojocho.Core.Tests
             }
             Assert.Equal(18, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
             Assert.Equal(20, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
-            Assert.Equal(0.8, LineSpecial.GravitySpeedOf(s), 6);
             Assert.Equal(20 / 0.6, LineSpecial.QuakeGapOf(s), 6);
             Assert.Equal(0.07 / 0.6, LineSpecial.BlackoutTapOf(s), 6);
-            Assert.Equal(0.15 * 0.6, LineSpecial.RaidShieldHitOf(s), 6);
-            Assert.Equal(0.7, LineSpecial.BlackholePullOf(s), 6);
             Assert.Equal(System.Math.Floor(s.Credits * 0.1875), LineSpecial.RaidToll(s));
             Assert.True(LineSpecial.RaidToll(s) < toll);
             Assert.Equal(raidW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("raid")), 6);
-            Assert.Equal(holeW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("blackhole")), 6);
             Assert.Equal(0.3, LineSpecial.ChestRareChance(s), 6);
             // 効いている時間が実際に短い
             var f = Mid(2);
@@ -198,9 +194,6 @@ namespace WakuseiKojocho.Core.Tests
             LineSpecial.Start(f, "freeze");
             Assert.True(LineSpecial.IsActive(f, "freeze"));
             Assert.Equal(18, f.SpecialLeft, 6);
-            var g = Running("gravity", 2);
-            g.FrontierTree["gd_anchor"] = 1;
-            Assert.Equal(0.8, LineSpecial.SpeedMultiplier(g, g.Layout.Stages[0].Id), 6);
         }
 
         [Fact]

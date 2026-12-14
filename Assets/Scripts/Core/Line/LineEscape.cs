@@ -70,6 +70,7 @@ namespace WakuseiKojocho.Core.Line
             n.Escapes = s.Escapes + 1;
             n.BestPlanet = Math.Max(LineRun.Farthest(s), n.Planet);
             n.Retries = s.Retries;
+            n.AutoMergeOn = s.AutoMergeOn; // 自動マージの入／切は惑星をまたいで残す (Issue #198)
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;

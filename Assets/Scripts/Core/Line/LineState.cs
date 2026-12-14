@@ -65,10 +65,17 @@ namespace WakuseiKojocho.Core.Line
         public Dictionary<string, int> FrontierTree = new Dictionary<string, int>();
         /// <summary>残りの酸素 (秒。Issue #80)。惑星に着くたびに LineOxygen.Full。</summary>
         public double OxygenLeft = LineOxygen.Full;
+        /// <summary>船が完成したときの酸素の残り (秒)。まだ完成していない・古いセーブは -1。実績「ぎりぎりの脱出」はこれで見る (Issue #185)。</summary>
+        public double CompleteOxygen = -1;
         /// <summary>この惑星で作った最高の段位 (開拓データの「最高のマージ」)。</summary>
         public int BestTier = 1;
         /// <summary>酸素切れでやり直した回数 (記録)。</summary>
         public int Retries;
+        /// <summary>
+        /// 自動マージを入れているか (Issue #198)。最初は切 (false)。ボタンで入にでき、惑星をまたいで引き継ぐ。
+        /// (変更前は入が既定で、切った状態を AutoMergeOff = true で持っていた。まだ出していないので移行はなし)
+        /// </summary>
+        public bool AutoMergeOn;
 
         // ---- ラウンドごとのショップ (Issue #84 / #89。LineStore。次がいつかは酸素の残りで決まる) ----
         /// <summary>この惑星で開いたショップの回数 (= 済んだラウンドの区切り。カードの引きにも使う)。</summary>
@@ -246,7 +253,7 @@ namespace WakuseiKojocho.Core.Line
                 PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix,
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
-                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
+                OxygenLeft = OxygenLeft, CompleteOxygen = CompleteOxygen, BestTier = BestTier, Retries = Retries, AutoMergeOn = AutoMergeOn,
                 ShopVisits = ShopVisits, Rerolls = Rerolls, Landing = Landing,
                 UfoAt = UfoAt, UfoState = UfoState, UfoTrading = UfoTrading
             };

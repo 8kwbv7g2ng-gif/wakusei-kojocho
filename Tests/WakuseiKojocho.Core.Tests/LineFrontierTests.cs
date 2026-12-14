@@ -28,15 +28,15 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void TheMockHas127NodesIn8Groups()
+        public void TheTreeHas94NodesIn8Groups()
         {
-            Assert.Equal(127, LineFrontier.Nodes.Count);
-            Assert.Equal(284, LineFrontier.Nodes.Sum(n => n.MaxLevel));
-            Assert.Equal(2279, LineFrontier.Nodes.Sum(n => n.Costs.Sum()));
-            Assert.Equal(127, LineFrontier.Nodes.Select(n => n.Id).Distinct().Count());
-            Assert.Equal(127, LineFrontier.Nodes.Select(n => (n.X, n.Y)).Distinct().Count()); // 位置は重ならない
+            Assert.Equal(94, LineFrontier.Nodes.Count); // Issue #197 で 127 → 87
+            Assert.Equal(223, LineFrontier.Nodes.Sum(n => n.MaxLevel)); // (変更前 284)
+            Assert.Equal(1768, LineFrontier.Nodes.Sum(n => n.Costs.Sum()));
+            Assert.Equal(94, LineFrontier.Nodes.Select(n => n.Id).Distinct().Count());
+            Assert.Equal(94, LineFrontier.Nodes.Select(n => (n.X, n.Y)).Distinct().Count()); // 位置は重ならない
             foreach (LineFrontierGroup g in Enum.GetValues(typeof(LineFrontierGroup)))
-                Assert.Single(LineFrontier.Nodes, n => n.Group == g && n.Big); // 分類ごとに大ノード1つ
+                Assert.Single(LineFrontier.Nodes, n => n.Group == g && n.Big); // 分類ごとに大ノードは1つ (Issue #197 でラインとレアも置き直した)
             foreach (var n in LineFrontier.Nodes)
             {
                 Assert.True(n.Requires == null || LineFrontier.Find(n.Requires) != null, n.Id);
@@ -109,7 +109,7 @@ namespace WakuseiKojocho.Core.Tests
             // 前の前を買っていないノードは「？」
             var poor = Escaped(0);
             Assert.Equal(LineFrontierLook.Hidden, LineFrontier.LookOf(poor, LineFrontier.Find(LineFrontier.Discount)));
-            // 「段飛ばしの勘」は職人の上限 I の先。追加予定 (素材の節約) の先の「段飛ばしの勘 II」は、その前を買えば買える
+            // 「段飛ばしの勘」は職人の上限 I の先
             var skip = LineFrontier.Find(LineFrontier.Skip);
             Assert.Equal("mg_cap1", skip.Requires);
             Assert.Equal(LineFrontierLook.Hidden, LineFrontier.LookOf(s, skip));
@@ -118,8 +118,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineFrontier.TryBuy(s, "mg_cap1"));
             Assert.True(LineFrontier.TryBuy(s, skip.Id));
             var skip2 = LineFrontier.Find(LineFrontier.Skip2);
-            Assert.True(LineFrontier.Find(skip2.Requires).Planned);
-            Assert.Equal(LineFrontierLook.Planned, LineFrontier.LookOf(s, LineFrontier.Find(skip2.Requires)));
+            Assert.Equal("mg_cap1", skip2.Requires); // 追加予定のノードを無くした (Issue #197) ので、職人の上限 I につながる
             Assert.True(LineFrontier.TryBuy(s, skip2.Id));
         }
 
@@ -133,7 +132,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.False(LineFrontier.TryBuy(s, n.Id));
                 Assert.NotEqual(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, n));
             }
-            Assert.Equal(107, LineFrontier.Nodes.Count(n => !n.Planned)); // 職人の上限 I〜V・レア設備の強化 (2026-12-13) で +6
+            Assert.Equal(94, LineFrontier.Nodes.Count(n => !n.Planned)); // (変更前 107。Issue #197 で減らした)
         }
 
         [Fact]
@@ -170,10 +169,9 @@ namespace WakuseiKojocho.Core.Tests
             var s = Escaped(1e9, 0);
             var before = s.Layout.Stages.ToDictionary(d => d.Id, d => LineSim.Capacity(s, d.Id));
             s.FrontierTree[LineFrontier.Bottleneck] = 3;
-            s.FrontierTree[LineFrontier.Perfect] = 1;
             int faster = s.Layout.Stages.Count(d => LineSim.Capacity(s, d.Id) > before[d.Id] + 1e-12);
             Assert.Equal(1, faster);
-            Assert.Contains(s.Layout.Stages, d => Math.Abs(LineSim.Capacity(s, d.Id) - before[d.Id] * 1.12 * 1.2) < 1e-9);
+            Assert.Contains(s.Layout.Stages, d => Math.Abs(LineSim.Capacity(s, d.Id) - before[d.Id] * 1.12) < 1e-9);
         }
 
         [Fact]
@@ -201,8 +199,7 @@ namespace WakuseiKojocho.Core.Tests
             double sale0 = LineSim.SalePrice(s), need0 = s.ShipNeed, price0 = LineShop.PriceAt(s, "Smelt", 3);
             s.FrontierTree[LineFrontier.Sale] = 5;
             s.FrontierTree[LineFrontier.Bulk] = 2;
-            s.FrontierTree[LineFrontier.Golden] = 1;
-            Assert.Equal(sale0 * 1.15 * 1.1 * 1.04, LineSim.SalePrice(s), 6);
+            Assert.Equal(sale0 * 1.15 * 1.1, LineSim.SalePrice(s), 6);
             s.FrontierTree[LineFrontier.Hull] = 10;
             Assert.Equal(Math.Round(need0 * 0.8), s.ShipNeed);
             s.FrontierTree[LineFrontier.Voyage] = 1;
@@ -261,13 +258,12 @@ namespace WakuseiKojocho.Core.Tests
             s.FrontierTree[LineFrontier.ShopEye] = 1;
             s.FrontierTree[LineFrontier.FreeReroll] = 1;
             s.FrontierTree[LineFrontier.Reroll] = 3;
-            s.FrontierTree[LineFrontier.Reroll2] = 2;
             s.FrontierTree[LineFrontier.Patron] = 1;
             LineStore.Open(s);
             Assert.Equal(cards0 + 2, s.Offers.Count); // 品物のカードは最初のショップにも出るので cards0 に入っている (Issue #187)
             Assert.Equal(0, LineStore.RerollCost(s)); // 1回目は無料
             Assert.True(LineStore.TryReroll(s));
-            Assert.Equal(Math.Round(LineStore.RerollBase * 0.2), LineStore.RerollCost(s)); // −60% −20%
+            Assert.Equal(Math.Round(LineStore.RerollBase * 0.4), LineStore.RerollCost(s)); // −60%
             // ショップの常連: 最初の1枚は無料、2枚目からはふつう
             Assert.All(s.Offers, o => Assert.Equal(0, LineStore.PriceFor(s, o)));
             double before = s.Credits;
@@ -301,10 +297,9 @@ namespace WakuseiKojocho.Core.Tests
             s.UfoSold.Add(LineItems.LineBoost);
             Assert.True(LineItems.PriceOf(s, LineItems.Oxygen) > p0 * 0.8); // 2つ目からは2割引きなし
             s.FrontierTree[LineFrontier.ItemTime] = 3;
-            s.FrontierTree[LineFrontier.ItemTime2] = 2;
             LineItems.Add(s, LineItems.SaleBoost);
             Assert.True(LineItems.TryUse(s, LineItems.SaleBoost));
-            Assert.Equal(LineItems.BoostSeconds * 1.5, LineItems.BoostLeft(s, LineItems.SaleBoost), 6);
+            Assert.Equal(LineItems.BoostSeconds * 1.3, LineItems.BoostLeft(s, LineItems.SaleBoost), 6);
         }
 
         [Fact]
@@ -392,11 +387,27 @@ namespace WakuseiKojocho.Core.Tests
             s.Earned = s.ShipNeed;
             Assert.Equal(4, LineEscape.EscapeTotal(s));
             s.FrontierTree[LineFrontier.Record] = 1;
-            s.FrontierTree[LineFrontier.Record2] = 1;
             s.FrontierTree[LineFrontier.Voyage] = 1;
             s.Earned = s.ShipNeed;
-            Assert.Equal(7, LineEscape.EscapeTotal(s));
-            Assert.Equal(4, LineOxygen.Breakdown(s, true).Count);
+            Assert.Equal(6, LineEscape.EscapeTotal(s));
+            Assert.Equal(3, LineOxygen.Breakdown(s, true).Count);
+        }
+
+        [Fact]
+        public void NodesRemovedIn197_RefundWhatWasPaid_AndNoNodeKeepsAMissingRequirement()
+        {
+            Assert.Null(LineFrontier.Find("sp_headstart2"));
+            Assert.Equal(8 + 12 + 16, LineFrontier.Refund("sp_headstart2", 3));
+            Assert.Equal(8, LineFrontier.Refund("gd_hole", 1));
+            var d = new LineSaveData { version = 9, planet = 1, escapes = 1, frontier = 4 };
+            d.frontierTree.Add(new LineTreeEntry { id = "sp_headstart2", level = 2 });
+            d.frontierTree.Add(new LineTreeEntry { id = "sp_sale", level = 1 });
+            var s = LineSave.FromData(d);
+            Assert.False(s.FrontierTree.ContainsKey("sp_headstart2"));
+            Assert.Equal(1, LineFrontier.Level(s, "sp_sale"));
+            Assert.Equal(4 + 8 + 12, s.Frontier);
+            // 前提に無くしたノードが残っていない (どのノードも本部から買い進められる)
+            Assert.All(LineFrontier.Nodes, n => Assert.True(n.Requires == null || LineFrontier.Find(n.Requires) != null, n.Id));
         }
 
         [Fact]
@@ -485,7 +496,7 @@ namespace WakuseiKojocho.Core.Tests
             var speed = LineFrontier.Find(LineFrontier.Speed);
             Assert.Equal("+3%", LineFrontier.EffectAfter(s, speed));
             Assert.Equal("−2%", LineFrontier.EffectAfter(s, LineFrontier.Find(LineFrontier.Hull)));
-            Assert.Equal((0, 41), LineFrontier.GroupLevels(s, LineFrontierGroup.Line));
+            Assert.Equal((0, 39), LineFrontier.GroupLevels(s, LineFrontierGroup.Line));
         }
     }
 }

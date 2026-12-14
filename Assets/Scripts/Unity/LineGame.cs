@@ -105,6 +105,7 @@ namespace WakuseiKojocho.UnitySide
             // 設定で選んだ曲 (Issue #60)。脱出の曲 (Issue #76) が鳴っている間 (着陸した直後) は、終わるまでそのまま
             if (_audio != null && _audio.Scene != GameAudio.BgmScene.Escape) _audio.SetScene(GameAudio.BgmScene.Game);
             BuildChainScreen();
+            WidenTapTargets(); // 小さいボタンの押せる範囲を広げる (Issue #195。LineGame.Tap.cs)
             Refresh();
             if (!_demo) Save();
             // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)。着陸プロトコルを選ぶ画面の上から始める
@@ -331,6 +332,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshProtocolPick(); // 着陸プロトコルを選ぶ (LineGame.Protocol.cs)
             RefreshProtocolStrip();
             RefreshSpeed(); // 倍速のボタン (LineGame.Speed.cs)
+            RefreshAutoMerge(); // 自動マージのボタン (LineGame.AutoMerge.cs)
             ShowPendingAchievements(); // 脱出で達成した実績 (着陸後の最初の更新で。LineGame.Achievements.cs)
             if (!_demo) CheckAchievements(); // 新しく達成した実績を知らせて保存 (見本では出さない)
             if (AchievementsOpen) RefreshAchievements();
@@ -667,6 +669,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"escape\":\"").Append(_escapeConfirm != null && _escapeConfirm.activeSelf ? "confirm"
                 : _escapeShow != null && _escapeShow.activeSelf ? "show" : StarmapOpen ? "starmap" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
             sb.Append(",\"frontierOpen\":").Append(FrontierOpen ? "true" : "false");
+            sb.Append(",\"frontierCanBuy\":").Append(FrontierOpen && _frCanBuy ? "true" : "false"); // Issue #183: 遊んでいる途中は見るだけ
             sb.Append(",\"frontierUnlocked\":").Append(_s != null && LineFrontier.Unlocked(_s) ? "true" : "false");
             sb.Append(",\"frontierDot\":").Append(_frBtnDot != null && _frBtnDot.enabled ? "true" : "false");
             sb.Append(",\"frontierSel\":\"").Append(_frSel ?? "").Append('"');

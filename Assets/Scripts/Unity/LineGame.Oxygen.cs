@@ -44,7 +44,10 @@ namespace WakuseiKojocho.UnitySide
         private static bool s_frontierAfterRetry;
 
         /// <summary>次に工場の画面を作ったとき、開拓ツリーを開く (タイトルの「開拓ツリー」から。Issue #122)。</summary>
-        public static void OpenFrontierOnStart() => s_frontierAfterRetry = true;
+        public static void OpenFrontierOnStart() { s_frontierAfterRetry = true; s_frontierBuyable = true; }
+
+        /// <summary>開いた開拓ツリーで買えるか。買えるのはタイトルの「開拓ツリー」からだけ (Issue #183。酸素切れの「開拓ツリーを見る」は見るだけ)。</summary>
+        private static bool s_frontierBuyable;
 
         /// <summary>ステータスの列の「残り酸素」(y600 から)。</summary>
         /// <summary>ステータスの2つめの箱「残り酸素」(太いティールの縁。ラスト1分は赤く点滅)。</summary>
@@ -77,6 +80,7 @@ namespace WakuseiKojocho.UnitySide
                 S.Place(_oxTicks[i].rectTransform, BoxPad + i * (tw + gap), 164, tw, 10);
             }
             BuildSpeedButton(box); // 倍速 (LineGame.Speed.cs)
+            BuildAutoMergeButton(box); // 自動マージの入／切 (LineGame.AutoMerge.cs。Issue #198)
         }
 
         /// <summary>ラスト1分の警告の帯・ラスト10秒の数字・酸素切れの結果。</summary>
@@ -143,7 +147,9 @@ namespace WakuseiKojocho.UnitySide
             if (s_frontierAfterRetry)
             {
                 s_frontierAfterRetry = false;
-                if (LineFrontier.Unlocked(_s)) ShowFrontier();
+                bool buyable = s_frontierBuyable;
+                s_frontierBuyable = false;
+                if (LineFrontier.Unlocked(_s)) ShowFrontier(buyable); // タイトルからだけ買える。酸素切れのあとは見るだけ (Issue #183)
                 else Say("開拓ツリー (1回挑むと解放): 脱出するか酸素が切れると開拓データが手に入り、惑星をまたいで残る強化を買えるようになる"); // 黙ってゲームに入らない
             }
         }

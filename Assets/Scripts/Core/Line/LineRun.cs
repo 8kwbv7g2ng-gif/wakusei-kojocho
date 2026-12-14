@@ -82,6 +82,7 @@ namespace WakuseiKojocho.Core.Line
                 n.Codex.UnionWith(s.Codex);
                 n.Escapes = s.Escapes;
                 n.Retries = s.Retries;
+                n.AutoMergeOn = s.AutoMergeOn;
                 n.PastMerges = s.PastMerges + s.Merges;
                 n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
                 n.PastShipped = s.PastShipped + s.Shipped;

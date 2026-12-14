@@ -39,11 +39,17 @@ namespace WakuseiKojocho.UnitySide
         private TextMeshProUGUI _shopCredits, _shopOx, _shopNext, _hdrShop;
         private Button _shopReroll, _shopBack;
         private Image _hdrShopBox;
+        private GameObject _shopPeekBar;      // ショップを一時的に隠しているときの「ショップに戻る」 (Issue #216)
+        private TextMeshProUGUI _shopPeekCredits;
+        private bool _shopPeek;
         private float _shopStampUntil;
         private int _shopStampIndex = -1;
 
         /// <summary>ショップを開いている間 (カードが配られている間)。工場と酸素を止める。</summary>
         private bool ShopOpen => _s != null && LineStore.IsOpen(_s);
+
+        /// <summary>ショップを開いたまま画面だけ隠している間 (後ろの設備を見るため。Issue #216)。工場も酸素も止まったまま。</summary>
+        private bool ShopPeeking => _shopPeek && ShopOpen;
 
         // ---------------- 組み立て ----------------
 
@@ -96,12 +102,62 @@ namespace WakuseiKojocho.UnitySide
             // 持っているスキルを見る (見るだけ。Issue #193: ヘッダーの「スキル」を外した代わり)。見た目は仮 (モックに無い)
             var owned = S.Button(b, "ShopSkills", "持っているスキル", S.ButtonKind.Normal, 22, OpenTree, _font);
             S.Place((RectTransform)owned.transform, ShopW - 572 - 24 - 252, 694, 252, 64);
+            // 後ろの設備を見ながら買うため、ショップを一時的に隠す (Issue #216)。見た目は仮 (モックに無い)
+            var peek = S.Button(b, "ShopPeek", "工場を見る", S.ButtonKind.Chip, 22, () => SetShopPeek(true), _font);
+            S.Place((RectTransform)peek.transform, ShopW - 24 - 196, 36, 196, 56);
+            BuildShopPeekBar();
             _shopReroll = S.Button(b, "ShopReroll", "", S.ButtonKind.Normal, 24, OnShopReroll, _font);
             S.Place((RectTransform)_shopReroll.transform, ShopW - 572, 694, 260, 64);
             var back = S.Button(b, "ShopBack", "工場へ戻る", S.ButtonKind.Primary, 28, OnShopClose, _font);
             S.Place((RectTransform)back.transform, ShopW - 296, 688, 252, 76);
             _shopBack = back; // 案内の手順2で、買ったあとに囲む
             _shopPanel.SetActive(false);
+        }
+
+        /// <summary>隠しているあいだ、画面の下に出す細い帯 (持っている Cr と「ショップに戻る」)。工場は帯の外を触れる。</summary>
+        private void BuildShopPeekBar()
+        {
+            var bar = new GameObject("ShopPeekBar", typeof(RectTransform));
+            bar.transform.SetParent(_root, false);
+            var rt = (RectTransform)bar.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0);
+            rt.anchoredPosition = new Vector2(0, 24);
+            rt.sizeDelta = new Vector2(760, 84);
+            var bg = S.Panel(bar.transform, "Bg", S.PanelFill, S.Orange, 10);
+            S.Stretch(bg.rectTransform);
+            _shopPeekCredits = L(bar.transform, "Credits", "", 30, S.Text, TextAlignmentOptions.Left);
+            S.Place(_shopPeekCredits.rectTransform, 28, 20, 330, 44);
+            S.Fit(_shopPeekCredits, 18);
+            var back = S.Button(bar.transform, "PeekBack", "ショップに戻る", S.ButtonKind.Primary, 28, () => SetShopPeek(false), _font);
+            S.Place((RectTransform)back.transform, 380, 10, 352, 64);
+            _shopPeekBar = bar;
+            bar.SetActive(false);
+        }
+
+        private void SetShopPeek(bool on)
+        {
+            if (!ShopOpen) { _shopPeek = false; return; }
+            _shopPeek = on;
+            Sound(Sfx.Click);
+            UpdateShopPeekView();
+        }
+
+        /// <summary>隠す／出すに合わせて、ショップの画面と帯を切り替える。ショップが閉じたら隠すのもやめる。</summary>
+        private void UpdateShopPeekView()
+        {
+            if (!ShopOpen) _shopPeek = false;
+            bool open = ShopOpen && !_shopPeek && !EscapeOpen && !LineOxygen.Out(_s);
+            if (_shopPanel != null && _shopPanel.activeSelf != open)
+            {
+                _shopPanel.SetActive(open);
+                if (open) { _shopPanel.transform.SetAsLastSibling(); RefreshShop(); }
+            }
+            bool bar = ShopPeeking && !EscapeOpen && !LineOxygen.Out(_s);
+            if (_shopPeekBar != null)
+            {
+                if (_shopPeekBar.activeSelf != bar) { _shopPeekBar.SetActive(bar); if (bar) _shopPeekBar.transform.SetAsLastSibling(); }
+                if (bar && _shopPeekCredits != null) _shopPeekCredits.text = $"{Num(_s.Credits)} <size=60%><color=#9BB6B4>Cr</color></size>";
+            }
         }
 
         private ShopCardView BuildShopCard(Transform parent, int index, float x, float y)
@@ -164,12 +220,7 @@ namespace WakuseiKojocho.UnitySide
                 Save();
                 RefreshShop();
             }
-            bool open = ShopOpen && !EscapeOpen && !LineOxygen.Out(_s);
-            if (_shopPanel.activeSelf != open)
-            {
-                _shopPanel.SetActive(open);
-                if (open) { _shopPanel.transform.SetAsLastSibling(); RefreshShop(); }
-            }
+            UpdateShopPeekView(); // 隠しているあいだ (Issue #216) は、画面を出さず帯だけ出す
             if (_hdrShop != null)
             {
                 double left = LineStore.SecondsLeft(_s);
@@ -221,7 +272,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>カードの中身を今の状態に合わせる (開いたとき・買ったとき・入れ替えたとき・お金が変わったとき)。</summary>
         private void RefreshShop()
         {
-            if (_shopPanel == null || !ShopOpen) return;
+            if (_shopPanel == null || !ShopOpen || _shopPeek) return; // 隠しているあいだは更新しない (出すときに更新する)
             _shopCredits.text = $"{Num(_s.Credits)} <size=60%><color=#9BB6B4>Cr</color></size>";
             int nextRound = LineStore.Round(_s);
             _shopNext.text = nextRound >= LineStore.Rounds
@@ -457,6 +508,8 @@ namespace WakuseiKojocho.UnitySide
             TutorialShopClosed();
             if (_shopStampIndex >= 0) { _shopCards[_shopStampIndex].Stamp.gameObject.SetActive(false); _shopStampIndex = -1; }
             _shopPanel.SetActive(false);
+            _shopPeek = false;
+            if (_shopPeekBar != null) _shopPeekBar.SetActive(false);
             Sound(Sfx.Click);
             Save();
             StartShopHold(); // 設定「ショップのあとのカウントダウン」(LineGame.Prefs.cs)
