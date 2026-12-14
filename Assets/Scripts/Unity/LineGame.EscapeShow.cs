@@ -243,6 +243,7 @@ namespace WakuseiKojocho.UnitySide
             _escapeFlash = S.Image(_escapeShow.transform, "Flash", null, new Color(1, 1, 1, 0), false);
             S.Stretch(_escapeFlash.rectTransform);
             _escapeFlash.raycastTarget = false;
+            BuildStarmap(); // 脱出のあとの星図 (LineGame.Starmap.cs)。白い光の下に置く
             _escapeShow.SetActive(false);
         }
 

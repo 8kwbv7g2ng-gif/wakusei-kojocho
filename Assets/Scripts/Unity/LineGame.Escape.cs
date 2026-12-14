@@ -169,6 +169,7 @@ namespace WakuseiKojocho.UnitySide
             if (next == null) return;
             string from = LineLayouts.PlanetName(_s.Planet);
             string themeId = LineEscapeThemes.ForPlanet(_s.Planet); // 離れる惑星の演出 (_s は下で null にする前に引く)
+            _starmapView = LineStarmap.Describe(_s); // 脱出のあとの星図 (線の本数・輪・★)。これも _s を null にする前に決める
             _escapeConfirm.SetActive(false);
             RememberEscapeAchievements(_s, next); // 脱出の仕方の実績は着陸してから知らせる (LineGame.Achievements.cs)
             if (!_demo)
@@ -190,21 +191,24 @@ namespace WakuseiKojocho.UnitySide
         private void UpdateEscapeShow()
         {
             if (_escapeShowAt < 0f || _escapeShow == null || !_escapeShow.activeSelf) return;
+            if (StarmapOpen) { UpdateStarmap(); return; } // 星図の間は打ち上げの絵は止めたまま
             bool reduced = MotionPrefs.Reduced;
             float length = reduced ? EscapeShowReducedSeconds : EscapeShowSeconds;
             float sec = _escapeFreeze >= 0f ? _escapeFreeze : Time.unscaledTime - _escapeShowAt;
             PoseEscapeShow(sec, reduced);
-            if (_escapeFreeze < 0f && sec >= length) ShowIntro();
+            if (_escapeFreeze < 0f && sec >= length) BeginStarmap(); // 打ち上げのあとは星図へ (終わったら ShowIntro)
         }
 
         private void SkipEscapeShow()
         {
-            if (_escapeShowAt >= 0f && Time.unscaledTime - _escapeShowAt >= EscapeSkipAfter) ShowIntro();
+            if (StarmapOpen) { SkipStarmap(); return; }
+            if (_escapeShowAt >= 0f && Time.unscaledTime - _escapeShowAt >= EscapeSkipAfter) BeginStarmap(); // 星図は必ず見せる
         }
 
         private void ShowIntro()
         {
             _escapeShowAt = -1f;
+            HideStarmap();
             _escapeShow.SetActive(false);
             var n = _escaped;
             if (n == null) return;
