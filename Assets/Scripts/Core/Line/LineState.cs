@@ -47,7 +47,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージした回数 (表示と確かめ用)。</summary>
         public int Merges;
 
-        /// <summary>この惑星に着いたときの工場 (前の惑星から持ってきたもの)。酸素切れのやり直しはこれに戻す。惑星0 の始めは null。</summary>
+        /// <summary>この惑星に着いたときの工場 (前の惑星から持ってきたもの)。(変更前: 酸素切れのやり直しでこれに戻した。今は戻さない)。惑星0 の始めは null。</summary>
         public LineCarry Landing;
 
         // ---- 脱出しても引き継ぐもの (Issue #76。LineEscape) ----
@@ -155,7 +155,7 @@ namespace WakuseiKojocho.Core.Line
         public HashSet<string> Achievements = new HashSet<string>();
         /// <summary>前の惑星・前のやり直しまでのマージ回数の合計 (記録。今の分は Merges)。</summary>
         public int PastMerges;
-        /// <summary>この惑星で酸素切れでやり直した回数 (脱出で 0 に戻る)。</summary>
+        /// <summary>この惑星で酸素切れでやり直した回数 (脱出で 0 に戻る)。やり直しは Issue #225 で無くしたので、今は増えない (古いセーブとの互換のため残す)。</summary>
         public int PlanetRetries;
         /// <summary>いちばん遠くまで行った惑星 (記録。ランが終わっても残る。いまの惑星は入っていないこともある: <see cref="LineRun.Farthest"/>)。</summary>
         public int BestPlanet;

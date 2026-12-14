@@ -372,12 +372,6 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains(LineUnit.Make(2, 0), n.Units["Mine"]);
             Assert.Contains(LineUnit.Make(3, 0), n.Units["Smelt"]);
             Assert.Equal(LineFrontier.RushSeconds, LineItems.BoostLeft(n, LineItems.LineBoost));
-            // 酸素切れのやり直しでは、着いたときの形に戻る (設備は増えない)。勢いはまた点く
-            n.OxygenLeft = 0;
-            int mine = n.Units["Mine"].Count;
-            var r = LineOxygen.Retry(n);
-            Assert.Equal(mine, r.Units["Mine"].Count);
-            Assert.Equal(LineFrontier.RushSeconds, LineItems.BoostLeft(r, LineItems.LineBoost));
         }
 
         [Fact]

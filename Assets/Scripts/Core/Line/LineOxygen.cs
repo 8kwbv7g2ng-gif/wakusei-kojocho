@@ -19,7 +19,7 @@ namespace WakuseiKojocho.Core.Line
     /// - 船が完成しても止まらない (Issue #185)。発射の準備ができたあとも減り続けるので、ゆっくり構えていられない。
     ///   完成したあとに尽きても「酸素切れ」にはしない。ロケットを強制発射して脱出あつかいにする (Issue #192。<see cref="LineEscape.MustLaunch"/>)。
     ///   (変更前: 船が完成したら止まり、残りは脱出のときの「残りの酸素ボーナス」だった)
-    /// - 尽きたら「酸素切れ」: 工場は止まり、集めた分の開拓データだけ持って同じ惑星をやり直す (<see cref="Retry"/>)。
+    /// - 尽きたら「酸素切れ」: 工場は止まり、集めた分の開拓データだけ持ってゲームオーバー (<see cref="GameOver"/>。Issue #225。次は惑星0 から。変更前: 同じ惑星をやり直す Retry)。
     ///   負けても開拓データは増えるので、挑むほど強くなる。
     ///
     /// 開拓データの内訳 (<see cref="Breakdown"/>。小さな整数。Issue #121 のモックの案):
@@ -107,43 +107,6 @@ namespace WakuseiKojocho.Core.Line
             n.Retries = s.Retries + 1;
             n.Credits = 0; // 酸素切れの報酬は上の開拓データだけ (残りのクレジットは開拓ポイントにしない)
             n.RunOver = true;
-            return n;
-        }
-
-        /// <summary>
-        /// 酸素切れのあと、同じ惑星を最初からやり直した状態 (集めた開拓データと記録は持っていく。工場とクレジットは着いたときに戻す)。
-        /// 酸素切れでなければ null。元の状態は変えない。
-        /// </summary>
-        public static LineState Retry(LineState s)
-        {
-            if (!Out(s)) return null;
-            double reward = Total(s, false);
-            var n = LineState.NewGame(s.Planet);
-            // 着いたときの工場とクレジットに戻す (前の惑星から持ってきた分は残り、この惑星で買った分は無くなる)
-            n.Credits = LineFrontier.StartCredits(n); // 開拓ツリー「着陸資金」
-            if (s.Landing != null) { s.Landing.ApplyTo(n); n.Landing = s.Landing; }
-            n.Frontier = s.Frontier + reward;
-            n.FrontierEarned = s.FrontierEarned + reward;
-            n.Escapes = s.Escapes;
-            n.Retries = s.Retries + 1;
-            n.PlanetRetries = s.PlanetRetries + 1;
-            n.BestPlanet = LineRun.Farthest(s);
-            n.Achievements.UnionWith(s.Achievements);
-            n.PastMerges = s.PastMerges + s.Merges;
-            n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
-            n.PastShipped = s.PastShipped + s.Shipped;
-            foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
-            n.Codex.UnionWith(s.Codex);
-            LineUfo.Plan(n); // やり直し回数が変わったので、交易UFOが来るかを決め直す
-            LineEvents.Plan(n); // 天気と障害の予定も
-            if (s.Landing == null) n.Credits = LineFrontier.StartCredits(n); // 惑星0: 開拓ツリー「着陸資金」込みの始めのお金
-            // 着陸プロトコル (Issue #132): 持っているものはそのまま (選び直さない)。高利貸しの Cr は着くたびにもらう
-            foreach (var kv in s.Protocols) n.Protocols[kv.Key] = kv.Value;
-            n.ProtocolOrder.AddRange(s.ProtocolOrder);
-            n.RunSeed = s.RunSeed;
-            LineSpecial.Carry(s, n, true); // 酸素切れはゲームオーバー: オーロラは消える
-            LineProtocols.Land(n);
-            LineFrontier.Arrive(n); // 船の下準備・出だしの勢い (開拓ツリー)
             return n;
         }
     }

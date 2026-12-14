@@ -82,7 +82,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void CodexSurvivesEscapeAndRetry_AndRareUnitsAreCarried()
+        public void CodexSurvivesEscapeAndGameOver_AndRareUnitsAreCarried()
         {
             var s = LineState.NewGame();
             s.Units["Mine"][0] = LineUnit.Make(1, 3);
@@ -92,9 +92,8 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineCodex.Has(n, FacilityKind.Miner, 3));
             Assert.Contains(LineUnit.Make(1, 3), n.Units["Mine"]);
             n.OxygenLeft = 0;
-            var r = LineOxygen.Retry(n);
+            var r = LineRun.Abandon(LineOxygen.GameOver(n), 1); // ゲームオーバー: 工場は消えるが図鑑は残る
             Assert.True(LineCodex.Has(r, FacilityKind.Miner, 3));
-            Assert.Contains(LineUnit.Make(1, 3), r.Units["Mine"]); // 着いたときの工場に戻る (持ってきたレアは残る)
         }
 
         // ---- スキルショップ (Issue #84) ----

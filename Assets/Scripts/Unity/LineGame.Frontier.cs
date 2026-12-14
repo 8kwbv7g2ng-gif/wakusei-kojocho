@@ -261,7 +261,7 @@ namespace WakuseiKojocho.UnitySide
                 x += w + 8;
             }
             BuildFrontierSearch(b, x + 16);
-            BuildAchievementsButton(b, x + 16 + 300 + 10, 160); // 「実績 n/25」(LineGame.Achievements.cs)
+            BuildAchievementsButton(b, x + 16 + 300 + 10, 160); // 「実績 n/24」(LineGame.Achievements.cs)
 
             var close = S.Button(b, "FrontierClose", "× 閉じる", S.ButtonKind.Normal, 24, () => { Sound(Sfx.Click); CloseFrontier(); }, _font);
             var clrt = (RectTransform)close.transform;

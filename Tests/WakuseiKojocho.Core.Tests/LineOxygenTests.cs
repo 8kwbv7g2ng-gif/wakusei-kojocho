@@ -47,7 +47,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineOxygen.Tick(s, 60, false));
             Assert.Equal(0, s.OxygenLeft);
             Assert.False(LineOxygen.Out(s));
-            Assert.Null(LineOxygen.Retry(s));
+            Assert.Null(LineOxygen.GameOver(s));
             Assert.True(LineOxygen.SpentAfterComplete(s));
             Assert.True(LineEscape.CanEscape(s));
             Assert.True(LineEscape.MustLaunch(s)); // 強制発射 (Issue #192)
@@ -83,7 +83,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void FailingStillEarnsFrontierData_AndRetryKeepsIt()
+        public void FailingStillEarnsFrontierData_AndGameOverKeepsIt()
         {
             var s = LineState.NewGame(0);
             s.Earned = s.Layout.ShipRequirement * 0.64;
@@ -96,11 +96,11 @@ namespace WakuseiKojocho.Core.Tests
             double total = LineOxygen.Total(s, false);
             Assert.Equal(1, total); // Issue #121 のモックの案: 酸素切れは ◈1
 
-            var n = LineOxygen.Retry(s);
+            var n = LineRun.Abandon(LineOxygen.GameOver(s), 1);
             Assert.Equal(0, n.Planet);
             Assert.Equal(10 + total, n.Frontier);
             Assert.Equal(1, n.Retries);
-            Assert.Equal(600, n.OxygenLeft);
+            Assert.Equal(LineOxygen.Full, n.OxygenLeft);
             Assert.Equal(600, n.PastPlaySeconds);
             Assert.Equal(0, n.Shipped);
         }
@@ -123,13 +123,6 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void RetryOnlyWhenOut()
-        {
-            var s = LineState.NewGame(0);
-            Assert.Null(LineOxygen.Retry(s));
-        }
-
-        [Fact]
         public void ClearingEarnsMuchMoreThanFailing()
         {
             var s = LineState.NewGame(0);
@@ -143,7 +136,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void RetryKeepsFrontierTree()
+        public void GameOverKeepsFrontierTree()
         {
             var s = LineState.NewGame(0);
             s.Frontier = 1e9;
@@ -151,13 +144,13 @@ namespace WakuseiKojocho.Core.Tests
             s.Retries = 1; // 開拓ツリーは、初めての脱出か酸素切れのあとに開く
             Assert.True(LineFrontier.TryBuy(s, LineFrontier.Credits));
             s.OxygenLeft = 0;
-            var n = LineOxygen.Retry(s);
+            var n = LineRun.Abandon(LineOxygen.GameOver(s), 1);
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Credits));
             Assert.Equal(LineFrontier.StartCredits(n), n.Credits);
         }
 
         [Fact]
-        public void RetryGoesBackToTheFactoryYouLandedWith()
+        public void LandingFormSurvivesSave()
         {
             var s = LineState.NewGame(0);
             s.Units["Mine"] = new System.Collections.Generic.List<int> { 2, 2 };
@@ -166,12 +159,7 @@ namespace WakuseiKojocho.Core.Tests
             var n = LineEscape.Escape(s);       // 惑星1 に、採掘 Lv2×2 と 777 Cr で着く
             n.Units["Mine"].Add(1);             // 惑星1 で買った分
             n.Credits = 5;
-            n.OxygenLeft = 0;
-            var r = LineOxygen.Retry(n);
-            Assert.Equal(1, r.Planet);
-            Assert.Equal(new System.Collections.Generic.List<int> { 2, 2 }, r.Units["Mine"]);
-            Assert.Equal(777, r.Credits);
-            Assert.NotNull(r.Landing);
+            Assert.NotNull(n.Landing);
             // セーブして読み直しても、着いたときの形は残る
             var back = LineSave.FromData(LineSave.ToData(n));
             Assert.Equal(777, back.Landing.Credits);

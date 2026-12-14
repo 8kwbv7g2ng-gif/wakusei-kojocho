@@ -56,23 +56,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineAchievements.Has(n, "ach_spare"));
             Assert.True(LineAchievements.Has(n, "ach_over4"));
             Assert.False(LineAchievements.Has(n, "ach_close"));
-            Assert.False(LineAchievements.Has(n, "ach_comeback"));
             Assert.Equal(LineEscape.EscapeTotal(s) + 3 + 5, n.Frontier);
-        }
-
-        [Fact]
-        public void ComebackNeedsARetryOnTheSamePlanet()
-        {
-            var s = LineState.NewGame(0);
-            s.OxygenLeft = 0;
-            var r = LineOxygen.Retry(s);
-            Assert.Equal(1, r.PlanetRetries);
-            r.Earned = r.ShipNeed;
-            r.OxygenLeft = 5;
-            var n = LineEscape.Escape(r);
-            Assert.True(LineAchievements.Has(n, "ach_comeback"));
-            Assert.True(LineAchievements.Has(n, "ach_close"));
-            Assert.Equal(0, n.PlanetRetries);
         }
 
         [Fact]
@@ -107,7 +91,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void MergesCountAcrossPlanetsAndRetries()
+        public void MergesCountAcrossPlanetsAndGameOver()
         {
             var s = LineState.NewGame(0);
             s.Merges = 150;
@@ -116,7 +100,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(150, n.PastMerges);
             n.Merges = 49;
             n.OxygenLeft = 0;
-            var r = LineOxygen.Retry(n);
+            var r = LineRun.Abandon(LineOxygen.GameOver(n), 1);
             Assert.Equal(199, LineAchievements.TotalMerges(r));
             r.Merges = 1;
             Assert.Contains(LineAchievements.Check(r), a => a.Id == "ach_merges200");
