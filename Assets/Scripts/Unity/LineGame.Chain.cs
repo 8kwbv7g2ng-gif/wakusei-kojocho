@@ -215,21 +215,19 @@ namespace WakuseiKojocho.UnitySide
             BuildWeatherChip(t); // 天気の札 (Issue #82。LineGame.Events.cs)
             BuildRankChip(t); // 速さの段位 (Issue #129。LineGame.Rank.cs)
 
-            // 左から: 所持金・「ラインを広く」(右の欄を畳む)・スキル (見るだけ。買うのはスキルショップ: Issue #84)・図鑑 (Issue #88)・
-            // 設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
+            // 左から: 所持金・「ラインを広く」(右の欄を畳む)・図鑑 (Issue #88)・設定・開拓データ (Issue #77) (「やり直す」は無くした。Issue #75)
+            // 「スキル」は外した (Issue #193。スキルはショップのカードでだけ買うので、上から選べるように見えて紛らわしい)。
+            // 持っているスキルはスキルショップの「持っているスキル」で見る (LineGame.Shop.cs)。外した分だけ右の並びを詰めた (変更前 幅 990)
             var right = S.Rect(t, "Right");
             right.anchorMin = right.anchorMax = new Vector2(1, 0.5f);
             right.pivot = new Vector2(1, 0.5f);
             right.anchoredPosition = new Vector2(-12, 0);
-            right.sizeDelta = new Vector2(990, 56);
+            right.sizeDelta = new Vector2(872, 56);
             _sidesButton = S.Button(right, "ToggleSides", "", S.ButtonKind.Normal, 24, ToggleSides, _font);
             S.Place((RectTransform)_sidesButton.transform, 240, 2, 170, 52);
-            var tree = S.Button(right, "OpenTree", "スキル", S.ButtonKind.Normal, 24, OpenTree, _font);
-            _treeButton = tree; // 案内で光らせる (LineGame.Tutorial.cs)
-            S.Place((RectTransform)tree.transform, 418, 2, 110, 52);
-            BuildCodexButton(right, 536, 140); // 図鑑 n/15 (LineGame.Codex.cs)
+            BuildCodexButton(right, 418, 140); // 図鑑 n/15 (LineGame.Codex.cs。変更前 x 536)
             var settings = S.Button(right, "OpenSettings", "", S.ButtonKind.Normal, 24, OpenSettings, _font);
-            S.Place((RectTransform)settings.transform, 684, 2, 64, 52);
+            S.Place((RectTransform)settings.transform, 566, 2, 64, 52); // (変更前 x 684)
             var gear = S.Image(settings.transform, "Icon", MaskSprite("hdr-gear", IconGear), S.Text, false);
             S.Place(gear.rectTransform, 16, 10, 32, 32);
             var credits = S.Image(right, "Credits", S.Cut(8), S.Cell);
@@ -239,7 +237,7 @@ namespace WakuseiKojocho.UnitySide
             _hdrCredits = L(credits.transform, "Value", "", 38, S.Text, TextAlignmentOptions.Right);
             S.Stretch(_hdrCredits.rectTransform, 12, 2, 16, 2);
             S.Fit(_hdrCredits, 22);
-            BuildFrontierButton(right, 756, 234); // LineGame.Frontier.cs
+            BuildFrontierButton(right, 638, 234); // LineGame.Frontier.cs (変更前 x 756)
             BuildShopChip(right); // 次のショップまで (LineGame.Shop.cs)
         }
 
@@ -1030,10 +1028,12 @@ namespace WakuseiKojocho.UnitySide
             v.Content.anchoredPosition = new Vector2(0, Mathf.Clamp(row * th, 0, max));
         }
 
+        /// <summary>持っているスキルを見る (スキルショップの「持っているスキル」から。Issue #193)。ショップの上に重ねる。</summary>
         private void OpenTree()
         {
             Sound(Sfx.Click);
             ShowTree();
+            _treePanel.transform.SetAsLastSibling();
         }
 
         // ================= 表示の更新 =================
