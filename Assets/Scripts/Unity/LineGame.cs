@@ -221,6 +221,7 @@ namespace WakuseiKojocho.UnitySide
             if (_safe != null && Time.unscaledTime >= _safeCheckAt) ApplySafeArea(); // 回転・バーの出入りで変わる
             UpdateProbe();
             UpdateEscapeShow(); // 脱出の演出 (工場を止めている間も。LineGame.Escape.cs)
+            UpdateStarmap(); // 脱出のあとの星図 (同じく。LineGame.Starmap.cs)
             if (_s == null) return;
             // 裏に回っていた間 (ブラウザが止めたフレーム) は進めない (留守の進みは無し。Issue #91)
             // 酸素切れ (Issue #80) の間と、ショップ (Issue #84 / #89)・交易UFO (Issue #81)・着陸プロトコル (Issue #132) を
@@ -479,6 +480,12 @@ namespace WakuseiKojocho.UnitySide
                 else if (a == "land" && _escapeIntro != null && _escapeIntro.activeSelf) Land();
                 return;
             }
+            // 星図 (Issue #182): starmap:q:N[:fb:X] / at:秒 / tap / close。脱出の流れの途中 (工場を止めている間) も受ける
+            if (p[0] == "starmap")
+            {
+                ProbeStarmap(p);
+                return;
+            }
             if (_s == null) return;
             switch (p[0])
             {
@@ -655,7 +662,7 @@ namespace WakuseiKojocho.UnitySide
             sb.Append(",\"frontier\":").Append(F(_s != null ? _s.Frontier : _escaped != null ? _escaped.Frontier : 0));
             sb.Append(",\"escapes\":").Append(_s != null ? _s.Escapes : _escaped != null ? _escaped.Escapes : 0);
             sb.Append(",\"escape\":\"").Append(_escapeConfirm != null && _escapeConfirm.activeSelf ? "confirm"
-                : _escapeShow != null && _escapeShow.activeSelf ? "show" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
+                : _escapeShow != null && _escapeShow.activeSelf ? "show" : StarmapOpen ? "starmap" : _escapeIntro != null && _escapeIntro.activeSelf ? "intro" : "").Append('"');
             sb.Append(",\"frontierOpen\":").Append(FrontierOpen ? "true" : "false");
             sb.Append(",\"frontierUnlocked\":").Append(_s != null && LineFrontier.Unlocked(_s) ? "true" : "false");
             sb.Append(",\"frontierDot\":").Append(_frBtnDot != null && _frBtnDot.enabled ? "true" : "false");

@@ -9,7 +9,7 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// 脱出 (Issue #76)。船の完成度が 100% になったら「脱出する」→ 確認 (もらえる開拓データ・引き継ぐもの・リセットされるもの)
-    /// → 演出 (BGM 10「Escape Clear」を1回) → 次の惑星の紹介 →「着陸する」で次の惑星の工場を始める。
+    /// → 演出 (BGM 10「Escape Clear」を1回) → 星図 (Issue #182。LineGame.Starmap.cs) → 次の惑星の紹介 →「着陸する」で次の惑星の工場を始める。
     /// 100% でも脱出は強制しない (完成の知らせの「続けて遊ぶ」・確認の「やめる」)。決まりは Core の LineEscape。
     /// 見た目は仮 (航法コンソールの部品)。
     /// </summary>
@@ -25,7 +25,7 @@ namespace WakuseiKojocho.UnitySide
         private float _escapeShowAt = -1f;
         private LineState _escaped; // 脱出した後の状態 (保存は済み。着陸で画面を作り直す)
         private bool EscapeOpen => (_escapeConfirm != null && _escapeConfirm.activeSelf) || (_escapeShow != null && _escapeShow.activeSelf)
-                                   || (_escapeIntro != null && _escapeIntro.activeSelf);
+                                   || (_escapeIntro != null && _escapeIntro.activeSelf) || StarmapOpen;
 
         /// <summary>ステータスの列の「脱出する」(完成したときだけ。完成まで の欄の上に出す)。</summary>
         /// <summary>船の箱の「脱出する」(完成したら、目標・完成までの2行に重ねて出す)。</summary>
@@ -73,6 +73,7 @@ namespace WakuseiKojocho.UnitySide
 
             // ---- 演出 (打ち上げ。押すと1秒後から飛ばせる。LineGame.EscapeShow.cs) ----
             BuildEscapeShow();
+            BuildStarmap(); // 打ち上げのあとの星図 (Issue #182。LineGame.Starmap.cs)
 
             // ---- 次の惑星の紹介 ----
             _escapeIntro = Dim("EscapeIntro");
@@ -168,6 +169,7 @@ namespace WakuseiKojocho.UnitySide
             var next = LineEscape.Escape(_s);
             if (next == null) return;
             string from = LineLayouts.PlanetName(_s.Planet);
+            _smPlan = LineStarmap.Before(_s); // 星図は脱出する前の惑星と最遠の記録で描く (案B。次の状態にする前に控える)
             _escapeConfirm.SetActive(false);
             RememberEscapeAchievements(_s, next); // 脱出の仕方の実績は着陸してから知らせる (LineGame.Achievements.cs)
             if (!_demo)
@@ -193,18 +195,21 @@ namespace WakuseiKojocho.UnitySide
             float length = reduced ? EscapeShowReducedSeconds : EscapeShowSeconds;
             float sec = _escapeFreeze >= 0f ? _escapeFreeze : Time.unscaledTime - _escapeShowAt;
             PoseEscapeShow(sec, reduced);
-            if (_escapeFreeze < 0f && sec >= length) ShowIntro();
+            if (_escapeFreeze < 0f && sec >= length) OpenStarmap(false); // 白い光が真っ白になった所から星図へ (Issue #182)
         }
 
+        /// <summary>打ち上げのタップ: 紹介ではなく星図の頭へ飛ぶ (星図は必ず見せる。Issue #182)。</summary>
         private void SkipEscapeShow()
         {
-            if (_escapeShowAt >= 0f && Time.unscaledTime - _escapeShowAt >= EscapeSkipAfter) ShowIntro();
+            if (_escapeShowAt >= 0f && Time.unscaledTime - _escapeShowAt >= EscapeSkipAfter) OpenStarmap(true);
         }
 
         private void ShowIntro()
         {
             _escapeShowAt = -1f;
             _escapeShow.SetActive(false);
+            _smAt = -1f;
+            if (_starmap != null) _starmap.SetActive(false);
             var n = _escaped;
             if (n == null) return;
             _introTitle.text = LineEscape.IntroTitle(n.Planet);

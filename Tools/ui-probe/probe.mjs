@@ -1111,6 +1111,15 @@ async function core2EscapeCheck(browser, view, out) {
       await shot(page, view, 'core2-escape-show-' + sec.replace('.', '_'));
     }
     await send('escape:at:-1');
+    // 星図 (Issue #182): 打ち上げのあと。この回 (1 回目) と、見本で 輪が閉じる初回 (5)・2 周目 (6)・やり直し後 (案B: 記録 3 で 1 回目) を写す
+    res.starmap = await until(() => window.__wkProbe && window.__wkProbe.escape === 'starmap', null, 30000);
+    for (const [q, sec] of [['', '0.3'], ['', '0.9'], ['', '2.0'], ['5', '1.9'], ['5', '3.0'], ['6', '2.0'], ['1:fb:3', '2.0']]) {
+      if (q) await send('starmap:q:' + q);
+      await send('starmap:at:' + sec);
+      await frames(page, 3);
+      await shot(page, view, 'core2-starmap-' + (q ? 'q' + q.replace(/:/g, '-') : 'run') + '-' + sec.replace('.', '_'));
+    }
+    await send('starmap:at:-1');
     res.intro = await until(() => window.__wkProbe && window.__wkProbe.escape === 'intro', null, 30000);
     res.atIntro = await st();
     await frames(page, 5);
