@@ -494,6 +494,8 @@ namespace WakuseiKojocho.UnitySide
                 case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
                 case "complete": _s.Earned = Math.Max(_s.Earned, _s.ShipNeed); break;
+                // 強制発射 (Issue #192): 船を完成させて酸素を 0 にする (見本でも発射する)
+                case "forcelaunch": _forcedProbe = true; _s.Earned = Math.Max(_s.Earned, _s.ShipNeed); _s.OxygenLeft = 0; break;
                 // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
                 case "frontier": RunFrontierProbe(p); break;
                 case "ach": ProbeAchievements(p); break; // ach:open / close / check / grant:id / escape:id..

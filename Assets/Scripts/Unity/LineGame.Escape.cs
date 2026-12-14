@@ -10,7 +10,8 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 脱出 (Issue #76)。船の完成度が 100% になったら「脱出する」→ 確認 (もらえる開拓データ・引き継ぐもの・リセットされるもの)
     /// → 演出 (BGM 10「Escape Clear」を1回) → 星図 (Issue #182。LineGame.Starmap.cs) → 次の惑星の紹介 →「着陸する」で次の惑星の工場を始める。
-    /// 100% でも脱出は強制しない (完成の知らせの「続けて遊ぶ」・確認の「やめる」)。決まりは Core の LineEscape。
+    /// 100% でも、酸素が残っているうちは脱出を強制しない (完成の知らせの「続けて遊ぶ」・確認の「やめる」)。
+    /// 完成したまま酸素が尽きたら、警告を出してからロケットを強制発射する (Issue #192)。決まりは Core の LineEscape。
     /// 見た目は仮 (航法コンソールの部品)。
     /// </summary>
     public sealed partial class LineGame
@@ -128,6 +129,48 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(list, 14);
         }
 
+        // ---------------- 強制発射 (Issue #192) ----------------
+
+        /// <summary>強制発射の警告を出してから、発射するまでの秒数 (演出の前ぶれ)。</summary>
+        private const float ForcedLaunchDelay = 1.8f;
+        private float _forcedLaunchAt = -1f;
+        private bool _forcedLaunch;
+
+        /// <summary>
+        /// 毎フレーム (UpdateOxygen から): 船が完成したまま酸素が尽きたら、赤い警告「酸素切れ 強制発射」を出し、
+        /// 少し待ってから脱出の演出へ。待つ間に自分で「脱出する」を押してもよい (同じ脱出になる)。
+        /// 設定などを開いていれば閉じるまで待つ (開いている間は酸素が止まるので、ふつうは開いていない)。
+        /// </summary>
+        private void UpdateForcedLaunch()
+        {
+            if (_s == null || _demo && !_forcedProbe || !LineEscape.MustLaunch(_s) || StarmapOpen
+                || (_escapeShow != null && _escapeShow.activeSelf) || (_escapeIntro != null && _escapeIntro.activeSelf))
+            {
+                if (_s != null && !LineEscape.MustLaunch(_s)) _forcedLaunchAt = -1f; // 確かめ用に酸素を戻したとき
+                return;
+            }
+            if (_forcedLaunchAt < 0f)
+            {
+                _forcedLaunchAt = Time.unscaledTime + ForcedLaunchDelay;
+                ClearSelectionQuiet();
+                Alarm(Sfx.Fail);
+                ShowToast("酸素切れ！ ロケットを強制発射", "船は完成している。このまま次の惑星へ", null, S.SlowRed, ForcedLaunchDelay + 0.4f);
+                if (_toast != null) { _toast.SetParent(_root, false); _toast.SetAsLastSibling(); } // ほかの画面の上にも見える所へ
+                return;
+            }
+            if (Time.unscaledTime < _forcedLaunchAt) return;
+            bool confirm = _escapeConfirm != null && _escapeConfirm.activeSelf;
+            if (OxygenPaused && !confirm) return; // ほかの画面を閉じるまで待つ
+            if (confirm) _escapeConfirm.SetActive(false);
+            if (_completePanel != null) _completePanel.SetActive(false);
+            if (_treePanel != null) _treePanel.SetActive(false);
+            _forcedLaunchAt = -1f;
+            _forcedLaunch = true;
+            StartEscape();
+        }
+
+        private bool _forcedProbe; // 見本 (?core=2&demo) では、確かめ用の命令が来たときだけ強制発射する
+
         // ---------------- 流れ ----------------
 
         /// <summary>
@@ -182,7 +225,9 @@ namespace WakuseiKojocho.UnitySide
             _escapeShow.transform.SetAsLastSibling();
             _escapeShow.SetActive(true);
             _escapeShowAt = Time.unscaledTime;
-            BeginEscapeShow(from);
+            BeginEscapeShow(from, _forcedLaunch);
+            _forcedLaunch = false;
+            _forcedLaunchAt = -1f;
             if (_audio != null) { _audio.SetBgmUrgent(false); _audio.PlayEscape(); } // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
             else Sound(Sfx.Fanfare);
         }

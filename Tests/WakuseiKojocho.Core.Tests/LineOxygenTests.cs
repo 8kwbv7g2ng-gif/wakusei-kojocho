@@ -32,14 +32,42 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void CompletedShipStopsTheTimer()
+        public void CompletedShipKeepsDraining_ButIsNotAFailure()
         {
+            // Issue #185: 発射の準備ができても酸素は減り続ける。尽きても酸素切れ (やり直し) にはしない
             var s = LineState.NewGame(0);
             s.Earned = s.Layout.ShipRequirement;
             s.OxygenLeft = 130;
-            LineOxygen.Tick(s, 50, false);
-            Assert.Equal(130, s.OxygenLeft);
+            Assert.False(LineOxygen.Tick(s, 50, false));
+            Assert.Equal(80, s.OxygenLeft);
+            Assert.False(LineOxygen.Tick(s, 10, true)); // 画面を開いている間は今まで通り止まる
+            Assert.Equal(80, s.OxygenLeft);
+            Assert.False(LineOxygen.Tick(s, 30, false));
+            Assert.True(LineOxygen.Warning(s)); // ラスト1分の警告も出す
+            Assert.True(LineOxygen.Tick(s, 60, false));
+            Assert.Equal(0, s.OxygenLeft);
             Assert.False(LineOxygen.Out(s));
+            Assert.Null(LineOxygen.Retry(s));
+            Assert.True(LineOxygen.SpentAfterComplete(s));
+            Assert.True(LineEscape.CanEscape(s));
+            Assert.True(LineEscape.MustLaunch(s)); // 強制発射 (Issue #192)
+            var next = LineEscape.Escape(s);
+            Assert.NotNull(next); // ふつうの脱出と同じに次の惑星へ
+            Assert.Equal(s.Planet + 1, next.Planet);
+            Assert.Equal(LineOxygen.Full, next.OxygenLeft);
+        }
+
+        [Fact]
+        public void NoForcedLaunchBeforeZeroOrWithoutTheShip()
+        {
+            var s = LineState.NewGame(0);
+            s.Earned = s.Layout.ShipRequirement;
+            s.OxygenLeft = 0.5;
+            Assert.False(LineEscape.MustLaunch(s));
+            var t = LineState.NewGame(0);
+            t.OxygenLeft = 0;
+            Assert.False(LineEscape.MustLaunch(t)); // 船が無ければ酸素切れ
+            Assert.True(LineOxygen.Out(t));
         }
 
         [Theory]

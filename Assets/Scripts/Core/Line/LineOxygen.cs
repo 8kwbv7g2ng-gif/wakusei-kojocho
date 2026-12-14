@@ -16,7 +16,9 @@ namespace WakuseiKojocho.Core.Line
     ///
     /// - 酸素は惑星に着くたびに <see cref="Full"/> 秒 (10分)。遊んでいる間だけ減る
     ///   (スキルツリーなどの買い物の画面を開いている間・留守の間・脱出の演出の間は減らない。工場は動き続ける)。
-    /// - 船が完成したら止まる (残りは脱出のときの「残りの酸素ボーナス」になる)。
+    /// - 船が完成しても止まらない (Issue #185)。発射の準備ができたあとも減り続けるので、ゆっくり構えていられない。
+    ///   完成したあとに尽きても「酸素切れ」にはしない。ロケットを強制発射して脱出あつかいにする (Issue #192。<see cref="LineEscape.MustLaunch"/>)。
+    ///   (変更前: 船が完成したら止まり、残りは脱出のときの「残りの酸素ボーナス」だった)
     /// - 尽きたら「酸素切れ」: 工場は止まり、集めた分の開拓データだけ持って同じ惑星をやり直す (<see cref="Retry"/>)。
     ///   負けても開拓データは増えるので、挑むほど強くなる。
     ///
@@ -38,13 +40,19 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>酸素切れ (船が完成しないまま尽きた)。</summary>
         public static bool Out(LineState s) => s != null && !s.ShipComplete && s.OxygenLeft <= 0;
 
-        /// <summary>ラスト1分 (まだ尽きていない・完成していない)。</summary>
-        public static bool Warning(LineState s) => s != null && !s.ShipComplete && s.OxygenLeft > 0 && s.OxygenLeft <= WarnSeconds;
+        /// <summary>ラスト1分 (まだ尽きていない)。船が完成していても出す (Issue #185: 完成のあとも減るので、急がせる)。</summary>
+        public static bool Warning(LineState s) => s != null && s.OxygenLeft > 0 && s.OxygenLeft <= WarnSeconds;
 
-        /// <summary>酸素を dt 秒ぶん減らす。paused (買い物の画面を開いている) なら減らさない。尽きたら true。</summary>
+        /// <summary>船が完成したまま酸素が尽きた (Issue #185)。酸素切れではない。</summary>
+        public static bool SpentAfterComplete(LineState s) => s != null && s.ShipComplete && s.OxygenLeft <= 0;
+
+        /// <summary>
+        /// 酸素を dt 秒ぶん減らす。paused (買い物の画面を開いている) なら減らさない。この呼び出しで尽きたら true
+        /// (船が完成していても減らす。Issue #185。完成したあとに尽きたかは <see cref="SpentAfterComplete"/> で見分ける)。
+        /// </summary>
         public static bool Tick(LineState s, double dt, bool paused)
         {
-            if (s == null || paused || dt <= 0 || s.ShipComplete || s.OxygenLeft <= 0) return false;
+            if (s == null || paused || dt <= 0 || s.OxygenLeft <= 0) return false;
             s.OxygenLeft = Math.Max(0, s.OxygenLeft - dt * LineProtocols.OxygenDrain(s) * LineSpecial.OxygenDrain(s)); // 裏取引・盗品の燃料 (特殊イベント) // 節約呼吸・背水の陣 (Issue #132)
             return s.OxygenLeft <= 0;
         }
