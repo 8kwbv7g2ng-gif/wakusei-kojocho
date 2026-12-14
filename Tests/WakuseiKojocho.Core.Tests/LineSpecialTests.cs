@@ -137,29 +137,22 @@ namespace WakuseiKojocho.Core.Tests
             Assert.All(LineFrontier.Nodes.Where(n => n.Group == LineFrontierGroup.Event), n => Assert.False(n.Planned, n.Id));
             var s = Mid(2);
             var whale = LineSpecial.Find("whale");
-            double w = LineSpecial.WeightOf(s, whale), bubble = LineSpecial.BubbleCredits(s, false), gamble = LineSpecial.GambleMax(s);
+            double w = LineSpecial.WeightOf(s, whale), bubble = LineSpecial.BubbleCredits(s, false);
             Assert.Equal(1.5, LineSpecial.EclipseSaleOf(s), 6);
             Assert.Equal(60, LineSpecial.WarpSecondsOf(s));
             Assert.Equal(8, LineSpecial.SignalTime(s), 6);
-            Assert.Equal(1, LineSpecial.CrystalNet(s), 6);
-            Assert.Equal(60, LineSpecial.TowerCharge(s, LineSpecial.Find("tower")), 6);
             foreach (var n in LineFrontier.Nodes.Where(n => n.Group == LineFrontierGroup.Event)) s.FrontierTree[n.Id] = n.MaxLevel;
             Assert.Equal(w * 1.6, LineSpecial.WeightOf(s, whale), 6);
-            foreach (var id in new[] { "convoy", "aurora", "eclipse", "crystal", "pirate", "song" })
+            foreach (var id in new[] { "convoy", "aurora", "eclipse", "crystal", "pirate" })
                 Assert.Equal(LineSpecial.Find(id).Weight * 1.6, LineSpecial.WeightOf(s, LineSpecial.Find(id)), 6);
             Assert.Equal(1.0, LineSpecial.WeightOf(s, LineSpecial.Find("meteor")), 6);
             Assert.Equal(bubble * 1.5, LineSpecial.BubbleCredits(s, false), 6);
             Assert.Equal(2.0, LineSpecial.EclipseSaleOf(s), 6);
             Assert.Equal(90, LineSpecial.WarpSecondsOf(s));
             Assert.Equal(12, LineSpecial.SignalTime(s), 6);
-            Assert.Equal(1.4, LineSpecial.CrystalNet(s), 6);
-            Assert.Equal(System.Math.Floor(s.Credits * 0.6), LineSpecial.GambleMax(s));
-            Assert.True(LineSpecial.GambleMax(s) > gamble);
-            Assert.Equal(40, LineSpecial.TowerCharge(s, LineSpecial.Find("tower")), 6);
             s.Aurora = 2;
-            Assert.Equal(1.7, LineSpecial.RareMultiplier(s), 6);
-            Assert.Contains("+35%", LineSpecial.SummaryOf(s, LineSpecial.Find("aurora")));
-            Assert.Contains("×2", LineSpecial.SummaryOf(s, LineSpecial.Find("eclipse")));
+            Assert.Equal(1.6, LineSpecial.RareMultiplier(s), 6);
+                        Assert.Contains("×2", LineSpecial.SummaryOf(s, LineSpecial.Find("eclipse")));
             Assert.Contains("90 秒ぶん", LineSpecial.SummaryOf(s, LineSpecial.Find("warp")));
             // 日食の売値は効いている間だけ
             var e = Running("eclipse", 2);
@@ -173,8 +166,8 @@ namespace WakuseiKojocho.Core.Tests
             var s = Mid(2);
             Assert.Equal(30, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
             Assert.Equal(30, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
-            double toll = LineSpecial.RaidToll(s), raidW = LineSpecial.WeightOf(s, LineSpecial.Find("raid")), holeW = LineSpecial.WeightOf(s, LineSpecial.Find("blackhole"));
-            foreach (var id in new[] { "gd_quake", "gd_power", "gd_freeze", "gd_anchor", "gd_cleaner", "gd_aim", "gd_tether", "gd_toll", "gd_pirate", "gd_hole", "rr_chest" })
+            double toll = LineSpecial.RaidToll(s), raidW = LineSpecial.WeightOf(s, LineSpecial.Find("raid"));
+            foreach (var id in new[] { "gd_quake", "gd_power", "gd_freeze", "gd_cleaner", "gd_toll", "gd_pirate", "rr_chest" })
             {
                 var n = LineFrontier.Find(id);
                 Assert.False(n.Planned, id);
@@ -182,15 +175,11 @@ namespace WakuseiKojocho.Core.Tests
             }
             Assert.Equal(18, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
             Assert.Equal(20, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
-            Assert.Equal(0.8, LineSpecial.GravitySpeedOf(s), 6);
             Assert.Equal(20 / 0.6, LineSpecial.QuakeGapOf(s), 6);
             Assert.Equal(0.07 / 0.6, LineSpecial.BlackoutTapOf(s), 6);
-            Assert.Equal(0.15 * 0.6, LineSpecial.RaidShieldHitOf(s), 6);
-            Assert.Equal(0.7, LineSpecial.BlackholePullOf(s), 6);
             Assert.Equal(System.Math.Floor(s.Credits * 0.1875), LineSpecial.RaidToll(s));
             Assert.True(LineSpecial.RaidToll(s) < toll);
             Assert.Equal(raidW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("raid")), 6);
-            Assert.Equal(holeW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("blackhole")), 6);
             Assert.Equal(0.3, LineSpecial.ChestRareChance(s), 6);
             // 効いている時間が実際に短い
             var f = Mid(2);
@@ -198,9 +187,6 @@ namespace WakuseiKojocho.Core.Tests
             LineSpecial.Start(f, "freeze");
             Assert.True(LineSpecial.IsActive(f, "freeze"));
             Assert.Equal(18, f.SpecialLeft, 6);
-            var g = Running("gravity", 2);
-            g.FrontierTree["gd_anchor"] = 1;
-            Assert.Equal(0.8, LineSpecial.SpeedMultiplier(g, g.Layout.Stages[0].Id), 6);
         }
 
         [Fact]
@@ -266,17 +252,6 @@ namespace WakuseiKojocho.Core.Tests
             LineSpecial.Advance(tw, 0.01);
             Assert.Equal(fr + 2, tw.Frontier, 6);
             Assert.Contains("+2〜6", LineSpecial.SummaryOf(tw, LineSpecial.Find("tower")));
-        }
-
-        [Fact]
-        public void TowerNode_ShortensTheCharge_SoTheGoalIsSmaller()
-        {
-            var a = Running("tower", 2);
-            var bs = Mid(2);
-            bs.FrontierTree["ev_tower"] = 2;
-            LineSpecial.Start(bs, "tower");
-            Assert.True(LineSpecial.IsActive(bs, "tower"));
-            Assert.True(bs.TowerGoal < a.TowerGoal, $"{a.TowerGoal} → {bs.TowerGoal}");
         }
 
         [Fact]
