@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERGELINE タイトル画面（動く見本）</title>
+<meta name="claude:search" content="ゲーム「MERGELINE: Planet Factory」のタイトル画面の動く見本。ドット絵の不時着した惑星の発射場に、星のまたたき・煙・ベルトの荷物・溶接の火花が動き、左に工事現場の鉄板のボタンが縦に並ぶ。初回とデータありを切り替え、ボタンに乗せた・押した手ざわりを試せる。">
+<style>
+@font-face{font-family:PM12;src:url(data:font/ttf;base64,/*FONT_REG*/) format("truetype")}
+@font-face{font-family:PM12;font-weight:700;src:url(data:font/ttf;base64,/*FONT_BOLD*/) format("truetype")}
+:root{color-scheme:dark;--bg:#02070c;--ink:#e8fbf8;--sub:#9bb6b4;--teal:#46d6c8;--orange:#ff8a3d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:PM12,monospace;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#bar{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:rgba(2,7,12,.85);font-size:12px}
+#bar button{font:inherit;font-size:12px;color:var(--ink);background:#12262d;border:2px solid #2e5e66;padding:8px 10px;min-height:36px;cursor:pointer}
+#bar button[aria-pressed=true]{background:#ff8a3d;color:#1b0e05;border-color:#ffb060}
+#bar span{align-self:center;color:var(--sub);padding:0 4px}
+#wrap{position:absolute;inset:0;display:grid;place-items:center}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#02070c}
+.lay,.lay img{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.lay img,.px{image-rendering:pixelated;image-rendering:crisp-edges}
+.fx{position:absolute;pointer-events:none}
+#logo{position:absolute;left:0;top:0}
+.let{position:absolute;top:72px;background-repeat:no-repeat}
+#subt{position:absolute;font-size:43px;letter-spacing:10px;text-shadow:0 3px 0 #0b3a3c;white-space:nowrap;transform:translateX(-50%)}
+#copy{position:absolute;font-size:32px;letter-spacing:3px;color:#cff3ee;text-shadow:0 2px 0 #000;white-space:nowrap;transform:translateX(-50%)}
+#copy i{position:absolute;top:50%;width:80px;height:3px;background:linear-gradient(90deg,transparent,var(--teal))}
+#copy i.l{right:100%;margin-right:16px}#copy i.r{left:100%;margin-left:16px;transform:scaleX(-1)}
+#menu{position:absolute;left:120px;top:340px;width:560px}
+.pl{position:absolute;left:0;width:560px;cursor:pointer}
+.pl .body{position:absolute;inset:0;transition:transform .12s,filter .12s;filter:brightness(.9)}
+.pl:hover .body{transform:translateX(8px);filter:brightness(1)}
+.pl.down .body{transform:translate(8px,3px);filter:brightness(.8)}
+.pl.off{cursor:default}.pl.off .body{filter:brightness(.55)!important;transform:none!important}
+.pl .bg{position:absolute;inset:0;width:100%;height:100%}
+.pl .t{position:absolute;left:96px;top:0;bottom:0;display:flex;align-items:center;font-size:36px;font-weight:700}
+.pl .n{position:absolute;right:28px;top:0;bottom:0;display:flex;align-items:center;font-size:24px;color:var(--sub)}
+.pl .ic{position:absolute;left:50px;top:50%;width:30px;height:30px;margin-top:-15px}
+.pl.off .t,.pl.off .n{color:#9aaeb2;text-shadow:2px 2px 0 #000}
+#go{height:128px;overflow:hidden}
+#go .en{position:absolute;left:124px;top:24px;font-size:12px;letter-spacing:4px;color:#5a2a08}
+#go .jp{position:absolute;left:122px;top:38px;font-size:60px;font-weight:700;color:#1b0e05;text-shadow:0 3px 0 rgba(255,220,180,.55)}
+#go .n{color:#3a1a04;left:272px;justify-content:flex-end;text-align:right;white-space:pre-line;line-height:1.15;top:8px}
+#go .chev{position:absolute;top:47px;width:18px;height:34px}
+#go .chev::before,#go .chev::after{content:"";position:absolute;left:6px;width:6px;height:21px;background:#1b0e05}
+#go .chev::before{top:0;transform:rotate(-30deg);transform-origin:bottom}
+#go .chev::after{bottom:0;transform:rotate(30deg);transform-origin:top}
+#sweep{position:absolute;top:-40px;width:120px;height:208px;transform:rotate(-10deg);background:radial-gradient(closest-side,rgba(255,255,255,.55),transparent);opacity:0}
+#glow{position:absolute;left:-40px;width:640px;height:208px;background:radial-gradient(closest-side,rgba(255,138,61,.75),transparent);pointer-events:none}
+#tip{position:absolute;left:576px;width:380px;padding:12px 16px;background:rgba(6,18,24,.97);box-shadow:inset 0 0 0 2px #2e5e66;display:none;pointer-events:none}
+#tip b{display:block;font-size:24px;margin-bottom:6px}#tip p{margin:0;font-size:18px;line-height:1.4;color:var(--sub)}
+#tip em{font-style:normal;color:#7fe8ff}
+.lock{position:absolute;right:-12px;top:-14px;width:40px;height:40px;background:#24343a;border-radius:4px}
+.lock::before{content:"";position:absolute;left:13px;top:7px;width:8px;height:10px;border:3px solid #8aa0a6;border-bottom:0;border-radius:7px 7px 0 0}
+.lock::after{content:"";position:absolute;left:10px;top:16px;width:20px;height:16px;background:#8aa0a6;border-radius:2px}
+.new{position:absolute;left:-10px;top:-14px;padding:2px 8px;background:#7fe8ff;color:#04211a;font-size:18px;font-weight:700}
+#toast{position:absolute;left:120px;width:560px;padding:14px 24px;background:rgba(6,18,24,.96);box-shadow:inset 0 0 0 2px #7fe8ff;display:none}
+#toast b{font-size:24px;display:block}#toast p{margin:6px 0 0;font-size:18px;color:var(--sub)}#toast s{position:absolute;right:24px;top:18px;text-decoration:none;font-size:36px;color:#7fe8ff}
+#ver{position:absolute;right:32px;bottom:20px;font-size:12px;color:#5d7a7b}
+</style>
+<div id="bar">
+  <button id="bFirst" aria-pressed="true">初回</button>
+  <button id="bSave" aria-pressed="false">データあり</button>
+  <button id="bNew" aria-pressed="false">開拓ツリー解放（NEW）</button>
+  <button id="bReplay">登場をもう一度</button>
+  <span>ボタンに乗せる・押すと動きます</span>
+</div>
+<div id="wrap"><div id="stage">
+  <div class="lay" id="Lback"><img class="px" alt="" data-k="title_back"></div>
+  <div class="lay" id="Lright"><img class="px" alt="" data-k="title_right"></div>
+  <div class="lay" id="Lfront"><img class="px" alt="" data-k="title_front"></div>
+  <div id="logo"></div>
+  <div id="subt">Planet Factory</div>
+  <div id="copy"><i class="l"></i>不時着した惑星で、帰る船を完成させよう<i class="r"></i></div>
+  <div id="menu"><div id="glow"></div><div id="tip"><b>開拓ツリー（まだ使えない）</b><p>1 回遊び終える（脱出でも酸素切れでも）と解放。集めた <em>◆ 開拓データ</em> で、ずっと残る強化を買える</p></div></div>
+  <div id="toast"><b>開拓ツリーが解放された</b><p>集めた開拓データで、ずっと残る強化を買える</p><s>◆ 12</s></div>
+  <div id="ver">v1.0</div>
+</div></div>
+<script>
+{
+const D = /*DATA*/;
+const $ = (s) => document.querySelector(s);
+const src = (k) => 'data:image/png;base64,' + D.img[k];
+for (const im of document.querySelectorAll('img[data-k]')) im.src = src(im.dataset.k);
+const stage = $('#stage');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---- 大きさ合わせ (1920x1080 を画面に収める) ----
+function fit() {
+  const top = $('#bar').offsetHeight, w = innerWidth, h = innerHeight - top;
+  const s = Math.min(w / 1920, h / 1080);
+  stage.style.transform = `translate(${(w - 1920 * s) / 2}px,${top + (h - 1080 * s) / 2}px) scale(${s})`;
+}
+addEventListener('resize', fit);
+
+// ---- 動く部品 (GameUI.TitleArt.cs の AnimateFx と同じ式) ----
+const fx = D.fx.map((d) => {
+  const el = document.createElement('div');
+  el.className = 'fx';
+  el.style.cssText = `left:${d.x}px;top:${d.y}px;width:${Math.max(1, d.w)}px;height:${Math.max(1, d.h)}px;background:${d.color};${d.circle ? 'border-radius:50%;' : ''}`;
+  if (d.k === 'meteor') el.style.cssText = `left:0;top:0;width:240px;height:3px;background:linear-gradient(90deg,transparent,${d.color});transform-origin:0 50%`;
+  $('#L' + d.layer).appendChild(el);
+  return { d, el };
+});
+const rep = (v, m) => ((v % m) + m) % m;
+function animFx(now) {
+  for (const { d, el } of fx) {
+    const p = rep((now - d.delay) / Math.max(0.05, d.dur), 1);
+    let a = d.o > 0 ? d.o : 1, ox = 0, oy = 0, sc = 1;
+    switch (d.k) {
+      case 'tw': a = d.o + (0.08 - d.o) * (0.5 - 0.5 * Math.cos(p * Math.PI * 2)); break;
+      case 'blink': a = p <= 0.5 ? 1 : 0.15; break;
+      case 'weld': a = p < 0.5 ? 1 : 0.15; break;
+      case 'padl': a = 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(p * Math.PI * 2)); break;
+      case 'win': a = p >= 0.83 && p < 0.91 ? 0.08 : d.o; break;
+      case 'cargo': ox = d.L * p; break;
+      case 'vapor': a = p < 0.2 ? 0.6 * p / 0.2 : 0.6 * (1 - (p - 0.2) / 0.8); oy = -40 * p; sc = 0.5 + 1.9 * p; break;
+      case 'puff': a = p < 0.12 ? 0.85 * p / 0.12 : 0.85 * (1 - (p - 0.12) / 0.88); ox = 46 * p; oy = -210 * p; sc = 0.4 + 2.8 * p; break;
+      case 'meteor': {
+        if (p < 0.88 || p > 0.96) { el.style.opacity = 0; continue; }
+        const q = (p - 0.88) / 0.08;
+        el.style.opacity = q < 0.125 ? q / 0.125 : 1 - (q - 0.125) / 0.875;
+        el.style.transform = `translate(${1100 - 460 * q}px,${120 + 180 * q}px) rotate(158deg)`;
+        continue;
+      }
+    }
+    el.style.opacity = Math.max(0, Math.min(1, a));
+    el.style.transform = `translate(${ox}px,${oy}px) scale(${sc})`;
+  }
+}
+
+// ---- ロゴ (1文字ずつ落ちる・時々光る)。絵は 909x138 の 2 倍で描かれている ----
+const LS = 0.9, LX = 96, LW = 909;
+const sheetW = D.letters.letters.reduce((m, l) => Math.max(m, l.x_px + l.w_px), 0);
+const letters = D.letters.letters.map((l, i) => {
+  const el = document.createElement('div');
+  el.className = 'let px';
+  el.style.cssText += `left:${LX + l.x_px * LS}px;width:${l.w_px * LS}px;height:${138 * LS}px;background-image:url(${src('logo_mergeline')});background-size:${sheetW * LS}px ${138 * LS}px;background-position:${-l.x_px * LS}px 0;filter:drop-shadow(0 7px 0 rgba(0,0,0,.45))`;
+  $('#logo').appendChild(el);
+  return el;
+});
+const cx = LX + LW * LS / 2;
+$('#subt').style.cssText += `left:${cx}px;top:${72 + (138 + 14) * LS}px`;
+$('#copy').style.cssText += `left:${cx}px;top:${72 + (138 + 14 + 48 + 16) * LS}px`;
+
+// ---- メニュー (Issue #163。工事現場の鉄板) ----
+const menu = $('#menu');
+function plate(id, img, h, html) {
+  const el = document.createElement('div');
+  el.className = 'pl'; el.id = id; el.style.height = h + 'px';
+  el.innerHTML = `<div class="body"><img class="bg px" alt="" src="${src(img)}">${html}</div>`;
+  el.addEventListener('pointerdown', () => el.classList.add('down'));
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => el.classList.remove('down'));
+  menu.appendChild(el);
+  return el;
+}
+const tree = `<svg class="ic" viewBox="0 0 30 30"><g fill="#7fe8ff"><rect x="14" y="12" width="2.5" height="14"/><rect x="12" y="2" width="6" height="6"/><rect x="4" y="6" width="6" height="6"/><rect x="20" y="6" width="6" height="6"/><rect x="12" y="22" width="6" height="6"/></g></svg>`;
+const gear = `<svg class="ic" viewBox="0 0 30 30"><g fill="#9bb6b4"><rect x="12" y="2" width="6" height="26"/><rect x="2" y="12" width="26" height="6"/><rect x="6" y="6" width="18" height="18"/></g><rect x="11" y="11" width="8" height="8" fill="#1c3036"/></svg>`;
+const cup = `<svg class="ic" viewBox="0 0 30 30"><g fill="#9bb6b4"><rect x="7" y="3" width="16" height="12"/><rect x="2" y="5" width="5" height="3"/><rect x="23" y="5" width="5" height="3"/><rect x="2" y="5" width="3" height="7"/><rect x="25" y="5" width="3" height="7"/><rect x="13" y="15" width="4" height="6"/><rect x="8" y="22" width="14" height="5"/></g></svg>`;
+const P = {
+  neu: plate('neu', 'btn_danger', 88, `<div class="t">新しく発進</div><div class="n">いまのランは消える</div>`),
+  go: plate('go', 'btn_primary', 128, `<div class="chev" style="left:30px"></div><div class="chev" style="left:52px"></div><div class="chev" style="left:74px"></div><div class="en">LAUNCH</div><div class="jp">発進</div><div class="n">工場を建てて\n脱出をめざす</div><div id="sweep"></div>`),
+  tree: plate('tree', 'btn_steel', 88, `<img class="bg px" id="tape" alt="" src="${src('btn_tape')}">${tree}<div class="t">開拓ツリー</div><div class="n" id="pts">1 回遊ぶと解放</div><div class="lock" id="lock"></div><div class="new" id="newb" hidden>NEW</div>`),
+  set: plate('set', 'btn_small', 72, `${gear}<div class="t">設定</div>`),
+  ach: plate('ach', 'btn_small', 72, `${cup}<div class="t">実績</div><div class="n">3 / 16</div>`),
+};
+const chev = [...document.querySelectorAll('#go .chev')];
+
+let mode = 'first';
+function layout() {
+  const save = mode !== 'first', unlocked = mode === 'new' || mode === 'save';
+  P.neu.style.display = save ? '' : 'none';
+  $('#go .en').textContent = save ? 'CONTINUE' : 'LAUNCH';
+  $('#go .jp').textContent = save ? '再開' : '発進';
+  $('#go .n').textContent = save ? '惑星2 ヴォルカン\n船 45%' : '工場を建てて\n脱出をめざす';
+  P.tree.classList.toggle('off', !unlocked);
+  $('#tape').hidden = unlocked; $('#lock').hidden = unlocked; $('#newb').hidden = mode !== 'new';
+  $('#pts').innerHTML = unlocked ? '<span style="color:#7fe8ff">◆ 12</span>&nbsp;使える' : '1 回遊ぶと解放';
+  const order = save ? ['neu', 'go', 'tree', 'set', 'ach'] : ['go', 'tree', 'set', 'ach'];
+  let y = 0;
+  for (const k of order) { P[k].style.top = y + 'px'; P[k].dataset.y = y; y += parseInt(P[k].style.height) + 18; }
+  $('#glow').style.top = (+P.go.dataset.y - 40) + 'px';
+  $('#tip').style.top = (+P.tree.dataset.y + 44 - 60) + 'px';
+  $('#toast').style.top = (340 + y + 6) + 'px';
+  $('#toast').style.display = mode === 'new' ? 'block' : 'none';
+  for (const [id, m] of [['bFirst', 'first'], ['bSave', 'save'], ['bNew', 'new']]) $('#' + id).setAttribute('aria-pressed', mode === m);
+}
+// 鍵付きの説明: 乗せている間 (PC) か、押してから 3 秒 (スマホ)
+let tipHover = false, tipUntil = 0;
+P.tree.addEventListener('pointerenter', () => tipHover = true);
+P.tree.addEventListener('pointerleave', () => tipHover = false);
+P.tree.addEventListener('pointerdown', () => tipUntil = performance.now() / 1000 + 3);
+
+// ---- 登場の演出 (ApplyReveal と同じ: 時刻・長さ・浮き上がり) ----
+const reveals = [
+  [$('#subt'), 1.25, 0.6, -10], [$('#copy'), 1.5, 0.6, 12],
+  [P.go, 1.75, 0.5, 12], [P.tree, 1.9, 0.5, 12], [P.neu, 2.05, 0.5, 12],
+  [P.set, 2.15, 0.5, 12], [P.ach, 2.25, 0.5, 12], [$('#ver'), 2.2, 0.5, 0],
+  ...letters.map((el, i) => [el, 0.5 + i * 0.07, 0.5, -48, true]),
+];
+let t0 = performance.now() / 1000;
+function reveal(t) {
+  for (const [el, start, len, rise, steps] of reveals) {
+    let p = Math.min(1, Math.max(0, (t - start) / len));
+    if (steps) p = Math.floor(p * 6) / 6;
+    const e = steps ? p : 1 - (1 - p) ** 3;
+    el.style.opacity = e;
+    el.style.translate = `0 ${rise * (1 - e)}px`;
+    el.style.pointerEvents = p >= 1 ? '' : 'none';
+  }
+}
+stage.addEventListener('pointerdown', () => { if (performance.now() / 1000 - t0 < 2.7) t0 = -100; });
+
+function frame(ms) {
+  const now = ms / 1000, t = now - t0;
+  reveal(reduced ? 99 : t);
+  if (!reduced) animFx(now);
+  // ロゴが時々光る (6 秒ごと、1 文字ずつずれて)
+  letters.forEach((el, i) => {
+    const p = rep(now - (2.4 + i * 0.09), 6) / 6;
+    const k = reduced || p < 0.8 || p > 0.92 ? 0 : p < 0.86 ? (p - 0.8) / 0.06 : (0.92 - p) / 0.06;
+    el.style.filter = `drop-shadow(0 7px 0 rgba(0,0,0,.45)) brightness(${1 + 0.6 * k})`;
+  });
+  // 発進/再開: 光の脈・>>> が順に点く・光の帯
+  const k = reduced ? 0 : 0.5 - 0.5 * Math.cos(Math.max(0, now - 2.6) / 2.4 * Math.PI * 2);
+  const gIn = reduced ? 1 : Math.min(1, Math.max(0, (t - 1.75) / 0.5));
+  $('#glow').style.opacity = gIn * (0.3 + 0.45 * k);
+  $('#glow').style.scale = 0.92 + 0.16 * k;
+  chev.forEach((c, i) => { const p = reduced ? 0.5 : rep(now - i * 0.2, 1.2) / 1.2; c.style.opacity = p > 0.3 && p <= 0.7 ? 1 : 0.25; });
+  const sp = reduced ? 0 : rep(now, 3.2) / 3.2, sk = Math.min(1, Math.max(0, (sp - 0.6) / 0.3));
+  $('#sweep').style.left = (-140 + 720 * sk) + 'px';
+  $('#sweep').style.opacity = sk > 0 && sk < 1 ? 1 : 0;
+  // NEW の光
+  P.tree.querySelector('.body').style.boxShadow = mode === 'new' ? `0 0 ${20 + 20 * (0.5 - 0.5 * Math.cos(now * 4))}px rgba(127,232,255,.7)` : '';
+  $('#tip').style.display = mode === 'first' && (tipHover || now < tipUntil) ? 'block' : 'none';
+  requestAnimationFrame(frame);
+}
+
+$('#bFirst').onclick = () => { mode = 'first'; layout(); };
+$('#bSave').onclick = () => { mode = 'save'; layout(); };
+$('#bNew').onclick = () => { mode = 'new'; layout(); };
+$('#bReplay').onclick = () => { t0 = performance.now() / 1000; };
+layout(); fit();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

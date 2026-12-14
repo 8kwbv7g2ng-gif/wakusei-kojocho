@@ -35,7 +35,7 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color ContinueSubColor = ConsoleSkin.Hex(0x3A1A04); // オレンジの上で読めるよう濃いめ
 
         /// <summary>「発進」の2行目。キャッチコピー (不時着した惑星で、帰る船を完成させよう) と食い違わない言い方にする。</summary>
-        internal const string LaunchSubText = "工場を建てて脱出をめざす";
+        internal const string LaunchSubText = "工場を建てて\n脱出をめざす"; // 2 行 (大きな「発進」の右に収める)
 
         /// <summary>登場の演出の長さ (秒)。この間に画面を押すと最後まで飛ばす。</summary>
         internal const float TitleIntroSeconds = 2.7f;
@@ -79,7 +79,7 @@ namespace WakuseiKojocho.UnitySide
         private const float LogoX = 96f, LogoY = 72f, LogoScale = 0.9f, LogoArtW = 909f;
         private const float MenuX = 120f, MenuY = 340f;
         private const float LaunchW = 560f, LaunchH = 128f, TreeW = 560f, NewW = 560f, PlateH = 88f, SmallH = 72f, TitleGap = 18f;
-        private const float PlateTextX = 96f; // 鉄板のボタンの文字の左 (左の注意の帯とアイコンの右)
+        private const float PlateTextX = 96f, PlateLabelW = 200f; // 鉄板のボタンの文字の左 (左の注意の帯とアイコンの右) と、名前の幅 (右は添え書き)
         private static readonly Color LaunchInk = ConsoleSkin.Hex(0x1B0E05);
         private RectTransform _titleRow;
         private TextMeshProUGUI _launchEn, _launchJp;
@@ -110,7 +110,7 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>「再開」の2行目 (惑星の名前・船の完成度)。</summary>
         internal static string ContinueSubText(SlotSummary s)
-            => s == null ? "" : $"{s.PlanetName}　船 {SlotSummary.Percent(s.Development)}";
+            => s == null ? "" : $"{s.PlanetName}\n船 {SlotSummary.Percent(s.Development)}"; // 2 行 (大きな「再開」の右に収める)
 
         /// <summary>「続きから」でそのまま再開するスロット: 最後に遊んだスロットが読めればそれ、無ければ 0 (スロット選択を開く)。</summary>
         internal static int ContinueSlot(IReadOnlyList<SlotSummary> slots, int lastSlot)
@@ -252,7 +252,7 @@ namespace WakuseiKojocho.UnitySide
 
             float logoH = BuildLogoLetters(logoWrap);
             float y = logoH + 14f;
-            var sub = ConsoleSkin.Label(logoWrap, "LogoSubtitle", GameBrand.Subtitle, 44, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Center, fontAsset);
+            var sub = ConsoleSkin.Label(logoWrap, "LogoSubtitle", GameBrand.Subtitle, 48, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Center, fontAsset);
             sub.characterSpacing = 12;
             ConsoleSkin.Place(sub.rectTransform, 0f, y, 1400f, 48f);
             var subShadow = sub.gameObject.AddComponent<Shadow>();
@@ -264,7 +264,7 @@ namespace WakuseiKojocho.UnitySide
             // ---- キャッチコピー (両側にティールの線) ----
             var copy = ConsoleSkin.Rect(logoWrap, "TitleCopy");
             ConsoleSkin.Place(copy, 0f, y, 1400f, 44f);
-            var copyText = ConsoleSkin.Label(copy, "Text", "不時着した惑星で、帰る船を完成させよう", 34, CopyColor, TextAlignmentOptions.Center, fontAsset);
+            var copyText = ConsoleSkin.Label(copy, "Text", "不時着した惑星で、帰る船を完成させよう", 36, CopyColor, TextAlignmentOptions.Center, fontAsset);
             copyText.characterSpacing = 8;
             ConsoleSkin.Stretch(copyText.rectTransform);
             var cs = copyText.gameObject.AddComponent<Shadow>();
@@ -310,17 +310,20 @@ namespace WakuseiKojocho.UnitySide
                 }
                 _launchChevrons.Add(chev);
             }
-            _launchEn = ConsoleSkin.Label(cp.Body, "En", "LAUNCH", 16, ConsoleSkin.Hex(0x5A2A08), TextAlignmentOptions.TopLeft, fontAsset);
+            // 文字の大きさは字体 (PixelMplus12) のドットがそろう 12 の倍数
+            _launchEn = ConsoleSkin.Label(cp.Body, "En", "LAUNCH", 12, ConsoleSkin.Hex(0x5A2A08), TextAlignmentOptions.TopLeft, fontAsset);
             _launchEn.characterSpacing = 30;
-            ConsoleSkin.Place(_launchEn.rectTransform, 124f, 26f, 300f, 20f);
-            _launchJp = ConsoleSkin.Label(cp.Body, "Jp", "発進", 52, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
-            _launchJp.characterSpacing = 12;
-            ConsoleSkin.Place(_launchJp.rectTransform, 122f, 42f, 140f, 58f);
+            ConsoleSkin.Place(_launchEn.rectTransform, 124f, 24f, 300f, 16f);
+            _launchJp = ConsoleSkin.Label(cp.Body, "Jp", "発進", 60, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
+            _launchJp.fontStyle = FontStyles.Bold;
+            _launchJp.characterSpacing = 4;
+            ConsoleSkin.Place(_launchJp.rectTransform, 122f, 42f, 150f, 64f);
             var jpShadow = _launchJp.gameObject.AddComponent<Shadow>();
             jpShadow.effectColor = new Color(1f, 0.86f, 0.7f, 0.55f);
             jpShadow.effectDistance = new Vector2(0f, -3f);
-            _continueSub = ConsoleSkin.Label(cp.Body, "Sub", LaunchSubText, 20, ContinueSubColor, TextAlignmentOptions.Left, fontAsset);
-            ConsoleSkin.Place(_continueSub.rectTransform, 268f, 58f, LaunchW - 268f - 28f, 30f);
+            _continueSub = ConsoleSkin.Label(cp.Body, "Sub", LaunchSubText, 24, ContinueSubColor, TextAlignmentOptions.Right, fontAsset);
+            _continueSub.lineSpacing = -8f;
+            ConsoleSkin.Place(_continueSub.rectTransform, 272f, 32f, LaunchW - 272f - 28f, 64f);
             ConsoleSkin.Fit(_continueSub, 13);
             _launchSweep = ConsoleSkin.Image(cp.Body, "Sweep", ConsoleSkin.Glow(), new Color(1f, 1f, 1f, 0f), sliced: false);
             _launchSweep.raycastTarget = false;
@@ -334,11 +337,12 @@ namespace WakuseiKojocho.UnitySide
             // 新しく発進 / はじめから (データがあるときだけ。赤い縁の鉄板)
             var np = MakeTitlePlate(row, "TitleNew", "Title/btn_danger", NewW, PlateH, ConsoleSkin.Hex(0x1C3036), OnTitleNewPressed);
             _titleNewButton = np.Button;
-            _titleNewLabel = ConsoleSkin.Label(np.Body, "Label", "はじめから", 30, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
-            ConsoleSkin.Place(_titleNewLabel.rectTransform, PlateTextX, 0f, 250f, PlateH);
-            ConsoleSkin.Fit(_titleNewLabel, 18);
-            _titleNewSub = ConsoleSkin.Label(np.Body, "Sub", "", 18, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
-            ConsoleSkin.Place(_titleNewSub.rectTransform, PlateTextX + 250f, 0f, NewW - PlateTextX - 250f - 28f, PlateH);
+            _titleNewLabel = ConsoleSkin.Label(np.Body, "Label", "はじめから", 36, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            _titleNewLabel.fontStyle = FontStyles.Bold;
+            ConsoleSkin.Place(_titleNewLabel.rectTransform, PlateTextX, 0f, PlateLabelW, PlateH);
+            ConsoleSkin.Fit(_titleNewLabel, 24);
+            _titleNewSub = ConsoleSkin.Label(np.Body, "Sub", "", 24, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(_titleNewSub.rectTransform, PlateTextX + PlateLabelW, 0f, NewW - PlateTextX - PlateLabelW - 28f, PlateH);
             ConsoleSkin.Fit(_titleNewSub, 12);
             SetTitleNewArmed(false);
             AddReveal(np.Root, 2.05f, 0.5f, 12f);
@@ -399,11 +403,12 @@ namespace WakuseiKojocho.UnitySide
                 img.preserveAspect = true;
                 ConsoleSkin.Place(img.rectTransform, 50f, (SmallH - 30f) / 2f, 30f, 30f);
             }
-            var t = ConsoleSkin.Label(p.Body, "Label", label, 26, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
-            ConsoleSkin.Place(t.rectTransform, PlateTextX, 0f, 250f, SmallH);
-            ConsoleSkin.Fit(t, 16);
-            note = ConsoleSkin.Label(p.Body, "Note", "", 20, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
-            ConsoleSkin.Place(note.rectTransform, PlateTextX + 250f, 0f, LaunchW - PlateTextX - 250f - 28f, SmallH);
+            var t = ConsoleSkin.Label(p.Body, "Label", label, 36, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            t.fontStyle = FontStyles.Bold;
+            ConsoleSkin.Place(t.rectTransform, PlateTextX, 0f, PlateLabelW, SmallH);
+            ConsoleSkin.Fit(t, 24);
+            note = ConsoleSkin.Label(p.Body, "Note", "", 24, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(note.rectTransform, PlateTextX + PlateLabelW, 0f, LaunchW - PlateTextX - PlateLabelW - 28f, SmallH);
             ConsoleSkin.Fit(note, 12);
             AddReveal(p.Root, revealAt, 0.5f, 12f);
             return p.Button;

@@ -18,7 +18,7 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること。
-    ///   割り当てが無ければ Resources/Fonts/DotGothic16-Regular.ttf から実行時に作る (GameUI.Font.cs)
+    ///   割り当てが無ければ Resources/Fonts/PixelMplus12-Regular.ttf から実行時に作る (GameUI.Font.cs)
     /// - UI の記号は Glyph (！ ≫ ↑ ★) と ◆ ← → ＋ だけを使う。どれも JIS X 0208 の文字なので
     ///   日本語フォントのアセットに入る (⚠ ⚡ ✨ ⬆ のような絵文字系の記号は豆腐になるので使わない)。
     ///   例外はアップグレード行の「—」(U+2014)。JIS の文字一覧によっては U+2015 になっているので、

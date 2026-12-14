@@ -94,14 +94,15 @@ namespace WakuseiKojocho.UnitySide
             var root = ConsoleSkin.Image(icon, "Root", ConsoleSkin.CutRing(1, 2), TreeText);
             ConsoleSkin.Place(root.rectTransform, 12f, 22f, 6f, 6f);
 
-            _treeLabel = ConsoleSkin.Label(body, "Label", "開拓ツリー", 30, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
-            ConsoleSkin.Place(_treeLabel.rectTransform, PlateTextX, 0f, 250f, PlateH);
-            ConsoleSkin.Fit(_treeLabel, 18);
+            _treeLabel = ConsoleSkin.Label(body, "Label", "開拓ツリー", 36, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            _treeLabel.fontStyle = FontStyles.Bold;
+            ConsoleSkin.Place(_treeLabel.rectTransform, PlateTextX, 0f, PlateLabelW, PlateH);
+            ConsoleSkin.Fit(_treeLabel, 24);
             var lsh = _treeLabel.gameObject.AddComponent<Shadow>(); // テープの上でも読めるように
             lsh.effectColor = new Color(0f, 0f, 0f, 0.85f);
             lsh.effectDistance = new Vector2(2f, -2f);
-            _treePts = ConsoleSkin.Label(body, "Pts", "", 20, TreeText, TextAlignmentOptions.Right, fontAsset);
-            ConsoleSkin.Place(_treePts.rectTransform, PlateTextX + 250f, 0f, TreeW - PlateTextX - 250f - 28f, PlateH);
+            _treePts = ConsoleSkin.Label(body, "Pts", "", 24, TreeText, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(_treePts.rectTransform, PlateTextX + PlateLabelW, 0f, TreeW - PlateTextX - PlateLabelW - 28f, PlateH);
             ConsoleSkin.Fit(_treePts, 13);
             var psh = _treePts.gameObject.AddComponent<Shadow>();
             psh.effectColor = new Color(0f, 0f, 0f, 0.85f);
@@ -226,7 +227,7 @@ namespace WakuseiKojocho.UnitySide
             _treeLabel.color = _treeUnlocked ? ConsoleSkin.Hex(0xE8FBF8) : ConsoleSkin.Hex(0x9AAEB2);
             foreach (var g in _treeIcon.transform.parent.GetComponentsInChildren<Image>()) g.color = _treeUnlocked ? TreeText : ConsoleSkin.Hex(0x4A5E64);
             string n = Math.Floor(pts).ToString("0");
-            _treePts.text = _treeUnlocked ? $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>" : "<color=#9AAEB2>1 回遊ぶと解放</color>";
+            _treePts.text = _treeUnlocked ? $"◆ {n} <color=#9BB6B4>使える</color>" : "<color=#9AAEB2>1 回遊ぶと解放</color>";
             _treeLock.SetActive(!_treeUnlocked);
             _treeTipAllowed = _treeShown && !_treeUnlocked;
             if (!_treeTipAllowed) { _treeTipHover = false; _treeTipUntil = 0f; }
@@ -261,7 +262,7 @@ namespace WakuseiKojocho.UnitySide
             _treeLabel.color = ConsoleSkin.Hex(0xE8FBF8);
             foreach (var g in _treeIcon.transform.parent.GetComponentsInChildren<Image>()) g.color = TreeText;
             string n = Math.Floor(pts).ToString("0");
-            _treePts.text = $"◆ {n} <size=80%><color=#9BB6B4>使える</color></size>";
+            _treePts.text = $"◆ {n} <color=#9BB6B4>使える</color>";
             _treeLock.SetActive(false);
             _treeTipAllowed = false;
             _treeTip.SetActive(false);
