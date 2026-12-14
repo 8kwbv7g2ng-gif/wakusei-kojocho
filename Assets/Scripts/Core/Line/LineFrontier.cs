@@ -72,23 +72,37 @@ namespace WakuseiKojocho.Core.Line
             { "fr_slot", new[] { 40.0 } },
             { "fr_sale", new[] { 2.0, 4, 7 } },
             { "fr_hull", new[] { 5.0, 8, 11, 17, 25, 38, 57, 85, 128, 192 } },
+            // Issue #197: 開拓ツリーを減らしたときに無くしたノード (127 → 94。イベント系はマックスの回答で残した)。持っていた段の値段の合計を、読み込みで返す
+            { "sh_reroll2", new[] { 8.0, 12 } },
+            { "sh_item_time2", new[] { 8.0, 12 } },
+            { "sp_headstart2", new[] { 8.0, 12, 16 } },
+            { "sp_record2", new[] { 8.0 } },
+            { "sp_golden", new[] { 6.0, 9 } },
+            { "mg_prep2", new[] { 8.0, 12 } },
+            { "ln_buffer2", new[] { 8.0, 12 } },
+            { "gd_hole", new[] { 8.0 } },
+            { "gd_anchor", new[] { 4.0 } },
+            { "gd_aim", new[] { 6.0, 9 } },
+            { "gd_tether", new[] { 6.0, 9 } },
+            { "la_master_process", new[] { 12.0 } },
+            { "la_master_mine", new[] { 8.0 } },
         };
 
         // ---- ノードの Id (効き目を引くもの) ----
         public const string Credits = "la_credits", Credits2 = "la_credits2";
-        public const string Sale = "sp_sale", Sale2 = "sp_sale2", Bulk = "sp_bulk", Golden = "sp_golden";
+        public const string Sale = "sp_sale", Sale2 = "sp_sale2", Bulk = "sp_bulk";
         public const string Hull = "sp_hull", Voyage = "sp_voyage";
         public const string Discount = "sp_discount", Discount2 = "sp_discount2";
-        public const string HeadStart = "sp_headstart", HeadStart2 = "sp_headstart2";
-        public const string Record = "sp_record", Record2 = "sp_record2", Interest = "sp_interest";
+        public const string HeadStart = "sp_headstart";
+        public const string Record = "sp_record", Interest = "sp_interest";
         public const string Speed = "ln_speed", Speed2 = "ln_speed2";
-        public const string Buffer = "ln_buffer", Buffer2 = "ln_buffer2";
+        public const string Buffer = "ln_buffer";
         public const string Bottleneck = "ln_bottleneck", Perfect = "ln_perfect", HighLv = "ln_high";
-        public const string ShopStock = "sh_stock", ShopEye = "sh_eye", Reroll = "sh_reroll", Reroll2 = "sh_reroll2", FreeReroll = "sh_free_reroll";
-        public const string SkillDiscount = "sh_skill", ItemPrice = "sh_item_price", ItemTime = "sh_item_time", ItemTime2 = "sh_item_time2";
+        public const string ShopStock = "sh_stock", ShopEye = "sh_eye", Reroll = "sh_reroll", FreeReroll = "sh_free_reroll";
+        public const string SkillDiscount = "sh_skill", ItemPrice = "sh_item_price", ItemTime = "sh_item_time";
         public const string FirstItem = "sh_regular_first", Patron = "sh_patron";
         public const string MergeTech = "mg_tech", MergeRefund = "mg_refund", MergeRefund2 = "mg_refund2", Chain = "mg_chain";
-        public const string Skip = "mg_skip", Skip2 = "mg_skip2", Prep = "mg_prep", Prep2 = "mg_prep2", Master = "mg_master";
+        public const string Skip = "mg_skip", Skip2 = "mg_skip2", Prep = "mg_prep", Master = "mg_master";
         public const string FaultRate = "gd_fault", WeatherRate = "gd_weather", Repair = "gd_repair", IronWall = "gd_wall";
         public const string EarlyShop = "la_early_shop", Rush = "la_rush", Deft = "la_deft";
         public const string RareFinder = "rr_finder", Epic = "rr_epic", Epic2 = "rr_epic2", Legend = "rr_legend", Legend2 = "rr_legend2", Polish = "rr_polish", RareUpgrade = "rr_upgrade";
@@ -97,7 +111,7 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 効き目の数 ----
         public const double CreditsPerLevel = 50, Credits2PerLevel = 150;
-        public const double SalePerLevel = 0.03, BulkPerLevel = 1.0 / 20, GoldenPerLevel = 0.04;
+        public const double SalePerLevel = 0.03, BulkPerLevel = 1.0 / 20;
         public const double HullPerLevel = 0.02, VoyageHull = 0.9;
         public const double DiscountPerLevel = 0.03;
         public const double HeadStartPerLevel = 0.02;
@@ -106,13 +120,13 @@ namespace WakuseiKojocho.Core.Line
         public const double BottleneckPerLevel = 0.04, PerfectBonus = 0.20, HighLvPerLevel = 0.05;
         public const int HighLvFrom = 10, MergeTechUpTo = 5;
         public const double MergeTechPerLevel = 0.1;
-        public const double RerollPerLevel = 0.20, Reroll2PerLevel = 0.10, SkillDiscountPerLevel = 0.05;
+        public const double RerollPerLevel = 0.20, SkillDiscountPerLevel = 0.05;
         public const double ItemPricePerLevel = 0.05, ItemTimePerLevel = 0.10, FirstItemDiscount = 0.20;
         public const double MergeRefundPerLevel = 0.03, ChainPerLevel = 0.20, ChainSeconds = 5;
         public const double SkipPerLevel = 0.02, MasterSkip = 0.10, PrepPerLevel = 0.05;
         public const double FaultRatePerLevel = 0.25, WeatherRatePerLevel = 0.25;
         public const double EarlyShopPerLevel = 15, RushSeconds = 30;
-        public const double RarePerLevel = 0.10, EpicPerLevel = 0.05, LegendPerLevel = 0.01, PolishPerLevel = 0.1;
+        public const double RarePerLevel = 0.10, EpicPerLevel = 0.05, LegendPerLevel = 0.01, Legend2Bonus = 0.03, PolishPerLevel = 0.1;
 
         // ---- 2周目からの船の目標 ----
         /// <summary>
@@ -137,15 +151,15 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "ev_crystal", Name = "結晶の雲", Group = LineFrontierGroup.Event, X = 0, Y = -4, Requires = "ev_convoy", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "event", Summary = "結晶の雨 #105 が来やすい +30%／段", EffectLabel = "来やすさ", EffectValue = Pct(0.3, "+") },
             new LineFrontierNode { Id = "ev_whale_bubble", Name = "クジラの泡", Group = LineFrontierGroup.Event, X = -1, Y = -4, Requires = "ev_aurora", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "event", Summary = "宇宙クジラの泡の Cr +25%／段", EffectLabel = "泡の Cr", EffectValue = Pct(0.25, "+") },
             new LineFrontierNode { Id = "ev_eclipse_sale", Name = "日食の値上げ", Group = LineFrontierGroup.Event, X = 1, Y = -4, Requires = "ev_eclipse", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "event", Summary = "日食・月食の売値アップ +25%／段", EffectLabel = "日食の売値", EffectValue = lv => $"×{1.5 + 0.25 * lv:0.##}" },
-            new LineFrontierNode { Id = "ev_warp", Name = "長いゆがみ", Group = LineFrontierGroup.Event, X = 0, Y = -5, Requires = "ev_crystal", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "clock", Summary = "時空のゆがみ #100 で進む時間 +15 秒／段", EffectLabel = "進む時間", EffectValue = lv => $"{60 + 15 * lv} 秒" },
-            new LineFrontierNode { Id = "ev_treasure_map", Name = "宝の地図", Group = LineFrontierGroup.Event, X = 1, Y = -5, Requires = "ev_crystal", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "event", Summary = "海賊の落とし物 #101 が来やすい +30%／段", EffectLabel = "来やすさ", EffectValue = Pct(0.3, "+") },
-            new LineFrontierNode { Id = "ev_signal", Name = "信号の解読", Group = LineFrontierGroup.Event, X = -1, Y = -5, Requires = "ev_whale_bubble", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "clock", Summary = "信号受信 #96 の制限時間 +2 秒／段", EffectLabel = "制限時間", EffectValue = lv => $"{8 + 2 * lv} 秒" },
             new LineFrontierNode { Id = "ev_crystal_net", Name = "結晶の網", Group = LineFrontierGroup.Event, X = -2, Y = -5, Requires = "ev_whale_bubble", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "event", Summary = "結晶の雨のキャッチの幅 +20%／段", EffectLabel = "受け皿の幅", EffectValue = Pct(0.2, "+") },
             new LineFrontierNode { Id = "ev_gamble", Name = "大きな賭け", Group = LineFrontierGroup.Event, X = 2, Y = -5, Requires = "ev_eclipse_sale", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "event", Summary = "宇宙人の賭博師 #102 の賭けの上限 半分 → 6 割", EffectLabel = "賭けの上限", EffectValue = lv => lv == 0 ? "持っている Cr の半分" : "持っている Cr の 6 割" },
             new LineFrontierNode { Id = "ev_tower", Name = "塔の共鳴", Group = LineFrontierGroup.Event, X = 0, Y = -6, Requires = "ev_warp", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "clock", Summary = "古代の信号塔 #106 のチャージ −10 秒／段", EffectLabel = "チャージ", EffectValue = lv => $"{60 - 10 * lv} 秒" },
             new LineFrontierNode { Id = "ev_song", Name = "惑星の合唱", Group = LineFrontierGroup.Event, X = -1, Y = -6, Requires = "ev_warp", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "event", Summary = "惑星の歌 #107 が来やすい +30%／段", EffectLabel = "来やすさ", EffectValue = Pct(0.3, "+") },
             new LineFrontierNode { Id = "ev_forecast", Name = "イベントの予報", Group = LineFrontierGroup.Event, X = 1, Y = -6, Requires = "ev_gamble", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "clock", Big = true, Summary = "次の特殊イベントが 30 秒前に分かる", EffectLabel = "予報", EffectValue = On("30 秒前に分かる") },
             new LineFrontierNode { Id = "ev_aurora_after", Name = "オーロラの余韻", Group = LineFrontierGroup.Event, X = 0, Y = -7, Requires = "ev_tower", Distance = 6, MaxLevel = 1, Costs = new[] { 12.0 }, Icon = "rare", Summary = "オーロラのレア率アップ +30% → +35%", EffectLabel = "オーロラ 1 回", EffectValue = lv => lv == 0 ? "+30%" : "+35%" },
+            new LineFrontierNode { Id = "ev_warp", Name = "長いゆがみ", Group = LineFrontierGroup.Event, X = 0, Y = -5, Requires = "ev_crystal", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "clock", Summary = "時空のゆがみ #100 で進む時間 +15 秒／段", EffectLabel = "進む時間", EffectValue = lv => $"{60 + 15 * lv} 秒" },
+            new LineFrontierNode { Id = "ev_treasure_map", Name = "宝の地図", Group = LineFrontierGroup.Event, X = 1, Y = -5, Requires = "ev_crystal", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "event", Summary = "海賊の落とし物 #101 が来やすい +30%／段", EffectLabel = "来やすさ", EffectValue = Pct(0.3, "+") },
+            new LineFrontierNode { Id = "ev_signal", Name = "信号の解読", Group = LineFrontierGroup.Event, X = -1, Y = -5, Requires = "ev_whale_bubble", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "clock", Summary = "信号受信 #96 の制限時間 +2 秒／段", EffectLabel = "制限時間", EffectValue = lv => $"{8 + 2 * lv} 秒" },
             // ---- ショップとアイテム ----
             new LineFrontierNode { Id = "sh_stock", Name = "ショップの品ぞろえ", Group = LineFrontierGroup.Shop, X = 1, Y = -1, Requires = null, Distance = 1, MaxLevel = 1, Costs = new[] { 1.0 }, Icon = "shop", Summary = "スキルショップのカードが1枚増える", EffectLabel = "カードの枚数", EffectValue = Add(1, " 枚", "+") },
             new LineFrontierNode { Id = "sh_reroll", Name = "入れ替えの値引き", Group = LineFrontierGroup.Shop, X = 2, Y = -2, Requires = "sh_stock", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "discount", Summary = "スキルショップの入れ替えが安くなる", EffectLabel = "入れ替えの値段", EffectValue = Pct(0.2, "−") },
@@ -153,29 +167,19 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "sh_free_reroll", Name = "入れ替え 1 回無料", Group = LineFrontierGroup.Shop, X = 3, Y = -3, Requires = "sh_reroll", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "shop", Summary = "毎回のショップで、1回目の入れ替えが無料", EffectLabel = "入れ替え", EffectValue = On("1回目が無料") },
             new LineFrontierNode { Id = "sh_eye", Name = "目利き", Group = LineFrontierGroup.Shop, X = 2, Y = -3, Requires = "sh_reroll", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "shop", Summary = "スキルショップのカードがもう1枚増える (合わせて +2)", EffectLabel = "カードの枚数", EffectValue = Add(1, " 枚", "+") },
             new LineFrontierNode { Id = "sh_item_price", Name = "品物の値引き", Group = LineFrontierGroup.Shop, X = 3, Y = -2, Requires = "sh_reroll", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "discount", Summary = "交易UFOの品物が安くなる", EffectLabel = "交易UFOの品の値段", EffectValue = Pct(0.05, "−") },
-            new LineFrontierNode { Id = "sh_item_slot", Name = "アイテム枠の増設", Group = LineFrontierGroup.Shop, X = 4, Y = -4, Requires = "sh_free_reroll", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "box", Planned = true, Summary = "アイテム枠 +1（2×2 → 2×3 まで） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "sh_item_time", Name = "効果の延長", Group = LineFrontierGroup.Shop, X = 3, Y = -4, Requires = "sh_free_reroll", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "clock", Summary = "しばらく効くアイテムが長く効く", EffectLabel = "効果アイテムの時間", EffectValue = Pct(0.1, "+") },
-            new LineFrontierNode { Id = "sh_hold", Name = "カードの取りおき", Group = LineFrontierGroup.Shop, X = 4, Y = -3, Requires = "sh_free_reroll", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "shop", Planned = true, Summary = "気に入ったカードを 1 枚、次のショップまで取っておける (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "sh_stack", Name = "重ねの上手", Group = LineFrontierGroup.Shop, X = 2, Y = -4, Requires = "sh_eye", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "box", Planned = true, Summary = "消費アイテムが 1 枠に重なる数 +2 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "sh_regular_first", Name = "お得意さま", Group = LineFrontierGroup.Shop, X = 5, Y = -5, Requires = "sh_item_slot", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "discount", Summary = "交易UFOで最初に買う品が2割引き", EffectLabel = "最初に買う品", EffectValue = On("−20%") },
-            new LineFrontierNode { Id = "sh_wide", Name = "品ぞろえの幅", Group = LineFrontierGroup.Shop, X = 4, Y = -5, Requires = "sh_item_slot", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "shop", Planned = true, Summary = "店に並ぶ品 +1 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "sh_reroll2", Name = "入れ替えの値引き II", Group = LineFrontierGroup.Shop, X = 5, Y = -4, Requires = "sh_item_slot", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "discount", Summary = "スキルショップの入れ替えがさらに安くなる", EffectLabel = "入れ替えの値段", EffectValue = Pct(0.1, "−") },
-            new LineFrontierNode { Id = "sh_item_time2", Name = "効果の延長 II", Group = LineFrontierGroup.Shop, X = 3, Y = -5, Requires = "sh_item_time", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "clock", Summary = "しばらく効くアイテムがさらに長く効く", EffectLabel = "効果アイテムの時間", EffectValue = Pct(0.1, "+") },
+            new LineFrontierNode { Id = "sh_regular_first", Name = "お得意さま", Group = LineFrontierGroup.Shop, X = 5, Y = -5, Requires = "sh_free_reroll", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "discount", Summary = "交易UFOで最初に買う品が2割引き", EffectLabel = "最初に買う品", EffectValue = On("−20%") },
             new LineFrontierNode { Id = "sh_patron", Name = "ショップの常連", Group = LineFrontierGroup.Shop, X = 6, Y = -6, Requires = "sh_regular_first", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "shop", Big = true, Summary = "毎回のスキルショップで、最初に買うカード1枚が無料", EffectLabel = "無料のカード", EffectValue = On("毎回1枚") },
             // ---- 稼ぎと船 ----
             new LineFrontierNode { Id = "sp_sale", Name = "出荷の値上げ", Group = LineFrontierGroup.Ship, X = 1, Y = 0, Requires = null, Distance = 1, MaxLevel = 5, Costs = new[] { 1.0, 2, 3, 4, 5 }, Icon = "sale", Summary = "出荷品の売値が上がる", EffectLabel = "出荷品の売値", EffectValue = Pct(0.03, "+") },
             new LineFrontierNode { Id = "sp_hull", Name = "船体設計の最適化", Group = LineFrontierGroup.Ship, X = 2, Y = 0, Requires = "sp_sale", Distance = 2, MaxLevel = 10, Costs = new[] { 3.0, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, Icon = "hull", Summary = "船の目標 (Cr) が減る", EffectLabel = "船の目標", EffectValue = Pct(0.02, "−") },
             new LineFrontierNode { Id = "sp_bulk", Name = "まとめ売り", Group = LineFrontierGroup.Ship, X = 3, Y = 0, Requires = "sp_sale", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "sale", Summary = "出荷20個ごとに、段の数だけ1個ぶんの Cr がおまけでつく", EffectLabel = "出荷のおまけ", EffectValue = lv => lv == 0 ? "なし" : $"20個ごとに {lv} 個" },
             new LineFrontierNode { Id = "sp_discount", Name = "値引き交渉", Group = LineFrontierGroup.Ship, X = 3, Y = -1, Requires = "sp_hull", Distance = 3, MaxLevel = 5, Costs = new[] { 4.0, 6, 8, 10, 12 }, Icon = "discount", Summary = "ショップの設備のカードが安くなる", EffectLabel = "設備の値段", EffectValue = Pct(0.03, "−") },
-            new LineFrontierNode { Id = "sp_overflow", Name = "余った素材の売却", Group = LineFrontierGroup.Ship, X = 3, Y = 1, Requires = "sp_hull", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "sale", Planned = true, Summary = "置き場からあふれた素材を、売値の 20% で売る／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "sp_headstart", Name = "船の下準備", Group = LineFrontierGroup.Ship, X = 4, Y = 0, Requires = "sp_bulk", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "hull", Summary = "惑星に着いたとき、船の完成度が少し進んでいる", EffectLabel = "始めの船の完成度", EffectValue = Add(2, "%", "+") },
             new LineFrontierNode { Id = "sp_record", Name = "開拓の記録", Group = LineFrontierGroup.Ship, X = 4, Y = -1, Requires = "sp_discount", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "data", Summary = "惑星3より先で脱出すると、開拓データが1つ多い", EffectLabel = "脱出の開拓データ", EffectValue = On("惑星3から +1") },
-            new LineFrontierNode { Id = "sp_sale2", Name = "出荷の値上げ II", Group = LineFrontierGroup.Ship, X = 4, Y = 1, Requires = "sp_overflow", Distance = 4, MaxLevel = 5, Costs = new[] { 6.0, 9, 12, 15, 18 }, Icon = "sale", Summary = "出荷品の売値がさらに上がる", EffectLabel = "出荷品の売値", EffectValue = Pct(0.03, "+") },
+            new LineFrontierNode { Id = "sp_sale2", Name = "出荷の値上げ II", Group = LineFrontierGroup.Ship, X = 4, Y = 1, Requires = "sp_hull", Distance = 4, MaxLevel = 5, Costs = new[] { 6.0, 9, 12, 15, 18 }, Icon = "sale", Summary = "出荷品の売値がさらに上がる", EffectLabel = "出荷品の売値", EffectValue = Pct(0.03, "+") },
             new LineFrontierNode { Id = "sp_discount2", Name = "値引き交渉 II", Group = LineFrontierGroup.Ship, X = 5, Y = 0, Requires = "sp_headstart", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "discount", Summary = "ショップの設備のカードがさらに安くなる", EffectLabel = "設備の値段", EffectValue = Pct(0.03, "−") },
-            new LineFrontierNode { Id = "sp_golden", Name = "黄金の荷", Group = LineFrontierGroup.Ship, X = 5, Y = -1, Requires = "sp_headstart", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "sale", Summary = "出荷の 1% (段ごとに) が売値 ×5 になる (平均すると売値 +4%)", EffectLabel = "売値 (平均)", EffectValue = Pct(0.04, "+") },
-            new LineFrontierNode { Id = "sp_headstart2", Name = "船の下準備 II", Group = LineFrontierGroup.Ship, X = 5, Y = 1, Requires = "sp_sale2", Distance = 5, MaxLevel = 3, Costs = new[] { 8.0, 12, 16 }, Icon = "hull", Summary = "惑星に着いたとき、船の完成度がさらに進んでいる", EffectLabel = "始めの船の完成度", EffectValue = Add(2, "%", "+") },
             new LineFrontierNode { Id = "sp_interest", Name = "利子", Group = LineFrontierGroup.Ship, X = 5, Y = -2, Requires = "sp_record", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "credits", Summary = "遊んでいる30秒ごとに、持っている Cr の 1% (段ごとに) が増える", EffectLabel = "利子 (30秒ごと)", EffectValue = Pct(0.01, "+") },
-            new LineFrontierNode { Id = "sp_record2", Name = "開拓の記録 II", Group = LineFrontierGroup.Ship, X = 5, Y = 2, Requires = "sp_sale2", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "data", Summary = "惑星6より先で脱出すると、開拓データがもう1つ多い", EffectLabel = "脱出の開拓データ", EffectValue = On("惑星6から +1") },
             new LineFrontierNode { Id = "sp_voyage", Name = "大航海の船", Group = LineFrontierGroup.Ship, X = 6, Y = 0, Requires = "sp_discount2", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "hull", Big = true, Summary = "船の目標が1割減り、脱出のたびに開拓データが1つ多い", EffectLabel = "船の目標・開拓データ", EffectValue = On("−10%・脱出で +1") },
             // ---- マージと強化 ----
             new LineFrontierNode { Id = "mg_tech", Name = "合成の技術", Group = LineFrontierGroup.Merge, X = 1, Y = 1, Requires = null, Distance = 1, MaxLevel = 5, Costs = new[] { 1.0, 2, 3, 4, 5 }, Icon = "merge", Summary = "Lv5 までのマージで1段上がるときの速さの倍率が上がる", EffectLabel = "Lv5 までの1段の倍率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{0.1 * lv:0.0}" },
@@ -185,19 +189,12 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "mg_cap2", Name = "職人の上限 II", Group = LineFrontierGroup.Merge, X = 3, Y = 3, Requires = "mg_cap1", Distance = 3, MaxLevel = 5, Costs = new[] { 4.0, 6, 8, 10, 12 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（10 → 15）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{10 + lv}" },
             new LineFrontierNode { Id = "mg_skip", Name = "段飛ばしの勘", Group = LineFrontierGroup.Merge, X = 2, Y = 3, Requires = "mg_cap1", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "merge", Summary = "マージで、ときどき2段上がる", EffectLabel = "2段上がる確率", EffectValue = lv => lv == 0 ? "なし" : $"{2 * lv}%" },
             new LineFrontierNode { Id = "mg_prep", Name = "仕込み", Group = LineFrontierGroup.Merge, X = 3, Y = 2, Requires = "mg_cap1", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "merge", Summary = "ショップで買った設備が、ときどき1つ上の Lv で届く", EffectLabel = "買った設備が Lv+1", EffectValue = lv => lv == 0 ? "なし" : $"{5 * lv}% の確率" },
-            new LineFrontierNode { Id = "mg_save", Name = "素材の節約", Group = LineFrontierGroup.Merge, X = 4, Y = 4, Requires = "mg_cap1", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "box", Planned = true, Summary = "強化に使う素材 −5%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "mg_high", Name = "高 Lv の倍率", Group = LineFrontierGroup.Merge, X = 3, Y = 4, Requires = "mg_cap1", Distance = 3, MaxLevel = 5, Costs = new[] { 4.0, 6, 8, 10, 12 }, Icon = "merge", Planned = true, Summary = "Lv6 からの 1 段の倍率 +0.02／段（×1.20 → ×1.30） (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "mg_cap3", Name = "職人の上限 III", Group = LineFrontierGroup.Merge, X = 4, Y = 3, Requires = "mg_cap2", Distance = 4, MaxLevel = 5, Costs = new[] { 6.0, 9, 12, 15, 18 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（15 → 20）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{15 + lv}" },
             new LineFrontierNode { Id = "mg_refund2", Name = "マージ還元 II", Group = LineFrontierGroup.Merge, X = 2, Y = 4, Requires = "mg_skip", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "credits", Summary = "マージで戻る Cr がさらに増える", EffectLabel = "マージで戻る額", EffectValue = lv => lv == 0 ? "なし" : $"設備の値段の {3 * lv}%" },
-            new LineFrontierNode { Id = "mg_great", Name = "強化の大成功", Group = LineFrontierGroup.Merge, X = 4, Y = 2, Requires = "mg_prep", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "merge", Planned = true, Summary = "強化で 4% の確率で 2 段上がる／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "mg_skip2", Name = "段飛ばしの勘 II", Group = LineFrontierGroup.Merge, X = 5, Y = 5, Requires = "mg_save", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "merge", Summary = "マージで2段上がる確率がさらに上がる", EffectLabel = "2段上がる確率", EffectValue = lv => lv == 0 ? "なし" : $"{2 * lv}%" },
-            new LineFrontierNode { Id = "mg_kit", Name = "合成キットの知恵", Group = LineFrontierGroup.Merge, X = 4, Y = 5, Requires = "mg_save", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "box", Planned = true, Summary = "合成キット C11 が 2 段上げる (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "mg_skip2", Name = "段飛ばしの勘 II", Group = LineFrontierGroup.Merge, X = 5, Y = 5, Requires = "mg_cap1", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "merge", Summary = "マージで2段上がる確率がさらに上がる", EffectLabel = "2段上がる確率", EffectValue = lv => lv == 0 ? "なし" : $"{2 * lv}%" },
             new LineFrontierNode { Id = "mg_cap4", Name = "職人の上限 IV", Group = LineFrontierGroup.Merge, X = 5, Y = 4, Requires = "mg_cap3", Distance = 5, MaxLevel = 5, Costs = new[] { 8.0, 12, 16, 20, 24 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（20 → 25）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{20 + lv}" },
-            new LineFrontierNode { Id = "mg_prep2", Name = "仕込み II", Group = LineFrontierGroup.Merge, X = 3, Y = 5, Requires = "mg_refund2", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "merge", Summary = "買った設備が1つ上の Lv で届く確率がさらに上がる", EffectLabel = "買った設備が Lv+1", EffectValue = lv => lv == 0 ? "なし" : $"{5 * lv}% の確率" },
-            new LineFrontierNode { Id = "mg_save2", Name = "素材の節約 II", Group = LineFrontierGroup.Merge, X = 5, Y = 3, Requires = "mg_cap3", Distance = 5, MaxLevel = 3, Costs = new[] { 8.0, 12, 16 }, Icon = "box", Planned = true, Summary = "強化に使う素材 −5%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "mg_high2", Name = "高 Lv の倍率 II", Group = LineFrontierGroup.Merge, X = 6, Y = 6, Requires = "mg_skip2", Distance = 5, MaxLevel = 3, Costs = new[] { 8.0, 12, 16 }, Icon = "merge", Planned = true, Summary = "Lv6 からの 1 段の倍率 +0.02／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "mg_master", Name = "合成の極意", Group = LineFrontierGroup.Merge, X = 5, Y = 6, Requires = "mg_cap4", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "merge", Big = true, Summary = "マージで2段上がる確率に +10% (ほかの確率と足す)", EffectLabel = "2段上がる確率", EffectValue = On("+10%") },
-            new LineFrontierNode { Id = "mg_cap5", Name = "職人の上限 V", Group = LineFrontierGroup.Merge, X = 7, Y = 7, Requires = "mg_high2", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（25 → 30）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{25 + lv}" },
+            new LineFrontierNode { Id = "mg_cap5", Name = "職人の上限 V", Group = LineFrontierGroup.Merge, X = 7, Y = 7, Requires = "mg_skip2", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "merge", Summary = "設備の最高 Lv +1／段（25 → 30）", EffectLabel = "設備の最高 Lv", EffectValue = lv => $"Lv{25 + lv}" },
             // ---- ライン ----
             new LineFrontierNode { Id = "ln_speed", Name = "ライン高速化", Group = LineFrontierGroup.Line, X = 0, Y = 1, Requires = null, Distance = 1, MaxLevel = 5, Costs = new[] { 1.0, 2, 3, 4, 5 }, Icon = "speed", Summary = "全部の工程が速くなる", EffectLabel = "全工程の速さ", EffectValue = Pct(0.03, "+") },
             new LineFrontierNode { Id = "ln_mine", Name = "採掘の増速", Group = LineFrontierGroup.Line, X = 0, Y = 2, Requires = "ln_speed", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "speed", Summary = "採掘が速くなる", EffectLabel = "採掘の速さ", EffectValue = Pct(0.05, "+") },
@@ -213,23 +210,18 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "ln_slot_assemble", Name = "組立の増設", Group = LineFrontierGroup.Line, X = -2, Y = 5, Requires = "ln_ship", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "組立に置ける台数が増える", EffectLabel = "組立に置ける台数", EffectValue = Add(1, " 台", "+") },
             new LineFrontierNode { Id = "ln_slot_ship", Name = "出荷の増設", Group = LineFrontierGroup.Line, X = 2, Y = 5, Requires = "ln_bottleneck", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "出荷に置ける台数が増える", EffectLabel = "出荷に置ける台数", EffectValue = Add(1, " 台", "+") },
             new LineFrontierNode { Id = "ln_high", Name = "高 Lv の手当て", Group = LineFrontierGroup.Line, X = 0, Y = 6, Requires = "ln_slot_mine", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "speed", Summary = "Lv10 以上の設備が速くなる", EffectLabel = "Lv10 以上の設備の速さ", EffectValue = Pct(0.05, "+") },
-            new LineFrontierNode { Id = "ln_buffer2", Name = "置き場の拡張 II", Group = LineFrontierGroup.Line, X = -1, Y = 6, Requires = "ln_slot_mine", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "box", Summary = "工程の間の置き場にさらに多く置ける", EffectLabel = "置き場の上限", EffectValue = Pct(0.1, "+") },
-            new LineFrontierNode { Id = "ln_perfect", Name = "完全なライン", Group = LineFrontierGroup.Line, X = 1, Y = 6, Requires = "ln_slot_ship", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "speed", Big = true, Summary = "いちばん遅い工程がずっと速くなる", EffectLabel = "いちばん遅い工程", EffectValue = On("+20%") },
             new LineFrontierNode { Id = "ln_speed2", Name = "ライン高速化 II", Group = LineFrontierGroup.Line, X = 0, Y = 7, Requires = "ln_high", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "speed", Summary = "全部の工程がさらに速くなる", EffectLabel = "全工程の速さ", EffectValue = Pct(0.03, "+") },
+            new LineFrontierNode { Id = "ln_perfect", Name = "完全なライン", Group = LineFrontierGroup.Line, X = 1, Y = 6, Requires = "ln_slot_ship", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "speed", Big = true, Summary = "いちばん遅い工程がずっと速くなる", EffectLabel = "いちばん遅い工程", EffectValue = On("+20%") },
             // ---- 守り ----
             new LineFrontierNode { Id = "gd_fault", Name = "障害の頻度", Group = LineFrontierGroup.Guard, X = -1, Y = 1, Requires = null, Distance = 1, MaxLevel = 2, Costs = new[] { 1.0, 2 }, Icon = "shield", Summary = "設備の障害が起きにくくなる", EffectLabel = "障害の起きやすさ", EffectValue = Pct(0.25, "−") },
             new LineFrontierNode { Id = "gd_weather", Name = "天候の頻度", Group = LineFrontierGroup.Guard, X = -2, Y = 2, Requires = "gd_fault", Distance = 2, MaxLevel = 2, Costs = new[] { 3.0, 5 }, Icon = "shield", Summary = "悪い天気が来にくくなる (晴れが長く続く)", EffectLabel = "悪い天気の起きやすさ", EffectValue = Pct(0.25, "−") },
             new LineFrontierNode { Id = "gd_quake", Name = "耐震", Group = LineFrontierGroup.Guard, X = -2, Y = 1, Requires = "gd_fault", Distance = 2, MaxLevel = 2, Costs = new[] { 3.0, 5 }, Icon = "shield", Summary = "地震 #111 のあとの故障 −20%／段", EffectLabel = "地震のあとの故障", EffectValue = Pct(0.2, "−") },
             new LineFrontierNode { Id = "gd_power", Name = "予備電源", Group = LineFrontierGroup.Guard, X = -3, Y = 3, Requires = "gd_weather", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "shield", Summary = "停電 #110 の直すための連打 −20%／段", EffectLabel = "直すための連打", EffectValue = Pct(0.2, "−") },
             new LineFrontierNode { Id = "gd_freeze", Name = "凍結の防止", Group = LineFrontierGroup.Guard, X = -3, Y = 2, Requires = "gd_weather", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "shield", Summary = "凍結 #113 の時間 −20%／段", EffectLabel = "凍結の時間", EffectValue = lv => $"{30 * (1 - 0.2 * lv):0} 秒" },
-            new LineFrontierNode { Id = "gd_anchor", Name = "重力アンカー", Group = LineFrontierGroup.Guard, X = -2, Y = 3, Requires = "gd_weather", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "shield", Summary = "重力異常 #108 の遅さ −30% → −20%", EffectLabel = "重力異常の遅さ", EffectValue = lv => lv == 0 ? "−30%" : "−20%" },
             new LineFrontierNode { Id = "gd_cleaner", Name = "掃除ロボ", Group = LineFrontierGroup.Guard, X = -4, Y = 4, Requires = "gd_power", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "shield", Summary = "宇宙ゴミ #114 が消えるまで −5 秒／段", EffectLabel = "宇宙ゴミが消えるまで", EffectValue = lv => $"{30 - 5 * lv} 秒" },
-            new LineFrontierNode { Id = "gd_aim", Name = "迎撃の照準", Group = LineFrontierGroup.Guard, X = -4, Y = 3, Requires = "gd_power", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "shield", Summary = "宇宙海賊団襲来 #109 のミニゲームが少しやさしい", EffectLabel = "すり抜けたときのシールドの減り", EffectValue = Pct(0.2, "−") },
-            new LineFrontierNode { Id = "gd_tether", Name = "重力の綱", Group = LineFrontierGroup.Guard, X = -3, Y = 4, Requires = "gd_power", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "shield", Summary = "ブラックホール #112 の引っぱり合いが少しやさしい", EffectLabel = "ブラックホールの引っぱり", EffectValue = Pct(0.15, "−") },
             new LineFrontierNode { Id = "gd_toll", Name = "略奪の値切り", Group = LineFrontierGroup.Guard, X = -4, Y = 2, Requires = "gd_freeze", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "discount", Summary = "海賊団に破られたときに取られる Cr −25%", EffectLabel = "破られたときに取られる Cr", EffectValue = lv => lv == 0 ? "持っている Cr の 25%" : "持っている Cr の 18.75%" },
             new LineFrontierNode { Id = "gd_repair", Name = "自己修復", Group = LineFrontierGroup.Guard, X = -5, Y = 5, Requires = "gd_cleaner", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "shield", Summary = "設備の障害が早く直る", EffectLabel = "障害が直るまで", EffectValue = lv => lv == 0 ? $"{LineEvents.FaultNaturalSeconds:0}秒" : $"{RepairSecondsAt(lv):0}秒" },
             new LineFrontierNode { Id = "gd_pirate", Name = "海賊よけ", Group = LineFrontierGroup.Guard, X = -4, Y = 5, Requires = "gd_cleaner", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "shield", Summary = "宇宙海賊団襲来が来にくい −25%", EffectLabel = "宇宙海賊団の来やすさ", EffectValue = lv => lv == 0 ? "そのまま" : "−25%" },
-            new LineFrontierNode { Id = "gd_hole", Name = "重力の観測", Group = LineFrontierGroup.Guard, X = -5, Y = 4, Requires = "gd_cleaner", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "shield", Summary = "ブラックホールが来にくい −25%", EffectLabel = "ブラックホールの来やすさ", EffectValue = lv => lv == 0 ? "そのまま" : "−25%" },
             new LineFrontierNode { Id = "gd_wall", Name = "鉄壁", Group = LineFrontierGroup.Guard, X = -6, Y = 6, Requires = "gd_repair", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "shield", Big = true, Summary = "惑星ごとに、最初の悪い天気か障害を1回だけ防ぐ", EffectLabel = "悪いイベント", EffectValue = On("惑星ごとに1回防ぐ") },
             // ---- 立ち上げ ----
             new LineFrontierNode { Id = "la_credits", Name = "着陸資金", Group = LineFrontierGroup.Launch, X = -1, Y = 0, Requires = null, Distance = 1, MaxLevel = 3, Costs = new[] { 1.0, 2, 3 }, Icon = "credits", Summary = "惑星に着いたときのお金が増える", EffectLabel = "始めのお金", EffectValue = Add(50, " Cr", "+") },
@@ -238,31 +230,20 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "la_vet_process", Name = "熟練工・加工", Group = LineFrontierGroup.Launch, X = -3, Y = -1, Requires = "la_vet_mine", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "slot", Summary = "惑星に着いたとき、加工に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("加工に Lv2 を1台") },
             new LineFrontierNode { Id = "la_vet_assemble", Name = "熟練工・組立", Group = LineFrontierGroup.Launch, X = -3, Y = 1, Requires = "la_vet_mine", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "slot", Summary = "惑星に着いたとき、組立に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("組立に Lv2 を1台") },
             new LineFrontierNode { Id = "la_vet_ship", Name = "熟練工・出荷", Group = LineFrontierGroup.Launch, X = -4, Y = 0, Requires = "la_vet_smelt", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "slot", Summary = "惑星に着いたとき、出荷に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("出荷に Lv2 を1台") },
-            new LineFrontierNode { Id = "la_kit_repair", Name = "修理キット持参", Group = LineFrontierGroup.Launch, X = -4, Y = -1, Requires = "la_vet_process", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "box", Planned = true, Summary = "ランの始めに応急修理キット C02 を 1 つ持っている (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "la_kit_box", Name = "設備の箱持参", Group = LineFrontierGroup.Launch, X = -4, Y = 1, Requires = "la_vet_assemble", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "box", Planned = true, Summary = "ランの始めに設備の箱 C04 を 1 つ持っている (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "la_early_shop", Name = "早い初回ショップ", Group = LineFrontierGroup.Launch, X = -5, Y = 0, Requires = "la_vet_ship", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "clock", Summary = "惑星に着いて最初のスキルショップが早く開く", EffectLabel = "最初のショップ", EffectValue = lv => lv == 0 ? "着いて1分後" : $"{60 - EarlyShopPerLevel * lv:0}秒後" },
             new LineFrontierNode { Id = "la_credits2", Name = "着陸資金 II", Group = LineFrontierGroup.Launch, X = -5, Y = -1, Requires = "la_vet_ship", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "credits", Summary = "惑星に着いたときのお金がさらに増える", EffectLabel = "始めのお金", EffectValue = Add(150, " Cr", "+") },
-            new LineFrontierNode { Id = "la_master_mine", Name = "名工・採掘", Group = LineFrontierGroup.Launch, X = -5, Y = 1, Requires = "la_kit_box", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "惑星に着いたとき、採掘に Lv3 の設備が1台増える (熟練工の代わり)", EffectLabel = "着いたとき", EffectValue = On("採掘に Lv3 を1台") },
-            new LineFrontierNode { Id = "la_master_smelt", Name = "名工・精錬", Group = LineFrontierGroup.Launch, X = -5, Y = -2, Requires = "la_kit_repair", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "惑星に着いたとき、精錬に Lv3 の設備が1台増える (熟練工の代わり)", EffectLabel = "着いたとき", EffectValue = On("精錬に Lv3 を1台") },
-            new LineFrontierNode { Id = "la_rush", Name = "出だしの勢い", Group = LineFrontierGroup.Launch, X = -5, Y = 2, Requires = "la_kit_box", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "speed", Summary = "惑星に着いたとき、アイテム「ライン ×2」が30秒効く", EffectLabel = "着いたとき", EffectValue = On("ライン ×2 を30秒") },
-            new LineFrontierNode { Id = "la_kit_merge", Name = "合成キット持参", Group = LineFrontierGroup.Launch, X = -6, Y = 0, Requires = "la_early_shop", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "box", Planned = true, Summary = "ランの始めに合成キット C11 を 1 つ持っている (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "la_master_smelt", Name = "名工・精錬", Group = LineFrontierGroup.Launch, X = -5, Y = -2, Requires = "la_vet_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "惑星に着いたとき、精錬に Lv3 の設備が1台増える (熟練工の代わり)", EffectLabel = "着いたとき", EffectValue = On("精錬に Lv3 を1台") },
+            new LineFrontierNode { Id = "la_rush", Name = "出だしの勢い", Group = LineFrontierGroup.Launch, X = -5, Y = 2, Requires = "la_vet_assemble", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "speed", Summary = "惑星に着いたとき、アイテム「ライン ×2」が30秒効く", EffectLabel = "着いたとき", EffectValue = On("ライン ×2 を30秒") },
             new LineFrontierNode { Id = "la_deft", Name = "着陸の手際", Group = LineFrontierGroup.Launch, X = -6, Y = -1, Requires = "la_master_smelt", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "slot", Big = true, Summary = "惑星に着いたとき、全部の工程に Lv3 の設備が1台ずつ増える", EffectLabel = "着いたとき", EffectValue = On("全工程に Lv3 を1台") },
-            new LineFrontierNode { Id = "la_master_process", Name = "名工・加工", Group = LineFrontierGroup.Launch, X = -7, Y = 0, Requires = "la_kit_merge", Distance = 6, MaxLevel = 1, Costs = new[] { 12.0 }, Icon = "slot", Summary = "惑星に着いたとき、加工に Lv3 の設備が1台増える (熟練工の代わり)", EffectLabel = "着いたとき", EffectValue = On("加工に Lv3 を1台") },
             // ---- レア ----
             new LineFrontierNode { Id = "rr_finder", Name = "レア探知機", Group = LineFrontierGroup.Rare, X = -1, Y = -1, Requires = null, Distance = 1, MaxLevel = 3, Costs = new[] { 1.0, 2, 3 }, Icon = "rare", Summary = "ショップにレア設備が出やすくなる", EffectLabel = "レアの出やすさ", EffectValue = Pct(0.1, "+") },
             new LineFrontierNode { Id = "rr_epic", Name = "エピックの気配", Group = LineFrontierGroup.Rare, X = -2, Y = -2, Requires = "rr_finder", Distance = 2, MaxLevel = 3, Costs = new[] { 3.0, 5, 7 }, Icon = "rare", Summary = "エピック・伝説の設備が出やすくなる", EffectLabel = "エピック以上の出やすさ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "rr_chest", Name = "宝箱の鍵", Group = LineFrontierGroup.Rare, X = -2, Y = -1, Requires = "rr_finder", Distance = 2, MaxLevel = 2, Costs = new[] { 3.0, 5 }, Icon = "rare", Summary = "海賊の落とし物の中身がレア以上 +15%／段", EffectLabel = "宝箱からレア設備", EffectValue = Pct(0.15, "+") },
             new LineFrontierNode { Id = "rr_polish", Name = "レア設備の磨き", Group = LineFrontierGroup.Rare, X = -3, Y = -3, Requires = "rr_epic", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "rare", Summary = "レア設備の速さの倍率が上がる (×1.5 → ×1.6 など)", EffectLabel = "レア設備の倍率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{0.1 * lv:0.0}" },
-            new LineFrontierNode { Id = "rr_shop", Name = "レアショップの常連", Group = LineFrontierGroup.Rare, X = -3, Y = -2, Requires = "rr_epic", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "discount", Planned = true, Summary = "レア設備ショップ #104 の値段 −10%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "rr_legend", Name = "伝説の噂", Group = LineFrontierGroup.Rare, X = -2, Y = -3, Requires = "rr_epic", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "rare", Summary = "ショップに伝説の設備が出る確率が増える (0.5% → 1.5%)", EffectLabel = "伝説の出る確率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{lv}%" },
+            new LineFrontierNode { Id = "rr_legend", Name = "伝説の噂", Group = LineFrontierGroup.Rare, X = -2, Y = -3, Requires = "rr_epic", Distance = 3, MaxLevel = 2, Costs = new[] { 4.0, 6 }, Icon = "rare", Summary = "ショップに伝説の設備が出る確率が増える (0.5% → 1.5%)", EffectLabel = "伝説の出る確率", EffectValue = lv => lv == 0 ? "そのまま" : "+3%" },
             new LineFrontierNode { Id = "rr_upgrade", Name = "レア設備の強化", Group = LineFrontierGroup.Rare, X = -4, Y = -4, Requires = "rr_polish", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "rare", Summary = "レア設備も Lv5 から先を素材で強化できる（取るまでは、レア設備は強化できない）", EffectLabel = "レア設備の強化", EffectValue = lv => lv > 0 ? "できる" : "できない" },
-            new LineFrontierNode { Id = "rr_demerit", Name = "デメリットの緩和", Group = LineFrontierGroup.Rare, X = -4, Y = -3, Requires = "rr_polish", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "shield", Planned = true, Summary = "デメリット設備の困るところ −20%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "rr_lift", Name = "底上げ", Group = LineFrontierGroup.Rare, X = -3, Y = -4, Requires = "rr_polish", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "rare", Planned = true, Summary = "コモンのアイテムが 10% でレアになる／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "rr_key", Name = "レアの鍵の名手", Group = LineFrontierGroup.Rare, X = -4, Y = -2, Requires = "rr_shop", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "rare", Planned = true, Summary = "レアの鍵 C12 でエピックになる (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
-            new LineFrontierNode { Id = "rr_upgrade_cost", Name = "レアの強化割引", Group = LineFrontierGroup.Rare, X = -5, Y = -5, Requires = "rr_upgrade", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "discount", Planned = true, Summary = "レア設備の強化に使う素材 −10%／段 (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
             new LineFrontierNode { Id = "rr_epic2", Name = "エピックの気配 II", Group = LineFrontierGroup.Rare, X = -4, Y = -5, Requires = "rr_upgrade", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "rare", Summary = "エピック・伝説の設備がさらに出やすくなる", EffectLabel = "エピック以上の出やすさ", EffectValue = Pct(0.05, "+") },
-            new LineFrontierNode { Id = "rr_legend2", Name = "伝説の噂 II", Group = LineFrontierGroup.Rare, X = -5, Y = -4, Requires = "rr_upgrade", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "rare", Summary = "ショップに伝説の設備が出る確率がさらに増える", EffectLabel = "伝説の出る確率", EffectValue = lv => lv == 0 ? "そのまま" : $"+{lv}%" },
-            new LineFrontierNode { Id = "rr_forge", Name = "伝説の工房", Group = LineFrontierGroup.Rare, X = -6, Y = -6, Requires = "rr_upgrade_cost", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "rare", Big = true, Planned = true, Summary = "1 回のランで 1 回だけ、選んだ設備を伝説にできる (追加予定)", EffectLabel = "効き目", EffectValue = lv => "—" },
+            new LineFrontierNode { Id = "rr_legend2", Name = "伝説の噂 II", Group = LineFrontierGroup.Rare, X = -5, Y = -4, Requires = "rr_upgrade", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "rare", Big = true, Summary = "ショップに伝説の設備が出る確率が大きく増える (+3%)", EffectLabel = "伝説の出る確率", EffectValue = lv => lv == 0 ? "そのまま" : "+3%" },
         };
 
         private static Dictionary<string, LineFrontierNode> _byId;
@@ -484,24 +465,23 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>出荷品の売値の倍率 (出荷の値上げ I・II、まとめ売り、黄金の荷 (平均))。</summary>
         public static double SaleMultiplier(LineState s)
-            => (1.0 + SalePerLevel * (Level(s, Sale) + Level(s, Sale2))) * (1.0 + BulkPerLevel * Level(s, Bulk)) * (1.0 + GoldenPerLevel * Level(s, Golden));
+            => (1.0 + SalePerLevel * (Level(s, Sale) + Level(s, Sale2))) * (1.0 + BulkPerLevel * Level(s, Bulk));
 
         public static double HullMultiplierAt(int lv, bool voyage = false) => Math.Max(0.1, 1.0 - HullPerLevel * lv) * (voyage ? VoyageHull : 1.0);
         public static double HullMultiplier(LineState s) => HullMultiplierAt(Level(s, Hull), Has(s, Voyage));
 
         /// <summary>着いたときの船の完成度 (船の下準備 I・II。0..1)。</summary>
-        public static double HeadStartOf(LineState s) => HeadStartPerLevel * (Level(s, HeadStart) + Level(s, HeadStart2));
+        public static double HeadStartOf(LineState s) => HeadStartPerLevel * Level(s, HeadStart);
 
         /// <summary>利子: InterestSeconds 秒ごとに持っている Cr に掛ける割合。</summary>
         public static double InterestRate(LineState s) => InterestPerLevel * Level(s, Interest);
 
-        /// <summary>脱出でもらう開拓データの上乗せ (開拓の記録 I・II、大航海の船)。行の名前と数。</summary>
+        /// <summary>脱出でもらう開拓データの上乗せ (開拓の記録、大航海の船)。行の名前と数。</summary>
         public static List<(string label, double points)> EscapeBonuses(LineState s)
         {
             var list = new List<(string, double)>();
             if (s == null) return list;
             if (Has(s, Record) && s.Planet >= 3) list.Add(("開拓の記録", 1));
-            if (Has(s, Record2) && s.Planet >= 6) list.Add(("開拓の記録 II", 1));
             if (Has(s, Voyage)) list.Add(("大航海の船", 1));
             return list;
         }
@@ -527,8 +507,8 @@ namespace WakuseiKojocho.Core.Line
             return k == null ? 0 : Level(s, "ln_slot_" + k);
         }
 
-        /// <summary>置き場の上限の倍率 (置き場の拡張 I・II)。</summary>
-        public static double BufferMultiplier(LineState s) => 1.0 + BufferPerLevel * (Level(s, Buffer) + Level(s, Buffer2));
+        /// <summary>置き場の上限の倍率 (置き場の拡張)。</summary>
+        public static double BufferMultiplier(LineState s) => 1.0 + BufferPerLevel * Level(s, Buffer);
 
         /// <summary>いちばん遅い工程に掛ける倍率 (律速の手当て・完全なライン)。</summary>
         public static double BottleneckMultiplier(LineState s)
@@ -563,7 +543,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>マージで2段上がる確率の上乗せ (段飛ばしの勘 I・II、合成の極意)。</summary>
         public static double SkipChance(LineState s) => SkipPerLevel * (Level(s, Skip) + Level(s, Skip2)) + (Has(s, Master) ? MasterSkip : 0);
         /// <summary>ショップで買った設備が1つ上の Lv で届く確率 (仕込み I・II)。</summary>
-        public static double PrepChance(LineState s) => PrepPerLevel * (Level(s, Prep) + Level(s, Prep2));
+        public static double PrepChance(LineState s) => PrepPerLevel * Level(s, Prep);
 
         /// <summary>連鎖の勢い: マージした工程のしばらくの速さ (s.Boosts に "chain:工程" で秒数を持つ)。</summary>
         public static string ChainKey(string stage) => "chain:" + stage;
@@ -588,11 +568,11 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- ショップとアイテム ----
         public static int CardBonus(LineState s) => Level(s, ShopStock) + Level(s, ShopEye);
-        public static double RerollMultiplier(LineState s) => Math.Max(0, 1.0 - RerollPerLevel * Level(s, Reroll) - Reroll2PerLevel * Level(s, Reroll2));
+        public static double RerollMultiplier(LineState s) => Math.Max(0, 1.0 - RerollPerLevel * Level(s, Reroll));
         public static int FreeRerolls(LineState s) => Level(s, FreeReroll);
         public static double SkillPriceMultiplier(LineState s) => Math.Max(0.1, 1.0 - SkillDiscountPerLevel * Level(s, SkillDiscount));
         public static bool FreeCard(LineState s) => Has(s, Patron);
-        public static double ItemSecondsMultiplier(LineState s) => 1.0 + ItemTimePerLevel * (Level(s, ItemTime) + Level(s, ItemTime2));
+        public static double ItemSecondsMultiplier(LineState s) => 1.0 + ItemTimePerLevel * Level(s, ItemTime);
         /// <summary>交易UFOの品の値段の倍率 (品物の値引き。お得意さまは、この惑星でまだ何も買っていなければ2割引き)。</summary>
         public static double ItemPriceMultiplier(LineState s)
         {
@@ -620,7 +600,7 @@ namespace WakuseiKojocho.Core.Line
             return m;
         }
         /// <summary>伝説の出る確率に足す割合 (伝説の噂 I・II: +1%/段)。</summary>
-        public static double LegendBonus(LineState s) => LegendPerLevel * (Level(s, Legend) + Level(s, Legend2));
+        public static double LegendBonus(LineState s) => LegendPerLevel * Level(s, Legend) + (Has(s, Legend2) ? Legend2Bonus : 0);
 
         // ================= 船の目標 =================
 

@@ -108,6 +108,7 @@ namespace WakuseiKojocho.UnitySide
             _spTint.gameObject.SetActive(false);
             _spBubbles = S.Rect(_fxLayer, "WhaleBubbles");
             S.Stretch(_spBubbles);
+            BuildSpecialFx(); // 来たときと効いている間の演出 (LineGame.SpecialFx.cs。Issue #194)
 
             // ---- 来たときの札 ----
             var banner = S.Panel(_root, "SpecialBanner", S.PanelFill, S.Teal, 14);
@@ -370,6 +371,8 @@ namespace WakuseiKojocho.UnitySide
                 _spHeldLabel.text = $"<color=#FF8F84>●</color> 怪しい品 ×{held} <size=80%><color=#9BB6B4>使う</color></size>";
             }
             UpdateSpecialForecast(!blocked && !modal, chip);
+            // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
+            UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity"));
         }
 
         /// <summary>イベントの予報の札: 30 秒以内に来る特殊イベントを出す (酸素の秒が変わったときだけ計算し直す)。</summary>
@@ -405,7 +408,7 @@ namespace WakuseiKojocho.UnitySide
             if (_s.SpecialPhase == LineSpecialPhase.None && _spSeenId == null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 var d0 = LineSpecial.Find(_s.SpecialId);
-                if (d0 != null) { Sound(Sfx.Star); ShowToast(d0.Name, _s.LastResult, null, d0.Plus ? S.Teal : S.SlowRed, 3.4f); }
+                if (d0 != null) { SpecialEntranceFx(d0); Sound(Sfx.Star); ShowToast(d0.Name, _s.LastResult, null, d0.Plus ? S.Teal : S.SlowRed, 3.4f); }
                 _s.LastResult = null;
                 Save();
                 Refresh();
@@ -423,6 +426,7 @@ namespace WakuseiKojocho.UnitySide
             if (id != null && was != id)
             {
                 ClearSelectionQuiet();
+                SpecialEntranceFx(def); // 画面の演出 (LineGame.SpecialFx.cs。Issue #194)
                 if (def.Plus) Sound(Sfx.Star); else Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)
                 // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせだけ
                 if (phase == LineSpecialPhase.Active)

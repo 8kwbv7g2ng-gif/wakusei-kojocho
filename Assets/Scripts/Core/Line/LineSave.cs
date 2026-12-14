@@ -77,6 +77,8 @@ namespace WakuseiKojocho.Core.Line
         public double oxygenLeft;
         public int bestTier;
         public int retries;
+        /// <summary>自動マージを入れているか (Issue #198。版は上げない。無ければ false = 切)。</summary>
+        public bool autoMergeOn;
         /// <summary>版6から (ショップ。Issue #89): この惑星で開いた回数・入れ替えた回数・開いているショップのカード。次がいつかは酸素の残りで決まる。</summary>
         public int shopVisits;
         public int rerolls;
@@ -182,7 +184,7 @@ namespace WakuseiKojocho.Core.Line
                 playSeconds = s.PlaySeconds, merges = s.Merges, savedUnix = Math.Max(0, savedUnix),
                 frontier = s.Frontier, frontierEarned = s.FrontierEarned, escapes = s.Escapes,
                 pastPlaySeconds = s.PastPlaySeconds, pastShipped = s.PastShipped,
-                oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries,
+                oxygenLeft = s.OxygenLeft, bestTier = s.BestTier, retries = s.Retries, autoMergeOn = s.AutoMergeOn,
                 shopVisits = s.ShopVisits, rerolls = s.Rerolls
             };
             foreach (var o in s.Offers)
@@ -281,7 +283,7 @@ namespace WakuseiKojocho.Core.Line
                 Frontier = OldFrontier(d, d.frontier), FrontierEarned = OldFrontier(d, d.frontierEarned), Escapes = Math.Max(0, d.escapes),
                 PastPlaySeconds = Finite(d.pastPlaySeconds), PastShipped = Finite(d.pastShipped),
                 OxygenLeft = d.version < 5 ? LineOxygen.Full : Math.Min(LineOxygen.Full, Finite(d.oxygenLeft)),
-                BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries),
+                BestTier = Math.Max(1, Math.Min(MaxTier, d.bestTier)), Retries = Math.Max(0, d.retries), AutoMergeOn = d.autoMergeOn,
                 ShopVisits = Math.Max(0, d.shopVisits), Rerolls = Math.Max(0, Math.Min(16, d.rerolls))
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
