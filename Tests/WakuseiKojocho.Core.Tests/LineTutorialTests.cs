@@ -79,8 +79,9 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Merge, LineTutorial.Advance(LineTutorial.Merge, s));
             Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
             Assert.Equal(LineTutorial.Boost, LineTutorial.Advance(LineTutorial.Merge, s));
-            // 5〜9 は「次へ」
-            for (int i = LineTutorial.Boost; i <= LineTutorial.Special; i++) Assert.Equal(i, LineTutorial.Advance(i, s));
+            // 5〜9 は「次へ」。見せない障害・災害 (7・8) は最後の手順へ (Issue #167)
+            for (int i = LineTutorial.Boost; i <= LineTutorial.Special; i++)
+                Assert.Equal(LineTutorial.Shown(i) ? i : LineTutorial.Special, LineTutorial.Advance(i, s));
         }
 
         [Fact]
@@ -115,8 +116,11 @@ namespace WakuseiKojocho.Core.Tests
             LineShop.TryBuy(s, "Mine");
             // 手順2の途中で閉じて、そのあと買ってあった → 手順3から
             Assert.Equal(LineTutorial.Credits, LineTutorial.Initial(LineTutorial.Shop, s));
-            // 手順6の途中で閉じた → 手順6から
-            Assert.Equal(LineTutorial.Fault, LineTutorial.Initial(LineTutorial.Fault, s));
+            // 酸素の手順の途中で閉じた → そこから
+            Assert.Equal(LineTutorial.Oxygen, LineTutorial.Initial(LineTutorial.Oxygen, s));
+            // 見せなくなった障害・災害の手順の途中で閉じていた → 最後の手順から (Issue #167)
+            Assert.Equal(LineTutorial.Special, LineTutorial.Initial(LineTutorial.Fault, s));
+            Assert.Equal(LineTutorial.Special, LineTutorial.Initial(LineTutorial.Weather, s));
         }
 
         [Fact]
@@ -191,6 +195,27 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("特殊イベント", LineTutorial.Text(LineTutorial.Special, s).Body);
             Assert.Contains("はじめる", LineTutorial.NextLabel(LineTutorial.Special, false));
             Assert.Equal("次へ", LineTutorial.NextLabel(LineTutorial.Fault, false));
+            // Issue #167: 手順3 でラインのつながりと律速を見せる
+            Assert.Equal("ラインと律速", LineTutorial.Text(LineTutorial.Credits, s).Title);
+            Assert.Contains("律速", LineTutorial.Text(LineTutorial.Credits, s).Body);
+            Assert.Contains("Cr", LineTutorial.Text(LineTutorial.Credits, s).Body);
+        }
+
+        [Fact]
+        public void FaultAndWeatherStepsAreNotShown()
+        {
+            // Issue #167: 障害・災害は起きたときにトーストで説明が出るので、案内では見せない (7 手順)
+            Assert.False(LineTutorial.Shown(LineTutorial.Fault));
+            Assert.False(LineTutorial.Shown(LineTutorial.Weather));
+            Assert.Equal(LineTutorial.Special, LineTutorial.NextStep(LineTutorial.Oxygen));
+            Assert.Equal(LineTutorial.Done, LineTutorial.NextStep(LineTutorial.Special));
+            Assert.Equal(LineTutorial.Credits, LineTutorial.NextStep(LineTutorial.Shop));
+            int shown = 0;
+            for (int i = LineTutorial.Protocol; i <= LineTutorial.Special; i++) if (LineTutorial.Shown(i)) shown++;
+            Assert.Equal(LineTutorial.ShownCount, shown);
+            Assert.Equal(1, LineTutorial.DisplayIndex(LineTutorial.Protocol));
+            Assert.Equal(6, LineTutorial.DisplayIndex(LineTutorial.Oxygen));
+            Assert.Equal(LineTutorial.ShownCount, LineTutorial.DisplayIndex(LineTutorial.Special));
         }
 
         [Fact]
@@ -209,7 +234,8 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Done, LineTutorial.OnStart(false, LineTutorial.Undecided, fresh));
             Assert.Equal(LineTutorial.Done, LineTutorial.OnStart(false, LineTutorial.Done, fresh));
             Assert.Equal(LineTutorial.Skipped, LineTutorial.OnStart(false, LineTutorial.Skipped, fresh));
-            Assert.Equal(LineTutorial.Weather, LineTutorial.OnStart(false, LineTutorial.Weather, fresh));
+            Assert.Equal(LineTutorial.Oxygen, LineTutorial.OnStart(false, LineTutorial.Oxygen, fresh));
+            Assert.Equal(LineTutorial.Special, LineTutorial.OnStart(false, LineTutorial.Weather, fresh)); // 見せなくなった手順 (Issue #167)
         }
 
         [Fact]

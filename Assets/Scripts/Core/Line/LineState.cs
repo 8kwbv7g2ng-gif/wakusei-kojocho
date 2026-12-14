@@ -12,6 +12,11 @@ namespace WakuseiKojocho.Core.Line
         public double Starved;
         /// <summary>置き場が満杯で止まっていた割合 0..1 (平滑化)。</summary>
         public double Blocked;
+        /// <summary>
+        /// 「完成まで」の見込みに使う、ゆっくりならした速さ (サイクル/秒。Issue #166)。Flow は 0.5 秒ほどでならすので、
+        /// 障害や災害・品の効き目で見込みが跳ねる。こちらは LineSim.EtaSmoothingSeconds ほどでならす。
+        /// </summary>
+        public double EtaFlow;
     }
 
     /// <summary>
@@ -275,7 +280,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in Tree) c.Tree[kv.Key] = kv.Value;
             foreach (var kv in FrontierTree) c.FrontierTree[kv.Key] = kv.Value;
             foreach (var kv in Status)
-                c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked };
+                c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked, EtaFlow = kv.Value.EtaFlow };
             c.EnsureShape();
             return c;
         }

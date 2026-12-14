@@ -91,7 +91,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _demo = LineEntry.Demo;
             _s = _demo ? LineDemo.MidGame(LineEntry.DemoPlanet) : Load(_slot);
-            // 新しいラン: タイトルの「発進」「新しく発進」・やめたランのデータで入った (開拓ポイントは足さない)
+            // 新しいラン: タイトルの「発進」「新しく発進」・やめたランのデータで入った (残ったクレジットの分だけ開拓ポイントを足す。Issue #169)
             if (!_demo && _s != null && (_newGame || _s.RunOver))
             {
                 if (HasSave(_slot)) _s = LineRun.Abandon(_s, UnityEngine.Random.Range(1, int.MaxValue));
@@ -229,7 +229,7 @@ namespace WakuseiKojocho.UnitySide
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
             int speed = GameSpeed; // 倍速 (LineGame.Speed.cs): ゲームの時間をまとめて speed 倍で進める
             if (!LineOxygen.Out(_s) && !ShopOpen && !ShopHolding && !DangerConfirmOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialStopsFactory // 特殊イベントの店・ミニゲームも止める (信号の解読は止めない)
-                && !BoostOpen // 施設ブーストのミニゲームも (LineGame.Boost.cs)
+                && !BoostOpen && !BoostPickOpen // 施設ブーストのミニゲームと、その前の確かめも (LineGame.Boost.cs。Issue #168)
                 && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {
                 for (int i = 0; i < speed; i++) LineSim.Tick(_s, dt); // 1回の幅は変えない (置き場の計算の刻みが粗くならないように)
@@ -335,10 +335,10 @@ namespace WakuseiKojocho.UnitySide
             if (AchievementsOpen) RefreshAchievements();
             if (_s.ShipComplete && !_completeShown)
             {
+                // 完成の知らせと脱出の確かめを 1 つにする (Issue #171。以前は「船が完成した！」→「脱出しますか？」と 2 回続いた)。
+                // 確かめの箱に、遊んだ時間・マージの回数・もらえる開拓データ・引き継ぐもの を並べ、「続けて遊ぶ」で閉じられる
                 _completeShown = true;
-                _completePanel.SetActive(true);
-                _completeText.text = $"船が完成した！\n\n遊んだ時間 {Math.Floor(_s.PlaySeconds / 60):0}分{Math.Floor(_s.PlaySeconds % 60):00}秒  ・  マージ {_s.Merges}回\n" +
-                                     $"脱出すると開拓データ +{LineEscape.EscapeTotal(_s):0}。続けて遊ぶこともできる";
+                OpenEscapeConfirm(true);
                 Sound(Sfx.Fanfare);
             }
         }
@@ -490,7 +490,7 @@ namespace WakuseiKojocho.UnitySide
                 // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
                 case "frontier": RunFrontierProbe(p); break;
                 case "ach": ProbeAchievements(p); break; // ach:open / close / check / grant:id / escape:id..
-                case "closecomplete": _completePanel.SetActive(false); break;
+                case "closecomplete": _completePanel.SetActive(false); if (_escapeConfirm != null) _escapeConfirm.SetActive(false); break; // 完成の知らせは脱出の確かめ (Issue #171)
                 case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
                 case "ufo": ProbeUfo(p); break; // ufo:arrive / later / open / buy:id / close (LineGame.Ufo.cs)
                 case "item": ProbeItem(p); break; // item:use:id / item:add:id:n

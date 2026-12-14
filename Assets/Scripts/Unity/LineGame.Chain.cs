@@ -622,7 +622,7 @@ namespace WakuseiKojocho.UnitySide
                 v.Empty.onClick.AddListener(() => OnBuy(id));
                 v.EmptyGroup = img.gameObject.AddComponent<CanvasGroup>();
                 v.EmptyText = L(img.transform, "Label", "", v.Compact ? 17 : 26, S.Sub, TextAlignmentOptions.Center);
-                v.EmptyText.textWrappingMode = TextWrappingModes.Normal;
+                v.EmptyText.textWrappingMode = TextWrappingModes.NoWrap; // 折り返さずに縮める (Issue #173)
                 S.Stretch(v.EmptyText.rectTransform, 6, 6, 6, 6);
                 S.Fit(v.EmptyText, 11);
                 cells++;
@@ -1124,7 +1124,9 @@ namespace WakuseiKojocho.UnitySide
                     v.Chip.text = sr.GainIfFixed > 1.005 ? $"▼ 律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "▼ 律速";
                     v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
                 case LineFlowState.Slowed:
-                    v.Chip.text = "▼ 減速中"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.SlowFill; v.ChipEdge.color = S.SlowRed; break;
+                    // 後ろの置き場が満杯で出せずに待っているだけ (故障や災害ではない)。赤だと悪いことが起きているように見えるので、
+                    // 「材料待ち」と対になる「出口待ち」として灰で見せる (Issue #165)
+                    v.Chip.text = "出口待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.Sub; break;
                 case LineFlowState.Waiting:
                     v.Chip.text = "材料待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.WaitFill; break;
                 default:
@@ -1196,7 +1198,8 @@ namespace WakuseiKojocho.UnitySide
             }
             if (v.Empty != null)
             {
-                v.EmptyText.text = "空き\n<size=80%>ショップで買う</size>";
+                // 小さい枠 (1列に2段ある工程) では「ショップで買 / う」と折り返されるので「空き」だけにする (Issue #173)
+                v.EmptyText.text = v.Compact ? "空き" : "空き\n<size=80%>ショップで買う</size>";
                 v.EmptyText.color = S.Dim;
                 v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
                 v.Empty.GetComponent<Image>().color = S.EmptyDash;

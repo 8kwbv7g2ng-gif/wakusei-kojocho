@@ -9,7 +9,7 @@ namespace WakuseiKojocho.UnitySide
     /// ?core=2 のタイトルの設定 (モック Tools/design-mock-settings-title)。ゲームの中と同じ SettingsPanel を「タイトル版」で開く。
     /// データのグループは「保存中のラン」(見るだけ)・記録・すべてのデータを消す・ゲームを終わる (PC 版だけ)・バージョン。
     /// あわせて「新しく発進」(前の「はじめから」) の確認 (モック Tools/design-mock-title): いまのランを終わりにして惑星0 から。
-    /// 開拓ツリー・実績・記録は残し、開拓ポイントはもらえない (LineRun.Abandon)。
+    /// 開拓ツリー・実績・記録は残し、残ったクレジットの分だけ開拓ポイントになる (LineRun.Abandon。Issue #169)。
     /// </summary>
     public sealed partial class GameUI
     {
@@ -86,7 +86,7 @@ namespace WakuseiKojocho.UnitySide
             if (_titleNewConfirm == null) _titleNewConfirm = ConfirmDialog.Build(_titleRoot.transform, fontAsset);
             var s = LineGame.PeekSlot(TitleDataSlot);
             string run = s == null ? "" : $"（{LineLayouts.PlanetName(s.Planet)}・{Math.Max(0, s.Planet) + 1} つ目の惑星）";
-            _titleNewConfirm.Show("新しく発進しますか？", $"いま途中のラン{run}は消えます。", "もとには戻せません。開拓ポイントはもらえません。", null,
+            _titleNewConfirm.Show("新しく発進しますか？", $"いま途中のラン{run}は消えます。", "もとには戻せません。" + (s == null ? "" : LineRun.CreditNote(s)), null,
                 "消して新しく発進", true, () => StartSlot(TitleDataSlot, newGame: true));
         }
 

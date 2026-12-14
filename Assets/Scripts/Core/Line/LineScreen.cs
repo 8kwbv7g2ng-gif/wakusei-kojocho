@@ -10,7 +10,7 @@ namespace WakuseiKojocho.Core.Line
         Running,
         /// <summary>律速 (オレンジ)。いちばん遅く、直す場所。</summary>
         Bottleneck,
-        /// <summary>▼ 減速中 (淡い赤)。後ろの置き場が満杯で止まりがち (律速より前で山積みになっている)。</summary>
+        /// <summary>出口待ち (灰。Issue #165 までは赤い「▼ 減速中」)。後ろの置き場が満杯で止まりがち (律速より前で山積みになっている)。</summary>
         Slowed,
         /// <summary>材料待ち (灰)。前から材料が来ないので、能力を出し切れていない (律速より後ろ)。</summary>
         Waiting,
@@ -72,6 +72,24 @@ namespace WakuseiKojocho.Core.Line
             _ => "設備",
         };
 
+        /// <summary>
+        /// ショップのカードに出す設備の名前 (Issue #164)。同じ種類の設備を使う工程が2つ以上ある工場では
+        /// (鉄板とパイプの加工機、2つの採掘場の採掘機など)、何を作る設備かを添えて見分けられるようにする
+        /// (例「加工機（鉄板）」)。1つしかなければ設備の名前だけ。
+        /// </summary>
+        public static string UnitCardName(LineLayout l, string stageId)
+        {
+            var def = l?.Get(stageId);
+            if (def == null) return stageId ?? "";
+            var kind = Machine(def);
+            string name = MachineName(kind);
+            int same = 0;
+            foreach (var d in l.Stages) if (Machine(d) == kind) same++;
+            if (same < 2) return name;
+            string what = def.Output != null ? l.ItemName(def.Output) : def.Name;
+            return $"{name}（{what}）";
+        }
+
         /// <summary>この工程の詰まり具合を、律速の改善率と合わせて見せるか (改善率が小さければ「詰まりなし」)。</summary>
         public static bool HasJam(LineReport r)
         {
@@ -125,9 +143,7 @@ namespace WakuseiKojocho.Core.Line
                 NextBottleneck = nb,
                 NextBottleneckPerMin = LineSim.ProductsPerSecond(after, nb) * 60,
             };
-            double left = Math.Max(0, s.ShipNeed - s.Earned);
-            double crPerSec = p.LineAfter / 60 * LineSim.SalePrice(after);
-            p.EtaAfterSeconds = left <= 0 ? 0 : crPerSec > 1e-9 ? left / crPerSec : -1;
+            p.EtaAfterSeconds = EtaAfter(s, after, p);
             return p;
         }
 
@@ -150,10 +166,23 @@ namespace WakuseiKojocho.Core.Line
                 NextBottleneck = nb,
                 NextBottleneckPerMin = LineSim.ProductsPerSecond(after, nb) * 60,
             };
-            double left = Math.Max(0, s.ShipNeed - s.Earned);
-            double crPerSec = p.LineAfter / 60 * LineSim.SalePrice(after);
-            p.EtaAfterSeconds = left <= 0 ? 0 : crPerSec > 1e-9 ? left / crPerSec : -1;
+            p.EtaAfterSeconds = EtaAfter(s, after, p);
             return p;
+        }
+
+        /// <summary>
+        /// マージ・強化したあとの完成までの見込み (秒)。いま出している見込み (実際の出荷をならした速さ) に、
+        /// ライン全体の速さの伸び (後 ÷ 前) を掛けて出す (Issue #166)。理屈の最大の速さで割ると、
+        /// 実際の出荷 (材料待ち・障害・災害で理屈より遅い) より速く見えて、「約12分 → 約5分」のように大げさになっていた。
+        /// まだ出荷が始まっていなければ、理屈の速さで出す。
+        /// </summary>
+        public static double EtaAfter(LineState s, LineState after, LineMergePreview p)
+        {
+            double now = LineAnalysis.EtaCrPerSecond(s);
+            double crPerSec = now > 1e-6 && p.LineBefore > 1e-9
+                ? now * (p.LineAfter / p.LineBefore) * (LineSim.SalePrice(after) / Math.Max(1e-9, LineSim.SalePrice(s)))
+                : p.LineAfter / 60 * LineSim.SalePrice(after);
+            return LineAnalysis.EtaSeconds(s, crPerSec);
         }
 
         /// <summary>強化の素材の短い説明 (例: "Lv1 ×1" / "Lv1 ×2・Lv2 ×1")。</summary>
