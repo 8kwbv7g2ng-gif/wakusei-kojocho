@@ -85,7 +85,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Chance_AboutOncePerMinute_FrontierMakesItMoreLikely()
+        public void Chance_AboutTwicePerMinute_FrontierMakesItMoreLikely()
         {
             double Mean(int lv)
             {
@@ -103,7 +103,7 @@ namespace WakuseiKojocho.Core.Tests
                 return sum / n;
             }
             double plain = Mean(0), boosted = Mean(3);
-            Assert.InRange(plain, 45, 75); // 1/60 の確率なら平均 60 秒ほど
+            Assert.InRange(plain, 22, 38); // 1/30 の確率なら平均 30 秒ほど (Issue #189。変更前 1/60 で 60 秒)
             Assert.True(boosted < plain * 0.9, $"{plain} → {boosted}");
             Assert.Equal(LineSpecial.ChancePerSecond * 1.3, LineSpecial.Chance(new LineState { FrontierTree = { ["ev_special"] = 3 } }), 9);
         }
