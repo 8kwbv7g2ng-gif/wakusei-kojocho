@@ -721,7 +721,7 @@ async function core2Check(page, view, out) {
       const node = st.shop.offers[si].node;
       await press('', 'ShopBuy' + si, (a, b) => (b.treeLv[node] || 0) === (a.treeLv[node] || 0) + 1);
     } else r.taps.push({ stage: 'スキルショップ', label: 'ShopBuy(skill)', ok: false, why: 'スキルのカードが無い' });
-    // 品物のカード (Issue #187): 2回目からのショップには、いちばん右に品物のカードが1枚つく
+    // 品物のカード (Issue #187): どのショップにも (最初にも)、いちばん右に品物のカードが1枚つく
     {
       const offers = (await probeState(page)).shop.offers;
       const items = offers.filter((o) => o.kind === 'item');
