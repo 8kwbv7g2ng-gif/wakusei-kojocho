@@ -800,13 +800,11 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-oxygen-out');
   out.layout['core2-oxygen-out'] = measureLayout(await full(page), rect);
   await cmd(page, 'oxygen:600', 4);
-  // 倍速: 解放前はボタンが無い → 解放 (脱出1回ぶんの記録) → 「残り酸素」の左のボタンで ×2 → 酸素が約2倍の速さで減る → ×1 に戻す
+  // 倍速 (Issue #191): 最初からボタンがある → 押すたびに ×2 → ×4 → ×8 → ×1。×2 で酸素が約2倍、×8 で約8倍の速さで減る
   {
     await cmd(page, 'speed:off', 3);
-    const locked = (await probeState(page)).speed;
-    r.taps.push({ stage: '倍速', label: '解放前はボタンが無い', ok: !!locked && (locked.unlocked || !locked.button) });
-    await cmd(page, 'speed:unlock', 4);
-    await frames(page, 3);
+    const first = (await probeState(page)).speed;
+    r.taps.push({ stage: '倍速', label: '最初からボタンがある', ok: !!first && first.unlocked && (first.button || first.rail) });
     await press('', 'Speed', (a, b) => b.speed && b.speed.x === 2);
     await frames(page, 3);
     await shot(page, view, 'core2-speed');
@@ -819,11 +817,20 @@ async function core2Check(page, view, out) {
       return (a.oxygen.left - b.oxygen.left) / ((Date.now() - t0) / 1000);
     };
     const fast = await drain();
+    await cmd(page, 'oxygen:600', 3);
+    await press('', 'Speed', (a, b) => b.speed && b.speed.x === 4);
+    await press('', 'Speed', (a, b) => b.speed && b.speed.x === 8);
+    await frames(page, 3);
+    await shot(page, view, 'core2-speed-8');
+    const fast8 = await drain();
+    await cmd(page, 'oxygen:600', 3);
     await press('', 'Speed', (a, b) => b.speed && b.speed.x === 1);
     const slow = await drain();
-    r.speed = { locked, fast: +fast.toFixed(3), slow: +slow.toFixed(3), ratio: slow > 0 ? +(fast / slow).toFixed(2) : null };
+    r.speed = { first, fast: +fast.toFixed(3), fast8: +fast8.toFixed(3), slow: +slow.toFixed(3), ratio: slow > 0 ? +(fast / slow).toFixed(2) : null, ratio8: slow > 0 ? +(fast8 / slow).toFixed(2) : null };
     r.taps.push({ stage: '倍速', label: '×2 で酸素が約2倍で減る', ok: slow > 0 && fast / slow > 1.6 && fast / slow < 2.4 });
-    for (const x of r.taps.slice(-4)) x.stage = '倍速';
+    r.taps.push({ stage: '倍速', label: '×8 で酸素が約8倍で減る', ok: slow > 0 && fast8 / slow > 6 && fast8 / slow < 9.5 });
+    for (const x of r.taps.slice(-7)) x.stage = '倍速';
+    await cmd(page, 'oxygen:600', 3);
   }
   await cmd(page, 'complete', 4);
   await frames(page, 2);
