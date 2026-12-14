@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
     ///   スキルツリー・設定を開いている間は右上に「止まっている」の札 (工場は動き続ける)。
     /// - ラスト1分: 箱が赤くなって縁が点滅し、「♪ 速く」。上に警告の帯を4秒、BGM を同じ音程のままテンポ 1.25 倍の急ぎ版に (Issue #123)。
     /// - ラスト10秒: チェーンの上に大きな数字で数える。
-    /// - 酸素切れ: 工場を止めて結果の画面 (開拓データの内訳・持っている量の前後)。真っ暗なゲームオーバーの画面から「タイトルへ」(Issue #225。変更前「もう一度挑む」で同じ惑星を最初から)。
+    /// - 酸素切れ: 工場を止めて結果の画面 (開拓データの内訳・持っている量の前後)。真っ暗なゲームオーバーの画面から「タイトルへ」(Issue #225。ランは終わり、次は惑星0 から。変更前「もう一度挑む」で同じ惑星を最初から)。
     /// </summary>
     public sealed partial class LineGame
     {
@@ -261,12 +261,12 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// ゲームオーバー: 開拓データなどの扱いは今まで通り (同じ惑星を最初から始める状態を保存) にして、タイトル画面へ。
+        /// ゲームオーバー: 開拓データを足してランを終わりにし (LineOxygen.GameOver)、タイトル画面へ。次に始めると惑星0 の新しいランになる。
         /// 保存できなかったときは移らない。
         /// </summary>
         private void GameOverToTitle()
         {
-            var next = LineOxygen.Retry(_s);
+            var next = LineOxygen.GameOver(_s);
             if (next == null) return;
             Sound(Sfx.Click);
             if (!_demo)

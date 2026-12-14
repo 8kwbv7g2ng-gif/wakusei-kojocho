@@ -93,6 +93,24 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
+        /// ゲームオーバー (Issue #225): 酸素切れのランを終わりにする。開拓データ (<see cref="Total"/>) は足すが、残ったクレジットは開拓ポイントにしない。
+        /// 終わった印 (RunOver) を付けるので、次に入ると惑星0 の新しいランになる (<see cref="LineRun.Abandon"/>)。
+        /// 酸素切れでなければ null。元の状態は変えない。
+        /// </summary>
+        public static LineState GameOver(LineState s)
+        {
+            if (!Out(s)) return null;
+            double reward = Total(s, false);
+            var n = s.Clone();
+            n.Frontier = s.Frontier + reward;
+            n.FrontierEarned = s.FrontierEarned + reward;
+            n.Retries = s.Retries + 1;
+            n.Credits = 0; // 酸素切れの報酬は上の開拓データだけ (残りのクレジットは開拓ポイントにしない)
+            n.RunOver = true;
+            return n;
+        }
+
+        /// <summary>
         /// 酸素切れのあと、同じ惑星を最初からやり直した状態 (集めた開拓データと記録は持っていく。工場とクレジットは着いたときに戻す)。
         /// 酸素切れでなければ null。元の状態は変えない。
         /// </summary>

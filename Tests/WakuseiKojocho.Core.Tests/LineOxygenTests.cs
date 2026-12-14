@@ -106,6 +106,23 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void GameOver_AddsFrontierAndEndsTheRun_WithoutCreditPoints()
+        {
+            var s = LineState.NewGame(2);
+            Assert.Null(LineOxygen.GameOver(s)); // 酸素が残っているうちは null
+            s.OxygenLeft = 0;
+            s.Frontier = 10;
+            s.Credits = 999999; // 残りのクレジットは開拓ポイントにならない
+            var n = LineOxygen.GameOver(s);
+            Assert.True(n.RunOver);
+            Assert.Equal(11, n.Frontier);
+            Assert.Equal(0, n.Credits);
+            var next = LineRun.Abandon(n, 1); // 次に始めると惑星0 の新しいラン
+            Assert.Equal(0, next.Planet);
+            Assert.Equal(11, next.Frontier);
+        }
+
+        [Fact]
         public void RetryOnlyWhenOut()
         {
             var s = LineState.NewGame(0);
