@@ -139,6 +139,15 @@ def orbit():
     return Image.fromarray(out)
 
 
+def dots(im, cell=4):
+    """タイトルのドット絵 (1 ドット = 4px) に合わせて、なめらかな絵をドットにする。"""
+    w, h = im.size
+    small = im.resize((max(1, round(w / cell)), max(1, round(h / cell))), Image.BOX)
+    a = np.array(small)
+    a[..., 3] = np.where(a[..., 3] >= 128, 255, 0)  # 半透明の縁をなくす
+    return Image.fromarray(a).resize((w, h), Image.NEAREST)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     src = Image.open(SRC).convert("RGBA")
@@ -158,16 +167,15 @@ def main():
             if hole[y, x]:
                 pad[y, x] = arr[y - 170, x]
     # 埋めた所だけ少しぼかして筋を目立たなくする
-    soft = np.array(Image.fromarray(pad).filter(ImageFilter.GaussianBlur(6)))
-    pad[hole] = soft[hole]
+    # (ドット絵の版では埋めた所をぼかさない。行ごとの補間のまま)
     back = Image.open(os.path.join(ROOT, "Assets/Resources/Backgrounds/title_back.png")).convert("RGBA")
     back.alpha_composite(Image.fromarray(pad))
     patch = np.array(back)
     patch[..., 3] = np.where(hole, 255, 0)
     Image.fromarray(patch).crop(CROP).save(os.path.join(OUT, "escape_patch.png"), optimize=True)
-    booster().save(os.path.join(OUT, "escape_booster.png"), optimize=True)
-    flame_main().save(os.path.join(OUT, "escape_flame.png"), optimize=True)
-    flame_booster().save(os.path.join(OUT, "escape_flame_small.png"), optimize=True)
+    dots(booster()).save(os.path.join(OUT, "escape_booster.png"), optimize=True)
+    dots(flame_main()).save(os.path.join(OUT, "escape_flame.png"), optimize=True)
+    dots(flame_booster()).save(os.path.join(OUT, "escape_flame_small.png"), optimize=True)
     puff().save(os.path.join(OUT, "escape_puff.png"), optimize=True)
     orbit().save(os.path.join(OUT, "escape_orbit.png"), optimize=True)
     print("rocket crop", CROP)

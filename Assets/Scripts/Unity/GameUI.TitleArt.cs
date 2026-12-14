@@ -10,10 +10,11 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// タイトル画面の絵と動き (Issue #57。モック: Tools/design-mock-title/index.html)。GameUI の続き (partial)。
     ///
-    /// 絵はモックの SVG から書き出した3枚の静止画 (Tools/title-art/export.cjs):
-    ///   back  = 空・星雲・星・月・山並み (横に伸ばす)
-    ///   right = 惑星・発射塔・ロケット (右端からの距離を保つ)
-    ///   front = 街並み・四隅の暗がり (横に伸ばす)
+    /// 絵はドット絵の3枚の静止画 (不時着した惑星の発射場。Tools/title-art/make_title_pixel.py で作る。1 ドット = 4px):
+    ///   back  = 空・星・大きな惑星・小さな月・山並み (横に伸ばす)
+    ///   right = 発射塔・作りかけの帰還船・発射台 (右端からの距離を保つ)
+    ///   front = 地面・墜落した船・居住ドーム・精錬所・ベルト・四隅の暗がり (横に伸ばす)
+    /// ドットがにじまないよう、等倍以上で出すときは最近傍で描く (縮めるときはなめらかに。細い線が欠けないように)。
     /// 動く部品 (星のまたたき・窓の明かり・煙・荷物など) は Resources/Title/title_fx.json の一覧から小さな四角や丸で重ねる。
     /// 画面全体は 1920×1080 の設計の座標で組み、縦が足りなければ縮める (横長の画面では横に広げる)。
     ///
@@ -66,6 +67,7 @@ namespace WakuseiKojocho.UnitySide
         private RectTransform _titleArt;     // 絵の3枚 (ステージの中、下寄せ)
         private RectTransform _titleSkyFill; // 画面の上の余り (空の色)
         private readonly List<TitleFx> _titleFx = new List<TitleFx>();
+        private readonly List<Texture2D> _titleLayerTex = new List<Texture2D>(); // ドット絵の3枚 (大きさで描き方を切り替える)
         private readonly List<Reveal> _titleReveals = new List<Reveal>();
         private readonly List<Graphic> _logoShines = new List<Graphic>(); // ロゴの1文字ずつの白い重ね (時々光る)
         private Image _continueGlow;
@@ -152,6 +154,8 @@ namespace WakuseiKojocho.UnitySide
             }
             if (tex != null)
             {
+                tex.wrapMode = TextureWrapMode.Clamp;
+                _titleLayerTex.Add(tex);
                 var img = rt.gameObject.AddComponent<RawImage>();
                 img.texture = tex;
                 img.raycastTarget = false;
@@ -357,7 +361,7 @@ namespace WakuseiKojocho.UnitySide
             ns.effectDistance = new Vector2(0f, -2f);
 
             // ---- バージョン (右下) ----
-            var version = ConsoleSkin.Label(_titleStage, "TitleVersion", VersionLabel(Application.version, SaveFormat.CurrentVersion),
+            var version = ConsoleSkin.Label(_titleStage, "TitleVersion", TitleVersionLabel(Application.version),
                 16, ConsoleSkin.Dim, TextAlignmentOptions.BottomRight, fontAsset);
             var vrt = version.rectTransform;
             vrt.anchorMin = vrt.anchorMax = new Vector2(1f, 0f);
@@ -365,6 +369,13 @@ namespace WakuseiKojocho.UnitySide
             vrt.anchoredPosition = new Vector2(-32f, 20f);
             vrt.sizeDelta = new Vector2(600f, 30f);
             AddReveal(vrt, 2.2f, 0.5f, 0f);
+        }
+
+        /// <summary>タイトル右下の版 (「v1.0」だけ。セーブの版は設定のデータの欄と遊んでいる画面に出す)。</summary>
+        internal static string TitleVersionLabel(string appVersion)
+        {
+            string v = string.IsNullOrWhiteSpace(appVersion) ? "?" : appVersion.Trim();
+            return v.StartsWith("v") || v.StartsWith("V") ? v : "v" + v;
         }
 
         private void TitleIconButton(RectTransform parent, string name, float x, Sprite icon, UnityEngine.Events.UnityAction onClick)
@@ -604,6 +615,8 @@ namespace WakuseiKojocho.UnitySide
             _titleStageSize = size;
             float s = TitleStageScale(size.x, size.y);
             _titleStage.localScale = new Vector3(s, s, 1f);
+            var filter = s >= 0.99f ? FilterMode.Point : FilterMode.Bilinear; // 等倍以上はドットをくっきり
+            foreach (var tex in _titleLayerTex) if (tex != null) tex.filterMode = filter;
             _titleStage.sizeDelta = new Vector2(Mathf.Max(TitleW, size.x / s), TitleH);
             if (_titleCorner != null) // 右上のボタンを、右と上の隠れる幅だけ内側へ
                 _titleCorner.anchoredPosition = new Vector2(-32f - (1f - _titleSafeMax.x) * size.x / s,
