@@ -116,11 +116,11 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 100000;
             Assert.Equal(30, LineShop.Price(s, "Smelt"));
             Assert.True(LineShop.TryBuy(s, "Smelt"));
-            Assert.Equal(Math.Round(30 * 1.35), LineShop.Price(s, "Smelt"));
+            Assert.Equal(Math.Round(30 * 1.25), LineShop.Price(s, "Smelt"));
             Assert.True(LineShop.TryBuy(s, "Smelt"));
             Assert.Equal(3, LineShop.Count(s, "Smelt"));
             Assert.False(LineShop.TryBuy(s, "Smelt")); // 惑星0は3台まで
-            Assert.Equal(100000 - 30 - Math.Round(30 * 1.35), s.Credits);
+            Assert.Equal(100000 - 30 - Math.Round(30 * 1.25), s.Credits);
         }
 
         [Fact]
@@ -281,7 +281,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Tree[LineTree.MergeTechNode] = 1;
             s.Tree[LineTree.ExtraSlotNode] = 1;
             Assert.Equal(120, LineTree.BufferCap(s));
-            Assert.Equal(Math.Round(150 * 0.9), LineShop.Price(s, "Assemble"));
+            Assert.Equal(Math.Round(90 * 0.9), LineShop.Price(s, "Assemble"));
             Assert.Equal(42, LineSim.SalePrice(s), 9);
             Assert.Equal(2.75, LineTree.MergeMultiplier(s));
             Assert.Equal(4, LineShop.SlotCap(s));

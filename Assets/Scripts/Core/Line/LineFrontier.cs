@@ -115,8 +115,11 @@ namespace WakuseiKojocho.Core.Line
         public const double RarePerLevel = 0.10, EpicPerLevel = 0.05, LegendPerLevel = 0.01, PolishPerLevel = 0.1;
 
         // ---- 2周目からの船の目標 ----
-        /// <summary>1周 (4つの惑星) ごとに船の目標をいくつ増やすか。工場を持っていくので大きく: 2周目 ×8、3周目 ×15 (3周目は試算していない)。</summary>
-        public const double LapStep = 7.0;
+        /// <summary>
+        /// 3周目からの船の目標を、前の周の何倍にするか (Issue #179。2周目は工場の表の <see cref="LineLayout.ShipRequirementLap2"/>)。
+        /// 変更前は「1周ごとに +700%」(2周目 ×8・3周目 ×15)。試算 (line_sim.py --run --planets 15) で3周目が平均9分ほどになる値。
+        /// </summary>
+        public const double LapGrowth = 2.0;
 
         // ---- 効き目の表示 ----
         private static Func<int, string> Pct(double per, string sign) => lv => lv == 0 ? "そのまま" : $"{sign}{per * lv * 100:0.#}%";
@@ -624,23 +627,38 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>何周目か (惑星0〜3 が 0、惑星4〜7 が 1)。</summary>
         public static int Lap(int planet) => Math.Max(0, planet) / LineLayouts.PlanetOrder.Count;
 
-        /// <summary>周回による船の目標の倍率 (1周目 ×1、2周目 ×8)。</summary>
-        public static double LapMultiplier(int planet) => 1.0 + LapStep * Lap(planet);
+        /// <summary>
+        /// 周回でどれだけ大きくなったか (1周目 ×1)。周の締めくくりのエリュシオンの目標で比べる
+        /// (残ったクレジットを開拓ポイントにするときの、1点あたりの Cr に使う)。
+        /// </summary>
+        public static double LapMultiplier(int planet)
+        {
+            var last = LineLayouts.PlanetOrder[LineLayouts.PlanetOrder.Count - 1];
+            return BaseNeed(last, Lap(planet)) / last.ShipRequirement;
+        }
+
+        /// <summary>周回 lap (0 = 1周目) の、工場 l の船の目標 (開拓ツリーなどの割引の前)。</summary>
+        public static double BaseNeed(LineLayout l, int lap)
+        {
+            if (l == null) return 0;
+            if (lap <= 0) return l.ShipRequirement;
+            return l.ShipRequirementLap2 * Math.Pow(LapGrowth, lap - 1);
+        }
 
         /// <summary>
-        /// 船の目標 (Cr) = 工場の表の目標 × 周回の倍率 × 船体設計の最適化・大航海の船 (整数に丸める。1以上)。
+        /// 船の目標 (Cr) = 周回ごとの工場の目標 (<see cref="BaseNeed"/>) × 船体設計の最適化・大航海の船 (整数に丸める。1以上)。
         /// 開拓ツリーで買った分は、遊んでいる途中の惑星にもすぐ効く。
         /// </summary>
         public static double ShipNeed(LineState s)
         {
             if (s == null) return 0;
-            double need = ShipNeedAt(s.Layout.ShipRequirement, s.Planet, HullMultiplier(s));
+            double need = ShipNeedAt(s.Layout, s.Planet, HullMultiplier(s));
             double m = LineProtocols.ShipNeedMultiplier(s); // 軽量船体 (Issue #132)
             return m >= 1.0 ? need : Math.Max(1, Math.Round(need * m));
         }
 
-        public static double ShipNeedAt(double layoutNeed, int planet, double hullMultiplier = 1.0)
-            => Math.Max(1, Math.Round(layoutNeed * LapMultiplier(planet) * hullMultiplier));
+        public static double ShipNeedAt(LineLayout l, int planet, double hullMultiplier = 1.0)
+            => Math.Max(1, Math.Round(BaseNeed(l, Lap(planet)) * hullMultiplier));
 
         // ---- 画面 (詳細の「今 → 買った後」) ----
         public static string EffectNow(LineState s, LineFrontierNode n) => n.EffectValue(Level(s, n.Id));

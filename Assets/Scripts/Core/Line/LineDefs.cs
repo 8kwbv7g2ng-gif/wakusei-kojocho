@@ -12,8 +12,11 @@ namespace WakuseiKojocho.Core.Line
     {
         /// <summary>マージで1段上がるごとの速さの倍率 (Lv5 まで)。2台 (1+1) を1台 (2.5) にするので、合計は 1.25 倍になり枠が1つ空く。</summary>
         public const double MergeMultiplier = 2.5;
-        /// <summary>設備を買うたびに、その工程の次の値段が何倍になるか。</summary>
-        public const double PriceGrowth = 1.35;
+        /// <summary>
+        /// 設備を買うたびに、その工程の次の値段が何倍になるか (変更前 1.35)。
+        /// Issue #186: 買った台数は惑星をまたいで数えるので、2周目には組立の Lv1 が 1 万 Cr を超え、Lv3 のカードは目標に近い値段になっていた。
+        /// </summary>
+        public const double PriceGrowth = 1.25;
         /// <summary>工程の間の置き場の上限 (個)。満杯なら前の工程が止まり、空なら後ろの工程が待つ。</summary>
         public const double BufferCap = 60;
         /// <summary>惑星0の1工程あたりの台数の上限。惑星が1つ進むごとに +1。置ける台数 N で、マージで届く段位も N まで。</summary>

@@ -93,7 +93,7 @@ namespace WakuseiKojocho.Core.Line
         public static string IntroBody(int planet, double hullMultiplier, int slotBonus)
         {
             var l = LineLayouts.ForPlanet(planet);
-            double need = LineFrontier.ShipNeedAt(l.ShipRequirement, planet, hullMultiplier);
+            double need = LineFrontier.ShipNeedAt(l, planet, hullMultiplier);
             string twist = TwistOf(planet);
             return $"{l.Name}。{twist}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }

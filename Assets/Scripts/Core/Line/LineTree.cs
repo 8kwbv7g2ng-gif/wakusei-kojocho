@@ -186,7 +186,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>上限なしの置き場の上限 (表示は「上限なし」)。</summary>
         public const double NoBufferCap = 1e12;
         public static double PriceMultiplier(LineState s) => Math.Max(0.1, 1.0 - DiscountPerLevel * Level(s, DiscountNode)) * LineFrontier.PriceMultiplier(s)
-                                                         * LineProtocols.PriceMultiplier(s); // 半額の設備 (Issue #132)
+                                                         * LineProtocols.PriceMultiplier(s); // 設備の値引き (着陸プロトコル。Issue #132 / #180)
         public static double SaleMultiplier(LineState s) => (1.0 + SalePerLevel * Level(s, SaleNode)) * LineFrontier.SaleMultiplier(s);
         public static double MergeMultiplier(LineState s) => LineDefs.MergeMultiplier + (Level(s, MergeTechNode) > 0 ? MergeTechBonus : 0);
         public static int SlotBonus(LineState s) => Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0;

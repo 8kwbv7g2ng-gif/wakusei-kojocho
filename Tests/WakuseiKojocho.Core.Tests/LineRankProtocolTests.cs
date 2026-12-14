@@ -199,13 +199,13 @@ namespace WakuseiKojocho.Core.Tests
         {
             var plain = LineState.NewGame(0);
             double mine = LineSim.Capacity(plain, "Mine"), smelt = LineSim.Capacity(plain, "Smelt");
-            Assert.Equal(mine * 1.8, LineSim.Capacity(With(LineProtocols.FullThrottle, 2), "Mine"), 6);
-            Assert.Equal(mine * 2.5 * 3.0, LineSim.Capacity(With(LineProtocols.LastStand).Also(x => x.Protocols[LineProtocols.GlassCannon] = 1), "Mine"), 6);
+            Assert.Equal(mine * 1.35, LineSim.Capacity(With(LineProtocols.FullThrottle, 2), "Mine"), 6);
+            Assert.Equal(mine * 1.5 * 1.5, LineSim.Capacity(With(LineProtocols.LastStand).Also(x => x.Protocols[LineProtocols.GlassCannon] = 1), "Mine"), 6);
             var dm = With(LineProtocols.DoubleMine, 3);
-            Assert.Equal(mine * 4, LineSim.Capacity(dm, "Mine"), 6);
+            Assert.Equal(mine * 2.5, LineSim.Capacity(dm, "Mine"), 6);
             Assert.Equal(smelt, LineSim.Capacity(dm, "Smelt"), 6);
             var start = With(LineProtocols.StartBoost);
-            Assert.Equal(mine * 3, LineSim.Capacity(start, "Mine"), 6);
+            Assert.Equal(mine * 2, LineSim.Capacity(start, "Mine"), 6);
             start.PlaySeconds = 121;
             Assert.Equal(mine, LineSim.Capacity(start, "Mine"), 6);
         }
@@ -216,7 +216,7 @@ namespace WakuseiKojocho.Core.Tests
             var s = With(LineProtocols.BottleneckFix);
             var plain = LineState.NewGame(0);
             string slow = LineAnalysis.Bottleneck(plain);
-            Assert.Equal(LineSim.Capacity(plain, slow) * 1.75, LineSim.Capacity(s, slow), 6);
+            Assert.Equal(LineSim.Capacity(plain, slow) * 1.3, LineSim.Capacity(s, slow), 6);
             foreach (var def in s.Layout.Stages)
                 if (def.Id != slow) Assert.Equal(LineSim.Capacity(plain, def.Id), LineSim.Capacity(s, def.Id), 6);
         }
@@ -230,7 +230,7 @@ namespace WakuseiKojocho.Core.Tests
             var focus = With(LineProtocols.FocusMine);
             Assert.Equal(LineShop.SlotCap(plain), LineShop.SlotCap(focus, "Mine"));
             Assert.Equal(LineShop.SlotCap(plain) - 1, LineShop.SlotCap(focus, "Smelt"));
-            Assert.Equal(LineShop.Price(plain, "Smelt") * 0.5, LineShop.Price(With(LineProtocols.HalfPrice), "Smelt"), 0);
+            Assert.Equal(System.Math.Round(LineShop.Price(plain, "Smelt") * 0.7), LineShop.Price(With(LineProtocols.HalfPrice), "Smelt"), 0);
 
             var wide = With(LineProtocols.WideShop);
             Assert.Equal(8, LineStore.CardCount(wide));
@@ -247,11 +247,11 @@ namespace WakuseiKojocho.Core.Tests
         {
             var plain = LineState.NewGame(0);
             double p = LineSim.SalePrice(plain);
-            Assert.Equal(p * 2.5, LineSim.SalePrice(With(LineProtocols.HighPrice, 2)), 6);
-            Assert.Equal(p * 1.9, LineSim.SalePrice(With(LineProtocols.GoldenRule)), 6);
-            Assert.Equal(p * 1.5, LineSim.SalePrice(With(LineProtocols.FocusMine)), 6);
+            Assert.Equal(p * 1.45, LineSim.SalePrice(With(LineProtocols.HighPrice, 2)), 6);
+            Assert.Equal(p * 1.3, LineSim.SalePrice(With(LineProtocols.GoldenRule)), 6);
+            Assert.Equal(p * 1.2, LineSim.SalePrice(With(LineProtocols.FocusMine)), 6);
             Assert.Equal(p * 0.8, LineSim.SalePrice(With(LineProtocols.Loan)), 6);
-            Assert.Equal(p * 3, LineSim.SalePrice(With(LineProtocols.Gamble)), 6);
+            Assert.Equal(p * 1.5, LineSim.SalePrice(With(LineProtocols.Gamble)), 6);
         }
 
         [Fact]
@@ -334,10 +334,10 @@ namespace WakuseiKojocho.Core.Tests
             c.Credits = 100;
             c.PlaySeconds = 10.05;
             LineProtocols.Tick(c, 0.1);
-            Assert.Equal(103, c.Credits, 6);
+            Assert.Equal(101, c.Credits, 6);
             c.PlaySeconds += 0.1; // LineSim.Tick が進めた後に呼ぶ
             LineProtocols.Tick(c, 0.1); // 区切りをまたがなければ増えない
-            Assert.Equal(103, c.Credits, 6);
+            Assert.Equal(101, c.Credits, 6);
 
             var loan = With(LineProtocols.Loan);
             double before = loan.Credits;
@@ -352,7 +352,7 @@ namespace WakuseiKojocho.Core.Tests
             LineRank.Tick(w, 0.1);
             Assert.Equal(30, w.TailwindLeft, 6);
             double cap = LineSim.Capacity(w, "Mine", false);
-            Assert.Equal(cap * 2, LineSim.Capacity(w, "Mine"), 6);
+            Assert.Equal(cap * LineProtocols.TailwindMultiplier, LineSim.Capacity(w, "Mine"), 6);
         }
     }
 

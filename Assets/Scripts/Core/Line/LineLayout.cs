@@ -58,6 +58,12 @@ namespace WakuseiKojocho.Core.Line
         public double ProductPrice { get; private set; }
         /// <summary>船の目標 (Cr)。その惑星で出荷して稼ぐ額で、完成度ゲージの分母。</summary>
         public double ShipRequirement { get; private set; }
+        /// <summary>
+        /// 2周目の船の目標 (Cr。Issue #179)。3周目からは1周ごとに <see cref="LineFrontier.LapGrowth"/> 倍。
+        /// 工場ごとに持つのは、1周目の目標の差 (プロメテウスとエリュシオンで約80倍) が大きく、同じ倍率では2周目の惑星ごとの重さがそろわないから。
+        /// 指定しなければ1周目と同じ。
+        /// </summary>
+        public double ShipRequirementLap2 { get; private set; }
         public IReadOnlyList<LineStageDef> Stages { get; private set; }
         public LineStageDef ShipStage { get; private set; }
         /// <summary>工程の間に置き場がある物 (工程の表の順)。</summary>
@@ -85,6 +91,13 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>この工場のスキルツリーのノード (速さのスキルは表から。一度作ったら使い回す)。</summary>
         public IReadOnlyList<LineTreeNode> TreeNodes => _treeNodes ??= LineTree.BuildNodes(this);
 
+        /// <summary>2周目の船の目標を決める (表の後ろに付ける)。0 以下なら1周目と同じ。</summary>
+        public LineLayout WithLap2(double shipRequirementLap2)
+        {
+            ShipRequirementLap2 = shipRequirementLap2 > 0 ? shipRequirementLap2 : ShipRequirement;
+            return this;
+        }
+
         /// <summary>表から工場を作る。表がおかしければ ArgumentException (説明つき)。</summary>
         public static LineLayout Create(string id, string name, string product, double productPrice, double shipRequirement,
             IReadOnlyList<LineStageDef> stages, IReadOnlyList<LineSpeedGroup> speedGroups,
@@ -95,7 +108,7 @@ namespace WakuseiKojocho.Core.Line
                 throw new ArgumentException($"工場の表「{name}」がおかしい: " + string.Join(" / ", errors));
             var l = new LineLayout
             {
-                Id = id, Name = name, Product = product, ProductPrice = productPrice, ShipRequirement = shipRequirement,
+                Id = id, Name = name, Product = product, ProductPrice = productPrice, ShipRequirement = shipRequirement, ShipRequirementLap2 = shipRequirement,
                 Stages = stages.ToList(), SpeedGroups = speedGroups.ToList(),
                 _byId = stages.ToDictionary(s => s.Id),
                 _itemNames = itemNames == null ? new Dictionary<string, string>() : new Dictionary<string, string>(itemNames.ToDictionary(k => k.Key, k => k.Value)),
