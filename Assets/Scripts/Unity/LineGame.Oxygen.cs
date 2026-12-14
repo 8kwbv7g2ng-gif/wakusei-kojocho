@@ -143,7 +143,7 @@ namespace WakuseiKojocho.UnitySide
             if (s_frontierAfterRetry)
             {
                 s_frontierAfterRetry = false;
-                if (LineFrontier.Unlocked(_s)) ShowFrontier();
+                if (LineFrontier.Unlocked(_s)) ShowFrontier(true); // タイトル・酸素切れのあと (ランの合間) は買える (Issue #183)
                 else Say("開拓ツリー (1回挑むと解放): 脱出するか酸素が切れると開拓データが手に入り、惑星をまたいで残る強化を買えるようになる"); // 黙ってゲームに入らない
             }
         }
