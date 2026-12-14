@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
     /// 施設ブースト (モック Tools/design-mock-facility-boost)。決まりは Core の LineFacilityBoost。
     ///
     /// - 1 分のラウンドで 1 回だけ。設備のタイルの右上の黄色い札 (稲妻) から選ぶ
-    /// - 選ぶと確認 (やめる / 挑戦する)。挑戦すると、このラウンドのチャンスを使ってミニゲーム (5 種からランダム・難しさは惑星で Lv1〜5)
+    /// - 選ぶと確認 (やめる / 挑戦する)。挑戦すると、このラウンドのチャンスを使ってミニゲーム (設備の種類で決まる 5 種。Issue #188・難しさは惑星で Lv1〜5)
     /// - ミニゲームの画面を開いている間は工場も酸素も止まる。「はじめる」で時間が動き出す
     /// - クリアでその設備 1 台が ×3 (30 秒)。タイルは金の枠と「×3 0:24」。失敗は赤いお知らせだけ
     /// - 下の帯の右に、このラウンドのブーストの札 (残り 1 回 / 使った / 効いている設備と残り時間)
@@ -54,7 +54,7 @@ namespace WakuseiKojocho.UnitySide
         // ---- 選んだときの確認 ----
         private GameObject _fbPickPanel;
         private RectTransform _fbPickIconSlot;
-        private TextMeshProUGUI _fbPickTitle, _fbPickLevel;
+        private TextMeshProUGUI _fbPickTitle, _fbPickLevel, _fbPickGame;
         private string _fbPickStage;
         private int _fbPickIdx = -1;
 
@@ -93,7 +93,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<float> _fbKeyLit = new List<float>();
         private bool _fbReady;
         private float _fbShowEnd;
-        // 部品えらび
+        // 鉱石えらび (採掘機。変更前の名前は部品えらび)
         private int _fbTarget;
         private readonly List<int> _fbDecoys = new List<int>();
         private float _fbSpawn;
@@ -157,7 +157,8 @@ namespace WakuseiKojocho.UnitySide
             desc.textWrappingMode = TextWrappingModes.Normal;
             S.Place(desc.rectTransform, 40, 140, FbPickW - 80, 74);
             S.Fit(desc, 14);
-            PickChip(t, "ChipGame", "ミニゲーム ？？？", 40, 236, 230, S.Sub, S.Line);
+            // 設備の種類でミニゲームが決まるので名前を出す (Issue #188。変更前「ミニゲーム ？？？」)
+            _fbPickGame = PickChip(t, "ChipGame", "", 40, 236, 230, S.Sub, S.Line);
             _fbPickLevel = PickChip(t, "ChipLevel", "", 282, 236, 200, S.Sub, S.Line);
             PickChip(t, "ChipOx", "いまも酸素は止まっている", 494, 236, 330, S.Teal, S.TealDeep);
             var cancel = S.Button(t, "BoostCancel", "やめる", S.ButtonKind.Normal, 28, OnBoostCancel, _font);
@@ -252,6 +253,7 @@ namespace WakuseiKojocho.UnitySide
             }
             _fbPickTitle.text = $"{StageName(stage)}の設備（Lv{tier}）をブースト";
             _fbPickLevel.text = $"難しさ Lv{LineFacilityBoost.Level(_s)}";
+            _fbPickGame.text = LineFacilityBoost.GameName(LineFacilityBoost.GameForStage(_s, stage));
             _fbPickPanel.SetActive(true);
             _fbPickPanel.transform.SetAsLastSibling();
             Refresh();
@@ -590,7 +592,7 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        // ---- 圧力調整: 押しているあいだ上がる。帯の中で離す (はずすと 0 から) ----
+        // ---- 炉の温度調整 (精錬炉。Issue #188。変更前の名前は圧力調整): 押しているあいだ上がる。帯の中で離す (はずすと 0 から) ----
 
         private void BuildPress()
         {
@@ -658,7 +660,7 @@ namespace WakuseiKojocho.UnitySide
             StepPress(0);
         }
 
-        // ---- 順番起動: 光った順にスイッチを押す (まちがえるとすぐ失敗) ----
+        // ---- 発送の手順 (出荷ポート。Issue #188。変更前の名前は順番起動): 光った順にスイッチを押す (まちがえるとすぐ失敗) ----
 
         private void BuildSeq()
         {
@@ -727,7 +729,7 @@ namespace WakuseiKojocho.UnitySide
             else FinishBoost(false);
         }
 
-        // ---- 部品えらび: 流れてくる部品から、指定の部品だけ押す (ちがう部品は −1 秒) ----
+        // ---- 鉱石えらび (採掘機。Issue #188): 流れてくる石から、指定の鉱石だけ押す (ちがう石は −1 秒) ----
 
         private void BuildCatch()
         {
@@ -736,7 +738,7 @@ namespace WakuseiKojocho.UnitySide
             for (int i = 0; i < FbParts.Length && _fbDecoys.Count < _fbP.Decoys; i++) if (i != _fbTarget) _fbDecoys.Add(i);
             _fbGot = 0;
             _fbSpawn = 0;
-            var tg = L(_fbPlay, "Target", $"押す部品：<size=130%><color=#FFD36B>{FbParts[_fbTarget]}</color></size>", 30, S.Text, TextAlignmentOptions.Center);
+            var tg = L(_fbPlay, "Target", $"押す鉱石：<size=130%><color=#FFD36B>{FbParts[_fbTarget]}</color></size>", 30, S.Text, TextAlignmentOptions.Center);
             S.Place(tg.rectTransform, 0, 24, FbPlayW, 56);
             var belt = S.Image(_fbPlay, "Belt", S.BeltStripes(), Color.white);
             belt.type = Image.Type.Tiled;
@@ -788,7 +790,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 _fbLeft -= 1f;
                 Sound(Sfx.Fail);
-                _fbStatus.text = $"ちがう部品！ −1 秒　{_fbGot} / {_fbP.Need}";
+                _fbStatus.text = $"ちがう石！ −1 秒　{_fbGot} / {_fbP.Need}";
                 _fbStatus.color = S.SlowRed;
             }
         }
