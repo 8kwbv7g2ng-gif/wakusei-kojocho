@@ -53,6 +53,7 @@ namespace WakuseiKojocho.Core.Tests
                     ok.Add(kind switch
                     {
                         "buy" => LineShop.TryBuy(s, arg),
+                        "direct" => LineShop.TryBuyDirect(s, arg),
                         "merge" => LineShop.TryMerge(s, arg) > 0,
                         _ => LineTree.TryBuy(s, arg)
                     });

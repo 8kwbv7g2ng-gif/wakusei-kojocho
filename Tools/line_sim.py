@@ -507,6 +507,30 @@ def shop_units(tier):
     return 1 << (tier - 1)
 
 
+# 段位1の直接購入 (C# の LineShop.DirectPremium / DirectPrice): ショップの段位1のカードの値段 × この倍率。
+# 試算 (惑星0〜9 を工場を持って続けて遊ぶ・12シード): 直接購入なし 平均8.6分・10分超 19/120 → 8.2分・17/120。
+# ×1.5・1台分だと 6.9分まで速くなりすぎた。
+DIRECT_PREMIUM = 3.0
+DIRECT_UNITS = 2  # 直接1台買うと、次の値段はショップで2台買った分 (Lv2 のカードと同じ) 上がる
+
+
+def direct_price(s, stage):
+    return csround(price(s, stage) * DIRECT_PREMIUM)
+
+
+def try_buy_direct(s, stage):
+    if len(s.units[stage]) >= slot_cap(s):
+        return False
+    p = direct_price(s, stage)
+    if s.credits < p - 1e-9:
+        return False
+    s.credits -= p
+    s.bought[stage] += DIRECT_UNITS
+    s.units[stage].append(1)
+    sort_units(s.units[stage])
+    return True
+
+
 def shop_price(s, stage, tier):
     """C# の LineStore.PriceOf: その工程を直接 n 台続けて買う値段の合計 (Lv1 = 1台、Lv2 = 2台、Lv3 = 4台)。"""
     return shop_price_n(s, stage, shop_units(tier))
@@ -581,14 +605,16 @@ def buy_skills(s, picks):
             picks.remove(node)
 
 
-def player_step_shop(s, use_tree, skills_in_shop=True):
-    """ショップの間は買えないので、マージだけ (スキルもショップで買う。Issue #84)。"""
+def player_step_shop(s, use_tree, skills_in_shop=True, direct=False):
+    """ショップの間はマージだけ (スキルもショップで買う。Issue #84)。direct なら段位1を詰まりの工程に直接買う。"""
     bn = bottleneck(s)
     if try_merge(s, bn):
         return "merge", bn
     up = best_upgrade(s, bn)
     if up and try_upgrade(s, bn, up):
         return "merge", bn  # 強化 (Lv5 から先)
+    if direct and try_buy_direct(s, bn):
+        return "buy", bn
     if use_tree and not skills_in_shop:
         node = s.lay["by_id"][bn]["speed"]
         if tree_available(s, node):
@@ -600,7 +626,7 @@ def player_step_shop(s, use_tree, skills_in_shop=True):
 
 
 def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1,
-         carry=None):
+         carry=None, direct=False):
     import random
     rng = random.Random(seed * 1000 + planet)
     visits = 0
@@ -624,7 +650,8 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
             counts["buy"] += shop_visit(s, rng, visits)
         if t >= nxt:
             nxt = t + think
-            act, what = (player_step_shop if shop else player_step_smart if smart else player_step)(s, use_tree)
+            act, what = (player_step_shop(s, use_tree, direct=direct) if shop
+                         else (player_step_smart if smart else player_step)(s, use_tree))
             if act in counts:
                 counts[act] += 1
             elif act == "wait_money":
@@ -673,6 +700,8 @@ def parity_scenarios():
                 if at == i:
                     if kind == "buy":
                         ok = try_buy(s, arg)
+                    elif kind == "direct":
+                        ok = try_buy_direct(s, arg)
                     elif kind == "merge":
                         ok = try_merge(s, arg) > 0
                     else:
@@ -695,6 +724,9 @@ def parity_scenarios():
         (150, "merge", "Mine"), (160, "buy", "Assemble"), (170, "merge", "Assemble"),
         (200, "tree", "merge_tech"), (210, "buy", "Ship"), (220, "merge", "Ship"),
     ], 1.0, 900)
+    # 段位1の直接購入 (惑星0は3台まで: 2台目の直接購入のあとの buy は満杯で失敗する)
+    run("direct", 3000.0, [(0, "direct", "Smelt"), (0, "direct", "Smelt"), (5, "buy", "Smelt"), (10, "merge", "Smelt"),
+                           (20, "direct", "Plate"), (30, "direct", "Smelt"), (40, "buy", "Smelt")], 1.0, 300)
     run("frame", 200.0, [(0, "buy", "Smelt"), (600, "buy", "Smelt"), (601, "merge", "Smelt")], 1.0 / 60.0, 3600)
     # 見本の工場 (合流・取り合い・1回で2本)。表から作る仕組みそのものを照合する
     run("sample_start", 0.0, [], 0.5, 1600, layout="sample")

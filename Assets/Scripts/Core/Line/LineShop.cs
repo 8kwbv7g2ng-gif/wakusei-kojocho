@@ -37,7 +37,33 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanBuy(LineState s, string stage)
             => s != null && s.Layout.HasStage(stage) && HasFreeSlot(s, stage) && s.Credits >= Price(s, stage) - 1e-9;
 
-        /// <summary>段位1の設備を1台買って置く。空きが無い・お金が足りないなら false。</summary>
+        // ---- 段位1の直接購入 (ショップを待つ間の放置を減らす) ----
+        // Lv2 から上はショップのカードだけ。直接買う Lv1 は、ショップの Lv1 のカードの DirectPremium 倍の値段で、
+        // 買うと次の値段が DirectUnits 台分 (Lv2 のカードと同じ) 上がる。ショップのほうが安いので、ショップを待つ意味は残る。
+        // 試算 (Tools/line_sim.py。惑星0〜9 を工場を持って続けて遊ぶ・12シード): 直接購入なしで平均 8.6分・10分を超えた回 19/120、
+        // この値で 8.2分・17/120 (何もできずに待つ判断の割合 82% → 69%)。×1.5・1台分だと平均 6.9分まで速くなりすぎた。
+        // 値を変えたら Tools/line_sim.py の DIRECT_PREMIUM・DIRECT_UNITS も合わせる。
+        public const double DirectPremium = 3.0;
+        public const int DirectUnits = 2;
+
+        /// <summary>この工程の Lv1 を直接1台買う値段 (ショップの Lv1 のカードの <see cref="DirectPremium"/> 倍。Cr 単位で丸め)。</summary>
+        public static double DirectPrice(LineState s, string stage) => Math.Round(Price(s, stage) * DirectPremium);
+
+        public static bool CanBuyDirect(LineState s, string stage)
+            => s != null && s.Layout.HasStage(stage) && HasFreeSlot(s, stage) && s.Credits >= DirectPrice(s, stage) - 1e-9;
+
+        /// <summary>Lv1 を直接1台買って置く (空きが無い・お金が足りないなら false)。次の値段は <see cref="DirectUnits"/> 台分上がる。</summary>
+        public static bool TryBuyDirect(LineState s, string stage)
+        {
+            if (!CanBuyDirect(s, stage)) return false;
+            s.Credits -= DirectPrice(s, stage);
+            s.Bought[stage] = (s.Bought.TryGetValue(stage, out var b) ? b : 0) + DirectUnits;
+            s.Units[stage].Add(LineUnit.Make(1, 0));
+            LineUnit.SortDesc(s.Units[stage]);
+            return true;
+        }
+
+        /// <summary>段位1の設備を1台買って置く (ショップの Lv1 のカードと同じ値段。照合・試験用。画面からは <see cref="TryBuyDirect"/>)。空きが無い・お金が足りないなら false。</summary>
         public static bool TryBuy(LineState s, string stage)
         {
             if (!CanBuy(s, stage)) return false;

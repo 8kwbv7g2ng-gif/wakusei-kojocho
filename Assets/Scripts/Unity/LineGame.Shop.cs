@@ -422,13 +422,27 @@ namespace WakuseiKojocho.UnitySide
         private int _pendingBuyTier = 1;
 
         /// <summary>工程の空き枠・律速のカードから: 設備はショップでだけ買える (Issue #89)。</summary>
+        /// <summary>空き枠のタップ: Lv1 を直接1台買う (LineShop.TryBuyDirect。Lv2 から上はショップのカードだけ)。</summary>
         private void OnBuy(string id)
         {
             ClearSelectionQuiet();
-            Sound(Sfx.Click);
-            Say(ShopOpen ? "ショップのカードで買う"
-                : LineStore.SecondsLeft(_s) < 0 ? "最後のラウンド。ショップはもう来ない"
-                : $"設備は1分ごとのショップで買う。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒");
+            if (ShopOpen) { Sound(Sfx.Click); Say("ショップのカードで買う"); Refresh(); return; }
+            double price = LineShop.DirectPrice(_s, id);
+            double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
+            if (LineShop.TryBuyDirect(_s, id))
+            {
+                Sound(Sfx.Purchase);
+                Say($"{StageName(id)}に Lv1 の設備を1台置いた ({Num(price)} Cr)。ショップのカードなら1/{LineShop.DirectPremium:0}の値段");
+                Save();
+                Refresh();
+                PlayBuyFx(id, lineBefore, 1);
+                return;
+            }
+            Sound(Sfx.Fail);
+            string next = LineStore.SecondsLeft(_s) < 0 ? "" : $"。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒";
+            Say(!LineShop.HasFreeSlot(_s, id)
+                ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s, id)}台まで)"
+                : $"Lv1 を直接買うには {Num(price)} Cr いる{next}");
             Refresh();
         }
 
