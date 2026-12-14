@@ -1475,6 +1475,12 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 4);
     await shot(page, view, 'core2-title-settings-data');
     res.titleSettings = await page.evaluate(() => window.__wkProbe.tset || null);
+    // タイトルの「すべてのデータを消す」(Issue #190): 確かめに消えるものが並ぶ (押さずに閉じる)
+    await send('tset:ask:wipe');
+    await frames(page, 2);
+    await shot(page, view, 'core2-title-settings-wipe');
+    res.titleWipeAsk = await page.evaluate(() => window.__wkProbe.tset ? window.__wkProbe.tset.confirm : null);
+    await send('tset:cancel');
     await send('tset:close');
     await frames(page, 2);
     // 「新しく発進」: 確認のダイアログ →「消して新しく発進」。開拓ツリー・記録は残り、選んでおいたので案内は手順1から
