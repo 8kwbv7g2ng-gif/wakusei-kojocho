@@ -34,7 +34,7 @@ def upgrade_materials(to_tier):
     if to_tier <= MERGE_MAX_TIER or to_tier > MAX_TIER:
         return 0
     return 1 if to_tier <= 10 else 2 if to_tier <= 20 else 3
-PRICE_GROWTH = 1.35
+PRICE_GROWTH = 1.25
 BUFFER_CAP = 60.0
 BASE_SLOT_CAP = 3
 
@@ -47,56 +47,56 @@ def stage(sid, name, out, rate, price, speed, *inputs, out_count=1.0):
 # need は船の目標 (Cr: その惑星で出荷して稼ぐ額。C# の LineLayout.ShipRequirement)
 LAYOUTS = {
     # 惑星0 プロメテウス: 採掘 → 精錬 → 鉄板・パイプ → 組立 (燃料タンク) → 出荷
-    "iron": dict(product="FuelTank", price=35.0, need=2500.0, stages=[
+    "iron": dict(product="FuelTank", price=35.0, need=4000.0, need_lap2=370000.0, stages=[
         stage("Mine", "採掘", "IronOre", 1.0, 15, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
         stage("Plate", "鉄板", "IronPlate", 0.125, 60, "speed_process", ("Iron", 1)),
         stage("Pipe", "パイプ", "Pipe", 0.125, 60, "speed_process", ("Iron", 2)),
-        stage("Assemble", "組立", "FuelTank", 0.0625, 150, "speed_assemble", ("IronPlate", 2), ("Pipe", 1)),
-        stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("FuelTank", 1)),
+        stage("Assemble", "組立", "FuelTank", 0.0625, 90, "speed_assemble", ("IronPlate", 2), ("Pipe", 1)),
+        stage("Ship", "出荷", None, 0.08, 80, "speed_ship", ("FuelTank", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
-    "glacia": dict(product="CoolingUnit", price=35.0, need=7200.0, stages=[
+    "glacia": dict(product="CoolingUnit", price=35.0, need=21000.0, need_lap2=480000.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
         stage("Cool", "冷却", "Coolant", 0.125, 40, "speed_cool", ("IceWater", 1)),
         stage("Pipe", "パイプ", "Pipe", 0.125, 60, "speed_process", ("Iron", 2)),
-        stage("Assemble", "組立", "CoolingUnit", 0.0625, 150, "speed_assemble", ("Pipe", 1), ("Coolant", 2)),
-        stage("Ship", "出荷", None, 0.08, 120, "speed_ship", ("CoolingUnit", 1)),
+        stage("Assemble", "組立", "CoolingUnit", 0.0625, 90, "speed_assemble", ("Pipe", 1), ("Coolant", 2)),
+        stage("Ship", "出荷", None, 0.08, 80, "speed_ship", ("CoolingUnit", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
-    "volcan": dict(product="AlloyFrame", price=45.0, need=5600.0, stages=[
+    "volcan": dict(product="AlloyFrame", price=45.0, need=32000.0, need_lap2=500000.0, stages=[
         stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
         stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
         stage("Alloy", "合金炉", "Steel", 0.1, 60, "speed_alloy", ("Iron", 2), ("Coal", 1)),
         stage("Bolt", "ボルト", "Bolt", 0.1, 50, "speed_process", ("Iron", 1), out_count=2.0),
         stage("SteelPlate", "鋼板", "SteelPlate", 0.1, 60, "speed_process", ("Steel", 1)),
-        stage("Assemble", "組立", "AlloyFrame", 0.05, 150, "speed_assemble", ("SteelPlate", 2), ("Bolt", 4)),
-        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("AlloyFrame", 1)),
+        stage("Assemble", "組立", "AlloyFrame", 0.05, 90, "speed_assemble", ("SteelPlate", 2), ("Bolt", 4)),
+        stage("Ship", "出荷", None, 0.06, 80, "speed_ship", ("AlloyFrame", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
     # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
-    "tempest": dict(product="ChargedBattery", price=50.0, need=11500.0, stages=[
+    "tempest": dict(product="ChargedBattery", price=50.0, need=115000.0, need_lap2=1000000.0, stages=[
         stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
         stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
         stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
         stage("Plastic", "プラスチック", "Plastic", 0.125, 40, "speed_smelt", ("CrudeOil", 2)),
         stage("Wire", "導線", "Wire", 0.125, 50, "speed_process", ("Copper", 1), out_count=2.0),
-        stage("Assemble", "組立", "Battery", 0.0625, 150, "speed_assemble", ("Wire", 2), ("Plastic", 1)),
-        stage("Charge", "充電", "ChargedBattery", 1.0 / 60.0, 200, "speed_charge", ("Battery", 4), out_count=4.0),
-        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("ChargedBattery", 1)),
+        stage("Assemble", "組立", "Battery", 0.0625, 90, "speed_assemble", ("Wire", 2), ("Plastic", 1)),
+        stage("Charge", "充電", "ChargedBattery", 1.0 / 60.0, 110, "speed_charge", ("Battery", 4), out_count=4.0),
+        stage("Ship", "出荷", None, 0.06, 80, "speed_ship", ("ChargedBattery", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
     # 惑星4 エリュシオン (ソーラー): 1周の締めくくり。3本の合流 (ガラス・シリコン・導線) と、石英の取り合い (ガラスとシリコン)
-    "elysion": dict(product="SolarPanel", price=55.0, need=16000.0, stages=[
+    "elysion": dict(product="SolarPanel", price=55.0, need=330000.0, need_lap2=1100000.0, stages=[
         stage("Mine", "採掘 (石英)", "Quartz", 1.0, 15, "speed_mine"),
         stage("MineCu", "採掘 (銅鉱石)", "CopperOre", 0.5, 20, "speed_mine"),
         stage("Glass", "ガラス", "Glass", 0.125, 40, "speed_smelt", ("Quartz", 2)),
         stage("Silicon", "シリコン", "Silicon", 0.125, 40, "speed_smelt", ("Quartz", 1)),
         stage("Smelt", "精錬 (銅)", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
         stage("Wire", "導線", "Wire", 0.125, 50, "speed_process", ("Copper", 1), out_count=2.0),
-        stage("Assemble", "組立", "SolarPanel", 0.0625, 150, "speed_assemble", ("Glass", 2), ("Silicon", 1), ("Wire", 1)),
-        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("SolarPanel", 1)),
+        stage("Assemble", "組立", "SolarPanel", 0.0625, 90, "speed_assemble", ("Glass", 2), ("Silicon", 1), ("Wire", 1)),
+        stage("Ship", "出荷", None, 0.06, 80, "speed_ship", ("SolarPanel", 1)),
     ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
     # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
     "sample": dict(product="Bearing", price=60.0, need=2500.0, stages=[
@@ -190,6 +190,7 @@ class State:
         self.merges = 0
         self.tree = {}
         self.frontier = {}  # 開拓ツリー (C# の LineState.FrontierTree。Issue #77)
+        self.protocols = {}  # 着陸プロトコル (C# の LineState.Protocols。Issue #132): id → 段
 
     def carry_from(self, prev):
         """C# の LineCarry: 脱出で、設備・買った台数・惑星のスキルツリー・在庫・クレジットをそのまま次の惑星へ持っていく。
@@ -200,6 +201,7 @@ class State:
         self.bought.update(prev.bought)
         self.buffer.update(prev.buffer)
         self.tree = dict(prev.tree)
+        self.protocols = dict(prev.protocols)
         self.credits = prev.credits + (self.credits - START_CREDITS)  # クレジットも全部 (着陸資金の分は足す)
 
     def lv(self, node):
@@ -223,7 +225,8 @@ FR_NODES = {  # id: 段ごとの値段 (本部からの距離で決まる)
     "ln_speed2": [12, 18, 24, 30, 36],
 }
 FR_CREDITS, FR_CREDITS2, FR_DISCOUNT, FR_SPEED, FR_SALE, FR_HULL = 50.0, 150.0, 0.03, 0.03, 0.03, 0.02
-LAP_STEP = 7.0
+# 周回の目標 (C# の LineFrontier.BaseNeed。Issue #179): 1周目は工場の表の need、2周目は need_lap2、3周目からは1周ごとに LAP_GROWTH 倍
+LAP_GROWTH = 2.0
 
 
 def fr_cost(levels, node):
@@ -231,12 +234,183 @@ def fr_cost(levels, node):
     return None if lv >= len(c) else float(c[lv])
 
 
-def ship_need(lay_need, planet, hull_lv):
-    return max(1.0, float(round(lay_need * (1 + LAP_STEP * (max(0, planet) // len(PLANETS))) * max(0.1, 1.0 - FR_HULL * hull_lv))))
+def base_need(lay, planet):
+    lap = max(0, planet) // len(PLANETS)
+    return lay["need"] if lap == 0 else lay.get("need_lap2", lay["need"]) * LAP_GROWTH ** (lap - 1)
+
+
+def ship_need(lay, planet, hull_lv):
+    return max(1.0, float(round(base_need(lay, planet) * max(0.1, 1.0 - FR_HULL * hull_lv))))
 
 
 def merge_mult(s):
     return MERGE_MULT + (MERGE_TECH if s.lv("merge_tech") > 0 else 0)
+
+
+# ---- 着陸プロトコル (C# の LineProtocols。Issue #132 / #180) ----
+# id: (レア度, 段ごとの値)。値は C# の V(s, id, a, b, c) と同じ。試算で効き目を入れているのは
+# 速さ・売値・設備の値段・置ける台数・船の目標・始動ブースト・高利貸し・複利の口座。ほかは選ぶときの見積もりだけ (PROTO_GUESS)
+PROTOCOLS = {
+    "P01": (2, [1.2, 1.35, 1.5]),     # 全開運転: 全工程の速さ
+    "P02": (3, [1.3, 1.45, 1.6]),    # 律速の自動補正: いちばん遅い工程の速さ
+    "P03": (1, [1.5, 2.0, 2.5]),           # 二重採掘: 採掘の速さ
+    "P04": (2, [1]),                 # 直結コンベア
+    "P05": (2, [1, 2, 3]),           # 増設許可: 置ける台数 +
+    "P06": (1, [120, 180, 240]),     # 始動ブースト: 最初の秒数 (その間 START_BOOST 倍)
+    "P07": (1, [1, 2, 3]),           # フルライン同調
+    "P08": (1, [30, 45, 60]),        # 段位の追い風: 秒数 (その間 TAILWIND 倍)
+    "P09": (1, [1]),                 # 自動マージ
+    "P10": (2, [0.25, 0.40, 0.55]),  # 大当たりマージ
+    "P11": (2, [1]),                 # 生まれつき Lv3
+    "P14": (2, [1.3, 1.45, 1.6]),     # 高値の専売: 売値
+    "P15": (2, [0.7, 0.6, 0.5]),     # 半額の設備: 設備の値段
+    "P16": (1, [0.01, 0.015, 0.02]),  # 複利の口座: 10 秒ごとに持っている Cr の割合
+    "P17": (1, [4, 5.5, 7]),        # 黄金律: 10 個に 1 個の売値の倍率
+    "P18": (1, [1, 2, 3]),           # 品ぞろえの特権
+    "P19": (2, [2.0, 2.5, 3.0]),     # 効果の持続
+    "P20": (1, [2, 3, 4]),           # 大きな荷台
+    "P21": (2, [2, 3, 4]),           # レアの導き
+    "P22": (2, [0.2, 0.3, 0.4]),     # 節約呼吸: 酸素の減り −
+    "P23": (3, [0.2, 0.3, 0.4]),     # 軽量船体: 船の目標 −
+    "P24": (3, [1]),                 # 幸運の星図
+    "P25": (2, [1]),                 # イベント増幅
+    "P26": (2, [1.5, 1.7, 1.9]),     # 背水の陣: 全工程の速さ (代償: 酸素の減り +30%)
+    "P27": (1, [2, 2.5, 3]),           # 一点集中: 採掘の速さ (売値 ×FOCUS_SALE。代償: ほかの工程の台数 −1)
+    "P28": (1, [5, 7, 9]),           # 高利貸し: 着いたときにもらう売上の分数 (代償: 売値 ×0.8)
+    "P29": (3, [1.5, 1.7, 1.9]),     # ガラスの大砲: 全工程の速さ (代償: 故障しやすさ ×3)
+    "P30": (2, [1.5, 1.7, 1.9]),     # 黒字の賭け: 売値 (代償: カード −1 枚)
+}
+START_BOOST, TAILWIND, FOCUS_SALE, LOAN_SALE, LAST_STAND_DRAIN = 2.0, 1.5, 1.2, 0.8, 1.3
+PROTO_RARITY = [(1, 0.60), (2, 0.32), (3, 0.08)]
+
+
+def proto_level(s, pid):
+    return s.protocols.get(pid, 0)
+
+
+def proto_value(s, pid, level=None):
+    lv = proto_level(s, pid) if level is None else level
+    return PROTOCOLS[pid][1][min(lv, len(PROTOCOLS[pid][1])) - 1] if lv > 0 else 0
+
+
+def proto_speed(s):
+    m = 1.0
+    for pid in ("P01", "P26", "P29"):
+        if proto_level(s, pid):
+            m *= proto_value(s, pid)
+    return m
+
+
+def is_mine(s, stage):
+    return not s.lay["by_id"][stage]["ins"]
+
+
+def proto_stage(s, stage):
+    if not is_mine(s, stage):
+        return 1.0
+    m = 1.0
+    for pid in ("P03", "P27"):
+        if proto_level(s, pid):
+            m *= proto_value(s, pid)
+    return m
+
+
+def proto_momentary(s):
+    return START_BOOST if proto_level(s, "P06") and s.play < proto_value(s, "P06") else 1.0
+
+
+def proto_sale(s):
+    if not s.protocols:
+        return 1.0
+    m = 1.0
+    if proto_level(s, "P14"):
+        m *= proto_value(s, "P14")
+    if proto_level(s, "P17"):
+        m *= 0.9 + proto_value(s, "P17") / 10.0
+    if proto_level(s, "P27"):
+        m *= FOCUS_SALE
+    if proto_level(s, "P28"):
+        m *= LOAN_SALE
+    if proto_level(s, "P30"):
+        m *= proto_value(s, "P30")
+    return m
+
+
+def proto_price(s):
+    return proto_value(s, "P15") if proto_level(s, "P15") else 1.0
+
+
+def proto_slots(s):
+    return int(proto_value(s, "P05")) if proto_level(s, "P05") else 0
+
+
+def proto_need(s):
+    return 1.0 - proto_value(s, "P23") if proto_level(s, "P23") else 1.0
+
+
+def proto_drain(s):
+    m = 1.0 - (proto_value(s, "P22") if proto_level(s, "P22") else 0.0)
+    return m * (LAST_STAND_DRAIN if proto_level(s, "P26") else 1.0)
+
+
+# 選ぶときの見積もり (稼ぐ速さが何倍になるか。試算で効き目を入れていないものは小さめの仮の値)
+PROTO_GUESS = {"P04": 1.05, "P07": 1.05, "P09": 1.05, "P10": 1.08, "P11": 1.15, "P18": 1.05, "P19": 1.03, "P20": 1.03,
+               "P21": 1.05, "P24": 1.08, "P25": 1.03}
+
+
+def proto_score(s, pid):
+    """そのプロトコルを1段上げたとき、稼ぐ速さ (酸素1秒あたり) が何倍になるかの見積もり。"""
+    lv = proto_level(s, pid)
+    if lv >= len(PROTOCOLS[pid][1]):
+        return 0.0
+    if pid in PROTO_GUESS:
+        return PROTO_GUESS[pid]
+    trial = State(s.planet, next(k for k, v in LAYOUTS.items() if v is s.lay))
+    trial.protocols = dict(s.protocols)
+
+    def worth(t):
+        speed = proto_speed(t) * (0.8 + 0.2 * proto_value(t, "P02") if proto_level(t, "P02") else 1.0)
+        speed *= 1.0 + 0.1 * (max(proto_stage(t, s.lay["stages"][0]["id"]), 1.0) - 1.0) ** 0.5  # 採掘だけは律速でないことが多い
+        speed *= 1.0 + (START_BOOST - 1.0) * proto_value(t, "P06") / OXYGEN_FULL if proto_level(t, "P06") else 1.0
+        speed *= 1.0 + (TAILWIND - 1.0) * 3 * proto_value(t, "P08") / OXYGEN_FULL if proto_level(t, "P08") else 1.0
+        money = proto_sale(t) * proto_price(t) ** -0.5 * (1.0 + 0.12 * proto_slots(t)) / proto_need(t)
+        money *= 1.0 + 0.6 * proto_value(t, "P28") / 10.0 if proto_level(t, "P28") else 1.0
+        money *= 1.0 + 4.0 * proto_value(t, "P16") if proto_level(t, "P16") else 1.0
+        if proto_level(t, "P27"):
+            money *= 0.85
+        if proto_level(t, "P29"):
+            money *= 0.85
+        if proto_level(t, "P30"):
+            money *= 0.92
+        return speed * money / proto_drain(t)
+
+    before = worth(trial)
+    trial.protocols[pid] = lv + 1
+    return worth(trial) / before
+
+
+def proto_pick(s, rng):
+    """着いたときの3枚 (C# の LineProtocols.Deal と同じ割合。乱数は別) から、見積もりがいちばん高いものを選ぶ。"""
+    pool = [pid for pid in PROTOCOLS if proto_level(s, pid) < len(PROTOCOLS[pid][1])]
+    offer = []
+    for _ in range(3):
+        if not pool:
+            break
+        r, rarity = rng.random(), 1
+        for rr, w in PROTO_RARITY:
+            if r < w:
+                rarity = rr
+                break
+            r -= w
+        same = [p for p in pool if PROTOCOLS[p][0] == rarity] or pool
+        pick = rng.choice(same)
+        pool.remove(pick)
+        offer.append(pick)
+    if not offer:
+        return None
+    best = max(offer, key=lambda pid: proto_score(s, pid))
+    s.protocols[best] = proto_level(s, best) + 1
+    return best
 
 
 # ---- レア設備 (C# の LineUnit。Issue #88): 1台の値 = 段位 + 100 × レア度 (0 ふつう / 1 レア / 2 エピック / 3 伝説) ----
@@ -256,13 +430,33 @@ def sort_units(lst):
     lst.sort(key=lambda u: (u_tier(u), u_rare(u)), reverse=True)
 
 
-def capacity(s, stage):
+def base_capacity(s, stage):
     st = s.lay["by_id"][stage]
     m = merge_mult(s)
     total = 0.0
     for u in s.units[stage]:
         total += tier_mult(u_tier(u), m) * RARE_MULT[u_rare(u)]
-    return st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * (s.fr("ln_speed") + s.fr("ln_speed2")))
+    c = st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * (s.fr("ln_speed") + s.fr("ln_speed2")))
+    if s.protocols:
+        c *= proto_speed(s) * proto_stage(s, stage) * proto_momentary(s)
+    return c
+
+
+def capacity(s, stage):
+    """C# の LineSim.Capacity: 律速の自動補正 (着陸プロトコル) は、補正前にいちばん遅い工程にだけ掛かる。"""
+    c = base_capacity(s, stage)
+    if proto_level(s, "P02") > 0 and stage == slowest_base(s):
+        c *= proto_value(s, "P02")
+    return c
+
+
+def slowest_base(s):
+    best, mn = None, float("inf")
+    for st in s.lay["stages"]:
+        v = base_capacity(s, st["id"]) / st["cycles"]
+        if v < mn - 1e-12:
+            mn, best = v, st["id"]
+    return best
 
 
 def products_per_sec(s, stage):
@@ -274,16 +468,17 @@ def buffer_cap(s):
 
 
 def sale_price(s):
-    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * (s.fr("sp_sale") + s.fr("sp_sale2")))
+    return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * (s.fr("sp_sale") + s.fr("sp_sale2"))) * proto_sale(s)
 
 
 def slot_cap(s):
-    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0)
+    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0) + proto_slots(s)
 
 
 def price(s, stage):
     st = s.lay["by_id"][stage]
-    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")) * max(0.1, 1.0 - FR_DISCOUNT * (s.fr("sp_discount") + s.fr("sp_discount2"))))
+    return csround(st["price"] * PRICE_GROWTH ** s.bought[stage] * max(0.1, 1.0 - DISCOUNT_PER * s.lv("discount")) * max(0.1, 1.0 - FR_DISCOUNT * (s.fr("sp_discount") + s.fr("sp_discount2")))
+                   * proto_price(s))
 
 
 def tick(s, dt):
@@ -626,7 +821,7 @@ def player_step_shop(s, use_tree, skills_in_shop=True, direct=False):
 
 
 def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="iron", planet=0, smart=False, frontier=None, shop=False, seed=1,
-         carry=None, direct=False):
+         carry=None, direct=False, protocols=None):
     import random
     rng = random.Random(seed * 1000 + planet)
     visits = 0
@@ -636,7 +831,14 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
         s.credits = START_CREDITS + FR_CREDITS * s.fr("la_credits") + FR_CREDITS2 * s.fr("la_credits2")
     if carry is not None:
         s.carry_from(carry)
-    need = ship_need(s.lay["need"], planet, s.fr("sp_hull")) if need is None else need
+    if protocols is not None:
+        s.protocols = dict(protocols)
+        if proto_level(s, "P28"):  # 高利貸し: 着いたとき、今の工場の速さで N 分ぶんの売上 (C# の LineProtocols.LoanCredits)
+            line = min(products_per_sec(s, st["id"]) for st in s.lay["stages"])
+            s.credits += csround(line * sale_price(s) * proto_value(s, "P28") * 60)
+    need = ship_need(s.lay, planet, s.fr("sp_hull")) if need is None else need
+    if s.protocols and proto_need(s) < 1.0:
+        need = max(1.0, csround(need * proto_need(s)))
     t, nxt = 0.0, 0.0
     hist, last_bn = [], None
     counts = {"buy": 0, "merge": 0, "tree": 0}
@@ -645,6 +847,8 @@ def play(use_tree=True, think=10.0, dt=1.0, need=None, tmax=3 * 3600, layout="ir
     while s.earned < need and t < tmax:  # 船の目標は Cr (その惑星で出荷して稼いだ額。C# の LineState.ShipComplete)
         tick(s, dt)
         t += dt
+        if proto_level(s, "P16") and int(t / 10 + 1e-9) > int((t - dt) / 10 + 1e-9):  # 複利の口座 (10 秒ごと)
+            s.credits += max(0.0, s.credits) * proto_value(s, "P16")
         if shop and visits < min(int(t / ROUND_SECONDS + 1e-9), int(OXYGEN_FULL / ROUND_SECONDS) - 1):
             visits += 1
             counts["buy"] += shop_visit(s, rng, visits)
@@ -809,14 +1013,54 @@ def frontier_report(laps=3, think=10.0):
         lay, _ = PLANETS[planet % len(PLANETS)]
         base = play(True, think, layout=lay, planet=planet, smart=True)
         r = play(True, think, layout=lay, planet=planet, smart=True, frontier=levels)
-        need0 = ship_need(LAYOUTS[lay]["need"], planet, 0)
-        need1 = ship_need(LAYOUTS[lay]["need"], planet, levels.get("sp_hull", 0))
+        need0 = ship_need(LAYOUTS[lay], planet, 0)
+        need1 = ship_need(LAYOUTS[lay], planet, levels.get("sp_hull", 0))
         reward = frontier_reward(need1, need1, planet)
         data += reward
         data = frontier_shop(levels, data)
         bought = " ".join(f"{k[3:]}{v}" for k, v in levels.items())
         print(f"{planet:<5} {lay:8s}  {need0:6.0f} / {need1:6.0f}       {base['t'] / 60:6.1f}分       {r['t'] / 60:6.1f}分   "
               f"{reward:6.0f}      {data:5.0f}    {bought}")
+
+
+# ---- 続けて遊ぶ (Issue #179 / #180 / #186) ----
+def campaign(seed, planets=10, think=10.0, protocols=True, frontier=None):
+    """惑星0 から planets 個、工場を持って続けて遊ぶ (ショップ・Lv1 の直接購入・着陸プロトコル)。
+    返り値: 惑星ごとの (酸素の分数, 選んだプロトコル)。酸素の分数 = 工場が動いた時間 × 酸素の減り (節約呼吸・背水の陣)。
+    10 分を超えた惑星も、そのまま船ができるまで続ける (やり直しは数えない)。"""
+    import random
+    rng = random.Random(seed * 7919 + 13)
+    prev, held, out = None, {}, []
+    for planet in range(planets):
+        lay, _ = PLANETS[planet % len(PLANETS)]
+        pick = None
+        if protocols:
+            tmp = State(planet, lay)
+            if prev is not None:
+                tmp.carry_from(prev)
+            tmp.protocols = dict(held)
+            pick = proto_pick(tmp, rng)
+            held = dict(tmp.protocols)
+        r = play(True, think, layout=lay, planet=planet, shop=True, seed=seed, carry=prev, direct=True,
+                 protocols=held, frontier=frontier, tmax=3600)
+        out.append((r["t"] * proto_drain(r["s"]) / 60.0, pick))
+        prev = r["s"]
+    return out
+
+
+def campaign_report(seeds=12, planets=10, think=10.0, protocols=True):
+    rows = [campaign(k, planets, think, protocols) for k in range(1, seeds + 1)]
+    print(f"惑星0 から {planets} 個続けて ({seeds} 回・プロトコル{'あり' if protocols else 'なし'})。酸素の分 = 平均 (最短〜最長)・10分超えの回数")
+    print("惑星  工場      目標(Cr)   酸素の分")
+    for planet in range(planets):
+        ts = [row[planet][0] for row in rows]
+        lay = PLANETS[planet % len(PLANETS)][0]
+        over = sum(1 for t in ts if t > OXYGEN_FULL / 60)
+        print(f"{planet:<5} {lay:8s} {ship_need(LAYOUTS[lay], planet, 0):9.0f}   {sum(ts) / len(ts):5.1f} ({min(ts):4.1f}〜{max(ts):5.1f})  {over:2d}/{len(ts)}")
+    if protocols:
+        from collections import Counter
+        c = Counter(p for row in rows for _, p in row if p)
+        print("よく選ばれたプロトコル:", "  ".join(f"{k}×{v}" for k, v in c.most_common(10)))
 
 
 def main():
@@ -830,6 +1074,9 @@ def main():
     ap.add_argument("--escape", action="store_true", help="脱出の開拓データ: 惑星0〜3 を完成させ、そのまま遊び続けたときの量 (Issue #76)")
     ap.add_argument("--frontier", type=int, default=0, metavar="LAPS", help="開拓ツリー: 惑星0 から LAPS 周、買う/買わないの完成時間 (Issue #77)")
     ap.add_argument("--all", action="store_true", help="惑星0〜3 をまとめて試算 (目標時間との比較)")
+    ap.add_argument("--run", type=int, default=0, metavar="SEEDS", help="惑星0〜9 を工場を持って続けて遊ぶ (ショップ・直接購入・着陸プロトコル) を SEEDS 回")
+    ap.add_argument("--planets", type=int, default=10, help="--run で続けて遊ぶ惑星の数 (15 で3周目まで)")
+    ap.add_argument("--no-protocols", action="store_true", help="--run で着陸プロトコルを選ばない")
     ap.add_argument("--shop", action="store_true", help="設備は1分ごとのショップでだけ買う (Issue #89): 惑星0〜3 を直接購入と比べる")
     a = ap.parse_args()
     if a.parity:
@@ -838,6 +1085,9 @@ def main():
         return
     if a.frontier:
         frontier_report(a.frontier, a.think)
+        return
+    if a.run:
+        campaign_report(a.run, a.planets, a.think, not a.no_protocols)
         return
     if a.escape:
         escape_report(a.think)

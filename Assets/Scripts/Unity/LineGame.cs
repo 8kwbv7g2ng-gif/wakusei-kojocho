@@ -494,6 +494,8 @@ namespace WakuseiKojocho.UnitySide
                 case "tree": if (p.Length > 1 && p[1] == "open") ShowTree(); else _treePanel.SetActive(false); break;
                 case "rich": _s.Credits = Math.Max(_s.Credits, 1e5); break;
                 case "complete": _s.Earned = Math.Max(_s.Earned, _s.ShipNeed); break;
+                // 強制発射 (Issue #192): 船を完成させて酸素を 0 にする (見本でも発射する)
+                case "forcelaunch": _forcedProbe = true; _s.Earned = Math.Max(_s.Earned, _s.ShipNeed); _s.OxygenLeft = 0; break;
                 // 開拓ツリー (Issue #77): frontier:open / close / sel:<id> / buy:<id> / data:<量>
                 case "frontier": RunFrontierProbe(p); break;
                 case "ach": ProbeAchievements(p); break; // ach:open / close / check / grant:id / escape:id..
@@ -526,14 +528,15 @@ namespace WakuseiKojocho.UnitySide
                     }
                     break;
                 case "clearsel": ClearSelectionQuiet(); break;
-                // 倍速: speed:unlock (脱出1回ぶんの記録を付ける) / speed:on / speed:off / speed:tap (ボタンと同じ道)
+                // 倍速: speed:on (×2) / speed:off (×1) / speed:x:N (×N) / speed:tap (ボタンと同じ道) / speed:unlock (前の版の名残。何もしない)
                 case "speed":
                     if (p.Length > 1)
                     {
                         _speedProbe = true;
-                        if (p[1] == "unlock") { if (!LineSpeed.Unlocked(_s)) _s.Escapes = 1; }
-                        else if (p[1] == "tap") ToggleSpeed();
-                        else { _ = GameSpeed; _speedWant = p[1] == "on"; }
+                        if (p[1] == "tap") ToggleSpeed();
+                        else if (p[1] == "x" && p.Length > 2 && int.TryParse(p[2], out int sx)) SetSpeed(sx, false);
+                        else if (p[1] == "on") SetSpeed(LineSpeed.Fast, false);
+                        else if (p[1] == "off") SetSpeed(1, false);
                     }
                     break;
                 // 酸素 (Issue #80): oxygen:<残り秒> / oxygen:retry

@@ -37,6 +37,12 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>脱出できるか (船が完成している)。</summary>
         public static bool CanEscape(LineState s) => s != null && s.ShipComplete;
 
+        /// <summary>
+        /// 強制発射するか (Issue #192): 船が完成したまま酸素が尽きた。酸素切れ (やり直し) ではなく、脱出として次の惑星へ送る
+        /// (発射の準備ができても酸素は減り続ける。Issue #185)。
+        /// </summary>
+        public static bool MustLaunch(LineState s) => CanEscape(s) && LineOxygen.SpentAfterComplete(s);
+
         /// <summary>「惑星クリア」の開拓データ (惑星番号で決まる。惑星0〜2 で 2、3〜5 で 3、6〜8 で 4)。</summary>
         public static double ClearPoints(LineState s) => s == null ? 0 : ClearPointsAt(s.Planet);
 
@@ -93,7 +99,7 @@ namespace WakuseiKojocho.Core.Line
         public static string IntroBody(int planet, double hullMultiplier, int slotBonus)
         {
             var l = LineLayouts.ForPlanet(planet);
-            double need = LineFrontier.ShipNeedAt(l.ShipRequirement, planet, hullMultiplier);
+            double need = LineFrontier.ShipNeedAt(l, planet, hullMultiplier);
             string twist = TwistOf(planet);
             return $"{l.Name}。{twist}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }

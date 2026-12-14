@@ -35,11 +35,13 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(2, LineRun.CreditPoints(s));
             s.Credits = 1e9;
             Assert.Equal(LineRun.MaxCreditPoints, LineRun.CreditPoints(s));
-            // 2周目は目標が ×8 なので、要る Cr も ×8
+            // 2周目は目標が大きいので、要る Cr も周回の倍率 (エリュシオンの目標の比) だけ増やす
             var lap2 = LineState.NewGame(LineLayouts.PlanetOrder.Count);
+            double lapMult = LineLayouts.Elysion.ShipRequirementLap2 / LineLayouts.Elysion.ShipRequirement;
+            Assert.Equal(lapMult, LineFrontier.LapMultiplier(lap2.Planet), 9);
             lap2.Credits = 4500;
             Assert.Equal(0, LineRun.CreditPoints(lap2));
-            lap2.Credits = 16000 * 2;
+            lap2.Credits = System.Math.Ceiling(LineRun.CreditsPerPoint * lapMult * 2);
             Assert.Equal(2, LineRun.CreditPoints(lap2));
             Assert.Contains("◆2", LineRun.CreditNote(lap2));
             Assert.Equal(0, LineRun.CreditPoints(null));

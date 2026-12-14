@@ -420,11 +420,13 @@ namespace WakuseiKojocho.UnitySide
 
         private static bool Crossed(float last, float p, float at) => (last < at || (at == 0 && last < 0)) && p >= at;
 
-        /// <summary>演出を始める (StartEscape から)。from は離れる惑星の名前。</summary>
-        private void BeginEscapeShow(string from)
+        /// <summary>演出を始める (StartEscape から)。from は離れる惑星の名前。forced は酸素切れの強制発射 (Issue #192)。</summary>
+        private void BeginEscapeShow(string from, bool forced = false)
         {
             _escapeFrom = from;
-            _esSub.text = $"{from}を離れて、次の惑星へ";
+            _esSub.text = forced
+                ? $"<color=#FF8F84>酸素切れ — 強制発射</color>　{from}を離れて、次の惑星へ"
+                : $"{from}を離れて、次の惑星へ";
             _escapeLastP = -1f;
             _escapeFreeze = -1f;
             PoseEscapeShow(0f, MotionPrefs.Reduced);

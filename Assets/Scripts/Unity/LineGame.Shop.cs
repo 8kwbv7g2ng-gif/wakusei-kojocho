@@ -93,6 +93,9 @@ namespace WakuseiKojocho.UnitySide
             note.textWrappingMode = TextWrappingModes.Normal;
             S.Place(note.rectTransform, 32, 690, 640, 64);
             S.Fit(note, 14);
+            // 持っているスキルを見る (見るだけ。Issue #193: ヘッダーの「スキル」を外した代わり)。見た目は仮 (モックに無い)
+            var owned = S.Button(b, "ShopSkills", "持っているスキル", S.ButtonKind.Normal, 22, OpenTree, _font);
+            S.Place((RectTransform)owned.transform, ShopW - 572 - 24 - 252, 694, 252, 64);
             _shopReroll = S.Button(b, "ShopReroll", "", S.ButtonKind.Normal, 24, OnShopReroll, _font);
             S.Place((RectTransform)_shopReroll.transform, ShopW - 572, 694, 260, 64);
             var back = S.Button(b, "ShopBack", "工場へ戻る", S.ButtonKind.Primary, 28, OnShopClose, _font);

@@ -425,8 +425,9 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(p0.Layout, p4.Layout);
             Assert.Equal(p0.Layout.ShipRequirement, p0.ShipNeed);
             Assert.Equal(LineLayouts.Elysion.ShipRequirement, LineState.NewGame(4).ShipNeed); // エリュシオンはまだ1周目
-            Assert.Equal(p0.Layout.ShipRequirement * 8, p4.ShipNeed);   // 工場を持っていくので2周目は大きく
-            Assert.Equal(p0.Layout.ShipRequirement * 15, LineState.NewGame(10).ShipNeed);
+            Assert.Equal(p0.Layout.ShipRequirementLap2, p4.ShipNeed);   // 工場を持っていくので2周目は工場ごとの2周目の表 (Issue #179)
+            Assert.True(p4.ShipNeed > LineLayouts.Elysion.ShipRequirement); // 2周目の最初は1周目の最後より重い
+            Assert.Equal(p0.Layout.ShipRequirementLap2 * LineFrontier.LapGrowth, LineState.NewGame(10).ShipNeed); // 3周目は1周ごとに LapGrowth 倍
             double before = p4.ShipNeed;
             p4.FrontierTree[LineFrontier.Hull] = 10;
             Assert.True(p4.ShipNeed < before); // 船体設計で縮む
@@ -449,7 +450,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Hull));
             Assert.Equal(had + 100, n.Credits); // クレジットは全部持っていき、着陸資金の分を足す
             Assert.Equal(2, n.Escapes);
-            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout.ShipRequirement, n.Planet, 0.98):N0} Cr", LineEscape.IntroBody(n.Planet, 0.98, 0));
+            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout, n.Planet, 0.98):N0} Cr", LineEscape.IntroBody(n.Planet, 0.98, 0));
         }
 
         [Fact]

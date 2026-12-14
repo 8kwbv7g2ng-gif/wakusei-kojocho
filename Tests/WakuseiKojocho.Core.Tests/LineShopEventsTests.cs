@@ -299,7 +299,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineUfo.Open(s));
             s.Credits = 1e6;
             double price = LineItems.PriceOf(s, LineItems.Oxygen);
-            Assert.Equal(250, price); // 船の目標 2,500 Cr × 10%
+            Assert.Equal(400, price); // 船の目標 4,000 Cr × 10%
             Assert.True(LineUfo.TryBuy(s, LineItems.Oxygen));
             Assert.False(LineUfo.TryBuy(s, LineItems.Oxygen)); // どの品も1つずつ
             Assert.Equal(1, LineItems.Count(s, LineItems.Oxygen));

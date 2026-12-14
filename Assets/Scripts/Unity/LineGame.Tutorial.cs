@@ -66,7 +66,7 @@ namespace WakuseiKojocho.UnitySide
         private Image _tutActionBox;
         private Button _tutNext;
         private GameObject _tutAsk, _tutDone;
-        private Button _treeButton, _mergeConfirm;
+        private Button _mergeConfirm;
         private readonly Vector3[] _tutCorners = new Vector3[4];
         private readonly RectTransform[] _tutTargets = new RectTransform[2];
         /// <summary>枠は付けないが、案内の箱を重ねたくない所 (マージの前後の数字の帯。Issue #167)。</summary>

@@ -84,19 +84,46 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void NextGameNeverRepeats()
+        public void GameMatchesTheFacility()
         {
+            // Issue #188: 設備の種類で決まる (採掘 = 鉱石えらび、精錬 = 温度、加工 = 溶接、組立 = 配線、出荷 = 手順)
+            Assert.Equal("catch", LineFacilityBoost.GameFor(FacilityKind.Miner));
+            Assert.Equal("press", LineFacilityBoost.GameFor(FacilityKind.Smelter));
+            Assert.Equal("weld", LineFacilityBoost.GameFor(FacilityKind.Processor));
+            Assert.Equal("wire", LineFacilityBoost.GameFor(FacilityKind.Assembler));
+            Assert.Equal("seq", LineFacilityBoost.GameFor(FacilityKind.Port));
             var s = Mid();
-            string st = StageWithUnits(s);
-            string last = null;
-            for (int i = 0; i < 30; i++)
+            foreach (var kv in s.Units.Where(kv => kv.Value.Count > 0).ToList())
             {
-                string g = LineFacilityBoost.Begin(s, st, 0);
-                Assert.NotNull(g);
-                Assert.NotEqual(last, g);
-                last = g;
-                LineFacilityBoost.Finish(s, false);
-                s.ShopVisits++;
+                var t = Mid();
+                string g = LineFacilityBoost.Begin(t, kv.Key, 0);
+                Assert.Equal(LineFacilityBoost.GameFor(LineScreen.Machine(t.Layout.Get(kv.Key))), g);
+                Assert.Equal(g, t.BoostLastGame);
+            }
+            // 同じ設備ならラウンドが変わっても同じミニゲーム
+            string st = StageWithUnits(s);
+            string first = LineFacilityBoost.Begin(s, st, 0);
+            LineFacilityBoost.Finish(s, false);
+            s.ShopVisits++;
+            Assert.Equal(first, LineFacilityBoost.Begin(s, st, 0));
+            Assert.Null(LineFacilityBoost.GameForStage(s, "no_such_stage"));
+        }
+
+        [Fact]
+        public void Level1IsHarderThanBefore()
+        {
+            // Issue #188「簡単すぎる」: Lv1 を前の Lv2〜3 くらいに
+            Assert.True(LineFacilityBoost.ParamsOf("weld", 1).Hits >= 2);
+            Assert.True(LineFacilityBoost.ParamsOf("weld", 1).Zone <= 0.16 + 1e-9);
+            Assert.True(LineFacilityBoost.ParamsOf("wire", 1).Pairs >= 4);
+            Assert.True(LineFacilityBoost.ParamsOf("press", 1).Bands >= 2);
+            Assert.True(LineFacilityBoost.ParamsOf("seq", 1).Steps >= 4);
+            Assert.True(LineFacilityBoost.ParamsOf("catch", 1).Need >= 7);
+            for (int lv = 1; lv <= 5; lv++)
+            {
+                var seq = LineFacilityBoost.ParamsOf("seq", lv);
+                Assert.Contains(seq.Keys, new[] { 4, 6, 9 }); // 画面のスイッチの並び
+                Assert.InRange(LineFacilityBoost.ParamsOf("catch", lv).Decoys, 1, 3); // 画面の石は 4 種
             }
         }
 

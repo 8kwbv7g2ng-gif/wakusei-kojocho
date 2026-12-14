@@ -691,6 +691,11 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-sides');
   out.layout['core2-sides'] = measureLayout(await full(page), rect);
   await cmd(page, 'sides:off', 4);
+  // ヘッダーの「スキル」は外した (Issue #193): 持っているスキルはスキルショップの「持っているスキル」から開く
+  await cmd(page, 'shop:open', 4);
+  await press('', 'ShopSkills', (a, b) => b.tree === true);
+  r.taps[r.taps.length - 1].stage = 'ツリー';
+  await cmd(page, 'tree:close;shop:close', 4);
   await cmd(page, 'tree:open', 4);
   await frames(page, 2);
   // スキルの画面 (見るだけ。Issue #84): ノードをタップして選べるか。「スキルショップで買う」は押しても段が上がらないか。路線の一覧のタップで選択が移るか
@@ -803,13 +808,11 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-oxygen-out');
   out.layout['core2-oxygen-out'] = measureLayout(await full(page), rect);
   await cmd(page, 'oxygen:600', 4);
-  // 倍速: 解放前はボタンが無い → 解放 (脱出1回ぶんの記録) → 「残り酸素」の左のボタンで ×2 → 酸素が約2倍の速さで減る → ×1 に戻す
+  // 倍速 (Issue #191): 最初からボタンがある → 押すたびに ×2 → ×4 → ×8 → ×1。×2 で酸素が約2倍、×8 で約8倍の速さで減る
   {
     await cmd(page, 'speed:off', 3);
-    const locked = (await probeState(page)).speed;
-    r.taps.push({ stage: '倍速', label: '解放前はボタンが無い', ok: !!locked && (locked.unlocked || !locked.button) });
-    await cmd(page, 'speed:unlock', 4);
-    await frames(page, 3);
+    const first = (await probeState(page)).speed;
+    r.taps.push({ stage: '倍速', label: '最初からボタンがある', ok: !!first && first.unlocked && (first.button || first.rail) });
     await press('', 'Speed', (a, b) => b.speed && b.speed.x === 2);
     await frames(page, 3);
     await shot(page, view, 'core2-speed');
@@ -822,11 +825,20 @@ async function core2Check(page, view, out) {
       return (a.oxygen.left - b.oxygen.left) / ((Date.now() - t0) / 1000);
     };
     const fast = await drain();
+    await cmd(page, 'oxygen:600', 3);
+    await press('', 'Speed', (a, b) => b.speed && b.speed.x === 4);
+    await press('', 'Speed', (a, b) => b.speed && b.speed.x === 8);
+    await frames(page, 3);
+    await shot(page, view, 'core2-speed-8');
+    const fast8 = await drain();
+    await cmd(page, 'oxygen:600', 3);
     await press('', 'Speed', (a, b) => b.speed && b.speed.x === 1);
     const slow = await drain();
-    r.speed = { locked, fast: +fast.toFixed(3), slow: +slow.toFixed(3), ratio: slow > 0 ? +(fast / slow).toFixed(2) : null };
+    r.speed = { first, fast: +fast.toFixed(3), fast8: +fast8.toFixed(3), slow: +slow.toFixed(3), ratio: slow > 0 ? +(fast / slow).toFixed(2) : null, ratio8: slow > 0 ? +(fast8 / slow).toFixed(2) : null };
     r.taps.push({ stage: '倍速', label: '×2 で酸素が約2倍で減る', ok: slow > 0 && fast / slow > 1.6 && fast / slow < 2.4 });
-    for (const x of r.taps.slice(-4)) x.stage = '倍速';
+    r.taps.push({ stage: '倍速', label: '×8 で酸素が約8倍で減る', ok: slow > 0 && fast8 / slow > 6 && fast8 / slow < 9.5 });
+    for (const x of r.taps.slice(-7)) x.stage = '倍速';
+    await cmd(page, 'oxygen:600', 3);
   }
   await cmd(page, 'complete', 4);
   await frames(page, 2);
@@ -1483,6 +1495,12 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 4);
     await shot(page, view, 'core2-title-settings-data');
     res.titleSettings = await page.evaluate(() => window.__wkProbe.tset || null);
+    // タイトルの「すべてのデータを消す」(Issue #190): 確かめに消えるものが並ぶ (押さずに閉じる)
+    await send('tset:ask:wipe');
+    await frames(page, 2);
+    await shot(page, view, 'core2-title-settings-wipe');
+    res.titleWipeAsk = await page.evaluate(() => window.__wkProbe.tset ? window.__wkProbe.tset.confirm : null);
+    await send('tset:cancel');
     await send('tset:close');
     await frames(page, 2);
     // 「新しく発進」: 確認のダイアログ →「消して新しく発進」。開拓ツリー・記録は残り、選んでおいたので案内は手順1から
