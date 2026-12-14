@@ -98,8 +98,8 @@ namespace WakuseiKojocho.Core.Line
         public const double WeightPerLevel = 0.3, BubblePerLevel = 0.25, ChancePerLevel = 0.1, TowerChargeCut = 10;
         public const double GambleShare = 0.5, GambleShareBig = 0.6;
         // ---- 開拓ツリー「守り」方向・宝箱の鍵 ----
-        public const double GuardPerLevel = 0.2, AnchorGravity = 0.8, CleanerPerLevel = 5, TollCut = 0.25, AvoidShare = 0.75;
-        public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, TetherPerLevel = 0.15, ChestRarePerLevel = 0.15;
+        public const double GuardPerLevel = 0.2, CleanerPerLevel = 5, TollCut = 0.25, AvoidShare = 0.75;
+        public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, ChestRarePerLevel = 0.15;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -217,7 +217,6 @@ namespace WakuseiKojocho.Core.Line
             };
             double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
             if (d.Id == "raid" && LineFrontier.Level(s, "gd_pirate") > 0) w *= AvoidShare;      // 海賊よけ
-            if (d.Id == "blackhole" && LineFrontier.Level(s, "gd_hole") > 0) w *= AvoidShare;   // 重力の観測
             return w;
         }
 
@@ -248,15 +247,15 @@ namespace WakuseiKojocho.Core.Line
                 default: return d.Active;
             }
         }
-        public static double GravitySpeedOf(LineState s) => LineFrontier.Level(s, "gd_anchor") > 0 ? AnchorGravity : GravitySpeed;
+        public static double GravitySpeedOf(LineState s) => GravitySpeed;
         /// <summary>地震のあいだ、障害が直ってから次までの秒数 (耐震で故障 −20%／段 = 間が 1/(1−0.2×段))。</summary>
         public static double QuakeGapOf(LineState s) => QuakeFaultGap / (1 - GuardPerLevel * LineFrontier.Level(s, "gd_quake"));
         /// <summary>停電の予備電源 1 回でたまる分 (予備電源で連打 −20%／段)。</summary>
         public static double BlackoutTapOf(LineState s) => BlackoutTap / (1 - GuardPerLevel * LineFrontier.Level(s, "gd_power"));
         /// <summary>海賊船 1 隻に通り抜けられたときのシールドの減り (迎撃の照準 −20%／段)。</summary>
-        public static double RaidShieldHitOf(LineState s) => RaidShieldHit * (1 - GuardPerLevel * LineFrontier.Level(s, "gd_aim"));
+        public static double RaidShieldHitOf(LineState s) => RaidShieldHit;
         /// <summary>ブラックホールの引っぱりの強さの倍率 (重力の綱 −15%／段)。</summary>
-        public static double BlackholePullOf(LineState s) => 1 - TetherPerLevel * LineFrontier.Level(s, "gd_tether");
+        public static double BlackholePullOf(LineState s) => 1.0;
         /// <summary>海賊の宝箱からレア設備が出る確率 (宝箱の鍵 +15%／段)。</summary>
         public static double ChestRareChance(LineState s) => ChestRarePerLevel * LineFrontier.Level(s, "rr_chest");
         /// <summary>信号受信のミニゲームの制限時間 (秒)。</summary>
