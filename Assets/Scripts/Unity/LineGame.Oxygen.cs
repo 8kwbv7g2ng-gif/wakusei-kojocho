@@ -154,7 +154,7 @@ namespace WakuseiKojocho.UnitySide
             if (_s == null || _oxValue == null) return;
             if (playing && LineOxygen.Tick(_s, dt, OxygenPaused))
             {
-                Sound(Sfx.Fail);
+                if (LineOxygen.Out(_s)) Sound(Sfx.Fail); // 船が完成したあとに尽きたときは失敗ではない (Issue #185)
                 Save();
             }
             bool outNow = LineOxygen.Out(_s);
@@ -163,29 +163,32 @@ namespace WakuseiKojocho.UnitySide
 
             double left = _s.OxygenLeft;
             bool warn = LineOxygen.Warning(_s);
-            bool paused = OxygenPaused && !_s.ShipComplete && !outNow;
+            // 船が完成したあとも酸素は減る (Issue #185)。止まっている・ラスト1分の見た目は完成の前と同じに出す
+            bool spent = LineOxygen.SpentAfterComplete(_s);
+            bool paused = OxygenPaused && !outNow && !spent;
             _oxValue.text = LineOxygen.Text(left);
             // ラスト1分: 箱を赤くして縁を点滅 (モックの .o2.last)。止まっているあいだは目盛りを暗く
-            bool last = warn && !_s.ShipComplete && !outNow;
+            bool last = warn && !outNow;
             bool blink = last && !MotionPrefs.Reduced && Mathf.Repeat(Time.unscaledTime, 1f) >= 0.5f;
             float flashK = MotionPrefs.FlashScale; // 設定「光の点滅: 弱く」は暗くなる幅を小さく
             _oxPanel.color = last ? new Color(60 / 255f, 10 / 255f, 10 / 255f, 0.85f) : BoxFill;
             _oxEdge.sprite = S.CutRing(10, last ? 4 : 3);
             _oxEdge.color = last ? new Color(1f, 0.365f, 0.365f, blink ? 1f - 0.6f * flashK : 1f) : S.Teal;
             _oxLabel.color = last ? S.Hex(0xFFB0A8) : S.Teal;
-            _oxValue.color = _s.ShipComplete ? S.Teal : outNow ? S.SlowRed : last ? S.Hex(0xFFD0CC) : S.Text;
-            string tag = _s.ShipComplete ? "完成で停止"
+            _oxValue.color = outNow || spent ? S.SlowRed : last ? S.Hex(0xFFD0CC) : _s.ShipComplete ? S.Teal : S.Text;
+            string tag = spent ? "すぐ発射" // 完成のまま尽きた (強制発射は Issue #192)
                 : paused && _tutCountdown > 0 ? $"{Mathf.CeilToInt(_tutCountdown)} 秒後に動き出す"
                 : paused && LineTutorial.Active(_tutStep) ? "案内中は止まっている"
                 : paused ? "止まっている"
-                : last ? "♪ 速く" : "";
+                : last ? "♪ 速く"
+                : _s.ShipComplete ? "発射できる" : ""; // (変更前 "完成で停止")
             bool showTag = tag.Length > 0;
             if (_oxTag.gameObject.activeSelf != showTag) _oxTag.gameObject.SetActive(showTag);
             if (showTag)
             {
                 _oxBadge.text = tag;
-                _oxBadge.color = last ? S.Hex(0xFFD0CC) : S.Teal;
-                _oxTag.color = last ? S.Hex(0xFF5D5D) : S.Hex(0x2E7E78);
+                _oxBadge.color = last || spent ? S.Hex(0xFFD0CC) : S.Teal;
+                _oxTag.color = last || spent ? S.Hex(0xFF5D5D) : S.Hex(0x2E7E78);
                 var trt = _oxTag.rectTransform;
                 trt.sizeDelta = new Vector2(Mathf.Min(220f, _oxBadge.preferredWidth + 14f), trt.sizeDelta.y);
             }
@@ -223,7 +226,7 @@ namespace WakuseiKojocho.UnitySide
             // BGM: ラスト1分は急ぎ版 (同じ音程でテンポだけ速い) へ。少し前から作っておく。止まっている間・それ以外は元の曲
             if (_audio != null)
             {
-                if (!_s.ShipComplete && left > 0 && left <= LineOxygen.WarnSeconds + BgmPrepareAhead) _audio.PrepareBgmUrgent();
+                if (left > 0 && left <= LineOxygen.WarnSeconds + BgmPrepareAhead) _audio.PrepareBgmUrgent();
                 _audio.SetBgmUrgent(warn && !OxygenPaused);
             }
         }
