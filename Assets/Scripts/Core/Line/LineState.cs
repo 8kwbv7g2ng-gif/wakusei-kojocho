@@ -69,6 +69,11 @@ namespace WakuseiKojocho.Core.Line
         public int BestTier = 1;
         /// <summary>酸素切れでやり直した回数 (記録)。</summary>
         public int Retries;
+        /// <summary>
+        /// 自動マージを切っているか (Issue #198)。最初から入っていて、ふつうは入 (false)。惑星をまたいで引き継ぐ。
+        /// 切った状態を true にしたのは、古いセーブ (この項目が無い) を入のまま読めるようにするため。
+        /// </summary>
+        public bool AutoMergeOff;
 
         // ---- ラウンドごとのショップ (Issue #84 / #89。LineStore。次がいつかは酸素の残りで決まる) ----
         /// <summary>この惑星で開いたショップの回数 (= 済んだラウンドの区切り。カードの引きにも使う)。</summary>
@@ -246,7 +251,7 @@ namespace WakuseiKojocho.Core.Line
                 PlaySeconds = PlaySeconds, Merges = Merges, SavedUnix = SavedUnix,
                 Frontier = Frontier, FrontierEarned = FrontierEarned, Escapes = Escapes,
                 PastPlaySeconds = PastPlaySeconds, PastShipped = PastShipped,
-                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries,
+                OxygenLeft = OxygenLeft, BestTier = BestTier, Retries = Retries, AutoMergeOff = AutoMergeOff,
                 ShopVisits = ShopVisits, Rerolls = Rerolls, Landing = Landing,
                 UfoAt = UfoAt, UfoState = UfoState, UfoTrading = UfoTrading
             };

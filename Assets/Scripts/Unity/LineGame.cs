@@ -331,6 +331,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshProtocolPick(); // 着陸プロトコルを選ぶ (LineGame.Protocol.cs)
             RefreshProtocolStrip();
             RefreshSpeed(); // 倍速のボタン (LineGame.Speed.cs)
+            RefreshAutoMerge(); // 自動マージのボタン (LineGame.AutoMerge.cs)
             ShowPendingAchievements(); // 脱出で達成した実績 (着陸後の最初の更新で。LineGame.Achievements.cs)
             if (!_demo) CheckAchievements(); // 新しく達成した実績を知らせて保存 (見本では出さない)
             if (AchievementsOpen) RefreshAchievements();

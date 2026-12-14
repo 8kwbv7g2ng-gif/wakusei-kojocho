@@ -83,6 +83,24 @@ namespace WakuseiKojocho.Core.Line
             return 0;
         }
 
+        /// <summary>
+        /// 自動マージ (Issue #198) でマージする段位: ふつうの設備 (レア度 0) だけで同じ段位が2台以上ある一番低い段位。無ければ 0。
+        /// なぜ: レア設備は自動で消えると困るので、ふつうは手動に任せる (レアも含めるのは着陸プロトコル P09)。
+        /// </summary>
+        public static int LowestPlainMergeableTier(LineState s, string stage)
+        {
+            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return 0;
+            var counts = new SortedDictionary<int, int>();
+            foreach (int u in units)
+            {
+                if (LineUnit.Rarity(u) > 0) continue;
+                int t = LineUnit.Tier(u);
+                counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1;
+            }
+            foreach (var kv in counts) if (kv.Value >= 2 && kv.Key < LineDefs.MergeMaxTier) return kv.Key;
+            return 0;
+        }
+
         public static bool CanMerge(LineState s, string stage, int tier = 0)
         {
             if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
@@ -97,7 +115,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>
         /// 同じ段位の2台を1段上の1台にする (無料・すぐ)。tier を省くと一番低い組をマージする。できたら新しい段位、できなければ 0。
         /// </summary>
-        public static int TryMerge(LineState s, string stage, int tier = 0)
+        public static int TryMerge(LineState s, string stage, int tier = 0, bool plainOnly = false)
         {
             if (tier <= 0) tier = LowestMergeableTier(s, stage);
             if (tier <= 0 || !CanMerge(s, stage, tier)) return 0;
@@ -106,13 +124,13 @@ namespace WakuseiKojocho.Core.Line
             int hi = -1, lo = -1;
             foreach (int u in units)
             {
-                if (LineUnit.Tier(u) != tier) continue;
+                if (LineUnit.Tier(u) != tier || (plainOnly && LineUnit.Rarity(u) > 0)) continue;
                 if (hi < 0 || LineUnit.Rarity(u) > LineUnit.Rarity(hi)) hi = u;
             }
             units.Remove(hi);
             foreach (int u in units)
             {
-                if (LineUnit.Tier(u) != tier) continue;
+                if (LineUnit.Tier(u) != tier || (plainOnly && LineUnit.Rarity(u) > 0)) continue;
                 if (lo < 0 || LineUnit.Rarity(u) < LineUnit.Rarity(lo)) lo = u;
             }
             units.Remove(lo);

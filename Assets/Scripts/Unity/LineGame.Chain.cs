@@ -457,6 +457,7 @@ namespace WakuseiKojocho.UnitySide
             fv.rectTransform.anchoredPosition = new Vector2(0, 18);
             fv.rectTransform.sizeDelta = new Vector2(RailW, 26);
             BuildSpeedRailButton(_railR); // 倍速 (LineGame.Speed.cs)
+            BuildAutoMergeRailButton(_railR); // 自動マージの入／切 (LineGame.AutoMerge.cs)
         }
 
         private RectTransform RailPanel(string name, bool left)

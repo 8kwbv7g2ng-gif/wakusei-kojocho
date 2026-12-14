@@ -77,6 +77,7 @@ namespace WakuseiKojocho.UnitySide
                 S.Place(_oxTicks[i].rectTransform, BoxPad + i * (tw + gap), 164, tw, 10);
             }
             BuildSpeedButton(box); // 倍速 (LineGame.Speed.cs)
+            BuildAutoMergeButton(box); // 自動マージの入／切 (LineGame.AutoMerge.cs。Issue #198)
         }
 
         /// <summary>ラスト1分の警告の帯・ラスト10秒の数字・酸素切れの結果。</summary>

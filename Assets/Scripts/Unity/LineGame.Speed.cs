@@ -49,7 +49,7 @@ namespace WakuseiKojocho.UnitySide
         private void BuildSpeedButton(RectTransform box)
         {
             _speedBtn = S.Button(box, "Speed", "", S.ButtonKind.Normal, 26, ToggleSpeed, _font);
-            S.Place((RectTransform)_speedBtn.transform, BoxPad, 68, 112, 56);
+            S.Place((RectTransform)_speedBtn.transform, BoxPad, 64, 112, 48); // (変更前 y 68・高さ 56。下に自動マージのボタンを置いた)
         }
 
         /// <summary>畳んだ右の帯の下に置く (BuildRails から)。</summary>
