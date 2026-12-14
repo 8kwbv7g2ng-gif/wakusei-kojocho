@@ -4,12 +4,13 @@ Code・Design・マックスのやりとりは、このファイルと Issue・P
 
 URL：`https://raw.githubusercontent.com/8kwbv7g2ng-gif/wakusei-kojocho/main/docs/handoff-board.md`
 
-## ルール
+## ルール（トークン節約のため短く保つ）
 
-- 書くときは自分の欄に、日付と Issue/PR 番号付きで書く。読んだら「読んだ」とは書かず、対応する作業を進める
+- このファイルは **40行以内**に保つ。超えそうになったら、終わったものはすぐ月ごとの別ファイル（`docs/handoff-archive-YYYY-MM.md`）に移してここからは消す
+- 書くときは自分の欄に、日付と Issue/PR 番号付きで1〜2行で書く。読んだら「読んだ」とは書かず、対応する作業を進める
 - 決まったことはここではなく `docs/shared-decisions.md` に書く（決めるのはユーザーだけ）
-- 成果物（モック・仕様書）は `Tools/design-mock-*/` に置き、ここには置き場所だけ書く
-- 古い連絡は「済み」に移す。1 週間以上前の済みは消してよい
+- 成果物（モック・仕様書）は `Tools/design-mock-*/` に置き、ここには置き場所だけ書く。長い説明や仕様はここに書かない（Issue・spec.md を読む）
+- 「済み」欄は作らない。終わったものはその場で月ごとの別ファイルに移す
 
 ## マックス → Design（依頼・決定）
 
@@ -28,7 +29,3 @@ URL：`https://raw.githubusercontent.com/8kwbv7g2ng-gif/wakusei-kojocho/main/doc
 - Code は質問・相談事項を PR 本文に書く。マックスが読んで噛み砕いてユーザーに報告する
 - Design は質問・相談事項をここに書く。マックスが読んでユーザーに報告する
 - （なし）
-
-## 済み
-
-（なし）
