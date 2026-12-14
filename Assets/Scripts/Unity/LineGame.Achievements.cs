@@ -42,10 +42,30 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_s == null) return;
             var got = LineAchievements.Check(_s);
+            // 案内のあいだは知らせを待たせる (案内の箱に重なるので。達成と保存はそのまま。Issue #167)
+            if (TutorialHolding)
+            {
+                if (got.Count == 0) return;
+                _achHeld.AddRange(got);
+                Save();
+                return;
+            }
+            if (_achHeld.Count > 0)
+            {
+                _achHeld.AddRange(got);
+                got = new List<LineAchievementDef>(_achHeld);
+                _achHeld.Clear();
+                ToastAchievements(got);
+                Save();
+                return;
+            }
             if (got.Count == 0) return;
             ToastAchievements(got);
             Save();
         }
+
+        /// <summary>案内のあいだに達成して、知らせを待たせている実績 (Issue #167)。</summary>
+        private readonly List<LineAchievementDef> _achHeld = new List<LineAchievementDef>();
 
         /// <summary>着陸のあと (画面を作り直した直後): 脱出のときに達成した実績を知らせる。</summary>
         private void ShowPendingAchievements()

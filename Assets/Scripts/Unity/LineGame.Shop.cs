@@ -247,7 +247,7 @@ namespace WakuseiKojocho.UnitySide
                 {
                     LineOfferState.CanBuy => price <= 0 ? "無料で買う" : $"{Num(price)} Cr で買う",
                     LineOfferState.Sold => "購入済み",
-                    LineOfferState.Full => "置き場がない",
+                    LineOfferState.Full => "枠が満杯", // 「置き場」は工程の間の在庫 (置き場の拡張) と紛らわしいので言い換える (Issue #170)
                     LineOfferState.Locked => "買えない",
                     _ => $"{Num(price)} Cr  <size=80%><color=#FF8F84>あと {Num(price - _s.Credits)}</color></size>",
                 };
@@ -277,16 +277,20 @@ namespace WakuseiKojocho.UnitySide
                 v.IconKey = key;
             }
             v.Rare.text = o.Rarity > 0 ? LineUnit.Diamonds(o.Rarity) : "";
-            v.Group.text = o.Rarity > 0
+            // いまの律速の工程に効くカードには印を付ける (Issue #164。どのカードを買えばラインが速くなるか)
+            string fix = report != null && report.Bottleneck == o.Stage && LineScreen.HasJam(report)
+                ? "  <color=#FF8A3D>▲律速に効く</color>" : "";
+            v.Group.text = (o.Rarity > 0
                 ? $"設備 <color=#FFD36B>{LineUnit.Diamonds(o.Rarity)} {LineUnit.RarityName(o.Rarity)}</color>"
-                : "設備";
+                : "設備") + fix;
             int tier = LineStore.TierOnBuy(_s, o); // 生まれつき Lv3 (着陸プロトコル) なら Lv3 で置く
-            v.Name.text = $"{machine} Lv{tier} を1台";
+            // 同じ種類の設備を使う工程が2つあれば (鉄板とパイプの加工機など) 何を作るかを添える (Issue #164)
+            v.Name.text = $"{LineScreen.UnitCardName(_s.Layout, o.Stage)} Lv{tier} を1台";
             int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s, stage);
             v.Tag.text = st == LineOfferState.Full
                 ? $"<color=#FF8F84>{stage} {units}/{cap}台 満杯</color>"
                 : $"{stage} {units}/{cap}台";
-            v.Sub.text = st == LineOfferState.Full ? "マージで空けると買える"
+            v.Sub.text = st == LineOfferState.Full ? $"<color=#FF8A3D>{stage}の同じ Lv 2台をマージすると買える</color>" // 目立たせる (Issue #169)
                 : o.Rarity > 0 ? $"<color=#FFD36B>速さ ×{LineUnit.RareMultiplier(o.Rarity):0.#}</color> (ふつうの{machine}の)"
                 : tier > o.Tier ? $"<color=#46D6C8>生まれつき Lv{tier}</color> (値段は Lv{o.Tier} のまま)"
                 : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
@@ -418,13 +422,27 @@ namespace WakuseiKojocho.UnitySide
         private int _pendingBuyTier = 1;
 
         /// <summary>工程の空き枠・律速のカードから: 設備はショップでだけ買える (Issue #89)。</summary>
+        /// <summary>空き枠のタップ: Lv1 を直接1台買う (LineShop.TryBuyDirect。Lv2 から上はショップのカードだけ)。</summary>
         private void OnBuy(string id)
         {
             ClearSelectionQuiet();
-            Sound(Sfx.Click);
-            Say(ShopOpen ? "ショップのカードで買う"
-                : LineStore.SecondsLeft(_s) < 0 ? "最後のラウンド。ショップはもう来ない"
-                : $"設備は1分ごとのショップで買う。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒");
+            if (ShopOpen) { Sound(Sfx.Click); Say("ショップのカードで買う"); Refresh(); return; }
+            double price = LineShop.DirectPrice(_s, id);
+            double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
+            if (LineShop.TryBuyDirect(_s, id))
+            {
+                Sound(Sfx.Purchase);
+                Say($"{StageName(id)}に Lv1 の設備を1台置いた ({Num(price)} Cr)。ショップのカードなら1/{LineShop.DirectPremium:0}の値段");
+                Save();
+                Refresh();
+                PlayBuyFx(id, lineBefore, 1);
+                return;
+            }
+            Sound(Sfx.Fail);
+            string next = LineStore.SecondsLeft(_s) < 0 ? "" : $"。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒";
+            Say(!LineShop.HasFreeSlot(_s, id)
+                ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s, id)}台まで)"
+                : $"Lv1 を直接買うには {Num(price)} Cr いる{next}");
             Refresh();
         }
 

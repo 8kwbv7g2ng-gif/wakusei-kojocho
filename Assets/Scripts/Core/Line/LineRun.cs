@@ -26,7 +26,7 @@ namespace WakuseiKojocho.Core.Line
     /// (モック Tools/design-mock-settings・design-mock-settings-title・design-mock-title の「新しく発進」)。
     ///
     /// - 「いまのランをやめる」(設定のデータ) と「消して新しく発進」(タイトル) は、どちらもいまのランを終わりにして惑星0 から始め直す。
-    ///   開拓ポイントはもらえない (酸素切れ・脱出のような内訳は無い)。
+    ///   酸素切れ・脱出のような内訳は無いが、持ち越せずに消えるクレジットだけは開拓ポイントにする (<see cref="CreditPoints"/>。Issue #169)。
     /// - ランが終わっても残るもの: 開拓ポイント・開拓ツリー・実績・図鑑・通算の記録 (マージ回数・遊んだ時間・出荷)・脱出とやり直しの回数・
     ///   いちばん遠くまで行った惑星。
     /// - 残らないもの: 工場・クレジット・惑星のスキルツリー・着陸プロトコル・アイテム・特殊イベントの持ち越し。
@@ -36,11 +36,36 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>読み込みで受け付ける「いちばん遠く」の上限 (壊れた値の歯止め)。</summary>
         public const int MaxPlanetRecord = 999;
 
+        // ---- ランの終わりのクレジット → 開拓ポイント (Issue #169) ----
+        // 脱出ではクレジットは次の惑星へ全部持っていくので、消えるのはランを終えるときだけ。そこで残った分を ◈ にする。
+        // 1周目は 2,000 Cr で ◈1 (周回の倍率で目標が増える分、必要な Cr も増やす)。多くても ◈3 (脱出1回ぶんくらい) まで。
+        // 始めのお金 (着陸資金込みで多くて 700 Cr ほど) では ◈0 なので、発進してすぐやめるのをくり返しても増えない。
+        public const double CreditsPerPoint = 2000;
+        public const double MaxCreditPoints = 3;
+
+        /// <summary>ランを終えたときに、残ったクレジットからもらえる開拓ポイント (整数。0〜<see cref="MaxCreditPoints"/>)。</summary>
+        public static double CreditPoints(LineState s)
+        {
+            if (s == null || !(s.Credits > 0)) return 0;
+            double per = CreditsPerPoint * LineFrontier.LapMultiplier(s.Planet);
+            return Math.Min(MaxCreditPoints, Math.Floor(s.Credits / per + 1e-9));
+        }
+
+        /// <summary>確認の画面に出す一言 (「残りの 3,200 Cr は 開拓ポイント ◈1 になります。」)。</summary>
+        public static string CreditNote(LineState s)
+        {
+            if (s == null) return "開拓ポイントはもらえません。";
+            double p = CreditPoints(s);
+            return p > 0
+                ? $"残りの {Math.Floor(s.Credits):#,0} Cr は 開拓ポイント ◈{p:0} になります。"
+                : $"残りの Cr は {CreditsPerPoint * LineFrontier.LapMultiplier(s.Planet):#,0} Cr ごとに ◈1 になります (いまは ◈0)。";
+        }
+
         /// <summary>いちばん遠くまで行った惑星 (記録といまの惑星の大きい方)。</summary>
         public static int Farthest(LineState s) => s == null ? 0 : Math.Max(Math.Max(0, s.BestPlanet), Math.Max(0, s.Planet));
 
         /// <summary>
-        /// いまのランを終わりにして、惑星0 の新しいランを作る (開拓ポイントは足さない)。元の状態は変えない。
+        /// いまのランを終わりにして、惑星0 の新しいランを作る (開拓ポイントは残ったクレジットの分 <see cref="CreditPoints"/> だけ足す)。元の状態は変えない。
         /// seed は着陸プロトコルの引き (ランごとに変える)。
         /// </summary>
         public static LineState Abandon(LineState s, int seed)
@@ -48,8 +73,10 @@ namespace WakuseiKojocho.Core.Line
             var n = LineState.NewGame();
             if (s != null)
             {
-                n.Frontier = s.Frontier;
-                n.FrontierEarned = s.FrontierEarned;
+                // ラン中なら残ったクレジットを開拓ポイントに (やめた印のあとで呼ばれても、ここで1回だけ)
+                double cp = CreditPoints(s);
+                n.Frontier = s.Frontier + cp;
+                n.FrontierEarned = s.FrontierEarned + cp;
                 foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;
                 n.Achievements.UnionWith(s.Achievements);
                 n.Codex.UnionWith(s.Codex);

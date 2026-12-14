@@ -173,7 +173,7 @@ namespace WakuseiKojocho.Core.Tests
                 visits++;
                 Assert.InRange(a.UfoAt, LineUfo.EarliestLeft - 5, LineUfo.LatestLeft + 5);
                 double r = a.UfoAt % LineStore.RoundSeconds;
-                Assert.True(r >= 5 && r <= LineStore.RoundSeconds - 5, $"{a.UfoAt}");
+                Assert.True(r >= LineUfo.ShopMargin && r <= LineStore.RoundSeconds - 5, $"{a.UfoAt}"); // ショップの直前には来ない (Issue #168)
             }
             Assert.InRange(visits, 10, 35);
         }
@@ -194,6 +194,23 @@ namespace WakuseiKojocho.Core.Tests
             s.OxygenLeft = 300 - LineUfo.StaySeconds;
             LineUfo.Advance(s);
             Assert.Equal(LineUfoState.Gone, s.UfoState);
+        }
+
+        [Fact]
+        public void UfoWaitsUntilAfterTheShopWhenTheShopIsAboutToOpen()
+        {
+            // Issue #168: 酸素が増えて区切りがずれ、ショップの直前に来ることになったら、ショップのあとまで待つ
+            var s = LineState.NewGame();
+            s.ShopVisits = 3;
+            s.UfoAt = 250;
+            s.UfoState = LineUfoState.Waiting;
+            s.OxygenLeft = 250; // 次のショップ (240) まで 10 秒
+            Assert.False(LineUfo.Advance(s));
+            Assert.Equal(LineUfoState.Waiting, s.UfoState);
+            Assert.Equal(235, s.UfoAt, 6);                 // ショップのあと 5 秒
+            s.OxygenLeft = 235;
+            Assert.True(LineUfo.Advance(s));
+            Assert.True(LineUfo.IsHere(s));
         }
 
         [Fact]

@@ -101,6 +101,11 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<FbPart> _fbPartsLive = new List<FbPart>();
 
         private bool BoostOpen => _fbGamePanel != null && _fbGamePanel.activeSelf;
+        /// <summary>
+        /// 「挑戦する／やめる」の確かめを開いているか。ここでも酸素と工場を止める (ミニゲームの中と同じ。Issue #168。
+        /// 開いて迷っているあいだに酸素とショップの時間が減っていた)。
+        /// </summary>
+        private bool BoostPickOpen => _fbPickPanel != null && _fbPickPanel.activeSelf;
 
         // ================= 作る =================
 
@@ -154,7 +159,7 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(desc, 14);
             PickChip(t, "ChipGame", "ミニゲーム ？？？", 40, 236, 230, S.Sub, S.Line);
             _fbPickLevel = PickChip(t, "ChipLevel", "", 282, 236, 200, S.Sub, S.Line);
-            PickChip(t, "ChipOx", "ミニゲーム中は酸素が止まる", 494, 236, 330, S.Teal, S.TealDeep);
+            PickChip(t, "ChipOx", "いまも酸素は止まっている", 494, 236, 330, S.Teal, S.TealDeep);
             var cancel = S.Button(t, "BoostCancel", "やめる", S.ButtonKind.Normal, 28, OnBoostCancel, _font);
             S.Place((RectTransform)cancel.transform, FbPickW - 600, FbPickH - 104, 260, 72);
             var go = S.Button(t, "BoostGo", "挑戦する", S.ButtonKind.Primary, 30, OnBoostGo, _font);

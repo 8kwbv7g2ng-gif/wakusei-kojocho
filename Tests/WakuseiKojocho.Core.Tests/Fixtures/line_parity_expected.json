@@ -202,6 +202,96 @@
    }
   },
   {
+   "name": "direct",
+   "layout": "iron",
+   "planet": 0,
+   "credits": 3000.0,
+   "dt": 1.0,
+   "steps": 300,
+   "actions": [
+    {
+     "at": 0,
+     "kind": "direct",
+     "arg": "Smelt"
+    },
+    {
+     "at": 0,
+     "kind": "direct",
+     "arg": "Smelt"
+    },
+    {
+     "at": 5,
+     "kind": "buy",
+     "arg": "Smelt"
+    },
+    {
+     "at": 10,
+     "kind": "merge",
+     "arg": "Smelt"
+    },
+    {
+     "at": 20,
+     "kind": "direct",
+     "arg": "Plate"
+    },
+    {
+     "at": 30,
+     "kind": "direct",
+     "arg": "Smelt"
+    },
+    {
+     "at": 40,
+     "kind": "buy",
+     "arg": "Smelt"
+    }
+   ],
+   "expected": {
+    "credits": 2912.5,
+    "shipped": 18.5,
+    "earned": 647.5,
+    "buffer": {
+     "IronOre": 59.5,
+     "Iron": 59.5,
+     "IronPlate": 35.125,
+     "Pipe": 18.6875,
+     "FuelTank": 0.0625
+    },
+    "units": {
+     "Mine": [
+      1
+     ],
+     "Smelt": [
+      2,
+      1,
+      1
+     ],
+     "Plate": [
+      1,
+      1
+     ],
+     "Pipe": [
+      1
+     ],
+     "Assemble": [
+      1
+     ],
+     "Ship": [
+      1
+     ]
+    },
+    "ok": [
+     true,
+     true,
+     false,
+     true,
+     true,
+     true,
+     false
+    ],
+    "bottleneck": "Assemble"
+   }
+  },
+  {
    "name": "frame",
    "layout": "iron",
    "planet": 0,

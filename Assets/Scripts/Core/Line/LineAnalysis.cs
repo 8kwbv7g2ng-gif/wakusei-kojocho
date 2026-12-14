@@ -112,11 +112,25 @@ namespace WakuseiKojocho.Core.Line
                 r.Stages.Add(sr);
                 if (def.IsShip) r.ShippedPerMin = st.Flow * 60;
             }
-            // 目標は Cr なので、出荷の速さ × 売値で割る
-            double left = Math.Max(0, s.ShipNeed - s.Earned);
-            double crPerSec = r.ShippedPerMin / 60 * LineSim.SalePrice(s);
-            r.EtaSeconds = left <= 0 ? 0 : (crPerSec > 1e-6 ? left / crPerSec : -1);
+            r.EtaSeconds = EtaSeconds(s, EtaCrPerSecond(s));
             return r;
+        }
+
+        /// <summary>
+        /// 「完成まで」の見込みに使う稼ぎの速さ (Cr/秒)。出荷の実際の速さを、障害や災害で跳ねないようゆっくりならしたもの (Issue #166)。
+        /// </summary>
+        public static double EtaCrPerSecond(LineState s)
+        {
+            s.EnsureShape();
+            return s.Status[s.Layout.ShipStage.Id].EtaFlow * LineSim.SalePrice(s);
+        }
+
+        /// <summary>稼ぎの速さ (Cr/秒) から完成までの秒数。完成していれば 0、出荷が止まっていて見込めなければ −1。</summary>
+        public static double EtaSeconds(LineState s, double crPerSec)
+        {
+            // 目標は Cr なので、残りを稼ぎの速さで割る
+            double left = Math.Max(0, s.ShipNeed - s.Earned);
+            return left <= 0 ? 0 : (crPerSec > 1e-6 ? left / crPerSec : -1);
         }
 
         /// <summary>工程の状態のひとこと (仮の画面とプローブ用)。</summary>

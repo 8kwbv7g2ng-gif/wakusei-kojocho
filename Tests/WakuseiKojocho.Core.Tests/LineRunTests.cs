@@ -26,13 +26,47 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void AbandonStartsAtPlanetZeroWithoutPoints()
+        public void LeftoverCreditsBecomeFrontierPointsAtTheEndOfARun()
+        {
+            var s = LineState.NewGame(4);
+            s.Credits = 1999;
+            Assert.Equal(0, LineRun.CreditPoints(s));
+            s.Credits = 4500;
+            Assert.Equal(2, LineRun.CreditPoints(s));
+            s.Credits = 1e9;
+            Assert.Equal(LineRun.MaxCreditPoints, LineRun.CreditPoints(s));
+            // 2周目は目標が ×8 なので、要る Cr も ×8
+            var lap2 = LineState.NewGame(LineLayouts.PlanetOrder.Count);
+            lap2.Credits = 4500;
+            Assert.Equal(0, LineRun.CreditPoints(lap2));
+            lap2.Credits = 16000 * 2;
+            Assert.Equal(2, LineRun.CreditPoints(lap2));
+            Assert.Contains("◈2", LineRun.CreditNote(lap2));
+            Assert.Equal(0, LineRun.CreditPoints(null));
+        }
+
+        [Fact]
+        public void StartingAgainRightAwayGivesNoPoints()
+        {
+            // 始めのお金 (着陸資金を全部買っても) では ◈0: 発進してすぐやめるのをくり返しても増えない
+            var s = LineState.NewGame(0);
+            foreach (var node in LineFrontier.Nodes)
+                if (node.Id == LineFrontier.Credits || node.Id == LineFrontier.Credits2) s.FrontierTree[node.Id] = node.MaxLevel;
+            var n = LineRun.Abandon(s, 1);
+            Assert.True(n.Credits > LineDefs.StartCredits);
+            Assert.Equal(0, LineRun.CreditPoints(n));
+            var again = LineRun.Abandon(n, 2);
+            Assert.Equal(n.Frontier, again.Frontier);
+        }
+
+        [Fact]
+        public void AbandonStartsAtPlanetZeroAndOnlyConvertsLeftoverCredits()
         {
             var s = Played();
             var n = LineRun.Abandon(s, 77);
             Assert.Equal(0, n.Planet);
-            Assert.Equal(12, n.Frontier);       // 開拓ポイントはもらえない (増えない)
-            Assert.Equal(30, n.FrontierEarned);
+            Assert.Equal(12 + 3, n.Frontier);       // 残った 9,999 Cr の分だけ (上限 ◈3。Issue #169)
+            Assert.Equal(30 + 3, n.FrontierEarned);
             Assert.Equal(1, n.FrontierTree[LineFrontier.Nodes[0].Id]);
             Assert.Contains(LineAchievements.All[0].Id, n.Achievements);
             Assert.Contains("x", n.Codex);

@@ -168,6 +168,7 @@ namespace WakuseiKojocho.Core.Line
 
             // 表示用の様子 (フレームごとの tick では平滑化してチラつきを抑える)
             double a = dt <= 1.0 ? Math.Min(1.0, dt * 2.0) : 1.0;
+            double ae = Math.Min(1.0, dt / EtaSmoothingSeconds); // 「完成まで」用はもっとゆっくり (Issue #166)
             for (int i = 0; i < n; i++)
             {
                 var st = s.Status[stages[i].Id];
@@ -177,9 +178,14 @@ namespace WakuseiKojocho.Core.Line
                 st.Flow += (flow - st.Flow) * a;
                 st.Blocked += (Clamp01(blocked) - st.Blocked) * a;
                 st.Starved += (Clamp01(starved) - st.Starved) * a;
+                // 動き出すまでは 0 から追いかけず、最初に回った速さから始める
+                st.EtaFlow = st.EtaFlow <= 1e-12 ? flow : st.EtaFlow + (flow - st.EtaFlow) * ae;
             }
             return earned;
         }
+
+        /// <summary>「完成まで」の見込みに使う速さをならす時間 (秒。Issue #166)。障害・災害 (数十秒) で見込みが跳ねないくらい。</summary>
+        public const double EtaSmoothingSeconds = 20.0;
 
         private static double Clamp01(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
     }

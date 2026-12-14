@@ -143,5 +143,20 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("合流", body);
             Assert.Contains("7,200 Cr", body);
         }
+
+        [Fact]
+        public void StoredNoteNamesStagesTheNextFactoryDoesNotUse()
+        {
+            // Issue #171: グレイシアには鉄板の工程が無い。鉄板の設備はしまっておくことを紹介に書く
+            var s = LineState.NewGame();
+            s.Units["Plate"] = new List<int> { 2 };
+            s.Earned = s.ShipNeed;
+            var next = LineEscape.Escape(s);
+            Assert.NotNull(next);
+            string note = LineEscape.StoredNote(next);
+            Assert.Contains("鉄板", note);
+            Assert.DoesNotContain("パイプ", note); // パイプはグレイシアにもある
+            Assert.Equal("", LineEscape.StoredNote(LineState.NewGame()));
+        }
     }
 }

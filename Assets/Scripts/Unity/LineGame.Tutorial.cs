@@ -9,6 +9,8 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。9 つの手順:
     /// 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素タイマー → 障害 → 災害 → 特殊イベント。初回だけ・スキップ可 (確認つき)。
+    /// Issue #167 から: 手順3 は「ラインと律速」、障害・災害は見せない (起きたときのトーストに任せる) ので、見せるのは 7 つ。
+    /// 案内の箱は下の中央 → 上の中央の決まった所に置き (「次へ」が動かない)、説明する場所に重なるときだけ横に置く。案内のあいだは実績の知らせを待たせる。
     /// まわりを暗くして説明する場所だけ明るく抜き、ティールの枠で囲む。横に案内の箱 (案内 n/9・見出し・説明・やってみること/次へ)。
     /// 暗い所も押せる (操作は止めない)。案内のあいだは酸素タイマーと工場を止め、終わったら 3 秒数えてから動き出す。
     /// 手順の決まりは Core の LineTutorial。設定の「案内をもう一度見る」で、いつでも全部「次へ」で見直せる。
@@ -59,7 +61,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly Image[] _tutDim = new Image[4];
         private readonly RectTransform[] _tutSpot = new RectTransform[2];
         private readonly Image[] _tutSpotEdge = new Image[2], _tutSpotGlow = new Image[2];
-        private readonly Image[] _tutDots = new Image[LineTutorial.StepCount];
+        private readonly Image[] _tutDots = new Image[LineTutorial.ShownCount]; // 見せる手順だけ (Issue #167)
         private TextMeshProUGUI _tutCount, _tutTitle, _tutBody, _tutAction, _tutNextLabel, _tutFloat, _tutDoneCount;
         private Image _tutActionBox;
         private Button _tutNext;
@@ -67,6 +69,10 @@ namespace WakuseiKojocho.UnitySide
         private Button _treeButton, _mergeConfirm;
         private readonly Vector3[] _tutCorners = new Vector3[4];
         private readonly RectTransform[] _tutTargets = new RectTransform[2];
+        /// <summary>枠は付けないが、案内の箱を重ねたくない所 (マージの前後の数字の帯。Issue #167)。</summary>
+        private RectTransform _tutAvoid;
+        /// <summary>案内の箱を重ねない所 (説明する場所と _tutAvoid。毎フレーム作り直す)。</summary>
+        private readonly System.Collections.Generic.List<Rect> _tutKeepClear = new System.Collections.Generic.List<Rect>();
         private const float TutCoachW = 640, TutCoachH = 262, TutCoachWideW = 800;
 
         /// <summary>案内で酸素タイマーと工場を止めているか (案内の途中と、終わってから動き出すまでの 3 秒)。</summary>
@@ -333,7 +339,7 @@ namespace WakuseiKojocho.UnitySide
             // やってみることがある手順は、それをしたら進む (「次へ」は出していない)
             if (LineTutorial.Text(_tutStep, _s, _tutReplay, _preview != null).Action != null) return;
             Sound(Sfx.Click);
-            if (_tutStep < LineTutorial.Special) { SetTutorialStep(_tutStep + 1); return; }
+            if (_tutStep < LineTutorial.Special) { SetTutorialStep(LineTutorial.NextStep(_tutStep)); return; } // 障害・災害は飛ばす (Issue #167)
             if (_tutReplay) EndTutorialReplay();
             else SetTutorialStep(LineTutorial.Done);
         }
@@ -413,9 +419,10 @@ namespace WakuseiKojocho.UnitySide
 
             bool mergeReady = _preview != null;
             var text = LineTutorial.Text(_tutStep, _s, _tutReplay, mergeReady);
-            _tutCount.text = $"案内 {_tutStep} / {LineTutorial.StepCount}";
+            int shown = LineTutorial.DisplayIndex(_tutStep);
+            _tutCount.text = $"案内 {shown} / {LineTutorial.ShownCount}";
             for (int i = 0; i < _tutDots.Length; i++)
-                _tutDots[i].color = i + 1 < _tutStep ? S.Hex(0x2E7E78) : i + 1 == _tutStep ? S.Teal : S.Hex(0x1E3A42);
+                _tutDots[i].color = i + 1 < shown ? S.Hex(0x2E7E78) : i + 1 == shown ? S.Teal : S.Hex(0x1E3A42);
             _tutTitle.text = text.Title;
             _tutBody.text = text.Body;
             bool act = text.Action != null;
@@ -440,6 +447,7 @@ namespace WakuseiKojocho.UnitySide
             Rect full = root.rect;
             Rect hole = default, union = default;
             bool any = false, holed = false;
+            _tutKeepClear.Clear();
             for (int i = 0; i < 2; i++)
             {
                 var target = i < n ? _tutTargets[i] : null;
@@ -456,6 +464,17 @@ namespace WakuseiKojocho.UnitySide
                 float pulse = i > 0 || MotionPrefs.Reduced ? 0.7f : 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 2.2f));
                 _tutSpotGlow[i].color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, 0.45f * pulse);
                 if (!holed) { hole = r; holed = true; }
+                _tutKeepClear.Add(r);
+                union = any ? Rect.MinMaxRect(Mathf.Min(union.xMin, r.xMin), Mathf.Min(union.yMin, r.yMin), Mathf.Max(union.xMax, r.xMax), Mathf.Max(union.yMax, r.yMax)) : r;
+                any = true;
+            }
+            if (_tutAvoid != null && _tutAvoid.gameObject.activeInHierarchy)
+            {
+                _tutAvoid.GetWorldCorners(_tutCorners);
+                Vector2 a = root.InverseTransformPoint(_tutCorners[0]);
+                Vector2 b = root.InverseTransformPoint(_tutCorners[2]);
+                var r = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+                _tutKeepClear.Add(r);
                 union = any ? Rect.MinMaxRect(Mathf.Min(union.xMin, r.xMin), Mathf.Min(union.yMin, r.yMin), Mathf.Max(union.xMax, r.xMax), Mathf.Max(union.yMax, r.yMax)) : r;
                 any = true;
             }
@@ -495,14 +514,20 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        /// <summary>案内の箱を、説明する場所の右・左・下・上の順に、収まる所へ置く (無ければ画面の中央)。</summary>
+        /// <summary>
+        /// 案内の箱を置く。「次へ」の位置が手順ごとに動かないよう、まず画面の下の中央、次に上の中央の決まった所に置き、
+        /// 説明する場所に重なるときだけ、説明する場所の右・左・下・上の順に収まる所へ置く (Issue #167)。
+        /// </summary>
         private void PlaceTutorialCoach(Rect full, Rect? target, float w)
         {
             const float gap = 28, margin = 16;
             float h = TutCoachH;
             var inner = Rect.MinMaxRect(full.xMin + margin, full.yMin + margin, full.xMax - margin, full.yMax - margin);
             Vector2 pos; // 箱の左上
-            if (target == null) pos = new Vector2(full.center.x - w / 2, full.center.y + h / 2 - 40);
+            var bottom = new Rect(full.center.x - w / 2, inner.yMin, w, h);
+            var top = new Rect(full.center.x - w / 2, inner.yMax - h, w, h);
+            if (target == null || Clear(bottom)) pos = new Vector2(bottom.xMin, bottom.yMax);
+            else if (Clear(top)) pos = new Vector2(top.xMin, top.yMax);
             else
             {
                 var t = target.Value;
@@ -516,12 +541,19 @@ namespace WakuseiKojocho.UnitySide
             }
             _tutCoach.sizeDelta = new Vector2(w, h);
             _tutCoach.anchoredPosition = pos - full.center;
+
+            bool Clear(Rect box)
+            {
+                foreach (var r in _tutKeepClear) if (box.Overlaps(r)) return false;
+                return true;
+            }
         }
 
         /// <summary>今の手順で説明する場所 (最大 2 つ。1 つ目のまわりを暗くし、2 つ目は枠だけ)。数を返す。</summary>
         private int TutorialTargets(bool mergeReady)
         {
             _tutTargets[0] = _tutTargets[1] = null;
+            _tutAvoid = null;
             string stage = LineTutorial.TargetStage(_s);
             switch (_tutStep)
             {
@@ -534,11 +566,14 @@ namespace WakuseiKojocho.UnitySide
                     if (_tutTargets[0] == null && _shopBack != null) _tutTargets[0] = (RectTransform)_shopBack.transform;
                     return 1;
                 case LineTutorial.Credits:
-                    _tutTargets[0] = _hdrCredits != null ? (RectTransform)_hdrCredits.transform.parent : null;
-                    _tutTargets[1] = BlockRoot(_s.Layout.Stages[_s.Layout.Stages.Count - 1].Id); // 出荷
+                    // ラインと律速 (Issue #167): 律速の工程 (オレンジ枠) と Cr
+                    _tutTargets[0] = BlockRoot(LineAnalysis.Bottleneck(_s)) ?? BlockRoot(_s.Layout.Stages[_s.Layout.Stages.Count - 1].Id);
+                    _tutTargets[1] = _hdrCredits != null ? (RectTransform)_hdrCredits.transform.parent : null;
                     return 2;
                 case LineTutorial.Merge:
                     _tutTargets[0] = mergeReady && _mergeConfirm != null ? (RectTransform)_mergeConfirm.transform : BlockRoot(stage);
+                    // マージの確認が出ていれば、前後の数字の帯 (枠は付けない) にも案内の箱を重ねない (Issue #167)
+                    _tutAvoid = mergeReady && _mergePanel != null ? (RectTransform)_mergePanel.transform : null;
                     return 1;
                 case LineTutorial.Boost:
                     // 施設ブースト: 案内の工程 (右上に稲妻の札) と、下の帯の札
