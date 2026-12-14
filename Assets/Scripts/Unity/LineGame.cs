@@ -105,6 +105,7 @@ namespace WakuseiKojocho.UnitySide
             // 設定で選んだ曲 (Issue #60)。脱出の曲 (Issue #76) が鳴っている間 (着陸した直後) は、終わるまでそのまま
             if (_audio != null && _audio.Scene != GameAudio.BgmScene.Escape) _audio.SetScene(GameAudio.BgmScene.Game);
             BuildChainScreen();
+            WidenTapTargets(); // 小さいボタンの押せる範囲を広げる (Issue #195。LineGame.Tap.cs)
             Refresh();
             if (!_demo) Save();
             // 最初の案内 (初回だけ。Issue #72。LineGame.Tutorial.cs)。着陸プロトコルを選ぶ画面の上から始める
