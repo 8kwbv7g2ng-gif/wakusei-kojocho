@@ -227,19 +227,21 @@ namespace WakuseiKojocho.UnitySide
             // 開いている間は工場を止める
             bool playing = false;
             float dt = Mathf.Min(Time.deltaTime, 0.5f);
+            int speed = GameSpeed; // 倍速 (LineGame.Speed.cs): ゲームの時間をまとめて speed 倍で進める
             if (!LineOxygen.Out(_s) && !ShopOpen && !ShopHolding && !DangerConfirmOpen && !UfoTradeOpen && !ProtocolOpen && !SpecialStopsFactory // 特殊イベントの店・ミニゲームも止める (信号の解読は止めない)
                 && !BoostOpen // 施設ブーストのミニゲームも (LineGame.Boost.cs)
                 && !TutorialHolding) // 最初の案内のあいだも (LineGame.Tutorial.cs)
             {
-                LineSim.Tick(_s, dt);
+                for (int i = 0; i < speed; i++) LineSim.Tick(_s, dt); // 1回の幅は変えない (置き場の計算の刻みが粗くならないように)
                 playing = true;
             }
-            UpdateRank(dt, playing); // プロトコルの時間の効き目・速さの段位・フルライン (LineGame.Rank.cs)
-            UpdateOxygen(dt, playing); // LineGame.Oxygen.cs
+            float gdt = dt * speed; // ゲームの時間
+            UpdateRank(gdt, playing); // プロトコルの時間の効き目・速さの段位・フルライン (LineGame.Rank.cs)
+            UpdateOxygen(gdt, playing); // LineGame.Oxygen.cs
             UpdateUfo(playing); // 交易UFO が来る・去る (LineGame.Ufo.cs)
-            UpdateEvents(dt, playing); // 天気・障害・ミニゲーム (LineGame.Events.cs)
-            UpdateSpecial(dt, playing); // 特殊イベント (Issue #94〜#117。LineGame.Special.cs)
-            UpdateShop(dt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
+            UpdateEvents(gdt, playing); // 天気・障害・ミニゲーム (LineGame.Events.cs)
+            UpdateSpecial(gdt, playing); // 特殊イベント (Issue #94〜#117。LineGame.Special.cs)
+            UpdateShop(gdt, playing); // 次のショップまでの時間 (LineGame.Shop.cs)
             UpdateBoost(Mathf.Min(Time.unscaledDeltaTime, 0.1f)); // 施設ブーストのミニゲームと札 (LineGame.Boost.cs)
 
             _saveTimer -= Time.unscaledDeltaTime;
@@ -327,6 +329,7 @@ namespace WakuseiKojocho.UnitySide
             RefreshRank(); // 速さの段位・フルライン (LineGame.Rank.cs)
             RefreshProtocolPick(); // 着陸プロトコルを選ぶ (LineGame.Protocol.cs)
             RefreshProtocolStrip();
+            RefreshSpeed(); // 倍速のボタン (LineGame.Speed.cs)
             ShowPendingAchievements(); // 脱出で達成した実績 (着陸後の最初の更新で。LineGame.Achievements.cs)
             if (!_demo) CheckAchievements(); // 新しく達成した実績を知らせて保存 (見本では出さない)
             if (AchievementsOpen) RefreshAchievements();
@@ -516,6 +519,16 @@ namespace WakuseiKojocho.UnitySide
                     }
                     break;
                 case "clearsel": ClearSelectionQuiet(); break;
+                // 倍速: speed:unlock (脱出1回ぶんの記録を付ける) / speed:on / speed:off / speed:tap (ボタンと同じ道)
+                case "speed":
+                    if (p.Length > 1)
+                    {
+                        _speedProbe = true;
+                        if (p[1] == "unlock") { if (!LineSpeed.Unlocked(_s)) _s.Escapes = 1; }
+                        else if (p[1] == "tap") ToggleSpeed();
+                        else { _ = GameSpeed; _speedWant = p[1] == "on"; }
+                    }
+                    break;
                 // 酸素 (Issue #80): oxygen:<残り秒> / oxygen:retry
                 case "oxygen":
                     if (p.Length > 1 && p[1] == "retry") RetryPlanet(false);
@@ -598,6 +611,12 @@ namespace WakuseiKojocho.UnitySide
                   .Append(",\"paused\":").Append(OxygenPaused ? "true" : "false")
                   .Append(",\"result\":").Append(_oxResult != null && _oxResult.activeSelf ? "true" : "false")
                   .Append(",\"retries\":").Append(_s.Retries).Append('}');
+            // 倍速 (LineGame.Speed.cs): いまの倍率・解放されたか・ボタンが出ているか
+            if (_s != null)
+                sb.Append(",\"speed\":{\"x\":").Append(GameSpeed)
+                  .Append(",\"unlocked\":").Append(LineSpeed.Unlocked(_s) ? "true" : "false")
+                  .Append(",\"button\":").Append(_speedBtn != null && _speedBtn.gameObject.activeInHierarchy ? "true" : "false")
+                  .Append(",\"rail\":").Append(_speedRailBtn != null && _speedRailBtn.gameObject.activeInHierarchy ? "true" : "false").Append('}');
             sb.Append(",\"tree\":").Append(_treePanel != null && _treePanel.activeSelf ? "true" : "false");
             sb.Append(",\"treeSel\":\"").Append(_treeSel ?? "").Append('"');
             sb.Append(",\"treeLv\":{");

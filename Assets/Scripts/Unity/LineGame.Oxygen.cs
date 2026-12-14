@@ -68,7 +68,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_oxBadge.rectTransform, 6, 0, 6, 0);
             _oxTag.gameObject.SetActive(false);
             _oxValue = L(box, "Value", "", 88, S.Text, TextAlignmentOptions.Right);
-            S.Place(_oxValue.rectTransform, BoxPad, 46, iw, 100);
+            S.Place(_oxValue.rectTransform, BoxPad + 120, 46, iw - 120, 100); // 左は倍速のボタン (LineGame.Speed.cs)
             S.Fit(_oxValue, 40);
             float gap = 4, tw = (iw - gap * 9) / 10f;
             for (int i = 0; i < 10; i++)
@@ -76,6 +76,7 @@ namespace WakuseiKojocho.UnitySide
                 _oxTicks[i] = S.Image(box, "Tick" + i, null, S.Teal);
                 S.Place(_oxTicks[i].rectTransform, BoxPad + i * (tw + gap), 164, tw, 10);
             }
+            BuildSpeedButton(box); // 倍速 (LineGame.Speed.cs)
         }
 
         /// <summary>ラスト1分の警告の帯・ラスト10秒の数字・酸素切れの結果。</summary>

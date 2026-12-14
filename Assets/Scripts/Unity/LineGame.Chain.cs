@@ -458,6 +458,7 @@ namespace WakuseiKojocho.UnitySide
             fv.rectTransform.anchorMin = fv.rectTransform.anchorMax = fv.rectTransform.pivot = new Vector2(0.5f, 0);
             fv.rectTransform.anchoredPosition = new Vector2(0, 18);
             fv.rectTransform.sizeDelta = new Vector2(RailW, 26);
+            BuildSpeedRailButton(_railR); // 倍速 (LineGame.Speed.cs)
         }
 
         private RectTransform RailPanel(string name, bool left)
@@ -1256,7 +1257,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void AnimateChain()
         {
-            AnimateBatchGauges(Mathf.Min(Time.deltaTime, 0.5f)); // 流れの計算と同じ時間で進める
+            AnimateBatchGauges(Mathf.Min(Time.deltaTime, 0.5f) * GameSpeed); // 流れの計算と同じ時間で進める (倍速なら2倍)
             if (_belts.Count == 0) return;
             float time = Time.unscaledTime;
             foreach (var b in _belts)
@@ -1266,7 +1267,7 @@ namespace WakuseiKojocho.UnitySide
                 bool fast = time < b.FastUntil; // マージ・購入・スキルのあと (LineGame.Fx.cs)
                 int n = slow && !fast ? 1 : 3;
                 float period = fast ? 0.7f : slow ? 3.6f : 1.4f;
-                b.Phase = Mathf.Repeat(b.Phase + Mathf.Min(Time.unscaledDeltaTime, 0.1f) / period, 1f);
+                b.Phase = Mathf.Repeat(b.Phase + Mathf.Min(Time.unscaledDeltaTime, 0.1f) * GameSpeed / period, 1f); // 倍速なら流れも速く
                 float w = b.Rect.rect.width;
                 for (int k = 0; k < b.Items.Count; k++)
                 {

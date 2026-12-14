@@ -795,6 +795,31 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-oxygen-out');
   out.layout['core2-oxygen-out'] = measureLayout(await full(page), rect);
   await cmd(page, 'oxygen:600', 4);
+  // 倍速: 解放前はボタンが無い → 解放 (脱出1回ぶんの記録) → 「残り酸素」の左のボタンで ×2 → 酸素が約2倍の速さで減る → ×1 に戻す
+  {
+    await cmd(page, 'speed:off', 3);
+    const locked = (await probeState(page)).speed;
+    r.taps.push({ stage: '倍速', label: '解放前はボタンが無い', ok: !!locked && (locked.unlocked || !locked.button) });
+    await cmd(page, 'speed:unlock', 4);
+    await frames(page, 3);
+    await press('', 'Speed', (a, b) => b.speed && b.speed.x === 2);
+    await frames(page, 3);
+    await shot(page, view, 'core2-speed');
+    out.layout['core2-speed'] = measureLayout(await full(page), rect);
+    const drain = async () => {
+      const a = await probeState(page);
+      const t0 = Date.now();
+      await page.waitForTimeout(2000);
+      const b = await probeState(page);
+      return (a.oxygen.left - b.oxygen.left) / ((Date.now() - t0) / 1000);
+    };
+    const fast = await drain();
+    await press('', 'Speed', (a, b) => b.speed && b.speed.x === 1);
+    const slow = await drain();
+    r.speed = { locked, fast: +fast.toFixed(3), slow: +slow.toFixed(3), ratio: slow > 0 ? +(fast / slow).toFixed(2) : null };
+    r.taps.push({ stage: '倍速', label: '×2 で酸素が約2倍で減る', ok: slow > 0 && fast / slow > 1.6 && fast / slow < 2.4 });
+    for (const x of r.taps.slice(-4)) x.stage = '倍速';
+  }
   await cmd(page, 'complete', 4);
   await frames(page, 2);
   await shot(page, view, 'core2-complete');
