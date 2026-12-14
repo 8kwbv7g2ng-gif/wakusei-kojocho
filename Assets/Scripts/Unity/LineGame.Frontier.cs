@@ -953,7 +953,7 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// プローブ: frontier:open / close / sel:&lt;id&gt; / buy:&lt;id&gt; / data:&lt;量&gt; (確かめ用に足す) /
+        /// プローブ: frontier:open / close / sel:&lt;id&gt; / buy:&lt;id&gt; / data:&lt;量&gt; (確かめ用に足す) / earned:&lt;量&gt; (実績の◆だけ。解放しない) /
         /// filter:0|1|2 / search:&lt;文字&gt; / zoom:&lt;倍率&gt; / center。
         /// </summary>
         private void RunFrontierProbe(string[] p)
@@ -967,6 +967,13 @@ namespace WakuseiKojocho.UnitySide
             {
                 _s.Frontier = Math.Max(0, d);
                 if (_s.Escapes == 0) _s.Escapes = 1; // 解放した状態を真似る
+            }
+            // 実績の◆だけ持っている (まだ脱出も酸素切れもしていない) 状態を真似る
+            else if (a == "earned" && p.Length > 2 && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var e))
+            {
+                _s.Frontier = _s.FrontierEarned = Math.Max(0, e);
+                _s.Escapes = 0;
+                _s.Retries = 0;
             }
             else if (a == "filter" && p.Length > 2 && int.TryParse(p[2], out int f)) { _frFilter = Mathf.Clamp(f, 0, 2); RefreshFrontier(); }
             else if (a == "search" && _frSearch != null) _frSearch.text = p.Length > 2 ? Uri.UnescapeDataString(p[2]) : "";

@@ -150,6 +150,7 @@ namespace WakuseiKojocho.UnitySide
                 case "title":
                     if (parts.Length > 1 && parts[1] == "skip") SkipTitleIntro(); // 登場の演出を飛ばす
                     else if (parts.Length > 2 && parts[1] == "tree") ProbeTitleTree(parts[2]); // 開拓ツリーのボタンの見た目 (写真用)
+                    else if (parts.Length > 1 && parts[1] == "treepress") OnTitleTreePressed(); // 開拓ツリーのボタンを押す (ボタンと同じ道)
                     break;
                 case "tset": RunTitleSettingsProbe(parts); break; // タイトルの設定 (GameUI.TitleSettings.cs)
                 case "opening": // オープニング: opening:play (もう一度見る) / at:秒 / resume / tap / skip / end (OpeningMovie.cs)

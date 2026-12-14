@@ -140,7 +140,12 @@ namespace WakuseiKojocho.UnitySide
             var retry = S.Button(b, "OxygenRetry", "もう一度挑む", S.ButtonKind.Primary, 32, () => RetryPlanet(false), _font);
             S.Place((RectTransform)retry.transform, 500, 560, 400, 88);
             _oxResult.SetActive(false);
-            if (s_frontierAfterRetry) { s_frontierAfterRetry = false; ShowFrontier(); }
+            if (s_frontierAfterRetry)
+            {
+                s_frontierAfterRetry = false;
+                if (LineFrontier.Unlocked(_s)) ShowFrontier();
+                else Say("開拓ツリー (1回挑むと解放): 脱出するか酸素が切れると開拓データが手に入り、惑星をまたいで残る強化を買えるようになる"); // 黙ってゲームに入らない
+            }
         }
 
         /// <summary>毎フレーム: 酸素を減らし、表示と BGM の速さを合わせる。尽きたら結果を出す。</summary>
