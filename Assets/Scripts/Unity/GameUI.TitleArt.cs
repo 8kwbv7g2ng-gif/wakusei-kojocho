@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using WakuseiKojocho.Core;
 
@@ -10,10 +11,12 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// タイトル画面の絵と動き (Issue #57。モック: Tools/design-mock-title/index.html)。GameUI の続き (partial)。
     ///
-    /// 絵はモックの SVG から書き出した3枚の静止画 (Tools/title-art/export.cjs):
-    ///   back  = 空・星雲・星・月・山並み (横に伸ばす)
-    ///   right = 惑星・発射塔・ロケット (右端からの距離を保つ)
-    ///   front = 街並み・四隅の暗がり (横に伸ばす)
+    /// 絵はドット絵の3枚の静止画 (不時着した惑星の発射場。Tools/title-art/make_title_pixel.py で作る):
+    ///   back  = 空・オーロラ・昇る大きな月・山並み (横に伸ばす)
+    ///   right = 投光器・塔型クレーン・発射塔・足場と作業員・作りかけの帰還船・発射台 (右端からの距離を保つ)
+    ///   front = 地面・墜落した船・居住ドーム・精錬所・ベルト・手前の配管・暗がり (横に伸ばす)
+    /// 並びは左上にロゴ、その下に縦のメニュー (工事現場の鉄板のボタン。Issue #163)。
+    /// 絵は 1 ドット = 1px (480x270) で持ち、最近傍で 1920x1080 に広げて出す (Resources/Title はドット絵の取り込み設定)。
     /// 動く部品 (星のまたたき・窓の明かり・煙・荷物など) は Resources/Title/title_fx.json の一覧から小さな四角や丸で重ねる。
     /// 画面全体は 1920×1080 の設計の座標で組み、縦が足りなければ縮める (横長の画面では横に広げる)。
     ///
@@ -29,7 +32,10 @@ namespace WakuseiKojocho.UnitySide
         private static readonly Color LogoMid = ConsoleSkin.Hex(0xB04E18);
         private static readonly Color LogoDeep = ConsoleSkin.Hex(0x5A2408);
         private static readonly Color CopyColor = ConsoleSkin.Hex(0xCFF3EE);
-        private static readonly Color ContinueSubColor = ConsoleSkin.Hex(0x5A2A08);
+        private static readonly Color ContinueSubColor = ConsoleSkin.Hex(0x3A1A04); // オレンジの上で読めるよう濃いめ
+
+        /// <summary>「発進」の2行目。キャッチコピー (不時着した惑星で、帰る船を完成させよう) と食い違わない言い方にする。</summary>
+        internal const string LaunchSubText = "工場を建てて\n脱出をめざす"; // 2 行 (大きな「発進」の右に収める)
 
         /// <summary>登場の演出の長さ (秒)。この間に画面を押すと最後まで飛ばす。</summary>
         internal const float TitleIntroSeconds = 2.7f;
@@ -68,13 +74,22 @@ namespace WakuseiKojocho.UnitySide
         private Image _continueGlow;
         private Button _titleNewButton, _titleSlotsButton;
         // 「発進/再開」の中身 (Issue #122)
-        private const float LaunchW = 440f, LaunchH = 112f, TreeW = 300f, NewW = 300f, TitleGap = 24f, TitleRowW = 1200f;
+        // 並び (Issue #163): 左上にロゴ (1400 幅の組みを LogoScale 倍)、その下に縦のメニュー。大きさは鉄板の絵 (btn_*.png) と同じ
+        // ロゴの組みは 1400 幅の中にドット絵 (909 幅) を真ん中に置いたもの。左端を LogoX にそろえる
+        private const float LogoX = 96f, LogoY = 72f, LogoScale = 0.9f, LogoArtW = 909f;
+        private const float MenuX = 120f, MenuY = 340f;
+        private const float LaunchW = 560f, LaunchH = 128f, TreeW = 560f, NewW = 560f, PlateH = 88f, SmallH = 72f, TitleGap = 18f;
+        private const float PlateTextX = 96f, PlateLabelW = 200f; // 鉄板のボタンの文字の左 (左の注意の帯とアイコンの右) と、名前の幅 (右は添え書き)
         private static readonly Color LaunchInk = ConsoleSkin.Hex(0x1B0E05);
         private RectTransform _titleRow;
         private TextMeshProUGUI _launchEn, _launchJp;
         private Image _launchSweep;
         private readonly List<RectTransform> _launchChevrons = new List<RectTransform>();
-        private RectTransform _titleCorner;   // 右上の設定・実績 (ノッチで隠れないよう寄せる。Issue #71)
+        private RectTransform _titleLogo;     // 左上のロゴ (ノッチの分だけ右へ寄せる)
+        private Button _titleSettingsButton, _titleAchButton;
+        private TextMeshProUGUI _titleAchCount; // 「実績」の右の 3 / 16
+        private float _titleLeftInset;        // 左のノッチ・角の丸みで隠れる幅 (設計の座標)
+        private Vector2 _titleSafeMin = Vector2.zero;
         private float _titleSafeCheckAt;
         private Vector2 _titleSafeMax = Vector2.one;
         private TextMeshProUGUI _continueSub;
@@ -91,11 +106,11 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>「はじめから」の確認待ち (この時刻までにもう一度押すと、データを消して始める)。0 なら待っていない。</summary>
         private float _titleNewArmUntil;
-        private TextMeshProUGUI _titleNewSub;
+        private TextMeshProUGUI _titleNewSub, _titleNewLabel;
 
         /// <summary>「再開」の2行目 (惑星の名前・船の完成度)。</summary>
         internal static string ContinueSubText(SlotSummary s)
-            => s == null ? "" : $"{s.PlanetName}　船 {SlotSummary.Percent(s.Development)}";
+            => s == null ? "" : $"{s.PlanetName}\n船 {SlotSummary.Percent(s.Development)}"; // 2 行 (大きな「再開」の右に収める)
 
         /// <summary>「続きから」でそのまま再開するスロット: 最後に遊んだスロットが読めればそれ、無ければ 0 (スロット選択を開く)。</summary>
         internal static int ContinueSlot(IReadOnlyList<SlotSummary> slots, int lastSlot)
@@ -123,11 +138,11 @@ namespace WakuseiKojocho.UnitySide
             ConsoleSkin.Stretch(_titleArt);
             var layers = new Dictionary<string, RectTransform>
             {
-                ["back"] = TitleLayer("back", "Backgrounds/title_back", stretch: true),
-                ["right"] = TitleLayer("right", "Backgrounds/title_right", stretch: false),
+                ["back"] = TitleLayer("back", "Title/title_back", stretch: true),
+                ["right"] = TitleLayer("right", "Title/title_right", stretch: false),
             };
             // 動く部品は、その層の絵の上に重ねる (街並みの手前の煙が街の後ろに隠れないよう、front の部品は front の上)
-            layers["front"] = TitleLayer("front", "Backgrounds/title_front", stretch: true);
+            layers["front"] = TitleLayer("front", "Title/title_front", stretch: true);
             BuildTitleFx(layers);
         }
 
@@ -149,6 +164,8 @@ namespace WakuseiKojocho.UnitySide
             }
             if (tex != null)
             {
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Point; // 1 ドット = 1px の絵を広げて出す (ドットをにじませない)
                 var img = rt.gameObject.AddComponent<RawImage>();
                 img.texture = tex;
                 img.raycastTarget = false;
@@ -214,67 +231,73 @@ namespace WakuseiKojocho.UnitySide
             return Color.white;
         }
 
-        /// <summary>ロゴ (ゲーム名と副題)・キャッチコピー・ボタン・右上の設定と実績。</summary>
+        /// <summary>
+        /// ロゴ (ゲーム名と副題)・キャッチコピー・ボタン・右上の設定と実績。
+        /// 並び: 左上にロゴ、その下に縦のメニュー (工事現場の鉄板のボタン。Issue #163)、右半分は発射場の絵。
+        /// </summary>
         private void BuildTitleHud()
         {
-            // ---- ロゴ (モックの更新版: 上から 52 にドット絵のゲーム名、14 下に副題、16 下にキャッチコピー) ----
+            // ---- ロゴ (左上。設計 1400 幅の組みを縮めて置く: 上にドット絵のゲーム名、14 下に副題、16 下にキャッチコピー) ----
             var logoWrap = ConsoleSkin.Rect(_titleStage, "TitleLogo");
-            logoWrap.anchorMin = logoWrap.anchorMax = new Vector2(0.5f, 1f);
-            logoWrap.pivot = new Vector2(0.5f, 1f);
-            logoWrap.anchoredPosition = new Vector2(0f, -52f);
+            logoWrap.anchorMin = logoWrap.anchorMax = new Vector2(0f, 1f);
+            logoWrap.pivot = new Vector2(0f, 1f);
+            logoWrap.anchoredPosition = new Vector2(LogoLeft(0f), -LogoY);
+            _titleLogo = logoWrap;
             logoWrap.sizeDelta = new Vector2(1400f, 300f);
+            logoWrap.localScale = new Vector3(LogoScale, LogoScale, 1f);
             AddReveal(logoWrap, 0.3f, 1.0f, 30f);
 
-            var glow = ConsoleSkin.Image(logoWrap, "LogoGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.30f), sliced: false);
+            var glow = ConsoleSkin.Image(logoWrap, "LogoGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.22f), sliced: false);
             ConsoleSkin.Place(glow.rectTransform, 150f, -70f, 1100f, 280f);
 
             float logoH = BuildLogoLetters(logoWrap);
             float y = logoH + 14f;
-            var sub = ConsoleSkin.Label(logoWrap, "LogoSubtitle", GameBrand.Subtitle, 34, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Center, fontAsset);
+            var sub = ConsoleSkin.Label(logoWrap, "LogoSubtitle", GameBrand.Subtitle, 48, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Center, fontAsset);
             sub.characterSpacing = 12;
-            ConsoleSkin.Place(sub.rectTransform, 0f, y, 1400f, 36f);
+            ConsoleSkin.Place(sub.rectTransform, 0f, y, 1400f, 48f);
             var subShadow = sub.gameObject.AddComponent<Shadow>();
             subShadow.effectColor = ConsoleSkin.Hex(0x0B3A3C);
             subShadow.effectDistance = new Vector2(0f, -3f);
             AddReveal(sub.rectTransform, 1.25f, 0.6f, -10f);
-            y += 36f + 16f;
+            y += 48f + 16f;
 
             // ---- キャッチコピー (両側にティールの線) ----
             var copy = ConsoleSkin.Rect(logoWrap, "TitleCopy");
-            ConsoleSkin.Place(copy, 0f, y, 1400f, 32f);
-            var copyText = ConsoleSkin.Label(copy, "Text", "不時着した惑星で、帰る船を完成させよう", 24, CopyColor, TextAlignmentOptions.Center, fontAsset);
-            copyText.characterSpacing = 12;
+            ConsoleSkin.Place(copy, 0f, y, 1400f, 44f);
+            var copyText = ConsoleSkin.Label(copy, "Text", "不時着した惑星で、帰る船を完成させよう", 36, CopyColor, TextAlignmentOptions.Center, fontAsset);
+            copyText.characterSpacing = 8;
             ConsoleSkin.Stretch(copyText.rectTransform);
             var cs = copyText.gameObject.AddComponent<Shadow>();
             cs.effectColor = new Color(0f, 0f, 0f, 0.8f);
             cs.effectDistance = new Vector2(0f, -2f);
-            float textW = copyText.preferredWidth > 1f ? copyText.preferredWidth : 620f;
+            float textW = copyText.preferredWidth > 1f ? copyText.preferredWidth : 820f;
             for (int side = 0; side < 2; side++)
             {
                 var line = ConsoleSkin.Image(copy, side == 0 ? "LineL" : "LineR", HorizontalFade(), ConsoleSkin.Teal, sliced: false);
                 float lx = side == 0 ? 700f - textW / 2f - 18f - 90f : 700f + textW / 2f + 18f;
-                ConsoleSkin.Place(line.rectTransform, lx, 15f, 90f, 2f);
+                ConsoleSkin.Place(line.rectTransform, lx, 21f, 90f, 3f);
                 if (side == 1) line.rectTransform.localScale = new Vector3(-1f, 1f, 1f); // 右は外へ向かって薄く
             }
             AddReveal(copy, 1.5f, 0.6f, 12f);
 
-            // ---- ボタン (下の中央に横並び)。データあり: はじめから → 再開 (大) → 開拓ツリー。無し: 発進 (大) → 開拓ツリー (鍵付き) ----
+            // ---- メニュー (左に縦並び)。データあり: 再開 (大) → 開拓ツリー → 新しく発進。無し: 発進 (大) → 開拓ツリー (鍵付き) ----
             var row = ConsoleSkin.Rect(_titleStage, "TitleButtons");
-            row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
-            row.pivot = new Vector2(0.5f, 1f);
-            row.anchoredPosition = new Vector2(0f, -868f);
-            row.sizeDelta = new Vector2(TitleRowW, LaunchH);
+            row.anchorMin = row.anchorMax = new Vector2(0f, 1f);
+            row.pivot = new Vector2(0f, 1f);
+            row.anchoredPosition = new Vector2(MenuX, -MenuY);
+            row.sizeDelta = new Vector2(LaunchW, LaunchH + 2f * PlateH + 2f * SmallH + 4f * TitleGap);
             _titleRow = row;
 
             _continueGlow = ConsoleSkin.Image(row, "ContinueGlow", ConsoleSkin.Glow(), new Color(1f, 0.54f, 0.24f, 0.35f), sliced: false);
-            _continueButton = ConsoleSkin.Button(row, "TitleContinue", "", ConsoleSkin.ButtonKind.Primary, 34, OnTitleContinuePressed, fontAsset);
-            var crt = (RectTransform)_continueButton.transform;
-            crt.gameObject.AddComponent<RectMask2D>(); // 光の帯をボタンの中だけに
+            var cp = MakeTitlePlate(row, "TitleContinue", "Title/btn_primary", LaunchW, LaunchH, ConsoleSkin.Orange, OnTitleContinuePressed);
+            _continueButton = cp.Button;
+            var crt = cp.Root;
+            cp.Body.gameObject.AddComponent<RectMask2D>(); // 光の帯をボタンの中だけに
             // 左の「>>>」(順に点く)
             for (int i = 0; i < 3; i++)
             {
-                var chev = ConsoleSkin.Rect(crt, "Chev" + i);
-                ConsoleSkin.Place(chev, 28f + i * 22f, 39f, 18f, 34f);
+                var chev = ConsoleSkin.Rect(cp.Body, "Chev" + i);
+                ConsoleSkin.Place(chev, 30f + i * 22f, (LaunchH - 34f) / 2f, 18f, 34f);
                 for (int k = 0; k < 2; k++)
                 {
                     var bar = ConsoleSkin.Image(chev, k == 0 ? "Up" : "Down", null, LaunchInk);
@@ -287,37 +310,42 @@ namespace WakuseiKojocho.UnitySide
                 }
                 _launchChevrons.Add(chev);
             }
-            _launchEn = ConsoleSkin.Label(crt, "En", "LAUNCH", 16, ConsoleSkin.Hex(0x5A2A08), TextAlignmentOptions.TopLeft, fontAsset);
+            // 文字の大きさは字体 (PixelMplus12) のドットがそろう 12 の倍数
+            _launchEn = ConsoleSkin.Label(cp.Body, "En", "LAUNCH", 12, ConsoleSkin.Hex(0x5A2A08), TextAlignmentOptions.TopLeft, fontAsset);
             _launchEn.characterSpacing = 30;
-            ConsoleSkin.Place(_launchEn.rectTransform, 116f, 10f, 300f, 20f);
-            _launchJp = ConsoleSkin.Label(crt, "Jp", "発進", 46, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
-            _launchJp.characterSpacing = 18;
-            ConsoleSkin.Place(_launchJp.rectTransform, 116f, 28f, 310f, 50f);
+            ConsoleSkin.Place(_launchEn.rectTransform, 124f, 24f, 300f, 16f);
+            _launchJp = ConsoleSkin.Label(cp.Body, "Jp", "発進", 60, LaunchInk, TextAlignmentOptions.TopLeft, fontAsset);
+            _launchJp.fontStyle = FontStyles.Bold;
+            _launchJp.characterSpacing = 4;
+            ConsoleSkin.Place(_launchJp.rectTransform, 122f, 42f, 150f, 64f);
             var jpShadow = _launchJp.gameObject.AddComponent<Shadow>();
             jpShadow.effectColor = new Color(1f, 0.86f, 0.7f, 0.55f);
             jpShadow.effectDistance = new Vector2(0f, -3f);
-            _continueSub = ConsoleSkin.Label(crt, "Sub", "惑星へ向けて出発", 15, ContinueSubColor, TextAlignmentOptions.TopLeft, fontAsset);
-            ConsoleSkin.Place(_continueSub.rectTransform, 116f, 82f, 310f, 22f);
-            ConsoleSkin.Fit(_continueSub, 11);
-            _launchSweep = ConsoleSkin.Image(crt, "Sweep", ConsoleSkin.Glow(), new Color(1f, 1f, 1f, 0f), sliced: false);
+            _continueSub = ConsoleSkin.Label(cp.Body, "Sub", LaunchSubText, 24, ContinueSubColor, TextAlignmentOptions.Right, fontAsset);
+            _continueSub.lineSpacing = -8f;
+            ConsoleSkin.Place(_continueSub.rectTransform, 272f, 32f, LaunchW - 272f - 28f, 64f);
+            ConsoleSkin.Fit(_continueSub, 13);
+            _launchSweep = ConsoleSkin.Image(cp.Body, "Sweep", ConsoleSkin.Glow(), new Color(1f, 1f, 1f, 0f), sliced: false);
             _launchSweep.raycastTarget = false;
-            ConsoleSkin.Place(_launchSweep.rectTransform, 0f, -40f, 120f, 192f);
+            ConsoleSkin.Place(_launchSweep.rectTransform, 0f, -40f, 120f, LaunchH + 80f);
             _launchSweep.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -10f);
             AddReveal(crt, 1.75f, 0.5f, 12f);
             AddReveal(_continueGlow.rectTransform, 1.75f, 0.5f, 12f);
 
             BuildTitleTreeButton(row);
 
-            _titleNewButton = ConsoleSkin.Button(row, "TitleNew", "はじめから", ConsoleSkin.ButtonKind.Normal, 28, OnTitleNewPressed, fontAsset);
-            var nrt0 = (RectTransform)_titleNewButton.transform;
-            var newLabel = nrt0.Find("Label") as RectTransform;
-            if (newLabel != null) ConsoleSkin.Stretch(newLabel, 10, 18, 10, 46);
-            var newSub = ConsoleSkin.Label(nrt0, "Sub", "", 16, ConsoleSkin.Sub, TextAlignmentOptions.Center, fontAsset);
-            ConsoleSkin.Stretch(newSub.rectTransform, 10, 66, 10, 16);
-            ConsoleSkin.Fit(newSub, 12);
-            _titleNewSub = newSub;
+            // 新しく発進 / はじめから (データがあるときだけ。赤い縁の鉄板)
+            var np = MakeTitlePlate(row, "TitleNew", "Title/btn_danger", NewW, PlateH, ConsoleSkin.Hex(0x1C3036), OnTitleNewPressed);
+            _titleNewButton = np.Button;
+            _titleNewLabel = ConsoleSkin.Label(np.Body, "Label", "はじめから", 36, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            _titleNewLabel.fontStyle = FontStyles.Bold;
+            ConsoleSkin.Place(_titleNewLabel.rectTransform, PlateTextX, 0f, PlateLabelW, PlateH);
+            ConsoleSkin.Fit(_titleNewLabel, 24);
+            _titleNewSub = ConsoleSkin.Label(np.Body, "Sub", "", 24, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(_titleNewSub.rectTransform, PlateTextX + PlateLabelW, 0f, NewW - PlateTextX - PlateLabelW - 28f, PlateH);
+            ConsoleSkin.Fit(_titleNewSub, 12);
             SetTitleNewArmed(false);
-            AddReveal(nrt0, 2.05f, 0.5f, 12f);
+            AddReveal(np.Root, 2.05f, 0.5f, 12f);
 
             // スロットは選ばない (1データだけ)。ボタンは作るが出さない (Esc の階層などの古い道のため)
             _titleSlotsButton = ConsoleSkin.Button(_titleStage, "TitleSlots", "スロットを選ぶ", ConsoleSkin.ButtonKind.Ghost, 18,
@@ -328,33 +356,26 @@ namespace WakuseiKojocho.UnitySide
             srt.anchoredPosition = new Vector2(0f, -1000f);
             srt.sizeDelta = new Vector2(220f, 44f);
             AddReveal(srt, 2.15f, 0.5f, 8f);
+
+            // ---- 設定・実績 (メニューのいちばん下。小さめの鉄板) ----
+            _titleSettingsButton = TitleMenuSmall(row, "TitleSettings", "設定", UiIcons.Gear(), OpenSettingsPanel, 2.15f, out _);
+            _titleAchButton = TitleMenuSmall(row, "TitleAchievements", "実績", UiIcons.Trophy(), OpenAchievementsPanel, 2.25f, out _titleAchCount);
             LayoutTitleRow(false, false);
 
-            // ---- 右上: 設定・実績 ----
-            var corner = ConsoleSkin.Rect(_titleStage, "TitleCorner");
-            _titleCorner = corner;
-            corner.anchorMin = corner.anchorMax = new Vector2(1f, 1f);
-            corner.pivot = new Vector2(1f, 1f);
-            corner.anchoredPosition = new Vector2(-32f, -28f);
-            corner.sizeDelta = new Vector2(156f, 64f);
-            TitleIconButton(corner, "TitleSettings", 0f, UiIcons.Gear(), OpenSettingsPanel);
-            TitleIconButton(corner, "TitleAchievements", 84f, UiIcons.Trophy(), OpenAchievementsPanel);
-            AddReveal(corner, 2.2f, 0.5f, 12f);
-
-            // ---- 起動時の知らせ (ボタンの上) ----
-            _titleNote = ConsoleSkin.Label(_titleStage, "TitleNote", "", 18, NoteTextColor, TextAlignmentOptions.Bottom, fontAsset);
+            // ---- 起動時の知らせ (左下) ----
+            _titleNote = ConsoleSkin.Label(_titleStage, "TitleNote", "", 18, NoteTextColor, TextAlignmentOptions.BottomLeft, fontAsset);
             var nrt = _titleNote.rectTransform;
-            nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 1f);
-            nrt.pivot = new Vector2(0.5f, 0f);
-            nrt.anchoredPosition = new Vector2(0f, -864f);
-            nrt.sizeDelta = new Vector2(1200f, 120f);
+            nrt.anchorMin = nrt.anchorMax = new Vector2(0f, 0f);
+            nrt.pivot = new Vector2(0f, 0f);
+            nrt.anchoredPosition = new Vector2(MenuX, 40f);
+            nrt.sizeDelta = new Vector2(900f, 120f);
             _titleNote.textWrappingMode = TextWrappingModes.Normal;
             var ns = _titleNote.gameObject.AddComponent<Shadow>();
             ns.effectColor = new Color(0f, 0f, 0f, 0.9f);
             ns.effectDistance = new Vector2(0f, -2f);
 
             // ---- バージョン (右下) ----
-            var version = ConsoleSkin.Label(_titleStage, "TitleVersion", VersionLabel(Application.version, SaveFormat.CurrentVersion),
+            var version = ConsoleSkin.Label(_titleStage, "TitleVersion", TitleVersionLabel(Application.version),
                 16, ConsoleSkin.Dim, TextAlignmentOptions.BottomRight, fontAsset);
             var vrt = version.rectTransform;
             vrt.anchorMin = vrt.anchorMax = new Vector2(1f, 0f);
@@ -364,18 +385,81 @@ namespace WakuseiKojocho.UnitySide
             AddReveal(vrt, 2.2f, 0.5f, 0f);
         }
 
-        private void TitleIconButton(RectTransform parent, string name, float x, Sprite icon, UnityEngine.Events.UnityAction onClick)
+        /// <summary>タイトル右下の版 (「v1.0」だけ。セーブの版は設定のデータの欄と遊んでいる画面に出す)。</summary>
+        internal static string TitleVersionLabel(string appVersion)
         {
-            var b = ConsoleSkin.Button(parent, name, "", ConsoleSkin.ButtonKind.Ghost, 20, onClick, fontAsset);
-            ConsoleSkin.Place((RectTransform)b.transform, x, 0f, 72f, 64f);
-            if (icon == null) return;
-            var img = ConsoleSkin.Image(b.transform, "Icon", icon, UiIcons.TintFor(icon, ConsoleSkin.Sub), sliced: false);
-            img.preserveAspect = true;
-            var rt = img.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(28f, 28f);
+            string v = string.IsNullOrWhiteSpace(appVersion) ? "?" : appVersion.Trim();
+            return v.StartsWith("v") || v.StartsWith("V") ? v : "v" + v;
+        }
+
+        /// <summary>メニューの小さめの鉄板 (設定・実績): 左にアイコン、文字、右に添え書き (実績の数など)。</summary>
+        private Button TitleMenuSmall(RectTransform parent, string name, string label, Sprite icon,
+            UnityEngine.Events.UnityAction onClick, float revealAt, out TextMeshProUGUI note)
+        {
+            var p = MakeTitlePlate(parent, name, "Title/btn_small", LaunchW, SmallH, ConsoleSkin.Hex(0x1C3036), onClick);
+            if (icon != null)
+            {
+                var img = ConsoleSkin.Image(p.Body, "Icon", icon, UiIcons.TintFor(icon, ConsoleSkin.Hex(0x9BB6B4)), sliced: false);
+                img.preserveAspect = true;
+                ConsoleSkin.Place(img.rectTransform, 50f, (SmallH - 30f) / 2f, 30f, 30f);
+            }
+            var t = ConsoleSkin.Label(p.Body, "Label", label, 36, ConsoleSkin.Hex(0xE8FBF8), TextAlignmentOptions.Left, fontAsset);
+            t.fontStyle = FontStyles.Bold;
+            ConsoleSkin.Place(t.rectTransform, PlateTextX, 0f, PlateLabelW, SmallH);
+            ConsoleSkin.Fit(t, 24);
+            note = ConsoleSkin.Label(p.Body, "Note", "", 24, ConsoleSkin.Sub, TextAlignmentOptions.Right, fontAsset);
+            ConsoleSkin.Place(note.rectTransform, PlateTextX + PlateLabelW, 0f, LaunchW - PlateTextX - PlateLabelW - 28f, SmallH);
+            ConsoleSkin.Fit(note, 12);
+            AddReveal(p.Root, revealAt, 0.5f, 12f);
+            return p.Button;
+        }
+
+        /// <summary>ロゴの組み (1400 幅) の左の位置: ドット絵の左端が LogoX + 左の隠れる幅 に来るように。</summary>
+        private static float LogoLeft(float inset) => LogoX + inset - (1400f - LogoArtW) / 2f * LogoScale;
+
+        // ================= 鉄板のボタン (Issue #163) =================
+
+        /// <summary>タイトルのボタン1つ: 外枠 (並べる・登場の演出・押す当たり) と、中身 (鉄板の絵と文字。乗せると右へ少し出る)。</summary>
+        private sealed class TitlePlate
+        {
+            public RectTransform Root, Body;
+            public Button Button;
+            public RawImage Plate;
+            public TitlePlateHover Hover;
+        }
+
+        /// <summary>
+        /// 鉄板のボタンを作る (絵は Resources/Title/btn_*.png。Tools/title-art/make_title_pixel.py で作る)。
+        /// 絵が無いときは fallback の色の板で出す (押せなくならないように)。
+        /// </summary>
+        private TitlePlate MakeTitlePlate(Transform parent, string name, string texPath, float w, float h, Color fallback,
+            UnityEngine.Events.UnityAction onClick)
+        {
+            var root = ConsoleSkin.Rect(parent, name);
+            ConsoleSkin.Place(root, 0f, 0f, w, h);
+            var hit = root.gameObject.AddComponent<Image>(); // 当たり判定だけ (透明)
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
+            var btn = root.gameObject.AddComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
+            if (onClick != null) btn.onClick.AddListener(onClick);
+
+            var body = ConsoleSkin.Rect(root, "Body");
+            ConsoleSkin.Stretch(body);
+            var plate = body.gameObject.AddComponent<RawImage>();
+            plate.raycastTarget = false;
+            var tex = Resources.Load<Texture2D>(texPath);
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Point; // ドットをにじませない
+                tex.wrapMode = TextureWrapMode.Clamp;
+                plate.texture = tex;
+            }
+            var hover = root.gameObject.AddComponent<TitlePlateHover>();
+            hover.Init(btn, body, plate, tex != null ? Color.white : fallback);
+            return new TitlePlate { Root = root, Body = body, Button = btn, Plate = plate, Hover = hover };
         }
 
         [Serializable] private sealed class LogoLetters { public float height_px; public LogoLetter[] letters; }
@@ -506,7 +590,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _titleNewArmUntil = on ? Time.unscaledTime + SlotConfirmSeconds : 0f;
             bool line = LineEntry.Requested; // ?core=2:「新しく発進」(開拓ツリー・実績・記録は残る)
-            if (_titleNewButton != null) ConsoleSkin.SetLabel(_titleNewButton, line ? "新しく発進" : on ? "もう一度で始める" : "はじめから");
+            if (_titleNewLabel != null) _titleNewLabel.text = line ? "新しく発進" : on ? "もう一度で始める" : "はじめから";
             if (_titleNewSub != null)
                 _titleNewSub.text = line ? "いまのランは消える" : on ? "<color=#FF8F84>今のデータは消える</color>" : "データを消して最初から";
         }
@@ -528,7 +612,7 @@ namespace WakuseiKojocho.UnitySide
             if (_launchEn != null) _launchEn.text = any ? "CONTINUE" : "LAUNCH";
             if (_launchJp != null) _launchJp.text = any ? "再開" : "発進";
             if (_continueSub != null)
-                _continueSub.text = !any ? "惑星へ向けて出発"
+                _continueSub.text = !any ? LaunchSubText
                     : slot > 0 ? ContinueSubText(_slotSummaries[slot - 1])
                     : "データが読めない";
             ConsoleSkin.SetEnabled(_titleNewButton, any);
@@ -594,17 +678,28 @@ namespace WakuseiKojocho.UnitySide
             if (Time.unscaledTime >= _titleSafeCheckAt) // ノッチ・角の丸みで隠れる幅 (?core=2 は画面の端まで描く。Issue #71)
             {
                 _titleSafeCheckAt = Time.unscaledTime + 0.5f;
-                SafeArea.Anchors(out _, out var smax);
-                if (smax != _titleSafeMax) { _titleSafeMax = smax; _titleStageSize = Vector2.zero; }
+                SafeArea.Anchors(out var smin, out var smax);
+                if (smax != _titleSafeMax || smin != _titleSafeMin) { _titleSafeMax = smax; _titleSafeMin = smin; _titleStageSize = Vector2.zero; }
             }
             if (size == _titleStageSize || size.x < 1f || size.y < 1f) return;
             _titleStageSize = size;
             float s = TitleStageScale(size.x, size.y);
             _titleStage.localScale = new Vector3(s, s, 1f);
             _titleStage.sizeDelta = new Vector2(Mathf.Max(TitleW, size.x / s), TitleH);
-            if (_titleCorner != null) // 右上のボタンを、右と上の隠れる幅だけ内側へ
-                _titleCorner.anchoredPosition = new Vector2(-32f - (1f - _titleSafeMax.x) * size.x / s,
-                                                            -28f - (1f - _titleSafeMax.y) * size.y / s);
+            // 左のロゴとメニューを、左の隠れる幅 (横向きのスマホのノッチ) だけ右へ
+            _titleLeftInset = _titleSafeMin.x * size.x / s;
+            if (_titleRow != null) _titleRow.anchoredPosition = new Vector2(MenuX + _titleLeftInset, -MenuY);
+            if (_titleLogo != null)
+            {
+                _titleLogo.anchoredPosition = new Vector2(LogoLeft(_titleLeftInset), _titleLogo.anchoredPosition.y);
+                foreach (var r in _titleReveals) if (r.Rt == _titleLogo) r.Base = new Vector2(LogoLeft(_titleLeftInset), r.Base.y);
+            }
+            if (_titleNote != null) _titleNote.rectTransform.anchoredPosition = new Vector2(MenuX + _titleLeftInset, 40f);
+            if (_treeToast != null)
+            {
+                var trt = (RectTransform)_treeToast.transform;
+                trt.anchoredPosition = new Vector2(MenuX + _titleLeftInset, trt.anchoredPosition.y);
+            }
         }
 
         private static void ApplyReveal(Reveal r, float t)
@@ -668,6 +763,55 @@ namespace WakuseiKojocho.UnitySide
             f.Rt.localScale = new Vector3(scale, scale, 1f);
             var c = f.G.color;
             f.G.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(a));
+        }
+    }
+
+    /// <summary>
+    /// タイトルの鉄板のボタンの手ざわり (Issue #163): 乗せると右へ少し出て明るく、押すと沈む。押せない間は暗いまま動かない。
+    /// 動きは中身 (Body) だけ。外枠は並べ方と登場の演出が動かすので触らない。
+    /// </summary>
+    internal sealed class TitlePlateHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+    {
+        private Button _button;
+        private RectTransform _body;
+        private Graphic _plate;
+        private bool _hover, _pressed;
+        /// <summary>板の色 (絵に掛ける。鍵付きなどで変える)。</summary>
+        public Color Base = Color.white;
+
+        public void Init(Button button, RectTransform body, Graphic plate, Color baseColor)
+        {
+            _button = button;
+            _body = body;
+            _plate = plate;
+            Base = baseColor;
+            Apply(1f);
+        }
+
+        public void OnPointerEnter(PointerEventData e) => _hover = true;
+        public void OnPointerExit(PointerEventData e) { _hover = false; _pressed = false; }
+        public void OnPointerDown(PointerEventData e) => _pressed = true;
+        public void OnPointerUp(PointerEventData e) => _pressed = false;
+
+        private void OnDisable()
+        {
+            _hover = _pressed = false;
+            Apply(1f);
+        }
+
+        private void Update() => Apply(1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+
+        private void Apply(float k)
+        {
+            if (_body == null) return;
+            bool on = _button == null || _button.interactable;
+            var target = new Vector2(on && _hover && !MotionPrefs.Reduced ? 8f : 0f, on && _pressed ? -3f : 0f);
+            _body.anchoredPosition = Vector2.Lerp(_body.anchoredPosition, target, k);
+            if (_plate != null)
+            {
+                float lit = !on ? 0.55f : _pressed ? 0.8f : _hover ? 1f : 0.9f;
+                _plate.color = new Color(Base.r * lit, Base.g * lit, Base.b * lit, Base.a);
+            }
         }
     }
 }

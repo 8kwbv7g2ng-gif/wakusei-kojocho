@@ -51,14 +51,14 @@ namespace WakuseiKojocho.Core.Line
             return Math.Min(MaxCreditPoints, Math.Floor(s.Credits / per + 1e-9));
         }
 
-        /// <summary>確認の画面に出す一言 (「残りの 3,200 Cr は 開拓ポイント ◈1 になります。」)。</summary>
+        /// <summary>確認の画面に出す一言 (「残りの 3,200 Cr は 開拓ポイント ◆1 になります。」)。</summary>
         public static string CreditNote(LineState s)
         {
             if (s == null) return "開拓ポイントはもらえません。";
             double p = CreditPoints(s);
             return p > 0
-                ? $"残りの {Math.Floor(s.Credits):#,0} Cr は 開拓ポイント ◈{p:0} になります。"
-                : $"残りの Cr は {CreditsPerPoint * LineFrontier.LapMultiplier(s.Planet):#,0} Cr ごとに ◈1 になります (いまは ◈0)。";
+                ? $"残りの {Math.Floor(s.Credits):#,0} Cr は 開拓ポイント ◆{p:0} になります。"
+                : $"残りの Cr は {CreditsPerPoint * LineFrontier.LapMultiplier(s.Planet):#,0} Cr ごとに ◆1 になります (いまは ◆0)。";
         }
 
         /// <summary>いちばん遠くまで行った惑星 (記録といまの惑星の大きい方)。</summary>

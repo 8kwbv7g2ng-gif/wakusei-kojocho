@@ -384,7 +384,7 @@ namespace WakuseiKojocho.UnitySide
             view.OrnamentText.fontStyle = FontStyles.Bold;
             view.OrnamentText.enableAutoSizing = true;
             view.OrnamentText.fontSizeMin = 7;
-            view.OrnamentText.fontSizeMax = 12;
+            view.OrnamentText.fontSizeMax = ConsoleSkin.PixelSize(12);
             view.OrnamentText.outlineWidth = 0.25f;
             view.OrnamentText.outlineColor = new Color32(0x1d, 0x2b, 0x33, 0xff);
             SetAnchors((RectTransform)view.OrnamentText.transform, new Vector2(0f, 0f), new Vector2(1f, 0.36f), Vector2.zero, Vector2.zero);
@@ -399,7 +399,7 @@ namespace WakuseiKojocho.UnitySide
             view.BoostText.color = new Color(0.15f, 0.12f, 0.08f);
             view.BoostText.enableAutoSizing = true;
             view.BoostText.fontSizeMin = 7;
-            view.BoostText.fontSizeMax = 13;
+            view.BoostText.fontSizeMax = ConsoleSkin.PixelSize(13);
             SetAnchors((RectTransform)view.BoostText.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             view.BoostPill.SetActive(false);
         }

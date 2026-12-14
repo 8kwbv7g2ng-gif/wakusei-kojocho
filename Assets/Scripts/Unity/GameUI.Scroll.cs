@@ -128,7 +128,7 @@ namespace WakuseiKojocho.UnitySide
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.enableAutoSizing = true;
             t.fontSizeMin = min;
-            t.fontSizeMax = max;
+            t.fontSizeMax = ConsoleSkin.PixelSize(max);
             t.overflowMode = TextOverflowModes.Ellipsis;
         }
 

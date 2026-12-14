@@ -18,7 +18,7 @@ namespace WakuseiKojocho.UnitySide
     ///
     /// TODO (Editor 側作業):
     /// - 日本語表示には TMP フォントアセット (Noto Sans JP 等) を fontAsset に割り当てること。
-    ///   割り当てが無ければ Resources/Fonts/DotGothic16-Regular.ttf から実行時に作る (GameUI.Font.cs)
+    ///   割り当てが無ければ Resources/Fonts/PixelMplus12-Regular.ttf から実行時に作る (GameUI.Font.cs)
     /// - UI の記号は Glyph (！ ≫ ↑ ★) と ◆ ← → ＋ だけを使う。どれも JIS X 0208 の文字なので
     ///   日本語フォントのアセットに入る (⚠ ⚡ ✨ ⬆ のような絵文字系の記号は豆腐になるので使わない)。
     ///   例外はアップグレード行の「—」(U+2014)。JIS の文字一覧によっては U+2015 になっているので、
@@ -320,7 +320,7 @@ namespace WakuseiKojocho.UnitySide
             var tmp = go.AddComponent<TextMeshProUGUI>();
             if (fontAsset != null) tmp.font = fontAsset;
             tmp.text = text;
-            tmp.fontSize = size;
+            tmp.fontSize = ConsoleSkin.PixelSize(size);
             tmp.color = TextColor;
             tmp.alignment = align;
             return tmp;
@@ -767,7 +767,7 @@ namespace WakuseiKojocho.UnitySide
             // 長い説明 (選んだ設備の状態・収取場所の数) も2行に収まるよう、文字を自動で縮める
             _infoText.enableAutoSizing = true;
             _infoText.fontSizeMin = 14;
-            _infoText.fontSizeMax = 20;
+            _infoText.fontSizeMax = ConsoleSkin.PixelSize(20);
             var chips = new GameObject("RecipeChips");
             chips.transform.SetParent(dock.transform, false);
             var chipLayout = chips.AddComponent<HorizontalLayoutGroup>();
@@ -842,7 +842,7 @@ namespace WakuseiKojocho.UnitySide
             // 確認中の長い文言 (3行ほど) もボタンの高さに収まるよう、文字を自動で縮める
             _escapeLabel.enableAutoSizing = true;
             _escapeLabel.fontSizeMin = 12;
-            _escapeLabel.fontSizeMax = 26;
+            _escapeLabel.fontSizeMax = ConsoleSkin.PixelSize(26);
             // アップグレード (UI 修正 第2弾でスマホの指で押しやすく。変更前 文字 20 / 高さ 48)
             _upgradeButton = MakeButton(rightBody, $"{Glyph.Up} アップグレード", AccentTeal, OpenUpgradePanel, 26, 64);
             // 一括整備 (組立機の解放後に表示される後半の手間対策)
@@ -872,7 +872,7 @@ namespace WakuseiKojocho.UnitySide
             // 長いステップ (脱出・整備の説明は3行ほど) も吹き出しに収まるよう、文字を自動で縮める
             _tutorialText.enableAutoSizing = true;
             _tutorialText.fontSizeMin = 14;
-            _tutorialText.fontSizeMax = 20;
+            _tutorialText.fontSizeMax = ConsoleSkin.PixelSize(20);
             SetAnchors((RectTransform)_tutorialText.transform, Vector2.zero, Vector2.one, new Vector2(20, 8), new Vector2(-(TutorialAckWidth + 32), -8));
             _tutorialAckButton = MakeButton(_tutorialBubble.transform, "わかった", AccentTeal, () =>
             {
@@ -1139,7 +1139,7 @@ namespace WakuseiKojocho.UnitySide
             lrt.offsetMax = Vector2.zero;
             view.Label.enableAutoSizing = true;
             view.Label.fontSizeMin = 9;
-            view.Label.fontSizeMax = 15;
+            view.Label.fontSizeMax = ConsoleSkin.PixelSize(15);
             view.Label.transform.SetAsLastSibling();
 
             if (hasFacility && fac.Recipe.HasValue)
@@ -1758,7 +1758,7 @@ namespace WakuseiKojocho.UnitySide
                     nameText.textWrappingMode = TextWrappingModes.NoWrap;
                     nameText.enableAutoSizing = true;
                     nameText.fontSizeMin = 12;
-                    nameText.fontSizeMax = 24; // 横幅いっぱいになったので 21 → 24 (所持数の 70%)
+                    nameText.fontSizeMax = ConsoleSkin.PixelSize(24); // 横幅いっぱいになったので 21 → 24 (所持数の 70%)
                     nameText.overflowMode = TextOverflowModes.Ellipsis;
                     nameText.alignment = TextAlignmentOptions.BottomLeft;
                     nameText.raycastTarget = false;
@@ -1775,7 +1775,7 @@ namespace WakuseiKojocho.UnitySide
                     label.textWrappingMode = TextWrappingModes.NoWrap;
                     label.enableAutoSizing = true; // 長い数値でも折り返さず縮める
                     label.fontSizeMin = 16;
-                    label.fontSizeMax = 34; // 変更前 24 → 30
+                    label.fontSizeMax = ConsoleSkin.PixelSize(34); // 変更前 24 → 30
                     label.raycastTarget = false;
                     var labelLayout = label.gameObject.AddComponent<LayoutElement>();
                     labelLayout.flexibleWidth = 1;
@@ -1828,7 +1828,7 @@ namespace WakuseiKojocho.UnitySide
                         var autoLabel = autoBtn.GetComponentInChildren<TextMeshProUGUI>();
                         autoLabel.enableAutoSizing = true; // 「自動ON」も幅に収める
                         autoLabel.fontSizeMin = 13;
-                        autoLabel.fontSizeMax = RowButtonFont;
+                        autoLabel.fontSizeMax = ConsoleSkin.PixelSize(RowButtonFont);
                         _autoSellButtons[def.Id] = autoBtn;
                     }
                 }

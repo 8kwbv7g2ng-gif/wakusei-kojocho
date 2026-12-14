@@ -193,7 +193,7 @@ namespace WakuseiKojocho.UnitySide
                 head.textWrappingMode = TextWrappingModes.NoWrap;
                 head.enableAutoSizing = true; // 1列だけの路線 (グリッド拡張) は幅がノード1つぶんなので、入らなければ縮める
                 head.fontSizeMin = 16;
-                head.fontSizeMax = 26;
+                head.fontSizeMax = ConsoleSkin.PixelSize(26);
                 PlaceInTree((RectTransform)head.transform, new Vector2(x0, -TreePad * 0.5f), new Vector2(x1 - x0, 40f));
                 var bar = MakeImage(_treeContent, "LineBar", null, TreeLineColor(kv.Key), Vector2.zero, Vector2.zero, preserveAspect: false);
                 PlaceInTree(bar.rectTransform, new Vector2(x0, -TreePad * 0.5f - 44f), new Vector2(x1 - x0, 4f));
@@ -279,7 +279,7 @@ namespace WakuseiKojocho.UnitySide
             v.Name.fontStyle = FontStyles.Bold;
             v.Name.enableAutoSizing = true;
             v.Name.fontSizeMin = 16;
-            v.Name.fontSizeMax = 24;
+            v.Name.fontSizeMax = ConsoleSkin.PixelSize(24);
             var nrt = v.Name.rectTransform;
             nrt.anchorMin = new Vector2(0, 0.42f);
             nrt.anchorMax = new Vector2(1, 1);
@@ -290,7 +290,7 @@ namespace WakuseiKojocho.UnitySide
             v.Sub.raycastTarget = false;
             v.Sub.enableAutoSizing = true;
             v.Sub.fontSizeMin = 14;
-            v.Sub.fontSizeMax = 19;
+            v.Sub.fontSizeMax = ConsoleSkin.PixelSize(19);
             var srt = v.Sub.rectTransform;
             srt.anchorMin = new Vector2(0, 0);
             srt.anchorMax = new Vector2(1, 0.42f);
@@ -360,7 +360,7 @@ namespace WakuseiKojocho.UnitySide
             _treeDetailBody.alignment = TextAlignmentOptions.TopLeft;
             _treeDetailBody.enableAutoSizing = true;
             _treeDetailBody.fontSizeMin = 16;
-            _treeDetailBody.fontSizeMax = 22;
+            _treeDetailBody.fontSizeMax = ConsoleSkin.PixelSize(22);
             _treeBuyButton = MakeButton(col.transform, "購入", AccentTeal, OnTreeBuy, 26, 76);
             _treeBuyLabel = _treeBuyButton.GetComponentInChildren<TextMeshProUGUI>();
             _treeBuyButton.interactable = false;

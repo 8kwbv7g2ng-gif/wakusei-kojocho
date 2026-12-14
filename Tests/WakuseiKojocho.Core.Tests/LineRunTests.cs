@@ -41,7 +41,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(0, LineRun.CreditPoints(lap2));
             lap2.Credits = 16000 * 2;
             Assert.Equal(2, LineRun.CreditPoints(lap2));
-            Assert.Contains("◈2", LineRun.CreditNote(lap2));
+            Assert.Contains("◆2", LineRun.CreditNote(lap2));
             Assert.Equal(0, LineRun.CreditPoints(null));
         }
 

@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
     /// - 表示の更新 (Refresh) のたびに <see cref="LineAchievements.Check"/> を呼び、新しく達成した分をお知らせに出して保存する
     /// - 脱出の仕方の実績は脱出のときに Core が次の惑星へ足すので、着陸して画面を作り直したあとにお知らせを出す
     /// - 一覧は開拓ツリーの上の帯の「実績 n/25」から開く (6つの分類を3列に)
-    /// 字体 (DotGothic16) に ◈ が無いので、文字では「開拓データ +n」と書く。
+    /// 字体 (PixelMplus12) に ◈ が無いので、文字では「開拓データ +n」と書く。
     /// </summary>
     public sealed partial class LineGame
     {

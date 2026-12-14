@@ -9,11 +9,14 @@ namespace WakuseiKojocho.UnitySide
     /// 日本語フォントの実行時フォールバック。
     ///
     /// インスペクターで fontAsset が割り当てられていればそれを使い、ここでは何もしない (手作業のシーンはこれまでどおり)。
-    /// 割り当てが無いとき (CI が組み立てたシーンなど) は Resources/Fonts/DotGothic16-Regular.ttf を読み込み、
+    /// 割り当てが無いとき (CI が組み立てたシーンなど) は Resources/Fonts/PixelMplus12-Regular.ttf を読み込み、
     /// TMP の動的フォントアセットをその場で作って fontAsset に入れる。
     ///
     /// 文字の範囲: 動的 (Dynamic) アセットなので、画面に出た文字をその都度フォントから取り出してアトラスに足す。
-    /// JIS X 0208 の文字はフォント (DotGothic16。SIL OFL 1.1、ライセンス文は同じフォルダの DotGothic16-OFL.txt) が持っているので、7000 字を起動時に焼かずに全部出せる。
+    /// JIS X 0208 の文字はフォント (PixelMplus12。12 ドットのドット字体。M+ FONT LICENSE、ライセンス文は同じフォルダの PixelMplus-LICENSE.txt。
+    /// Tools/fonts/make_pixelmplus.py で置く) が持っているので、7000 字を起動時に焼かずに全部出せる。
+    /// 太字 (&lt;b&gt;・FontStyles.Bold) は PixelMplus12-Bold を使う (TMP の太さの表の 700。無ければ TMP が太らせる)。
+    /// ドットがそろうのは 12 の倍数の大きさ (12・24・36・48・60)。
     /// UI の記号 (Glyph の ！ ≫ ↑ ★ と ◆ ← → ＋、アップグレード行の — U+2014、カラムの開閉の ▽ △) だけは起動時に先に入れ、
     /// フォントに無い字があれば警告を出す (豆腐になる字を開発中に気づけるように)。
     ///
@@ -22,8 +25,11 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class GameUI
     {
-        /// <summary>Resources からの読み込みパス (拡張子なし)。Assets/Resources/Fonts/DotGothic16-Regular.ttf を置く (フェーズ1で M PLUS Rounded 1c から変更)。</summary>
-        public const string FallbackFontPath = "Fonts/DotGothic16-Regular";
+        /// <summary>Resources からの読み込みパス (拡張子なし)。Assets/Resources/Fonts/PixelMplus12-Regular.ttf を置く (DotGothic16 から変更。Issue #163 のタイトルの作り直しで)。</summary>
+        public const string FallbackFontPath = "Fonts/PixelMplus12-Regular";
+
+        /// <summary>太字の字体 (拡張子なし)。</summary>
+        public const string FallbackBoldFontPath = "Fonts/PixelMplus12-Bold";
 
         /// <summary>UI が使う記号。起動時にアトラスへ先に入れておく。</summary>
         public const string UiSymbols = "！≫↑★◆←→＋—▽△";
@@ -66,7 +72,8 @@ namespace WakuseiKojocho.UnitySide
                     Debug.LogWarning("[GameUI] 日本語フォントからフォントアセットを作れなかった。TMP の既定フォントのまま続ける");
                     return null;
                 }
-                asset.name = "DotGothic16-Regular (runtime)";
+                asset.name = "PixelMplus12-Regular (runtime)";
+                AttachBold(asset);
 
                 if (!asset.TryAddCharacters(UiSymbols, out string missing) && !string.IsNullOrEmpty(missing))
                     Debug.LogWarning("[GameUI] 日本語フォントに無い記号がある (豆腐になる): " + missing);
@@ -80,6 +87,27 @@ namespace WakuseiKojocho.UnitySide
                 // フォントが原因で起動を止めない
                 Debug.LogWarning("[GameUI] 日本語フォントの準備に失敗した。TMP の既定フォントのまま続ける: " + e.Message);
                 return null;
+            }
+        }
+
+        /// <summary>太字の字体を TMP の太さの表 (700) に入れる。無い・失敗しても TMP が太らせるので続ける。</summary>
+        private static void AttachBold(TMP_FontAsset regular)
+        {
+            try
+            {
+                var font = Resources.Load<Font>(FallbackBoldFontPath);
+                if (font == null) return;
+                var bold = TMP_FontAsset.CreateFontAsset(font, FallbackSamplingSize, FallbackPadding,
+                    GlyphRenderMode.SDFAA, FallbackAtlasSize, FallbackAtlasSize, AtlasPopulationMode.Dynamic, true);
+                if (bold == null) return;
+                bold.name = "PixelMplus12-Bold (runtime)";
+                var table = regular.fontWeightTable;
+                if (table == null || table.Length <= 7) return;
+                table[7].regularTypeface = bold;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[GameUI] 太字の字体を足せなかった (TMP が太らせる): " + e.Message);
             }
         }
 

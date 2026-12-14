@@ -15,15 +15,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "Assets/Resources/Backgrounds/title_right.png")
+SRC = os.path.join(ROOT, "Assets/Resources/Title/title_right.png")  # ドット絵 (1 ドット = 1px。4 倍に広げて使う)
 OUT = os.path.join(ROOT, "Assets/Resources/Escape")
 
 # ロケットの輪郭 (1920x1080 の座標)
-BODY = [(1324, 326), (1342, 344), (1362, 376), (1376, 410), (1380, 444),
-        (1380, 680), (1424, 758), (1424, 802), (1380, 780), (1380, 800),
-        (1362, 802), (1362, 822), (1288, 822), (1288, 802), (1268, 800),
-        (1268, 780), (1222, 802), (1222, 758), (1268, 680),
-        (1268, 444), (1272, 410), (1286, 376), (1306, 344)]
+BODY = [(1324, 316), (1334, 330), (1346, 356), (1356, 390), (1362, 424), (1364, 450),
+        (1364, 690), (1408, 760), (1412, 806), (1364, 786), (1364, 800),
+        (1350, 802), (1354, 822), (1294, 822), (1298, 802), (1284, 800),
+        (1284, 786), (1236, 806), (1240, 760), (1284, 690),
+        (1284, 450), (1286, 424), (1292, 390), (1302, 356), (1314, 330)]
 CROP = (1212, 316, 1434, 826)  # 切り出し範囲
 
 
@@ -139,9 +139,24 @@ def orbit():
     return Image.fromarray(out)
 
 
+def dots(im, cell=4):
+    """タイトルのドット絵 (1 ドット = 4px) に合わせて、なめらかな絵をドットにする。"""
+    w, h = im.size
+    small = im.resize((max(1, round(w / cell)), max(1, round(h / cell))), Image.BOX)
+    a = np.array(small)
+    a[..., 3] = np.where(a[..., 3] >= 128, 255, 0)  # 半透明の縁をなくす
+    return Image.fromarray(a).resize((w, h), Image.NEAREST)
+
+
+def big(path):
+    """タイトルのドット絵を 1920x1080 (1 ドット = 4px) に広げて読む。"""
+    im = Image.open(path).convert("RGBA")
+    return im.resize((im.width * 4, im.height * 4), Image.NEAREST) if im.width < 1920 else im
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    src = Image.open(SRC).convert("RGBA")
+    src = big(SRC)
     arr = np.array(src)
     rocket = src.copy()
     rocket.putalpha(Image.fromarray(np.minimum(np.array(src.getchannel("A")), np.array(mask(src.size, 0)))))
@@ -158,16 +173,15 @@ def main():
             if hole[y, x]:
                 pad[y, x] = arr[y - 170, x]
     # 埋めた所だけ少しぼかして筋を目立たなくする
-    soft = np.array(Image.fromarray(pad).filter(ImageFilter.GaussianBlur(6)))
-    pad[hole] = soft[hole]
-    back = Image.open(os.path.join(ROOT, "Assets/Resources/Backgrounds/title_back.png")).convert("RGBA")
+    # (ドット絵の版では埋めた所をぼかさない。行ごとの補間のまま)
+    back = big(os.path.join(ROOT, "Assets/Resources/Title/title_back.png"))
     back.alpha_composite(Image.fromarray(pad))
     patch = np.array(back)
     patch[..., 3] = np.where(hole, 255, 0)
     Image.fromarray(patch).crop(CROP).save(os.path.join(OUT, "escape_patch.png"), optimize=True)
-    booster().save(os.path.join(OUT, "escape_booster.png"), optimize=True)
-    flame_main().save(os.path.join(OUT, "escape_flame.png"), optimize=True)
-    flame_booster().save(os.path.join(OUT, "escape_flame_small.png"), optimize=True)
+    dots(booster()).save(os.path.join(OUT, "escape_booster.png"), optimize=True)
+    dots(flame_main()).save(os.path.join(OUT, "escape_flame.png"), optimize=True)
+    dots(flame_booster()).save(os.path.join(OUT, "escape_flame_small.png"), optimize=True)
     puff().save(os.path.join(OUT, "escape_puff.png"), optimize=True)
     orbit().save(os.path.join(OUT, "escape_orbit.png"), optimize=True)
     print("rocket crop", CROP)
