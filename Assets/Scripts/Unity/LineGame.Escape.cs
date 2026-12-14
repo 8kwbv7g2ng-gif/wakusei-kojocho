@@ -168,6 +168,7 @@ namespace WakuseiKojocho.UnitySide
             var next = LineEscape.Escape(_s);
             if (next == null) return;
             string from = LineLayouts.PlanetName(_s.Planet);
+            string themeId = LineEscapeThemes.ForPlanet(_s.Planet); // 離れる惑星の演出 (_s は下で null にする前に引く)
             _escapeConfirm.SetActive(false);
             RememberEscapeAchievements(_s, next); // 脱出の仕方の実績は着陸してから知らせる (LineGame.Achievements.cs)
             if (!_demo)
@@ -180,7 +181,7 @@ namespace WakuseiKojocho.UnitySide
             _escapeShow.transform.SetAsLastSibling();
             _escapeShow.SetActive(true);
             _escapeShowAt = Time.unscaledTime;
-            BeginEscapeShow(from);
+            BeginEscapeShow(from, themeId);
             if (_audio != null) { _audio.SetBgmUrgent(false); _audio.PlayEscape(); } // BGM 10「Escape Clear」を1回 (終わると本編の曲へ)
             else Sound(Sfx.Fanfare);
         }

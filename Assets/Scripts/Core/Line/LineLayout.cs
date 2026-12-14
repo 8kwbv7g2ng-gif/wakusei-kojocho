@@ -58,6 +58,12 @@ namespace WakuseiKojocho.Core.Line
         public double ProductPrice { get; private set; }
         /// <summary>船の目標 (Cr)。その惑星で出荷して稼ぐ額で、完成度ゲージの分母。</summary>
         public double ShipRequirement { get; private set; }
+        /// <summary>
+        /// 脱出の打ち上げ演出の差し替えパート (背景・空・パーティクル・締めの効果音) を選ぶ Id (Issue #182)。
+        /// Core は Id だけを持ち、中身 (色・粒・音) は Unity 側が Id で引く。新しい惑星はここに書くだけで演出が変わる。
+        /// LineEscapeThemes にない Id や空は、今までと同じ演出 (Default) になる。
+        /// </summary>
+        public string EscapeThemeId { get; private set; } = LineEscapeThemes.Default;
         public IReadOnlyList<LineStageDef> Stages { get; private set; }
         public LineStageDef ShipStage { get; private set; }
         /// <summary>工程の間に置き場がある物 (工程の表の順)。</summary>
@@ -88,14 +94,14 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>表から工場を作る。表がおかしければ ArgumentException (説明つき)。</summary>
         public static LineLayout Create(string id, string name, string product, double productPrice, double shipRequirement,
             IReadOnlyList<LineStageDef> stages, IReadOnlyList<LineSpeedGroup> speedGroups,
-            IReadOnlyDictionary<string, string> itemNames = null)
+            IReadOnlyDictionary<string, string> itemNames = null, string escapeThemeId = null)
         {
             var errors = Check(product, productPrice, shipRequirement, stages, speedGroups);
             if (errors.Count > 0)
                 throw new ArgumentException($"工場の表「{name}」がおかしい: " + string.Join(" / ", errors));
             var l = new LineLayout
             {
-                Id = id, Name = name, Product = product, ProductPrice = productPrice, ShipRequirement = shipRequirement,
+                Id = id, Name = name, EscapeThemeId = LineEscapeThemes.Normalize(escapeThemeId), Product = product, ProductPrice = productPrice, ShipRequirement = shipRequirement,
                 Stages = stages.ToList(), SpeedGroups = speedGroups.ToList(),
                 _byId = stages.ToDictionary(s => s.Id),
                 _itemNames = itemNames == null ? new Dictionary<string, string>() : new Dictionary<string, string>(itemNames.ToDictionary(k => k.Key, k => k.Value)),

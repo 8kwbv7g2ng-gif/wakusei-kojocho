@@ -35,7 +35,8 @@ namespace WakuseiKojocho.Core.Line
                 Speed("speed_process", "加工の増速", "鉄板とパイプの工程"),
                 Speed("speed_assemble", "組立の増速"),
                 Speed("speed_ship", "出荷の増速"),
-            });
+            },
+            escapeThemeId: LineEscapeThemes.Dawn);
 
         /// <summary>
         /// 惑星1 グレイシア (冷却): 2本の流れの合流。鉄鉱石 → 鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット = パイプ1＋冷却材2) → 出荷。
@@ -62,7 +63,8 @@ namespace WakuseiKojocho.Core.Line
                 Speed("speed_assemble", "組立の増速"),
                 Speed("speed_ship", "出荷の増速"),
             },
-            new Dictionary<string, string> { ["Coolant"] = "冷却材", ["CoolingUnit"] = "冷却ユニット" });
+            new Dictionary<string, string> { ["Coolant"] = "冷却材", ["CoolingUnit"] = "冷却ユニット" },
+            escapeThemeId: LineEscapeThemes.Aurora);
 
         /// <summary>
         /// 惑星2 ヴォルカン (合金): 1つの素材の取り合い。鉄を合金炉 (鋼鉄 = 鉄2＋石炭1) とボルト (1回で2本) が取り合う。
@@ -90,7 +92,8 @@ namespace WakuseiKojocho.Core.Line
                 Speed("speed_assemble", "組立の増速"),
                 Speed("speed_ship", "出荷の増速"),
             },
-            new Dictionary<string, string> { ["SteelPlate"] = "鋼板", ["AlloyFrame"] = "合金フレーム" });
+            new Dictionary<string, string> { ["SteelPlate"] = "鋼板", ["AlloyFrame"] = "合金フレーム" },
+            escapeThemeId: LineEscapeThemes.Eruption);
 
         /// <summary>
         /// 惑星3 テンペスト (充電): 時間のかかる工程。組み立てたバッテリーを、1回60秒かけて4個まとめて充電する。
@@ -118,7 +121,8 @@ namespace WakuseiKojocho.Core.Line
                 Speed("speed_charge", "充電の増速"),
                 Speed("speed_ship", "出荷の増速"),
             },
-            new Dictionary<string, string> { ["ChargedBattery"] = "充電済みバッテリー" });
+            new Dictionary<string, string> { ["ChargedBattery"] = "充電済みバッテリー" },
+            escapeThemeId: LineEscapeThemes.Storm);
 
         /// <summary>
         /// 惑星4 エリュシオン (ソーラー): 1周の締めくくり。3本の流れの合流と、1つの素材の取り合いを一緒に。
@@ -145,7 +149,8 @@ namespace WakuseiKojocho.Core.Line
                 Speed("speed_process", "加工の増速", "導線の工程"),
                 Speed("speed_assemble", "組立の増速"),
                 Speed("speed_ship", "出荷の増速"),
-            });
+            },
+            escapeThemeId: LineEscapeThemes.Blossom);
 
         /// <summary>
         /// 見本 (ゲームでは使わない。試算ツールと照合テスト用): 2本の流れの合流と、1つの素材の取り合い、1回で2個できる工程。

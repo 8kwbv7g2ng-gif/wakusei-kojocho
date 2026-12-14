@@ -87,6 +87,8 @@ namespace WakuseiKojocho.UnitySide
                 S.Place(sk.rectTransform, (float)rng.NextDouble() * StageW, -1080f + (float)rng.NextDouble() * 2160f, 2, 100 + 160 * (float)rng.NextDouble());
             }
 
+            BuildEscapeThemeTint(); // 差し替えパート: 空の色合い (LineGame.EscapeTheme.cs)
+
             // 軌道から見た惑星の弧 (下から上がってくる)
             _esOrbit = Group(_esStage, "Orbit");
             Raw(_esOrbit, "Planet", "Escape/escape_orbit", 0, 640, StageW, 440);
@@ -117,6 +119,8 @@ namespace WakuseiKojocho.UnitySide
                 p.Rect.sizeDelta = new Vector2(p.R * 2, p.R * 2);
                 _esPuffs.Add(p);
             }
+
+            BuildEscapeThemeParticles(); // 差し替えパート: 惑星ごとの粒 (街並みの上・ロケットの下)
 
             // ロケット (ブースター・炎ごと、モックの回転の中心 (1324, 576) で動かす)
             _esRocket = Group(_esStage, "Rocket");
@@ -404,6 +408,8 @@ namespace WakuseiKojocho.UnitySide
             _esShout.anchoredPosition = new Vector2(0, 300 - (reduced ? 0 : Key(p, new float[] { 71, 74 }, new float[] { 30, 0 })));
             _esSkipGroup.alpha = reduced ? 0.8f : Key(p, new float[] { 16, 20 }, new float[] { 0, 0.8f });
 
+            PoseEscapeTheme(sec, p, reduced);
+
             // 音 (時刻を越えたときに1回)
             if (!reduced && _escapeFreeze < 0)
             {
@@ -414,16 +420,18 @@ namespace WakuseiKojocho.UnitySide
                 if (Crossed(last, p, 20)) { Sound(Sfx.Liftoff); Haptics.Buzz(true); }
                 if (Crossed(last, p, 60)) Sound(Sfx.Separate);
                 if (Crossed(last, p, 88)) Sound(Sfx.Warp);
+                if (_esTheme.EndSfx.HasValue && Crossed(last, p, EscapeThemeEndAt)) Sound(_esTheme.EndSfx.Value); // 惑星ごとの締めの音 (差し替えパート)
             }
             _escapeLastP = p;
         }
 
         private static bool Crossed(float last, float p, float at) => (last < at || (at == 0 && last < 0)) && p >= at;
 
-        /// <summary>演出を始める (StartEscape から)。from は離れる惑星の名前。</summary>
-        private void BeginEscapeShow(string from)
+        /// <summary>演出を始める (StartEscape から)。from は離れる惑星の名前、themeId は差し替えパートの Id (LineEscapeThemes)。</summary>
+        private void BeginEscapeShow(string from, string themeId)
         {
             _escapeFrom = from;
+            SetEscapeTheme(themeId);
             _esSub.text = $"{from}を離れて、次の惑星へ";
             _escapeLastP = -1f;
             _escapeFreeze = -1f;
