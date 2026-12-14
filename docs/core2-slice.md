@@ -102,7 +102,7 @@
 - 倍速のあいだはゲームの時間をまとめて2倍で進める: 工場・酸素・ショップまでの時間・天気と障害・特殊イベント・施設ブーストの残り・ベルトの流れ。ゲームの中の時間で数えるので、酸素1本で作れる量は変わらない（速く終わるだけ）。工場の計算は 1 回の幅を変えずに 2 回回す。
 - ミニゲーム・ショップの画面・カウントダウン・演出はふつうの速さ。
 - 押した状態は端末に覚える（PlayerPrefs `wk_core2_speed`）。解放前のスロットでは ×1。
-- プローブ: `speed:unlock` / `speed:on` / `speed:off` / `speed:tap`。状態の `speed`（x・unlocked・button・rail）。写真 `core2-speed`。
+- プローブ: `speed:unlock`（船が完成していたら半分に戻す）/ `speed:on` / `speed:off` / `speed:tap`。状態の `speed`（x・unlocked・button・rail）。写真 `core2-speed`。
 
 ### 脱出（Issue #76）
 

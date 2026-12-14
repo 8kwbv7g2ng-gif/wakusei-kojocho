@@ -524,7 +524,12 @@ namespace WakuseiKojocho.UnitySide
                     if (p.Length > 1)
                     {
                         _speedProbe = true;
-                        if (p[1] == "unlock") { if (!LineSpeed.Unlocked(_s)) _s.Escapes = 1; }
+                        if (p[1] == "unlock")
+                        {
+                            if (!LineSpeed.Unlocked(_s)) _s.Escapes = 1;
+                            // 船が完成していると酸素が止まって測れないので、半分に戻して完成の知らせも閉じる
+                            if (_s.ShipComplete) { _s.Earned = _s.ShipNeed * 0.5; _completeShown = false; _completePanel.SetActive(false); }
+                        }
                         else if (p[1] == "tap") ToggleSpeed();
                         else { _ = GameSpeed; _speedWant = p[1] == "on"; }
                     }

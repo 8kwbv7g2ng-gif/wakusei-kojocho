@@ -795,7 +795,7 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-oxygen-out');
   out.layout['core2-oxygen-out'] = measureLayout(await full(page), rect);
   await cmd(page, 'oxygen:600', 4);
-  // 倍速: 解放前はボタンが無い → 解放 (脱出1回ぶんの記録) → 「残り酸素」の左のボタンで ×2 → 酸素が約2倍の速さで減る → ×1 に戻す
+  // 倍速: 解放前はボタンが無い → 解放 (脱出1回ぶんの記録。船が完成していたら半分に戻す) → 「残り酸素」の左のボタンで ×2 → 酸素が約2倍の速さで減る → ×1 に戻す
   {
     await cmd(page, 'speed:off', 3);
     const locked = (await probeState(page)).speed;
