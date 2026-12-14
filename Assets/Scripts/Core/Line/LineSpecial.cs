@@ -77,10 +77,13 @@ namespace WakuseiKojocho.Core.Line
     public static class LineSpecial
     {
         // ---- 来かた (酸素の残りの秒。1 秒ごとに確率で来る) ----
-        /// <summary>酸素 1 秒ごとに来る確率 (開拓ツリー「特殊イベント」で +10%／段)。</summary>
-        public const double ChancePerSecond = 1.0 / 60;
-        /// <summary>着陸の直後と、特殊イベントが終わったあとの、来ない秒数。</summary>
-        public const double Cooldown = 40;
+        /// <summary>
+        /// 酸素 1 秒ごとに来る確率 (開拓ツリー「特殊イベント」で +10%／段)。Issue #189「来なさすぎる」で倍にした (変更前 1/60)。
+        /// 来ない秒数とあわせて、1 惑星 (10 分) でおよそ 6〜7 回 (変更前 3〜4 回。イベント1回 25 秒とした試し)。
+        /// </summary>
+        public const double ChancePerSecond = 1.0 / 30;
+        /// <summary>着陸の直後と、特殊イベントが終わったあとの、来ない秒数 (Issue #189。変更前 40)。</summary>
+        public const double Cooldown = 25;
         /// <summary>開拓ツリー「イベントの予報」で前もって分かる秒数。</summary>
         public const double ForecastSeconds = 30;
         /// <summary>酸素の残りがこれより少ないときは来ない。</summary>
