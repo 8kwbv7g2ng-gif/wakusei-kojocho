@@ -581,6 +581,63 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void Blackhole_FailTakesTheUnitTheMinigameLost()
+        {
+            // Issue #272: ミニゲームで吸われた台 (工程・Lv) をうしなう。台数が一番多い工程でなくてもよい
+            var s = Opened("blackhole");
+            string target = LineSpecial.BlackholeTarget(s);
+            string other = s.Layout.Stages.Select(d => d.Id).First(id => id != target);
+            s.Units[other] = new List<int> { 3, LineUnit.Make(2, 1), 2, 1 };
+            int lost = LineSpecial.BlackholeResult(s, false, other, 2);
+            Assert.Equal(2, lost); // 同じ Lv2 ならレア度の低い台
+            Assert.Equal(new[] { LineUnit.Make(2, 1), 3, 1 }, s.Units[other].OrderByDescending(u => u).ToArray()); // 残りはレアの Lv2・Lv3・Lv1
+            var name = s.Layout.Get(other).Name;
+            Assert.Equal($"吸い込まれた…… {name}の Lv2 をうしなった (枠が 1 つ空いた)", s.LastResult);
+            Assert.Equal(2, s.SpecialScore, 6);
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+        }
+
+        [Fact]
+        public void Blackhole_VictimPicksTheNearestLv_AndFallsBackToTheTarget()
+        {
+            var s = Opened("blackhole");
+            string target = LineSpecial.BlackholeTarget(s);
+            string other = s.Layout.Stages.Select(d => d.Id).First(id => id != target);
+            s.Units[other] = new List<int> { 5, 3 };
+            // 無い Lv4 → 同じだけ離れた Lv5 と Lv3 のうち低い Lv3
+            Assert.True(LineSpecial.BlackholeVictim(s, other, 4, out var st, out int u));
+            Assert.Equal(other, st);
+            Assert.Equal(3, u);
+            // Lv0 以下 → その工程の一番低い台
+            Assert.True(LineSpecial.BlackholeVictim(s, other, 0, out st, out u));
+            Assert.Equal(3, u);
+            // 工程が無い・空 → 前ぶれの目印の一番低い台 (変更前と同じ)
+            int lowest = s.Units[target].Min(x => LineUnit.Tier(x));
+            Assert.True(LineSpecial.BlackholeVictim(s, null, 0, out st, out u));
+            Assert.Equal(target, st);
+            Assert.Equal(lowest, LineUnit.Tier(u));
+            s.Units[other].Clear();
+            Assert.True(LineSpecial.BlackholeVictim(s, other, 3, out st, out _));
+            Assert.Equal(target, st);
+            Assert.True(LineSpecial.BlackholeVictim(s, "no-such-stage", 3, out st, out _));
+            Assert.Equal(target, st);
+        }
+
+        [Fact]
+        public void Blackhole_WindowClosesWithoutHolding_LosesTheTargetsLowest()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "blackhole");
+            string target = LineSpecial.BlackholeTarget(s);
+            int n = LineShop.Count(s, target);
+            for (int i = 0; i < 10 && s.SpecialPhase != LineSpecialPhase.None; i++) LineSpecial.Advance(s, 1);
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            Assert.Equal(n - 1, LineShop.Count(s, target));
+            Assert.True(s.SpecialScore > 0); // 画面の演出が「吸い込まれた」を出せるように
+            Assert.StartsWith("吸い込まれた", s.LastResult);
+        }
+
+        [Fact]
         public void Convoy_GoodsStackTheirTime()
         {
             var s = Opened("convoy");

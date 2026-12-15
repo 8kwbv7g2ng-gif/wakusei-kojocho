@@ -71,4 +71,22 @@ namespace WakuseiKojocho.Core
         /// <summary>鳴らす音の名前の全部 (先に読んでおく)。</summary>
         public static readonly string[] All = { "countdown_3", "countdown_1", "countdown_go" };
     }
+
+    /// <summary>
+    /// ブラックホールの専用演出の音 (Issue #272。Design の Tools/design-mock-blackhole-fx/sfx → Resources/Sounds)。
+    /// 前ぶれ (5 秒)・発生 (3.8 秒。#253 の発生の演出と同じ長さ)・逃げ切った・吸い込まれた。音量はモックの値 (仮) で、効果音の設定に掛ける。
+    /// </summary>
+    public static class BlackholeSound
+    {
+        public const string Notice = "blackhole_notice", Occur = "blackhole_occur", Ok = "blackhole_ok", Ng = "blackhole_ng";
+
+        /// <summary>鳴らす音の名前の全部。</summary>
+        public static readonly string[] All = { Notice, Occur, Ok, Ng };
+
+        /// <summary>発生の演出を飛ばしたとき、発生の音を消すまでの秒数 (ゲームの音とかさならないように)。</summary>
+        public const float SkipFadeSeconds = 0.06f;
+
+        /// <summary>音ごとの大きさ (0〜1。効果音の音量に掛ける。モックの仮の値)。</summary>
+        public static float Level(string cue) => cue == Notice ? 0.6f : cue == Occur ? 0.85f : cue == Ok ? 0.8f : cue == Ng ? 0.85f : 0f;
+    }
 }

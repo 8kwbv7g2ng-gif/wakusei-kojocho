@@ -408,15 +408,13 @@ namespace WakuseiKojocho.UnitySide
 
         private void BhIntroCues(float prev, float now)
         {
-            if (!_bhCueOmen && now >= 0f) { _bhCueOmen = true; Sound(Sfx.BhOmen); }
-            if (!_bhCueImpact && now >= 1.3f) { _bhCueImpact = true; Sound(Sfx.BhImpact); }
-            if (!_bhCueBanner && now >= 1.9f) { _bhCueBanner = true; Sound(Sfx.BhBanner); }
-            while (_bhLandNext < _bh.Units.Count && now >= 2.7f + _bhLandNext * 0.07f)
-            {
-                if (_audio != null) _audio.PlayBhLand(_bhLandNext);
-                _bhLandNext++;
-            }
-            if (!_bhCueReady && now >= 3.2f) { _bhCueReady = true; Sound(Sfx.BhReady); }
+            // 発生の音は Design の blackhole_occur (3.8 秒。押した瞬間から鳴らす。Issue #272) に一本化した。
+            // 前は演出の時刻ごとに Sfx.BhOmen・BhImpact・BhBanner・PlayBhLand・BhReady を鳴らしていた (Issue #253)。かさなるので鳴らさず、印だけ進める
+            if (now >= 0f) _bhCueOmen = true;
+            if (now >= 1.3f) _bhCueImpact = true;
+            if (now >= 1.9f) _bhCueBanner = true;
+            while (_bhLandNext < _bh.Units.Count && now >= 2.7f + _bhLandNext * 0.07f) _bhLandNext++;
+            if (now >= 3.2f) _bhCueReady = true;
         }
 
         private void OnBlackholeTap(PointerEventData ev)
@@ -429,6 +427,7 @@ namespace WakuseiKojocho.UnitySide
                 _bhIT = BhIntro;
                 _bhCueReady = true;
                 if (_audio != null) _audio.StopSfx();
+                BlackholeOccurSkipped(); // 発生の音は 0.06 秒で止める (Issue #272)
                 Sound(Sfx.BhReady);
                 return;
             }
