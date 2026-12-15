@@ -46,25 +46,6 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.Equal(PlanetSetup.PlanetNames[LineLayouts.PlanetIndex(p)], LineLayouts.PlanetName(p));
         }
 
-        [Fact]
-        public void Elysion_ThreeFlowsMerge_AndQuartzIsShared()
-        {
-            var l = LineLayouts.Elysion;
-            Assert.Equal(5, LineLayouts.PlanetOrder.Count);
-            Assert.Same(l, LineLayouts.PlanetOrder[4]);
-            Assert.Equal("SolarPanel", l.Product);
-            Assert.Equal(3, l.Get("Assemble").Inputs.Count); // ガラス・シリコン・導線の3本が合流
-            int quartzUsers = l.Stages.Count(d => d.Inputs.Any(x => x.item == "Quartz"));
-            Assert.Equal(2, quartzUsers);                    // 石英をガラスとシリコンが取り合う
-            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(l.Get("Glass")));
-            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(l.Get("Silicon")));
-            Assert.Equal(FacilityKind.Processor, LineScreen.Machine(l.Get("Wire")));
-            Assert.Equal(FacilityKind.Assembler, LineScreen.Machine(l.Get("Assemble")));
-            Assert.Contains("締めくくり", LineEscape.TwistOf(4));
-            Assert.Equal(1, LineFrontier.Lap(5));
-            Assert.Equal(0, LineFrontier.Lap(4));
-        }
-
         [Theory]
         [InlineData(0, 3)]
         [InlineData(1, 4)]
@@ -80,63 +61,29 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void GlaciaJoinsTwoFlows()
+        public void EveryPlanetIsTheSameFourStagesWithItsOwnNumbers()
         {
-            var l = LineLayouts.Glacia;
-            // 冷却ユニット1個 = パイプ1 (鉄2 = 鉄鉱石2) ＋ 冷却材2 (氷結水2)
-            var c = l.Stages.ToDictionary(d => d.Id, d => d.CyclesPerProduct);
-            Assert.Equal(new Dictionary<string, double>
+            // 惑星のひねり (合流・取り合い・充電) は廃止 (2026-12-16 決定)。違いは物の名前・値段・目標だけ
+            Assert.Equal(5, LineLayouts.PlanetOrder.Count);
+            Assert.Same(LineLayouts.Elysion, LineLayouts.PlanetOrder[4]);
+            foreach (var l in LineLayouts.PlanetOrder)
             {
-                ["Mine"] = 2, ["MineIce"] = 2, ["Smelt"] = 2, ["Cool"] = 2, ["Pipe"] = 1, ["Assemble"] = 1, ["Ship"] = 1,
-            }, c);
-            Assert.Equal(5, l.Columns);
-            Assert.Equal(2, l.Get("Pipe").Column);
-            Assert.Equal(1, l.Get("Cool").Column);
-            Assert.Equal("冷却ユニット", l.ItemName(l.Product));
-            Assert.Equal("冷却材", l.ItemName("Coolant"));
-            Assert.Equal("氷結水", l.ItemName("IceWater"));
+                Assert.Equal(new[] { "Mine", "Smelt", "Process", "Assemble" }, l.Stages.Select(d => d.Id).ToArray());
+                Assert.All(l.Stages, d => Assert.True(d.Inputs.Count <= 1));
+            }
+            Assert.Equal("SolarPanel", LineLayouts.Elysion.Product);
+            Assert.Equal("冷却ユニット", LineLayouts.Glacia.ItemName(LineLayouts.Glacia.Product));
+            Assert.Equal("合金フレーム", LineLayouts.Volcan.ItemName(LineLayouts.Volcan.Product));
+            Assert.Equal("充電済みバッテリー", LineLayouts.Tempest.ItemName(LineLayouts.Tempest.Product));
+            Assert.Equal(1, LineFrontier.Lap(5));
+            Assert.Equal(0, LineFrontier.Lap(4));
         }
 
         [Fact]
-        public void VolcanSharesIronBetweenAlloyAndBolts()
+        public void IntroNamesTheChainInsteadOfATwist()
         {
-            var l = LineLayouts.Volcan;
-            var c = l.Stages.ToDictionary(d => d.Id, d => d.CyclesPerProduct);
-            // 合金フレーム1個 = 鋼板2 (鋼鉄2 = 鉄4＋石炭2) ＋ ボルト4 (2回 = 鉄2)。鉄は 6
-            Assert.Equal(2, c["SteelPlate"]);
-            Assert.Equal(2, c["Bolt"]);
-            Assert.Equal(2, c["Alloy"]);
-            Assert.Equal(6, c["Smelt"]);
-            Assert.Equal(2, c["MineCoal"]);
-            Assert.Equal(6, l.Columns);
-            Assert.Equal("合金フレーム", l.ItemName(l.Product));
-            // 鉄は合金炉とボルトの2つが使う
-            Assert.Equal(2, l.Stages.Count(d => d.Inputs.Any(i => i.item == "Iron")));
-        }
-
-        [Fact]
-        public void TempestChargesFourAtOnce()
-        {
-            var l = LineLayouts.Tempest;
-            var charge = l.Get("Charge");
-            Assert.Equal(4, charge.OutputCount);
-            Assert.Equal(0.25, charge.CyclesPerProduct, 9);   // 1回で4個
-            Assert.Equal(60, 1 / charge.BaseRate, 9);          // 1回60秒
-            Assert.Equal(6, l.Columns);
-            Assert.Equal("充電済みバッテリー", l.ItemName(l.Product));
-            Assert.Equal("バッテリー", l.ItemName("Battery"));
-            Assert.Contains(LineTree.Nodes(LineState.NewGame(3)), n => n.Id == "speed_charge");
-        }
-
-        [Fact]
-        public void ChargingFillsTheChargedPileFourPerCycle()
-        {
-            // 充電の前にバッテリーが十分あれば、段位1の1台で 60秒に 4個 (出荷された分も数える)
-            var s = LineState.NewGame(3);
-            s.Buffer["Battery"] = 40;
-            double before = s.Buffer["ChargedBattery"];
-            for (int i = 0; i < 60; i++) LineSim.Tick(s, 1.0);
-            Assert.Equal(4.0, s.Buffer["ChargedBattery"] + s.Shipped - before, 6);
+            Assert.Equal("鉄鉱石 → 鉄 → 鉄板 → 燃料タンク", LineEscape.ChainOf(0));
+            Assert.Contains(LineEscape.ChainOf(1), LineEscape.IntroBody(1));
         }
 
         [Theory]

@@ -4,12 +4,18 @@ using System.Linq;
 
 namespace WakuseiKojocho.Core.Line
 {
-    /// <summary>工場の表の1行 = 工程1つ (データ)。工程の Id は文字列 (セーブにもこの名前で残る)。</summary>
+    /// <summary>
+    /// 工場の表の1行 = 工程1つ (データ)。工程の Id は文字列 (セーブにもこの名前で残る)。
+    /// 工程は全惑星共通の4つ (<see cref="LineKind"/>。採掘→精錬→加工→組立)。Id は種類の名前 (Mine / Smelt / Process / Assemble)。
+    /// 出荷の工程は無い (盤面外の常設。組立の出力がそのまま売れて、クレジットと船の完成度になる)。
+    /// </summary>
     public sealed class LineStageDef
     {
         public string Id;
         public string Name;
-        /// <summary>この工程が作る物の Id。出荷の工程は null (出荷品を売ってクレジットにし、船の完成度に足す)。</summary>
+        /// <summary>設備の種類 (工程)。データで持つ (変更前は材料の構成から推定していた)。</summary>
+        public LineKind Kind;
+        /// <summary>この工程が作る物の Id。組立 (最後の工程) は出荷品そのもの。</summary>
         public string Output;
         /// <summary>1回 (1サイクル) に作る個数 (導線のように1回で3本できる物もある)。</summary>
         public double OutputCount = 1;
@@ -24,14 +30,15 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 表から自動で求める (LineLayout.Create) ----
 
-        /// <summary>出荷品1個を作って出荷するのに、この工程が回る回数 (どこが一番遅いかの比較に使う)。</summary>
+        /// <summary>出荷品1個を作るのに、この工程が回る回数 (どこが一番遅いかの比較に使う)。</summary>
         public double CyclesPerProduct { get; internal set; }
         /// <summary>画面の列 (左から 0)。掘る工程が 0、ほかは材料を作る工程の一番右の列 + 1。</summary>
         public int Column { get; internal set; }
         /// <summary>同じ列の中の段 (上から 0) と、その列の段の数。</summary>
         public int Lane { get; internal set; }
         public int LaneCount { get; internal set; }
-        public bool IsShip => Output == null;
+        /// <summary>最後の工程 (組立)。作った物を置き場に置かず、そのまま売る。</summary>
+        public bool IsFinal => Kind == LineKind.Assemble;
         public bool IsRaw => Inputs.Count == 0;
     }
 
@@ -45,8 +52,9 @@ namespace WakuseiKojocho.Core.Line
     }
 
     /// <summary>
-    /// 惑星1つの工場の表。工程の並び・レシピ・速さ・値段・出荷品・船の目標 (Cr)をここに書けば、
-    /// 置き場・「出荷品1個あたりに回る回数」・画面の列と段・速さのスキルは表から自動で決まる。
+    /// 惑星1つの工場の表。4つの工程のレシピ・速さ・値段・出荷品・船の目標 (Cr)をここに書けば、
+    /// 置き場・「出荷品1個あたりに回る回数」・画面の列・速さのスキルは表から自動で決まる。
+    /// 惑星ごとの構造の違い (合流・取り合い・充電) は無い (2026-12-16 決定): 1工程1ライン、違いは物の名前と数値だけ。
     /// 作るときに表を確かめ、おかしければ例外 (どこがおかしいかの説明つき) を投げる。
     /// </summary>
     public sealed class LineLayout
@@ -65,8 +73,9 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public double ShipRequirementLap2 { get; private set; }
         public IReadOnlyList<LineStageDef> Stages { get; private set; }
-        public LineStageDef ShipStage { get; private set; }
-        /// <summary>工程の間に置き場がある物 (工程の表の順)。</summary>
+        /// <summary>最後の工程 (組立)。出荷は盤面外の常設なので、出荷の工程は無い。</summary>
+        public LineStageDef FinalStage { get; private set; }
+        /// <summary>工程の間に置き場がある物 (工程の表の順。出荷品は置き場に置かず売るので入らない)。</summary>
         public IReadOnlyList<string> BufferItems { get; private set; }
         public IReadOnlyList<LineSpeedGroup> SpeedGroups { get; private set; }
         /// <summary>画面の列の数。</summary>
@@ -100,28 +109,36 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>表から工場を作る。表がおかしければ ArgumentException (説明つき)。</summary>
         public static LineLayout Create(string id, string name, string product, double productPrice, double shipRequirement,
-            IReadOnlyList<LineStageDef> stages, IReadOnlyList<LineSpeedGroup> speedGroups,
-            IReadOnlyDictionary<string, string> itemNames = null)
+            IReadOnlyList<LineStageDef> stages, IReadOnlyDictionary<string, string> itemNames = null)
         {
-            var errors = Check(product, productPrice, shipRequirement, stages, speedGroups);
+            var errors = Check(product, productPrice, shipRequirement, stages);
             if (errors.Count > 0)
                 throw new ArgumentException($"工場の表「{name}」がおかしい: " + string.Join(" / ", errors));
             var l = new LineLayout
             {
                 Id = id, Name = name, Product = product, ProductPrice = productPrice, ShipRequirement = shipRequirement, ShipRequirementLap2 = shipRequirement,
-                Stages = stages.ToList(), SpeedGroups = speedGroups.ToList(),
+                Stages = stages.ToList(), SpeedGroups = BuildSpeedGroups(),
                 _byId = stages.ToDictionary(s => s.Id),
                 _itemNames = itemNames == null ? new Dictionary<string, string>() : new Dictionary<string, string>(itemNames.ToDictionary(k => k.Key, k => k.Value)),
             };
-            l.ShipStage = stages.First(s => s.IsShip);
-            l.BufferItems = stages.Where(s => !s.IsShip).Select(s => s.Output).ToList();
+            foreach (var s in stages) s.SpeedNode = LineKinds.SpeedNode(s.Kind);
+            l.FinalStage = stages.First(s => s.IsFinal);
+            l.BufferItems = stages.Where(s => !s.IsFinal).Select(s => s.Output).ToList();
             l.Derive();
             return l;
         }
 
+        /// <summary>工程の増速のスキル (4工程で全惑星共通。変更前は惑星ごとに 5〜6 個)。</summary>
+        private static List<LineSpeedGroup> BuildSpeedGroups()
+        {
+            var list = new List<LineSpeedGroup>();
+            foreach (var k in LineKinds.All)
+                list.Add(new LineSpeedGroup { NodeId = LineKinds.SpeedNode(k), Name = LineKinds.StageName(k) + "の増速", What = LineKinds.StageName(k) + "の工程" });
+            return list;
+        }
+
         /// <summary>表の確かめ。問題の説明の一覧 (無ければ空)。</summary>
-        public static List<string> Check(string product, double productPrice, double shipRequirement,
-            IReadOnlyList<LineStageDef> stages, IReadOnlyList<LineSpeedGroup> speedGroups)
+        public static List<string> Check(string product, double productPrice, double shipRequirement, IReadOnlyList<LineStageDef> stages)
         {
             var e = new List<string>();
             if (stages == null || stages.Count == 0) { e.Add("工程が無い"); return e; }
@@ -139,93 +156,44 @@ namespace WakuseiKojocho.Core.Line
                 if (!(s.OutputCount > 0)) e.Add($"工程 {s.Id} の1回に作る個数が 0 以下");
                 foreach (var (item, count) in s.Inputs)
                     if (string.IsNullOrEmpty(item) || !(count > 0)) e.Add($"工程 {s.Id} の材料の書き方がおかしい");
-                if (s.Output != null)
-                {
-                    if (producer.ContainsKey(s.Output)) e.Add($"{s.Output} を作る工程が2つある ({producer[s.Output].Id} と {s.Id})");
-                    else producer[s.Output] = s;
-                }
+                if (string.IsNullOrEmpty(s.Output)) { e.Add($"工程 {s.Id} が作る物が無い (出荷は盤面外の常設で、出荷の工程は置かない)"); continue; }
+                if (producer.ContainsKey(s.Output)) e.Add($"{s.Output} を作る工程が2つある ({producer[s.Output].Id} と {s.Id})");
+                else producer[s.Output] = s;
             }
-            var ships = stages.Where(s => s != null && s.IsShip).ToList();
-            if (ships.Count != 1) e.Add($"出荷の工程 (作る物が無い工程) は1つだけ (いま {ships.Count})");
-            else if (ships[0].Inputs.Count != 1 || ships[0].Inputs[0].item != product)
-                e.Add($"出荷の工程は出荷品 {product} だけを使う");
-            foreach (var s in stages)
-                if (s != null)
-                    foreach (var (item, _) in s.Inputs)
-                        if (item != null && !producer.ContainsKey(item)) e.Add($"工程 {s.Id} の材料 {item} を作る工程が無い");
-            var groups = new HashSet<string>();
-            if (speedGroups != null)
-                foreach (var g in speedGroups)
-                    if (g == null || string.IsNullOrEmpty(g.NodeId) || !groups.Add(g.NodeId)) e.Add("速さのスキルの Id が空か重なっている");
-            foreach (var s in stages)
-                if (s != null && !groups.Contains(s.SpeedNode ?? "")) e.Add($"工程 {s.Id} の速さのスキル {s.SpeedNode} が一覧に無い");
             if (e.Count > 0) return e;
 
-            // 輪になっていないか (材料をたどって自分に戻らない) と、全工程が出荷品につながっているか
-            var order = TopoOrder(stages, producer, e);
-            if (order == null) return e;
-            var need = NeedPerProduct(stages, producer, order, product);
-            foreach (var s in stages)
-                if (!(need.cycles.TryGetValue(s.Id, out var c) && c > 0))
-                    e.Add($"工程 {s.Id} は出荷品に使われていない (作った物の行き先が無い)");
+            // 工程は4つ (採掘→精錬→加工→組立) を1つずつ、この順で。1工程1ライン: 前の工程が作った物だけを材料にする
+            if (stages.Count != LineKinds.All.Length) e.Add($"工程は {LineKinds.All.Length} つ (いま {stages.Count})");
+            else
+                for (int i = 0; i < LineKinds.All.Length; i++)
+                {
+                    var s = stages[i];
+                    if (s.Kind != LineKinds.All[i]) e.Add($"{i + 1} 番目の工程は {LineKinds.All[i]} (いま {s.Kind})");
+                    else if (i == 0 && s.Inputs.Count != 0) e.Add("採掘は材料を使わない");
+                    else if (i > 0 && (s.Inputs.Count != 1 || s.Inputs[0].item != stages[i - 1].Output))
+                        e.Add($"工程 {s.Id} の材料は前の工程が作った {stages[i - 1].Output} だけ (1工程1ライン)");
+                }
+            if (e.Count > 0) return e;
+            if (stages[3].Output != product) e.Add($"組立の出力は出荷品 {product} (いま {stages[3].Output})");
             return e;
         }
 
-        /// <summary>上流から下流の順 (材料を作る工程が先)。輪があれば null。</summary>
-        private static List<LineStageDef> TopoOrder(IReadOnlyList<LineStageDef> stages, Dictionary<string, LineStageDef> producer, List<string> errors)
-        {
-            var order = new List<LineStageDef>();
-            var state = new Dictionary<string, int>(); // 1 = たどり中, 2 = 済み
-            bool ok = true;
-            void Visit(LineStageDef s)
-            {
-                if (!ok) return;
-                state.TryGetValue(s.Id, out int st);
-                if (st == 2) return;
-                if (st == 1) { ok = false; errors.Add($"工程 {s.Id} の材料をたどると自分に戻る (輪になっている)"); return; }
-                state[s.Id] = 1;
-                foreach (var (item, _) in s.Inputs) Visit(producer[item]);
-                state[s.Id] = 2;
-                order.Add(s);
-            }
-            foreach (var s in stages) Visit(s);
-            return ok ? order : null;
-        }
-
-        /// <summary>出荷品1個あたりの、工程ごとの回る回数と物ごとの要る数 (下流から上流へたどる)。</summary>
-        private static (Dictionary<string, double> cycles, Dictionary<string, double> items) NeedPerProduct(
-            IReadOnlyList<LineStageDef> stages, Dictionary<string, LineStageDef> producer, List<LineStageDef> order, string product)
-        {
-            var cycles = new Dictionary<string, double>();
-            var items = new Dictionary<string, double>();
-            for (int i = order.Count - 1; i >= 0; i--)
-            {
-                var s = order[i];
-                double c;
-                if (s.IsShip) c = 1.0 / s.Inputs[0].count; // 出荷品1個を出荷するのに回る回数
-                else c = (items.TryGetValue(s.Output, out var n) ? n : 0) / s.OutputCount;
-                cycles[s.Id] = c;
-                foreach (var (item, count) in s.Inputs)
-                    items[item] = (items.TryGetValue(item, out var m) ? m : 0) + count * c;
-            }
-            return (cycles, items);
-        }
-
+        /// <summary>
+        /// 表から自動で決まるもの: 出荷品1個あたりに回る回数 (下流から上流へ)・画面の列 (種類の順)。
+        /// 1工程1ラインなので段は常に1つ。
+        /// </summary>
         private void Derive()
         {
-            var producer = Stages.Where(s => !s.IsShip).ToDictionary(s => s.Output);
-            var order = TopoOrder(Stages, producer, new List<string>());
-            var need = NeedPerProduct(Stages, producer, order, Product);
-            foreach (var s in Stages) s.CyclesPerProduct = need.cycles[s.Id];
-            // 列: 掘る工程が 0、ほかは材料を作る工程の一番右の列 + 1 (上流から順に決まる)
-            foreach (var s in order)
-                s.Column = s.IsRaw ? 0 : s.Inputs.Max(x => producer[x.item].Column) + 1;
-            Columns = Stages.Max(s => s.Column) + 1;
-            foreach (var col in Stages.GroupBy(s => s.Column))
+            double items = 1.0; // 出荷品1個
+            for (int i = Stages.Count - 1; i >= 0; i--)
             {
-                int lane = 0, count = col.Count();
-                foreach (var s in col) { s.Lane = lane++; s.LaneCount = count; }
+                var s = Stages[i];
+                double c = items / s.OutputCount;
+                s.CyclesPerProduct = c;
+                if (s.Inputs.Count > 0) items = s.Inputs[0].count * c;
+                s.Column = i; s.Lane = 0; s.LaneCount = 1;
             }
+            Columns = Stages.Count;
         }
     }
 }

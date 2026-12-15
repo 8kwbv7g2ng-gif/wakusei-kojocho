@@ -9,15 +9,13 @@
    "steps": 1200,
    "actions": [],
    "expected": {
-    "credits": 872.08333333332,
-    "shipped": 24.91666666666634,
-    "earned": 872.08333333332,
+    "credits": 1309.21875,
+    "shipped": 37.40625,
+    "earned": 1309.21875,
     "buffer": {
-     "IronOre": 59.875,
-     "Iron": 0.125,
-     "IronPlate": 0.041666666666666664,
-     "Pipe": 24.979166666667318,
-     "FuelTank": 0.020833333333333332
+     "IronOre": 59.9375,
+     "Iron": 59.9375,
+     "IronPlate": 0.0625
     },
     "units": {
      "Mine": [
@@ -26,21 +24,15 @@
      "Smelt": [
       1
      ],
-     "Plate": [
-      1
-     ],
-     "Pipe": [
+     "Process": [
       1
      ],
      "Assemble": [
       1
-     ],
-     "Ship": [
-      1
      ]
     },
     "ok": [],
-    "bottleneck": "Smelt"
+    "bottleneck": "Process"
    }
   },
   {
@@ -69,12 +61,12 @@
     {
      "at": 20,
      "kind": "buy",
-     "arg": "Plate"
+     "arg": "Process"
     },
     {
      "at": 20,
      "kind": "buy",
-     "arg": "Pipe"
+     "arg": "Process"
     },
     {
      "at": 30,
@@ -88,8 +80,8 @@
     },
     {
      "at": 60,
-     "kind": "buy",
-     "arg": "Ship"
+     "kind": "merge",
+     "arg": "Process"
     },
     {
      "at": 80,
@@ -134,24 +126,22 @@
     {
      "at": 210,
      "kind": "buy",
-     "arg": "Ship"
+     "arg": "Process"
     },
     {
      "at": 220,
      "kind": "merge",
-     "arg": "Ship"
+     "arg": "Process"
     }
    ],
    "expected": {
-    "credits": 4582.625000000023,
-    "shipped": 110.875,
-    "earned": 4545.625000000001,
+    "credits": 9928.78125,
+    "shipped": 236.84375,
+    "earned": 9820.78125,
     "buffer": {
-     "IronOre": 89.5,
-     "Iron": 89.5,
-     "IronPlate": 0.25,
-     "Pipe": 89.875,
-     "FuelTank": 0.125
+     "IronOre": 89.3125,
+     "Iron": 89.3125,
+     "IronPlate": 82.9375
     },
     "units": {
      "Mine": [
@@ -161,19 +151,11 @@
       2,
       1
      ],
-     "Plate": [
-      1,
-      1
-     ],
-     "Pipe": [
-      1,
-      1
+     "Process": [
+      2,
+      2
      ],
      "Assemble": [
-      2,
-      1
-     ],
-     "Ship": [
       2,
       1
      ]
@@ -198,7 +180,7 @@
      true,
      true
     ],
-    "bottleneck": "Plate"
+    "bottleneck": "Assemble"
    }
   },
   {
@@ -232,7 +214,7 @@
     {
      "at": 20,
      "kind": "direct",
-     "arg": "Plate"
+     "arg": "Process"
     },
     {
      "at": 30,
@@ -246,15 +228,13 @@
     }
    ],
    "expected": {
-    "credits": 3017.5,
-    "shipped": 18.5,
-    "earned": 647.5,
+    "credits": 3019.6875,
+    "shipped": 18.5625,
+    "earned": 649.6875,
     "buffer": {
-     "IronOre": 59.5,
-     "Iron": 59.5,
-     "IronPlate": 35.125,
-     "Pipe": 18.6875,
-     "FuelTank": 0.0625
+     "IronOre": 59.75,
+     "Iron": 59.75,
+     "IronPlate": 35.125
     },
     "units": {
      "Mine": [
@@ -265,17 +245,11 @@
       1,
       1
      ],
-     "Plate": [
+     "Process": [
       1,
       1
      ],
-     "Pipe": [
-      1
-     ],
      "Assemble": [
-      1
-     ],
-     "Ship": [
       1
      ]
     },
@@ -316,15 +290,13 @@
     }
    ],
    "expected": {
-    "credits": 263.1041666666952,
-    "shipped": 3.745833333333201,
-    "earned": 131.10416666666083,
+    "credits": 263.14062500002854,
+    "shipped": 3.7468749999998674,
+    "earned": 131.14062499999417,
     "buffer": {
      "IronOre": 11.260416666669014,
-     "Iron": 26.25208333333247,
-     "IronPlate": 0.0020833333333333333,
-     "Pipe": 3.7489583333333605,
-     "FuelTank": 0.0010416666666666667
+     "Iron": 41.2437500000008,
+     "IronPlate": 0.0020833333333333333
     },
     "units": {
      "Mine": [
@@ -334,16 +306,10 @@
       2,
       1
      ],
-     "Plate": [
-      1
-     ],
-     "Pipe": [
+     "Process": [
       1
      ],
      "Assemble": [
-      1
-     ],
-     "Ship": [
       1
      ]
     },
@@ -352,7 +318,7 @@
      true,
      true
     ],
-    "bottleneck": "Plate"
+    "bottleneck": "Process"
    }
   },
   {
@@ -364,46 +330,30 @@
    "steps": 1600,
    "actions": [],
    "expected": {
-    "credits": 1415.7218337218474,
-    "shipped": 23.595363895363825,
-    "earned": 1415.7218337218474,
+    "credits": 2395.5,
+    "shipped": 39.9249999999988,
+    "earned": 2395.5,
     "buffer": {
-     "IronOre": 59.875,
-     "Coal": 59.95,
-     "Iron": 4.451897176897672,
-     "Steel": 0.05,
-     "Spring": 23.639808339809534,
-     "Bolt": 59.96666666666667,
-     "Bearing": 0.016666666666666666
+     "IronOre": 59.975,
+     "Iron": 59.975,
+     "Bolt": 59.95
     },
     "units": {
      "Mine": [
       1
      ],
-     "MineCoal": [
-      1
-     ],
      "Smelt": [
       1
      ],
-     "Alloy": [
-      1
-     ],
-     "Spring": [
-      1
-     ],
-     "Bolt": [
+     "Process": [
       1
      ],
      "Assemble": [
       1
-     ],
-     "Ship": [
-      1
      ]
     },
     "ok": [],
-    "bottleneck": "Smelt"
+    "bottleneck": "Assemble"
    }
   },
   {
@@ -417,22 +367,22 @@
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Alloy"
+     "arg": "Process"
     },
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Alloy"
+     "arg": "Process"
     },
     {
      "at": 5,
      "kind": "merge",
-     "arg": "Alloy"
+     "arg": "Process"
     },
     {
      "at": 10,
      "kind": "buy",
-     "arg": "Bolt"
+     "arg": "Smelt"
     },
     {
      "at": 20,
@@ -447,12 +397,12 @@
     {
      "at": 40,
      "kind": "buy",
-     "arg": "MineCoal"
+     "arg": "Mine"
     },
     {
      "at": 60,
      "kind": "buy",
-     "arg": "Spring"
+     "arg": "Assemble"
     },
     {
      "at": 80,
@@ -462,7 +412,7 @@
     {
      "at": 100,
      "kind": "buy",
-     "arg": "Ship"
+     "arg": "Smelt"
     },
     {
      "at": 120,
@@ -476,46 +426,30 @@
     }
    ],
    "expected": {
-    "credits": 9725.701498920542,
-    "shipped": 49.34502498201654,
-    "earned": 2960.701498921053,
+    "credits": 18938.0,
+    "shipped": 202.8500000000034,
+    "earned": 12171.0,
     "buffer": {
-     "IronOre": 89.6875,
-     "Coal": 89.87847222222223,
-     "Iron": 0.3125,
-     "Steel": 0.1215277777777778,
-     "Spring": 46.703985734872546,
-     "Bolt": 63.96760353664219,
-     "Bearing": 0.04050925925925927
+     "IronOre": 89.825,
+     "Iron": 89.825,
+     "Bolt": 89.65
     },
     "units": {
      "Mine": [
-      1
-     ],
-     "MineCoal": [
       1,
       1
      ],
      "Smelt": [
+      1,
+      1,
       1
      ],
-     "Alloy": [
+     "Process": [
       2,
       1
      ],
-     "Spring": [
-      1,
-      1
-     ],
-     "Bolt": [
-      1,
-      1
-     ],
      "Assemble": [
-      2
-     ],
-     "Ship": [
-      1,
+      2,
       1
      ]
     },
@@ -533,7 +467,7 @@
      true,
      true
     ],
-    "bottleneck": "Smelt"
+    "bottleneck": "Assemble"
    }
   },
   {
@@ -547,17 +481,17 @@
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Cool"
+     "arg": "Process"
     },
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Cool"
+     "arg": "Process"
     },
     {
      "at": 5,
      "kind": "merge",
-     "arg": "Cool"
+     "arg": "Process"
     },
     {
      "at": 10,
@@ -567,60 +501,48 @@
     {
      "at": 20,
      "kind": "tree",
-     "arg": "speed_cool"
+     "arg": "speed_process"
     },
     {
      "at": 40,
      "kind": "buy",
-     "arg": "Pipe"
+     "arg": "Smelt"
     },
     {
      "at": 60,
      "kind": "buy",
-     "arg": "MineIce"
+     "arg": "Mine"
     },
     {
      "at": 80,
      "kind": "buy",
-     "arg": "Ship"
+     "arg": "Assemble"
     }
    ],
    "expected": {
-    "credits": 9364.687500000044,
-    "shipped": 111.5625,
-    "earned": 3904.687500000002,
+    "credits": 11120.8125,
+    "shipped": 162.9375,
+    "earned": 5702.8125,
     "buffer": {
-     "IronOre": 59.75,
-     "IceWater": 59.75,
-     "Iron": 0.25,
-     "Coolant": 59.75,
-     "Pipe": 0.5625,
-     "CoolingUnit": 0.125
+     "IceWater": 59.5,
+     "Coolant": 0.5,
+     "CoolantPipe": 56.6875
     },
     "units": {
      "Mine": [
-      1
-     ],
-     "MineIce": [
       1,
       1
      ],
      "Smelt": [
-      1
-     ],
-     "Cool": [
-      2,
-      1
-     ],
-     "Pipe": [
       1,
+      1
+     ],
+     "Process": [
+      2,
       1
      ],
      "Assemble": [
       1,
-      1
-     ],
-     "Ship": [
       1,
       1
      ]
@@ -635,7 +557,7 @@
      true,
      true
     ],
-    "bottleneck": "Smelt"
+    "bottleneck": "Assemble"
    }
   },
   {
@@ -649,12 +571,12 @@
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Alloy"
+     "arg": "Process"
     },
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Bolt"
+     "arg": "Process"
     },
     {
      "at": 10,
@@ -669,12 +591,12 @@
     {
      "at": 20,
      "kind": "tree",
-     "arg": "speed_alloy"
+     "arg": "speed_process"
     },
     {
      "at": 40,
      "kind": "buy",
-     "arg": "SteelPlate"
+     "arg": "Assemble"
     },
     {
      "at": 60,
@@ -688,46 +610,30 @@
     }
    ],
    "expected": {
-    "credits": 9859.925000000409,
-    "shipped": 53.0650000000005,
-    "earned": 2387.9250000000015,
+    "credits": 13238.25,
+    "shipped": 129.85000000000207,
+    "earned": 5843.25,
     "buffer": {
-     "IronOre": 59.3,
-     "Coal": 59.75,
-     "Iron": 59.3,
-     "Steel": 46.999999999999474,
-     "Bolt": 10.200000000000012,
-     "SteelPlate": 2.099999999999999,
-     "AlloyFrame": 33.66000000000088
+     "IronOre": 59.400000000000006,
+     "Iron": 59.400000000000006,
+     "SteelPlate": 59.7
     },
     "units": {
      "Mine": [
-      1
-     ],
-     "MineCoal": [
       1
      ],
      "Smelt": [
       2,
       1
      ],
-     "Alloy": [
+     "Process": [
       1,
-      1
-     ],
-     "Bolt": [
-      1,
-      1
-     ],
-     "SteelPlate": [
       1,
       1
      ],
      "Assemble": [
       1,
-      1
-     ],
-     "Ship": [
+      1,
       1
      ]
     },
@@ -741,7 +647,7 @@
      true,
      true
     ],
-    "bottleneck": "Ship"
+    "bottleneck": "Assemble"
    }
   },
   {
@@ -755,107 +661,92 @@
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Charge"
+     "arg": "Assemble"
     },
     {
      "at": 0,
-     "kind": "buy",
-     "arg": "Charge"
-    },
-    {
-     "at": 0,
-     "kind": "buy",
-     "arg": "Charge"
-    },
-    {
-     "at": 0,
-     "kind": "buy",
-     "arg": "Charge"
-    },
-    {
-     "at": 0,
-     "kind": "buy",
-     "arg": "Charge"
-    },
-    {
-     "at": 0,
-     "kind": "buy",
-     "arg": "Charge"
-    },
-    {
-     "at": 10,
-     "kind": "merge",
-     "arg": "Charge"
-    },
-    {
-     "at": 20,
-     "kind": "tree",
-     "arg": "speed_charge"
-    },
-    {
-     "at": 40,
      "kind": "buy",
      "arg": "Assemble"
     },
     {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Assemble"
+    },
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Assemble"
+    },
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Process"
+    },
+    {
+     "at": 0,
+     "kind": "buy",
+     "arg": "Process"
+    },
+    {
+     "at": 10,
+     "kind": "merge",
+     "arg": "Assemble"
+    },
+    {
+     "at": 20,
+     "kind": "tree",
+     "arg": "speed_assemble"
+    },
+    {
+     "at": 40,
+     "kind": "buy",
+     "arg": "Process"
+    },
+    {
      "at": 60,
      "kind": "buy",
-     "arg": "Wire"
+     "arg": "Smelt"
     },
     {
      "at": 80,
      "kind": "buy",
-     "arg": "Ship"
+     "arg": "Mine"
     },
     {
      "at": 100,
      "kind": "buy",
-     "arg": "Plastic"
+     "arg": "Smelt"
     }
    ],
    "expected": {
-    "credits": 17581.0,
-    "shipped": 138.90000000000225,
-    "earned": 6945.0,
+    "credits": 36194.71875,
+    "shipped": 503.734375,
+    "earned": 25186.71875,
     "buffer": {
-     "CopperOre": 59.875,
-     "CrudeOil": 59.75,
-     "Copper": 59.875,
-     "Plastic": 59.875,
-     "Wire": 59.75,
-     "Battery": 0.125,
-     "ChargedBattery": 8.287499999999886
+     "CopperOre": 59.5703125,
+     "Copper": 59.5703125,
+     "Wire": 59.140625
     },
     "units": {
      "Mine": [
-      1
-     ],
-     "MineOil": [
-      1
-     ],
-     "Smelt": [
-      1
-     ],
-     "Plastic": [
       1,
       1
      ],
-     "Wire": [
+     "Smelt": [
+      1,
+      1,
+      1
+     ],
+     "Process": [
+      1,
+      1,
       1,
       1
      ],
      "Assemble": [
-      1,
-      1
-     ],
-     "Charge": [
       2,
       1,
-      1,
-      1,
-      1
-     ],
-     "Ship": [
       1,
       1
      ]
@@ -866,7 +757,7 @@
      true,
      true,
      true,
-     false,
+     true,
      true,
      true,
      true,
@@ -874,7 +765,7 @@
      true,
      true
     ],
-    "bottleneck": "Ship"
+    "bottleneck": "Assemble"
    }
   },
   {
@@ -888,22 +779,22 @@
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Glass"
+     "arg": "Process"
     },
     {
      "at": 0,
      "kind": "buy",
-     "arg": "Glass"
+     "arg": "Process"
     },
     {
      "at": 5,
      "kind": "merge",
-     "arg": "Glass"
+     "arg": "Process"
     },
     {
      "at": 10,
      "kind": "buy",
-     "arg": "Silicon"
+     "arg": "Smelt"
     },
     {
      "at": 20,
@@ -913,7 +804,7 @@
     {
      "at": 40,
      "kind": "buy",
-     "arg": "Wire"
+     "arg": "Process"
     },
     {
      "at": 60,
@@ -933,49 +824,33 @@
     {
      "at": 120,
      "kind": "buy",
-     "arg": "Ship"
+     "arg": "Assemble"
     }
    ],
    "expected": {
-    "credits": 20945.79999999905,
-    "shipped": 136.56000000000213,
-    "earned": 7510.800000000149,
+    "credits": 25146.9375,
+    "shipped": 213.5625,
+    "earned": 11745.9375,
     "buffer": {
-     "Quartz": 59.375,
-     "CopperOre": 59.9375,
-     "Glass": 59.75,
-     "Silicon": 59.875,
-     "Copper": 59.9375,
-     "Wire": 59.875,
-     "SolarPanel": 9.502500000000108
+     "Quartz": 59.625,
+     "Silicon": 59.625,
+     "Glass": 59.625
     },
     "units": {
      "Mine": [
       2
      ],
-     "MineCu": [
-      1
-     ],
-     "Glass": [
-      2,
-      1
-     ],
-     "Silicon": [
+     "Smelt": [
       1,
       1
      ],
-     "Smelt": [
-      1
-     ],
-     "Wire": [
+     "Process": [
+      2,
       1,
       1
      ],
      "Assemble": [
       1,
-      1
-     ],
-     "Ship": [
       1,
       1
      ]
@@ -992,7 +867,7 @@
      true,
      true
     ],
-    "bottleneck": "Ship"
+    "bottleneck": "Assemble"
    }
   }
  ]

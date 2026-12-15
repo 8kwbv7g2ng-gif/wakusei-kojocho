@@ -110,7 +110,7 @@ namespace WakuseiKojocho.Core.Line
                 };
                 foreach (var (item, _) in def.Inputs) sr.InputPiles.Add((item, s.Stock(item)));
                 r.Stages.Add(sr);
-                if (def.IsShip) r.ShippedPerMin = st.Flow * 60;
+                if (def.IsFinal) r.ShippedPerMin = st.Flow * def.OutputCount * 60; // 組立が作った出荷品がそのまま売れる
             }
             r.EtaSeconds = EtaSeconds(s, EtaCrPerSecond(s));
             return r;
@@ -122,7 +122,8 @@ namespace WakuseiKojocho.Core.Line
         public static double EtaCrPerSecond(LineState s)
         {
             s.EnsureShape();
-            return s.Status[s.Layout.ShipStage.Id].EtaFlow * LineSim.SalePrice(s);
+            var fin = s.Layout.FinalStage;
+            return s.Status[fin.Id].EtaFlow * fin.OutputCount * LineSim.SalePrice(s);
         }
 
         /// <summary>稼ぎの速さ (Cr/秒) から完成までの秒数。完成していれば 0、出荷が止まっていて見込めなければ −1。</summary>

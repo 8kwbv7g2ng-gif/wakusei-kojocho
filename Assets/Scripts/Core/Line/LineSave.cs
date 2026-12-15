@@ -565,12 +565,9 @@ namespace WakuseiKojocho.Core.Line
             var s = LineState.NewGame();
             s.Units["Mine"] = new List<int> { 1, 1 };
             s.Units["Smelt"] = new List<int> { 2, 1 };
-            s.Units["Plate"] = new List<int> { 2, 1, 1 };
-            s.Units["Pipe"] = new List<int> { 2 };
-            s.Units["Assemble"] = new List<int> { 1, 1 };
-            s.Units["Ship"] = new List<int> { 2 };
-            s.Bought["Mine"] = 1; s.Bought["Smelt"] = 2; s.Bought["Plate"] = 3;
-            s.Bought["Pipe"] = 1; s.Bought["Assemble"] = 1; s.Bought["Ship"] = 1;
+            s.Units["Process"] = new List<int> { 2, 1, 1 };
+            s.Units["Assemble"] = new List<int> { 2, 1 };
+            s.Bought["Mine"] = 1; s.Bought["Smelt"] = 2; s.Bought["Process"] = 3; s.Bought["Assemble"] = 2;
             s.Credits = 420;
             s.Shipped = 96;
             s.Earned = Math.Min(96 * s.Layout.ProductPrice, s.ShipNeed * 0.4); // 目標が Cr になってから、そのままでは完成してしまっていた

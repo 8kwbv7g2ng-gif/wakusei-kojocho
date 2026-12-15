@@ -93,7 +93,7 @@ namespace WakuseiKojocho.Core.Line
         public static string IntroTitle(int planet)
             => $"惑星{Math.Max(0, planet)} {LineLayouts.PlanetName(planet)}";
 
-        /// <summary>次の惑星の紹介の本文 (工場・新しいひねり・船の目標・置ける台数)。</summary>
+        /// <summary>次の惑星の紹介の本文 (工場・流れ・船の目標・置ける台数)。</summary>
         public static string IntroBody(int planet) => IntroBody(planet, 1.0, 0);
 
         /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」などの倍率と、置ける台数の上乗せを入れて数を出す。</summary>
@@ -101,8 +101,8 @@ namespace WakuseiKojocho.Core.Line
         {
             var l = LineLayouts.ForPlanet(planet);
             double need = LineFrontier.ShipNeedAt(l, planet, hullMultiplier);
-            string twist = TwistOf(planet);
-            return $"{l.Name}。{twist}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
+            string chain = ChainOf(planet);
+            return $"{l.Name}。{chain}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
         }
 
         /// <summary>
@@ -129,17 +129,16 @@ namespace WakuseiKojocho.Core.Line
             return $"設備は工程ごとにそのまま持っていく。この工場に無い{string.Join("・", names)}の設備は、しまっておいて同じ工場に戻ったときに使う";
         }
 
-        /// <summary>惑星ごとのひねり (docs/core2-slice.md の表)。</summary>
-        public static string TwistOf(int planet)
+        /// <summary>
+        /// 惑星の工場の流れ (採掘した物 → … → 出荷品)。惑星のひねり (合流・取り合い・充電) は廃止した (Issue #278): 工程は全惑星共通の4つで、
+        /// 惑星の違いは物の名前と数値だけなので、紹介にはその流れを書く。
+        /// </summary>
+        public static string ChainOf(int planet)
         {
-            switch (Math.Max(0, planet) % LineLayouts.PlanetOrder.Count)
-            {
-                case 1: return "新しいひねりは「合流」: 組立の前で、パイプと冷却材のどちらが足りないかを見る";
-                case 2: return "新しいひねりは「取り合い」: 鉄を合金炉とボルトが分け合う";
-                case 3: return "新しいひねりは「充電」: 1回60秒かけて4個まとめて充電する、時間のかかる工程";
-                case 4: return "1周の締めくくり: 石英をガラスとシリコンが分け合い、組立でガラス・シリコン・導線の3本が合流する";
-                default: return "最初の鉄ラインにもう一度";
-            }
+            var l = LineLayouts.ForPlanet(planet);
+            var names = new List<string>();
+            foreach (var def in l.Stages) names.Add(l.ItemName(def.Output));
+            return string.Join(" → ", names);
         }
     }
 }

@@ -43,8 +43,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineLayouts.ForPlanet(1).Id, n.Layout.Id);
             Assert.Equal(new List<int> { 3, 2 }, n.Units["Mine"]);                     // 設備はそのまま
             Assert.Equal(LineDefs.StartBoughtPerPlanet * 1, n.Bought["Mine"]);         // 買った台数 (値段) は惑星番号にそろえる (Issue #226。変更前 3 をそのまま持ち越し)
-            Assert.Equal(new List<int> { 1 }, n.Units["Cool"]);                        // 新しい工程は段位1を1台
-            Assert.Equal(s.Units["Plate"], n.Units["Plate"]);                          // 次の工場に無い工程も持っておく
+            Assert.Equal(s.Units["Process"], n.Units["Process"]);                      // 工程は全惑星共通の4つなので、どの設備もそのまま
             Assert.Equal(12, n.Stock("Iron"));                                         // 在庫
             Assert.Equal(7, n.Stock("IronPlate"));
             Assert.Equal(5000, n.Credits);                                             // クレジットも全部
@@ -140,22 +139,21 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("惑星1 グレイシア", LineEscape.IntroTitle(1));
             Assert.Equal("惑星4 エリュシオン", LineEscape.IntroTitle(4));
             string body = LineEscape.IntroBody(1);
-            Assert.Contains("合流", body);
+            // ひねり (合流) の説明は無い
+            Assert.Contains(LineEscape.ChainOf(1), body);
             Assert.Contains("21,000 Cr", body);
         }
 
         [Fact]
-        public void StoredNoteNamesStagesTheNextFactoryDoesNotUse()
+        public void StoredNoteIsEmptyBecauseEveryFactoryHasTheSameFourStages()
         {
-            // Issue #171: グレイシアには鉄板の工程が無い。鉄板の設備はしまっておくことを紹介に書く
+            // Issue #171 の「次の工場に無い工程の設備をしまっておく」は、工程が全惑星共通の4つになって (Issue #278) 起きなくなった
             var s = LineState.NewGame();
-            s.Units["Plate"] = new List<int> { 2 };
+            s.Units["Process"] = new List<int> { 2 };
             s.Earned = s.ShipNeed;
             var next = LineEscape.Escape(s);
             Assert.NotNull(next);
-            string note = LineEscape.StoredNote(next);
-            Assert.Contains("鉄板", note);
-            Assert.DoesNotContain("パイプ", note); // パイプはグレイシアにもある
+            Assert.Equal("", LineEscape.StoredNote(next));
             Assert.Equal("", LineEscape.StoredNote(LineState.NewGame()));
         }
 
@@ -164,7 +162,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             // Issue #226: 前の惑星でどれだけ買っていても、着いたときの値段は基本の値段 × 1.25^(惑星番号)
             var s = LineState.NewGame(0);
-            s.Bought["Mine"] = 9; s.Bought["Ship"] = 0;
+            s.Bought["Mine"] = 9; s.Bought["Assemble"] = 0;
             LineCarry.From(s).ApplyTo(LineState.NewGame(1)); // 例外が出ないこと
             var n = LineState.NewGame(1);
             LineCarry.From(s).ApplyTo(n);

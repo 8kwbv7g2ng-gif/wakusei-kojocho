@@ -25,10 +25,10 @@ namespace WakuseiKojocho.Core.Tests
         public void GroupProgressCountsBoughtLevels()
         {
             var s = LineState.NewGame(0);
-            s.Tree["speed_mine"] = 2; s.Tree["speed_smelt"] = 1; s.Tree["speed_ship"] = 3;
+            s.Tree["speed_mine"] = 2; s.Tree["speed_smelt"] = 1; s.Tree["speed_assemble"] = 3;
             var (b, t) = LineTreeScreen.GroupProgress(s, LineTreeGroup.Speed);
             Assert.Equal(6, b);
-            Assert.Equal(15, t);
+            Assert.Equal(12, t); // 4工程 × 3段 (変更前 5工程で 15)
             Assert.Equal(new[] { LineTreeGroup.Speed, LineTreeGroup.Logistics, LineTreeGroup.Workshop }, LineTreeScreen.Groups(s));
         }
 
@@ -50,11 +50,11 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void SharedSpeedNodeNamesTheFirstStage()
+        public void SpeedNodeNamesItsStage()
         {
             var s = LineState.NewGame(0);
             var rows = LineTreeScreen.Effect(s, Node(s, "speed_process"));
-            Assert.Equal("いまの鉄板ほか", rows[1].Label);
+            Assert.Equal("いまの加工", rows[1].Label);
         }
 
         [Fact]

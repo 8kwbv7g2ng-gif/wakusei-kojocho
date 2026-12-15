@@ -202,16 +202,14 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "ln_process", Name = "加工の増速", Group = LineFrontierGroup.Line, X = -1, Y = 3, Requires = "ln_mine", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "speed", Summary = "加工が速くなる", EffectLabel = "加工の速さ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "ln_assemble", Name = "組立の増速", Group = LineFrontierGroup.Line, X = 1, Y = 3, Requires = "ln_mine", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "speed", Summary = "組立が速くなる", EffectLabel = "組立の速さ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "ln_buffer", Name = "置き場の拡張", Group = LineFrontierGroup.Line, X = 0, Y = 4, Requires = "ln_smelt", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "box", Summary = "工程の間の置き場に多く置ける", EffectLabel = "置き場の上限", EffectValue = Pct(0.1, "+") },
-            new LineFrontierNode { Id = "ln_ship", Name = "出荷の増速", Group = LineFrontierGroup.Line, X = -1, Y = 4, Requires = "ln_process", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "speed", Summary = "出荷が速くなる", EffectLabel = "出荷の速さ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "ln_bottleneck", Name = "律速の手当て", Group = LineFrontierGroup.Line, X = 1, Y = 4, Requires = "ln_assemble", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "speed", Summary = "いちばん遅い工程が速くなる", EffectLabel = "いちばん遅い工程", EffectValue = Pct(0.04, "+") },
             new LineFrontierNode { Id = "ln_slot_mine", Name = "採掘の増設", Group = LineFrontierGroup.Line, X = 0, Y = 5, Requires = "ln_buffer", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "slot", Summary = "採掘に置ける台数が増える", EffectLabel = "採掘に置ける台数", EffectValue = Add(1, " 台", "+") },
             new LineFrontierNode { Id = "ln_slot_smelt", Name = "精錬の増設", Group = LineFrontierGroup.Line, X = 1, Y = 5, Requires = "ln_buffer", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "slot", Summary = "精錬に置ける台数が増える", EffectLabel = "精錬に置ける台数", EffectValue = Add(1, " 台", "+") },
-            new LineFrontierNode { Id = "ln_slot_process", Name = "加工の増設", Group = LineFrontierGroup.Line, X = -1, Y = 5, Requires = "ln_ship", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "加工に置ける台数が増える", EffectLabel = "加工に置ける台数", EffectValue = Add(1, " 台", "+") },
-            new LineFrontierNode { Id = "ln_slot_assemble", Name = "組立の増設", Group = LineFrontierGroup.Line, X = -2, Y = 5, Requires = "ln_ship", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "組立に置ける台数が増える", EffectLabel = "組立に置ける台数", EffectValue = Add(1, " 台", "+") },
-            new LineFrontierNode { Id = "ln_slot_ship", Name = "出荷の増設", Group = LineFrontierGroup.Line, X = 2, Y = 5, Requires = "ln_bottleneck", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "出荷に置ける台数が増える", EffectLabel = "出荷に置ける台数", EffectValue = Add(1, " 台", "+") },
+            new LineFrontierNode { Id = "ln_slot_process", Name = "加工の増設", Group = LineFrontierGroup.Line, X = -1, Y = 5, Requires = "ln_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "加工に置ける台数が増える", EffectLabel = "加工に置ける台数", EffectValue = Add(1, " 台", "+") },
+            new LineFrontierNode { Id = "ln_slot_assemble", Name = "組立の増設", Group = LineFrontierGroup.Line, X = -2, Y = 5, Requires = "ln_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "組立に置ける台数が増える", EffectLabel = "組立に置ける台数", EffectValue = Add(1, " 台", "+") },
             new LineFrontierNode { Id = "ln_high", Name = "高 Lv の手当て", Group = LineFrontierGroup.Line, X = 0, Y = 6, Requires = "ln_slot_mine", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "speed", Summary = "Lv10 以上の設備が速くなる", EffectLabel = "Lv10 以上の設備の速さ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "ln_speed2", Name = "ライン高速化 II", Group = LineFrontierGroup.Line, X = 0, Y = 7, Requires = "ln_high", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "speed", Summary = "全部の工程がさらに速くなる", EffectLabel = "全工程の速さ", EffectValue = Pct(0.03, "+") },
-            new LineFrontierNode { Id = "ln_perfect", Name = "完全なライン", Group = LineFrontierGroup.Line, X = 1, Y = 6, Requires = "ln_slot_ship", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "speed", Big = true, Summary = "いちばん遅い工程がずっと速くなる", EffectLabel = "いちばん遅い工程", EffectValue = On("+20%") },
+            new LineFrontierNode { Id = "ln_perfect", Name = "完全なライン", Group = LineFrontierGroup.Line, X = 1, Y = 6, Requires = "ln_bottleneck", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "speed", Big = true, Summary = "いちばん遅い工程がずっと速くなる", EffectLabel = "いちばん遅い工程", EffectValue = On("+20%") },
             // ---- 守り ----
             new LineFrontierNode { Id = "gd_fault", Name = "障害の頻度", Group = LineFrontierGroup.Guard, X = -1, Y = 1, Requires = null, Distance = 1, MaxLevel = 2, Costs = new[] { 1.0, 2 }, Icon = "shield", Summary = "設備の障害が起きにくくなる", EffectLabel = "障害の起きやすさ", EffectValue = Pct(0.25, "−") },
             new LineFrontierNode { Id = "gd_weather", Name = "天候の頻度", Group = LineFrontierGroup.Guard, X = -2, Y = 2, Requires = "gd_fault", Distance = 2, MaxLevel = 2, Costs = new[] { 3.0, 5 }, Icon = "shield", Summary = "悪い天気が来にくくなる (晴れが長く続く)", EffectLabel = "悪い天気の起きやすさ", EffectValue = Pct(0.25, "−") },
@@ -229,9 +227,8 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "la_vet_smelt", Name = "熟練工・精錬", Group = LineFrontierGroup.Launch, X = -3, Y = 0, Requires = "la_credits", Distance = 2, MaxLevel = 1, Costs = new[] { 3.0 }, Icon = "slot", Summary = "惑星に着いたとき、精錬に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("精錬に Lv2 を1台") },
             new LineFrontierNode { Id = "la_vet_process", Name = "熟練工・加工", Group = LineFrontierGroup.Launch, X = -3, Y = -1, Requires = "la_vet_mine", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "slot", Summary = "惑星に着いたとき、加工に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("加工に Lv2 を1台") },
             new LineFrontierNode { Id = "la_vet_assemble", Name = "熟練工・組立", Group = LineFrontierGroup.Launch, X = -3, Y = 1, Requires = "la_vet_mine", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "slot", Summary = "惑星に着いたとき、組立に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("組立に Lv2 を1台") },
-            new LineFrontierNode { Id = "la_vet_ship", Name = "熟練工・出荷", Group = LineFrontierGroup.Launch, X = -4, Y = 0, Requires = "la_vet_smelt", Distance = 3, MaxLevel = 1, Costs = new[] { 4.0 }, Icon = "slot", Summary = "惑星に着いたとき、出荷に Lv2 の設備が1台増える (空きがあれば)", EffectLabel = "着いたとき", EffectValue = On("出荷に Lv2 を1台") },
-            new LineFrontierNode { Id = "la_early_shop", Name = "早い初回ショップ", Group = LineFrontierGroup.Launch, X = -5, Y = 0, Requires = "la_vet_ship", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "clock", Summary = "惑星に着いて最初のスキルショップが早く開く", EffectLabel = "最初のショップ", EffectValue = lv => lv == 0 ? "着いて1分後" : $"{60 - EarlyShopPerLevel * lv:0}秒後" },
-            new LineFrontierNode { Id = "la_credits2", Name = "着陸資金 II", Group = LineFrontierGroup.Launch, X = -5, Y = -1, Requires = "la_vet_ship", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "credits", Summary = "惑星に着いたときのお金がさらに増える", EffectLabel = "始めのお金", EffectValue = Add(150, " Cr", "+") },
+            new LineFrontierNode { Id = "la_early_shop", Name = "早い初回ショップ", Group = LineFrontierGroup.Launch, X = -5, Y = 0, Requires = "la_vet_smelt", Distance = 4, MaxLevel = 2, Costs = new[] { 6.0, 9 }, Icon = "clock", Summary = "惑星に着いて最初のスキルショップが早く開く", EffectLabel = "最初のショップ", EffectValue = lv => lv == 0 ? "着いて1分後" : $"{60 - EarlyShopPerLevel * lv:0}秒後" },
+            new LineFrontierNode { Id = "la_credits2", Name = "着陸資金 II", Group = LineFrontierGroup.Launch, X = -5, Y = -1, Requires = "la_vet_smelt", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "credits", Summary = "惑星に着いたときのお金がさらに増える", EffectLabel = "始めのお金", EffectValue = Add(150, " Cr", "+") },
             new LineFrontierNode { Id = "la_master_smelt", Name = "名工・精錬", Group = LineFrontierGroup.Launch, X = -5, Y = -2, Requires = "la_vet_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "惑星に着いたとき、精錬に Lv3 の設備が1台増える (熟練工の代わり)", EffectLabel = "着いたとき", EffectValue = On("精錬に Lv3 を1台") },
             new LineFrontierNode { Id = "la_rush", Name = "出だしの勢い", Group = LineFrontierGroup.Launch, X = -5, Y = 2, Requires = "la_vet_assemble", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "speed", Summary = "惑星に着いたとき、アイテム「ライン ×2」が30秒効く", EffectLabel = "着いたとき", EffectValue = On("ライン ×2 を30秒") },
             new LineFrontierNode { Id = "la_deft", Name = "着陸の手際", Group = LineFrontierGroup.Launch, X = -6, Y = -1, Requires = "la_master_smelt", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "slot", Big = true, Summary = "惑星に着いたとき、全部の工程に Lv3 の設備が1台ずつ増える", EffectLabel = "着いたとき", EffectValue = On("全工程に Lv3 を1台") },
@@ -411,24 +408,14 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanUpgradeRare(LineState s) => Has(s, RareUpgrade);
 
         /// <summary>着いたときに置く設備の段位 (熟練工 Lv2・名工と着陸の手際 Lv3。無ければ 0)。種類は工程の設備の種類。</summary>
-        public static int LandingTier(LineState s, FacilityKind kind)
+        public static int LandingTier(LineState s, LineKind kind)
         {
             if (Has(s, Deft)) return 3;
-            string k = KindKey(kind);
+            string k = LineKinds.Key(kind);
             if (k == null) return 0;
             if (Has(s, "la_master_" + k)) return 3;
             return Has(s, "la_vet_" + k) ? 2 : 0;
         }
-
-        private static string KindKey(FacilityKind kind) => kind switch
-        {
-            FacilityKind.Miner => "mine",
-            FacilityKind.Smelter => "smelt",
-            FacilityKind.Processor => "process",
-            FacilityKind.Assembler => "assemble",
-            FacilityKind.Port => "ship",
-            _ => null,
-        };
 
         /// <summary>
         /// 惑星に着いたとき (脱出のあと、着いたときの形を覚える前) に呼ぶ: 熟練工・名工・着陸の手際の設備を置く (空きがあれば1台ずつ)。
@@ -440,7 +427,7 @@ namespace WakuseiKojocho.Core.Line
             n.EnsureShape();
             foreach (var def in n.Layout.Stages)
             {
-                int tier = LandingTier(n, LineScreen.Machine(def));
+                int tier = LandingTier(n, def.Kind);
                 if (tier <= 0 || !LineShop.HasFreeSlot(n, def.Id)) continue;
                 n.Units[def.Id].Add(LineUnit.Make(tier, 0));
                 LineUnit.SortDesc(n.Units[def.Id]);
@@ -495,7 +482,7 @@ namespace WakuseiKojocho.Core.Line
         {
             double m = SpeedMultiplier(s);
             var def = s?.Layout?.Get(stage);
-            string k = def == null ? null : KindKey(LineScreen.Machine(def));
+            string k = def == null ? null : LineKinds.Key(def.Kind);
             return k == null ? m : m * (1.0 + StageSpeedPerLevel * Level(s, "ln_" + k));
         }
 
@@ -503,7 +490,7 @@ namespace WakuseiKojocho.Core.Line
         public static int StageSlotBonus(LineState s, string stage)
         {
             var def = s?.Layout?.Get(stage);
-            string k = def == null ? null : KindKey(LineScreen.Machine(def));
+            string k = def == null ? null : LineKinds.Key(def.Kind);
             return k == null ? 0 : Level(s, "ln_slot_" + k);
         }
 
