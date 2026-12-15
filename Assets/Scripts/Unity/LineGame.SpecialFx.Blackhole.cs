@@ -30,7 +30,7 @@ namespace WakuseiKojocho.UnitySide
         public const float EntranceWaveSeconds = 1.1f, EntranceWaveFrom = 40f, EntranceWaveTo = 760f;
         public const float EntranceBracketSeconds = 1.1f, EntranceScanSeconds = 0.8f;
 
-        // ---- ② 札 (「踏ん張る」待ち) ----
+        // ---- ② 札 (「設備を守る」待ち) ----
         public const float GrowPlate = 1.0f, PlateGrowSeconds = 0.6f;
         public const int StreaksPlate = 18, OrbitPlate = 26;
         public const float SagPlate = 2f, TonePlate = 0.11f, TetherPlate = 0.3f;
@@ -266,14 +266,27 @@ namespace WakuseiKojocho.UnitySide
         // ================= ミニゲーム (#253) とのつなぎ口 =================
 
         /// <summary>
-        /// 札の「踏ん張る」を押して、ミニゲームを始めたとき (StartSpecialGame から)。核は消える (ミニゲームの枠が画面ほぼいっぱいに出るため)。
+        /// 札の「設備を守る」を押して、ミニゲームを始めたとき (StartSpecialGame から)。核は消える (ミニゲームの枠が画面ほぼいっぱいに出るため)。
         /// #253「全員を守れ」を入れるときは、ここから発生の演出 (約 3.8 秒) を始める。
         /// </summary>
         private void BlackholeHoldStarted()
         {
+            BhSound(BlackholeSound.Occur); // 前ぶれの音は切り替わる。押した瞬間に発生の音 (3.8 秒)
             _bhLostStage = null;
             _bhLostTier = 0;
             _bhPending = false;
+        }
+
+        /// <summary>発生の演出 (約 3.8 秒) を画面のタップで飛ばしたとき、発生の音を 0.06 秒で消す (#253 を入れるときに、飛ばす処理から呼ぶ)。</summary>
+        private void BlackholeOccurSkipped()
+        {
+            if (_audio != null) _audio.StopBlackhole(BlackholeSound.SkipFadeSeconds);
+        }
+
+        /// <summary>ブラックホールの音を鳴らす (効果音の音量に従う。「動きを減らす」「光の点滅」では変えない)。</summary>
+        private void BhSound(string cue)
+        {
+            if (_audio != null) _audio.PlayBlackhole(cue);
         }
 
         /// <summary>#253 のミニゲームで台が吸われたとき、その台の工程と Lv を知らせる (いまのミニゲームは知らせない。そのときは前ぶれの目印の一番低い台)。</summary>
@@ -385,6 +398,8 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>逃げ切った／吸い込まれたの演出を始める。</summary>
         private void StartBlackholeResult(bool ok)
         {
+            if (_audio != null) _audio.StopBlackhole(0f); // 前ぶれ・発生の音が残っていたら消す
+            BhSound(ok ? BlackholeSound.Ok : BlackholeSound.Ng);
             BhStart(ok ? BhScene.Ok : BhScene.Ng);
             if (MotionPrefs.Reduced) return;
             if (ok)
@@ -398,6 +413,7 @@ namespace WakuseiKojocho.UnitySide
         private void BhStart(BhScene scene)
         {
             _bhScene = scene;
+            if (scene == BhScene.Plate && _audio != null) _audio.StopBlackhole(0f); // 札が出たら前ぶれの音は消す
             _bhT0 = Time.unscaledTime;
             _bhAccO = _bhAccS = _bhAccR = _bhAccD = 0;
         }
@@ -415,7 +431,7 @@ namespace WakuseiKojocho.UnitySide
             _bhVictimKnown = TileRect(v.Tiles[idx].Rect, out _bhVictimCenter, out _bhVictimSize);
         }
 
-        /// <summary>前ぶれの窓が閉じて踏ん張れなかったとき (NoticeSpecialChange から。Core は目印の工程の一番低い台をうしなわせている)。</summary>
+        /// <summary>前ぶれの窓が閉じて守れなかったとき (NoticeSpecialChange から。Core は目印の工程の一番低い台をうしなわせている)。</summary>
         private void BlackholeWindowClosed()
         {
             if (_s.SpecialScore > 0) StartBlackholeResult(false); // 前のフレームで覚えた台 (UpdateBlackholeFx) を使う
@@ -512,7 +528,7 @@ namespace WakuseiKojocho.UnitySide
             float noticeLen = def != null && def.Notice > 0 ? (float)def.Notice : 5f;
             float elapsed = waiting ? Mathf.Max(0, noticeLen - (float)_s.SpecialLeft) : 0;
 
-            // 場面を決める。結果の演出は最後まで出す。前ぶれの窓はいま Core が 0 秒で「踏ん張れなかった」にするので、
+            // 場面を決める。結果の演出は最後まで出す。前ぶれの窓はいま Core が 0 秒で「守れなかった」にするので、
             // ② 札 (押すまで待つ) は窓を待つ形に変えたときだけ出る (PR でマックスに確認中)
             if (_bhScene == BhScene.Ok && now - _bhT0 >= BlackholeFxDefs.OkEnd) _bhScene = BhScene.None;
             if (_bhScene == BhScene.Ng && now - _bhT0 >= BlackholeFxDefs.NgEnd) _bhScene = BhScene.None;

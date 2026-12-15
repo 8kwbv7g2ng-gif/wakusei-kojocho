@@ -131,7 +131,7 @@ namespace WakuseiKojocho.Core.Line
             D("raid", "宇宙海賊団襲来", 109, false, LineSpecialKind.Game, 8, 0, "ミニゲームで迎え撃つ。破られると持っている Cr の 25% を持っていかれる"),
             D("blackout", "停電", 110, false, LineSpecialKind.Tap, 0, 20, "全工程が止まった。予備電源をつなげば早く復旧できる"),
             D("quake", "地震", 111, false, LineSpecialKind.Timed, 0, 60, "揺れのあと 60 秒、設備が故障しやすい"),
-            D("blackhole", "ブラックホール", 112, false, LineSpecialKind.Game, 5, 0, "設備が引き寄せられている。踏ん張れなかったら吸い込まれる"),
+            D("blackhole", "ブラックホール", 112, false, LineSpecialKind.Game, 5, 0, "設備が引き寄せられている。守れなかったら吸い込まれる"),
             D("freeze", "凍結", 113, false, LineSpecialKind.Timed, 0, 30, "設備が凍った。30 秒のあいだマージできない (生産はそのまま)"),
             D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "空き枠がゴミで埋まる。片付けると Cr になる (残りは 30 秒で流れていく)"),
             D("shady", "怪しい宇宙人", 115, false, LineSpecialKind.Shop, 25, 0, "強いけど副作用のある消費アイテムを売っている"),
@@ -356,7 +356,7 @@ namespace WakuseiKojocho.Core.Line
                     case LineSpecialKind.Instant: ApplyInstant(s, def); End(s); return true;
                     case LineSpecialKind.Tap when def.Active > 0: Activate(s, def); return true;
                     default:
-                        // 選ばずに窓が閉じた: 海賊団はそのまま迎え撃つ (いつもミニゲームで戦う。Issue #109 の答え)。ブラックホールは踏ん張れなかったのと同じ
+                        // 選ばずに窓が閉じた: 海賊団はそのまま迎え撃つ (いつもミニゲームで戦う。Issue #109 の答え)。ブラックホールは守れなかったのと同じ
                         if (def.Id == "raid") { Accept(s); return true; }
                         if (def.Id == "blackhole") { BlackholeResult(s, false); return true; }
                         End(s);
@@ -805,7 +805,7 @@ namespace WakuseiKojocho.Core.Line
         /// ブラックホールに吸われる 1 台を決める (Issue #272)。stage・tier は #253 のミニゲームで吸われた台の工程と Lv。
         /// - その工程に設備があれば、Lv が一番近い台 (同じだけ離れていたら低い Lv、同じ Lv ならレア度の低い台) を選ぶ。tier が 0 以下ならその工程の一番低い台
         /// - stage が無い・その工程に設備が無いときは、前ぶれの目印 (<see cref="BlackholeTarget"/>) の一番低い台にする
-        ///   (札の窓が閉じて踏ん張れなかったとき・まだ吸われた台を知らせないミニゲームのとき。変更前はいつもこちらだった)
+        ///   (札の窓が閉じて守れなかったとき・まだ吸われた台を知らせないミニゲームのとき。変更前はいつもこちらだった)
         /// 吸われる台が無ければ false。
         /// </summary>
         public static bool BlackholeVictim(LineState s, string stage, int tier, out string victimStage, out int unit)
@@ -837,7 +837,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
-        /// 踏ん張った結果 (Issue #272)。失敗するとミニゲームで吸われた 1 台 (lostStage・lostTier。<see cref="BlackholeVictim"/>) をうしなう。
+        /// 守った結果 (Issue #272)。失敗するとミニゲームで吸われた 1 台 (lostStage・lostTier。<see cref="BlackholeVictim"/>) をうしなう。
         /// 吸われた台を知らせないとき (札の窓が閉じた・いまのミニゲーム) は、台数が一番多い工程の一番低い Lv の台。
         /// うしなった設備の値 (無ければ -1)。画面が結果の演出に使えるよう、SpecialScore にもうしなった値 (うしなわなければ 0) を残す。
         /// </summary>

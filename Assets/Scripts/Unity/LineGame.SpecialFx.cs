@@ -75,6 +75,7 @@ namespace WakuseiKojocho.UnitySide
                 float peak = 0.22f * flash;
                 AddFx(rt, 0.7f, u => img.color = Alpha(def.Id == "warp" ? Color.white : tone, peak * (1 - u) * (1 - u)));
             }
+            if (def.Id == "blackhole") BhSound(BlackholeSound.Notice); // 前ぶれのはじまり (音は動きを減らす設定と関係なく鳴る。Issue #272)
             if (reduced) return;
             switch (def.Id)
             {

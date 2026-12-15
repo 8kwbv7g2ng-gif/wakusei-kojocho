@@ -520,7 +520,7 @@ namespace WakuseiKojocho.UnitySide
             if (id != null && was != id)
             {
                 ClearSelectionQuiet();
-                if (def.Plus) Sound(Sfx.Star); else Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)
+                if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)
                 // ポップアップで時間を止めて知らせ、閉じたら画面の演出 (LineGame.SpecialFx.cs。Issue #194) とお知らせを始める。
                 // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせも出す
                 bool active0 = phase == LineSpecialPhase.Active;
@@ -533,10 +533,10 @@ namespace WakuseiKojocho.UnitySide
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
                 ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
             if (id == null && was == "blackhole" && wasPhase == LineSpecialPhase.Notice && _spGame == null)
-                BlackholeWindowClosed(); // 札の窓が閉じて踏ん張れなかった: 吸い込まれたの演出 (Issue #272)
+                BlackholeWindowClosed(); // 札の窓が閉じて守れなかった: 吸い込まれたの演出 (Issue #272)
             if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
-                Sound(def.Plus ? Sfx.Collect : Sfx.Fail);
+                if (def.Id != "blackhole") Sound(def.Plus ? Sfx.Collect : Sfx.Fail); // ブラックホールは専用の結果の音 (Issue #272)
                 ShowToast(def.Name, _s.LastResult, null, tone, 3.4f);
                 _s.LastResult = null;
             }
@@ -560,7 +560,7 @@ namespace WakuseiKojocho.UnitySide
             if (d.Id == "blackhole")
             {
                 string st = LineSpecial.BlackholeTarget(_s);
-                body = $"{(st == null ? "設備" : StageName(st))}が引き寄せられている。踏ん張れなかったら、一番低い Lv の設備が 1 台吸い込まれる";
+                body = $"{(st == null ? "設備" : StageName(st))}が引き寄せられている。守れなかったら、一番低い Lv の設備が 1 台吸い込まれる";
             }
             _spBody.text = body;
             string go = d.Id switch
@@ -569,7 +569,7 @@ namespace WakuseiKojocho.UnitySide
                 "crystal" => "集めに行く",
                 "gamble" => "話を聞く",
                 "raid" => "迎え撃つ",
-                "blackhole" => "踏ん張る",
+                "blackhole" => "設備を守る",
                 "pirate" => "宝箱を開ける",
                 _ => d.Kind == LineSpecialKind.Shop ? "品物を見る" : "",
             };
@@ -1007,7 +1007,7 @@ namespace WakuseiKojocho.UnitySide
                     float pull = (0.24f + 0.16f * Mathf.Sin(_spT * 2.3f) + 0.06f * Mathf.Sin(_spT * 7.1f)) * (float)LineSpecial.BlackholePullOf(_s); // 重力の綱で弱い
                     _spNeedle = Mathf.Clamp(_spNeedle + (pull - (_spHold ? 0.62f : 0)) * dt, 0, 1);
                     _spNeedleRt.anchoredPosition = new Vector2(30 + _spNeedle * (SpPlayW - 60), _spNeedleRt.anchoredPosition.y);
-                    _spGameScore.text = $"踏ん張った {Math.Min(_spT, _spDur):0.0} <size=70%>/ {_spDur:0.0} 秒</size>";
+                    _spGameScore.text = $"守った {Math.Min(_spT, _spDur):0.0} <size=70%>/ {_spDur:0.0} 秒</size>";
                     if (_spNeedle >= 0.999f) FinishSpecialGame(false);
                     else if (left <= 0) FinishSpecialGame(true);
                     break;
@@ -1058,7 +1058,7 @@ namespace WakuseiKojocho.UnitySide
                     break;
             }
             bool good = ok && !(_spGame == "gamble" && _s.SpecialScore <= 0);
-            Sound(good ? Sfx.Fanfare : Sfx.Fail);
+            if (_spGame != "blackhole") Sound(good ? Sfx.Fanfare : Sfx.Fail); // ブラックホールは専用の結果の音 (工場へ戻ったとき。Issue #272)
             _spGameTitle.text = title;
             _spGameTitle.color = good ? S.Gold : S.SlowRed;
             _spGameDesc.text = _s.LastResult ?? "";

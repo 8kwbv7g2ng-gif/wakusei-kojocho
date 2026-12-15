@@ -825,6 +825,65 @@ namespace WakuseiKojocho.UnitySide
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
         }
 
+        // ---- ブラックホールの専用演出の音 (Issue #272。Core の BlackholeSound) ----
+        private AudioSource _holeSource; // 前ぶれ・発生の音 (途中で止められるよう、鳴らしっぱなしにせず専用の再生口で鳴らす)
+        private string _holeCue;
+        private float _holeFadeLeft, _holeFadeTotal;
+        /// <summary>確かめ用: 鳴らしたブラックホールの音の名前 (新しい順に 8 つまで。音量 0 でも記録する)。</summary>
+        public readonly List<string> BlackholeLog = new List<string>();
+
+        /// <summary>
+        /// ブラックホールの音を鳴らす (効果音の音量に従う)。前ぶれ・発生は専用の口で鳴らして止められるようにし、
+        /// 前の音 (前ぶれ → 発生) は切り替える。逃げ切った・吸い込まれたは重ねて鳴らす。
+        /// </summary>
+        public void PlayBlackhole(string cue)
+        {
+            Setup();
+            StartBgm();
+            BlackholeLog.Insert(0, cue);
+            if (BlackholeLog.Count > 8) BlackholeLog.RemoveAt(BlackholeLog.Count - 1);
+            bool loop = cue == WakuseiKojocho.Core.BlackholeSound.Notice || cue == WakuseiKojocho.Core.BlackholeSound.Occur;
+            if (loop) StopBlackhole(0f);
+            if (SeVolume <= 0f || !SeEnabled) return;
+            var clip = WavClip(cue);
+            if (clip == null) return;
+            float level = WakuseiKojocho.Core.BlackholeSound.Level(cue);
+            if (!loop) { if (_seSource != null) _seSource.PlayOneShot(clip, level); return; }
+            if (_holeSource == null)
+            {
+                _holeSource = gameObject.AddComponent<AudioSource>();
+                _holeSource.playOnAwake = false;
+                _holeSource.loop = false;
+                _holeSource.spatialBlend = 0f;
+            }
+            _holeSource.clip = clip;
+            _holeSource.volume = Gain(SeVolume) * level;
+            _holeSource.Play();
+            _holeCue = cue;
+            _holeFadeLeft = 0f;
+        }
+
+        /// <summary>前ぶれ・発生の音を止める。fadeSeconds が 0 ならすぐ、そうでなければその秒数で小さくして止める (発生の演出を飛ばしたとき)。</summary>
+        public void StopBlackhole(float fadeSeconds)
+        {
+            if (_holeSource == null || !_holeSource.isPlaying) { _holeCue = null; return; }
+            if (fadeSeconds <= 0f) { _holeSource.Stop(); _holeCue = null; return; }
+            _holeFadeLeft = _holeFadeTotal = fadeSeconds;
+        }
+
+        /// <summary>止まる音の動き (Update から)。効果音の音量を動かしたら追いかける。</summary>
+        private void UpdateBlackholeSound()
+        {
+            if (_holeSource == null || !_holeSource.isPlaying) return;
+            if (_holeFadeLeft > 0f)
+            {
+                _holeFadeLeft -= Time.unscaledDeltaTime;
+                if (_holeFadeLeft <= 0f) { _holeSource.Stop(); _holeCue = null; return; }
+                _holeSource.volume = Gain(SeVolume) * WakuseiKojocho.Core.BlackholeSound.Level(_holeCue) * (_holeFadeLeft / _holeFadeTotal);
+            }
+            else _holeSource.volume = Gain(SeVolume) * WakuseiKojocho.Core.BlackholeSound.Level(_holeCue);
+        }
+
         /// <summary>Resources/Sounds の WAV (.bytes) を AudioClip にする (読めなければ null。1度作ったら覚えておく)。</summary>
         private AudioClip WavClip(string name)
         {
@@ -1090,6 +1149,7 @@ namespace WakuseiKojocho.UnitySide
             // 音量の保存: スライダーを動かし終えて少ししてから1回だけ書き出す (WebGL では書き出しのたびに IndexedDB へ同期するため)
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
             PumpRender();
+            UpdateBlackholeSound();
             if (_previewId != null)
             {
                 if (_previewPlaying && _previewSource != null) _previewSource.volume = Gain(BgmVolume) * MusicLevel;
