@@ -310,6 +310,19 @@ namespace WakuseiKojocho.UnitySide
         public static float PixelSize(float size)
             => size <= 0f ? size : Mathf.Max(12f, Mathf.Floor(size / 12f + 0.5f) * 12f);
 
+        /// <summary>
+        /// 読む文字の指定の下限 (Issue #196)。1920x1080 の基準で 13〜17 と指定した文字は PixelSize で 12 になり、
+        /// スマホでは 5pt ほどで読めなかったので、これ未満の指定は 18 (→ 24) に引き上げる。
+        /// 飾りの記号 (◆ や ！ の小さな印) は対象外 (<see cref="Readable"/> を通さない)。
+        /// </summary>
+        public const float ReadableMin = 18f;
+
+        /// <summary>自動で縮める字 (Fit) の下限。これより小さくは縮めない (変更前: 呼び出し側の指定どおり 9〜14 まで縮んだ)。</summary>
+        public const float FitFloor = 18f;
+
+        /// <summary>読む文字の大きさ指定 (<see cref="ReadableMin"/> より小さければ引き上げる)。</summary>
+        public static float Readable(float size) => size <= 0f ? size : Mathf.Max(ReadableMin, size);
+
         public static TextMeshProUGUI Label(Transform parent, string name, string text, float size, Color color,
             TextAlignmentOptions align = TextAlignmentOptions.Left, TMP_FontAsset font = null)
         {
@@ -332,7 +345,7 @@ namespace WakuseiKojocho.UnitySide
         {
             t.enableAutoSizing = true;
             t.fontSizeMax = ConsoleSkin.PixelSize(t.fontSize);
-            t.fontSizeMin = Mathf.Min(min, t.fontSize);
+            t.fontSizeMin = Mathf.Min(Mathf.Max(min, FitFloor), t.fontSize); // 下限は FitFloor (Issue #196)
         }
 
         public enum ButtonKind { Primary, Normal, Chip, Ghost }

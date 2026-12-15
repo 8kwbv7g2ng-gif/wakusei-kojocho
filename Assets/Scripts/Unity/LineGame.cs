@@ -356,7 +356,7 @@ namespace WakuseiKojocho.UnitySide
             _completeText = Text(panel.transform, "", 30, TextAlignmentOptions.Center);
             Anchor(_completeText.rectTransform, 0, 0.3f, 1, 1, new Vector2(24, 0), new Vector2(-24, -24));
             _completeText.textWrappingMode = TextWrappingModes.Normal;
-            _completeText.enableAutoSizing = true; _completeText.fontSizeMin = 16; _completeText.fontSizeMax = ConsoleSkin.PixelSize(30);
+            _completeText.enableAutoSizing = true; _completeText.fontSizeMin = ConsoleSkin.FitFloor; /* 変更前 16 */ _completeText.fontSizeMax = ConsoleSkin.PixelSize(30);
             var keep = MakeButton(panel.transform, "続けて遊ぶ", () => _completePanel.SetActive(false), 24);
             Anchor((RectTransform)keep.transform, 0.08f, 0.08f, 0.46f, 0.08f, Vector2.zero, new Vector2(0, 64));
             UiSkin.SetTone(keep, UiSkin.Tone.Teal);
@@ -384,7 +384,7 @@ namespace WakuseiKojocho.UnitySide
             var tmp = go.AddComponent<TextMeshProUGUI>();
             if (_font != null) tmp.font = _font;
             tmp.text = text;
-            tmp.fontSize = ConsoleSkin.PixelSize(size);
+            tmp.fontSize = ConsoleSkin.PixelSize(ConsoleSkin.Readable(size)); // Issue #196
             tmp.color = UiSkin.Text;
             tmp.alignment = align;
             tmp.richText = true;
@@ -407,7 +407,7 @@ namespace WakuseiKojocho.UnitySide
             tmp.rectTransform.offsetMin = new Vector2(6, 2);
             tmp.rectTransform.offsetMax = new Vector2(-6, -2);
             tmp.enableAutoSizing = true;
-            tmp.fontSizeMin = Mathf.Max(12, fontSize - 8);
+            tmp.fontSizeMin = Mathf.Max(ConsoleSkin.FitFloor, fontSize - 8); // (変更前 12)
             tmp.fontSizeMax = ConsoleSkin.PixelSize(fontSize);
             UiSkin.StyleButton(btn);
             btn.onClick.AddListener(onClick);

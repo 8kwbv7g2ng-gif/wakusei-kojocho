@@ -74,8 +74,11 @@ namespace WakuseiKojocho.Core
         /// <summary>保存されていた数 → 文字の大きさ。</summary>
         public static TextSize Text(int saved) => saved == 1 ? TextSize.Large : TextSize.Normal;
 
-        /// <summary>「大きい」で文字をどこまで大きくするか (枠に収まる範囲で)。</summary>
-        public const float LargeTextScale = 1.2f;
+        /// <summary>
+        /// 「大きい」で文字をどこまで大きくするか (枠に収まる範囲で)。倍率 1.2 だと 12 の倍数に丸めたとき 24 の文字が
+        /// 変わらなかった (24×1.2=28.8→24) ので、Issue #196 で「ひとつ上の段」(12 足す) に変えた (変更前 LargeTextScale = 1.2)。
+        /// </summary>
+        public const float LargeTextStep = 12f;
 
         /// <summary>保存されていた数 → フレームレート (30 か 60。ほかは 60)。</summary>
         public static int FrameRate(int saved) => saved == 30 ? 30 : 60;

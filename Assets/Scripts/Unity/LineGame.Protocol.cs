@@ -197,17 +197,17 @@ namespace WakuseiKojocho.UnitySide
             var badge = L(rt, "Badge", d.Badge, size * 0.34f, cost ? S.Hex(0xFFD0CB) : S.Text, TextAlignmentOptions.Center);
             S.Stretch(badge.rectTransform, 4, 4, 4, 4);
             S.Fit(badge, 10);
-            var dia = L(rt, "Dia", new string('◆', Mathf.Clamp(d.Rarity, 1, 3)), Mathf.Max(9, size * 0.12f), S.Gold, TextAlignmentOptions.TopRight);
+            var dia = L(rt, "Dia", new string('◆', Mathf.Clamp(d.Rarity, 1, 3)), Mathf.Max(9, size * 0.12f), S.Gold, TextAlignmentOptions.TopRight, false);
             S.Stretch(dia.rectTransform, 2, 1, 4, 0);
             if (cost)
             {
-                var bang = L(rt, "Cost", "!", Mathf.Max(10, size * 0.16f), CostRed, TextAlignmentOptions.TopLeft);
+                var bang = L(rt, "Cost", "!", Mathf.Max(10, size * 0.16f), CostRed, TextAlignmentOptions.TopLeft, false);
                 S.Stretch(bang.rectTransform, 5, 1, 2, 0);
             }
             string roman = LineProtocols.Roman(level);
             if (roman.Length > 0)
             {
-                var rm = L(rt, "Roman", roman, Mathf.Max(11, size * 0.2f), S.Teal, TextAlignmentOptions.BottomRight);
+                var rm = L(rt, "Roman", roman, Mathf.Max(11, size * 0.2f), S.Teal, TextAlignmentOptions.BottomRight, false);
                 S.Stretch(rm.rectTransform, 2, 0, 5, 2);
             }
             return rt;
