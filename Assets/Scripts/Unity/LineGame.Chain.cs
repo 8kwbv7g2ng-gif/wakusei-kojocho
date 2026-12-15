@@ -193,9 +193,13 @@ namespace WakuseiKojocho.UnitySide
             rt.offsetMax = new Vector2(-right, -y);
         }
 
+        /// <summary>
+        /// 文字。読む文字は 18 未満の指定を 18 (→ 24) に引き上げる (Issue #196。<see cref="ConsoleSkin.Readable"/>)。
+        /// 飾りの小さな印は readable: false で、指定どおり (PixelSize の丸めだけ)。
+        /// </summary>
         private TextMeshProUGUI L(Transform parent, string name, string text, float size, Color color,
-            TextAlignmentOptions align = TextAlignmentOptions.Left)
-            => S.Label(parent, name, text, size, color, align, _font);
+            TextAlignmentOptions align = TextAlignmentOptions.Left, bool readable = true)
+            => S.Label(parent, name, text, readable ? S.Readable(size) : size, color, align, _font);
 
         private void BuildHeader()
         {

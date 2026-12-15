@@ -1200,7 +1200,7 @@ namespace WakuseiKojocho.UnitySide
     }
 
     /// <summary>
-    /// 設定「文字の大きさ」: 大きい = 文字を枠に収まる範囲で大きくする (最大 1.2 倍)。枠は変えない (並びは崩れない)。
+    /// 設定「文字の大きさ」: 大きい = 文字を枠に収まる範囲で、ひとつ上の段 (12 足す) まで大きくする (Issue #196。変更前: 最大 1.2 倍)。枠は変えない (並びは崩れない)。
     /// 最初に見たときの大きさを覚えておき、ふつうに戻すとその大きさに戻す。
     /// </summary>
     public static class TextScaler
@@ -1231,7 +1231,7 @@ namespace WakuseiKojocho.UnitySide
                 {
                     t.enableAutoSizing = true;
                     t.fontSizeMin = m.Min;
-                    t.fontSizeMax = ConsoleSkin.PixelSize(m.Max * GameSettings.LargeTextScale);
+                    t.fontSizeMax = ConsoleSkin.PixelSize(m.Max) + GameSettings.LargeTextStep; // ひとつ上の段 (Issue #196。変更前: 1.2 倍)
                 }
                 else
                 {
