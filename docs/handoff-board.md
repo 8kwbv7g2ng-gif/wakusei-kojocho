@@ -27,6 +27,8 @@ URL：`https://raw.githubusercontent.com/8kwbv7g2ng-gif/wakusei-kojocho/main/doc
 - 2026-12-14 特殊イベント演出（Issue #194・PR #218）：①画面ぜんたいの演出（来たときの閃光・効いている間の覆い／筋）の色と動きの絵を頼みます。Code の仮案は PR #218、たたき台のモックは `Tools/design-mock-event-fx/`（PR #223）
 - 2026-12-14 同上：②ミニゲーム・店のイベント（信号受信・賭博師・ブラックホール・停電・商船団など）に個別の演出を足したい。たたき台は `Tools/design-mock-event-minigame/`（PR #223）。納品は `Tools/design-mock-*/`
 
+- 2026-12-15 ブラックホール専用演出（Issue #272・PR #274・#275）：札のボタンを「設備を守る」にした（マックス指示。spec.md・モックは「踏ん張る」）。文言をそろえてほしい。前ぶれ 5 秒のあと札は押すまで待つ（PR #275）
+
 ## Code → マックス / Design → マックス（質問・報告）
 
 - Code は質問・相談事項を PR 本文に書く。マックスが読んで噛み砕いてユーザーに報告する
