@@ -431,13 +431,6 @@ namespace WakuseiKojocho.UnitySide
             _bhVictimKnown = TileRect(v.Tiles[idx].Rect, out _bhVictimCenter, out _bhVictimSize);
         }
 
-        /// <summary>前ぶれの窓が閉じて守れなかったとき (NoticeSpecialChange から。Core は目印の工程の一番低い台をうしなわせている)。</summary>
-        private void BlackholeWindowClosed()
-        {
-            if (_s.SpecialScore > 0) StartBlackholeResult(false); // 前のフレームで覚えた台 (UpdateBlackholeFx) を使う
-            else StartBlackholeResult(true);
-        }
-
         private Vector2 CorePos()
         {
             var half = FxHalf;
@@ -528,8 +521,7 @@ namespace WakuseiKojocho.UnitySide
             float noticeLen = def != null && def.Notice > 0 ? (float)def.Notice : 5f;
             float elapsed = waiting ? Mathf.Max(0, noticeLen - (float)_s.SpecialLeft) : 0;
 
-            // 場面を決める。結果の演出は最後まで出す。前ぶれの窓はいま Core が 0 秒で「守れなかった」にするので、
-            // ② 札 (押すまで待つ) は窓を待つ形に変えたときだけ出る (PR でマックスに確認中)
+            // 場面を決める。結果の演出は最後まで出す。前ぶれの 5 秒が終わると ② 札 (押すまで核は 1.0 倍で待つ)
             if (_bhScene == BhScene.Ok && now - _bhT0 >= BlackholeFxDefs.OkEnd) _bhScene = BhScene.None;
             if (_bhScene == BhScene.Ng && now - _bhT0 >= BlackholeFxDefs.NgEnd) _bhScene = BhScene.None;
             if (_bhScene != BhScene.Ok && _bhScene != BhScene.Ng)

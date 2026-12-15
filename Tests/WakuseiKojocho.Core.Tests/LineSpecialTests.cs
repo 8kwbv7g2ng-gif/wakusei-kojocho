@@ -624,17 +624,32 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Blackhole_WindowClosesWithoutHolding_LosesTheTargetsLowest()
+        public void Blackhole_AfterTheNotice_WaitsForThePlayer_NothingIsLost()
         {
+            // Issue #272: 前ぶれの 5 秒が過ぎても自動では失敗しない。札で「設備を守る」(Accept) を押すまで待つ
             var s = Mid();
             LineSpecial.Start(s, "blackhole");
             string target = LineSpecial.BlackholeTarget(s);
             int n = LineShop.Count(s, target);
-            for (int i = 0; i < 10 && s.SpecialPhase != LineSpecialPhase.None; i++) LineSpecial.Advance(s, 1);
-            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
-            Assert.Equal(n - 1, LineShop.Count(s, target));
-            Assert.True(s.SpecialScore > 0); // 画面の演出が「吸い込まれた」を出せるように
-            Assert.StartsWith("吸い込まれた", s.LastResult);
+            for (int i = 0; i < 60; i++) LineSpecial.Advance(s, 1); // 1 分たっても
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Equal("blackhole", s.SpecialId);
+            Assert.Equal(0, s.SpecialLeft, 6);
+            Assert.Equal(n, LineShop.Count(s, target));
+            Assert.True(LineSpecial.Accept(s)); // 押したらミニゲームへ
+            Assert.Equal(LineSpecialPhase.Open, s.SpecialPhase);
+        }
+
+        [Fact]
+        public void Blackhole_WaitingForThePlayer_SurvivesSaveAndLoad()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "blackhole");
+            for (int i = 0; i < 10; i++) LineSpecial.Advance(s, 1);
+            var back = LineSave.FromData(LineSave.ToData(s));
+            Assert.Equal(LineSpecialPhase.Notice, back.SpecialPhase);
+            Assert.Equal(0, back.SpecialLeft, 6); // 読み直しても前ぶれを数え直さない (ほかのイベントは 5 秒に戻す)
+            Assert.True(LineSpecial.Accept(back));
         }
 
         [Fact]

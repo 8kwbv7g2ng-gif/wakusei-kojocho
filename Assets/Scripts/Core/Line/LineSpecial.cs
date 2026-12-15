@@ -356,9 +356,10 @@ namespace WakuseiKojocho.Core.Line
                     case LineSpecialKind.Instant: ApplyInstant(s, def); End(s); return true;
                     case LineSpecialKind.Tap when def.Active > 0: Activate(s, def); return true;
                     default:
-                        // 選ばずに窓が閉じた: 海賊団はそのまま迎え撃つ (いつもミニゲームで戦う。Issue #109 の答え)。ブラックホールは守れなかったのと同じ
+                        // 選ばずに窓が閉じた: 海賊団はそのまま迎え撃つ (いつもミニゲームで戦う。Issue #109 の答え)。ブラックホールは下で札の操作を待つ
                         if (def.Id == "raid") { Accept(s); return true; }
-                        if (def.Id == "blackhole") { BlackholeResult(s, false); return true; }
+                        // ブラックホールは前ぶれ (5 秒) のあと、札で「設備を守る」が押されるまで待つ (Issue #272。変更前は窓が閉じると自動で守れなかったことになった)
+                        if (def.Id == "blackhole") { s.SpecialLeft = 0; return false; }
                         End(s);
                         return true;
                 }
@@ -805,7 +806,7 @@ namespace WakuseiKojocho.Core.Line
         /// ブラックホールに吸われる 1 台を決める (Issue #272)。stage・tier は #253 のミニゲームで吸われた台の工程と Lv。
         /// - その工程に設備があれば、Lv が一番近い台 (同じだけ離れていたら低い Lv、同じ Lv ならレア度の低い台) を選ぶ。tier が 0 以下ならその工程の一番低い台
         /// - stage が無い・その工程に設備が無いときは、前ぶれの目印 (<see cref="BlackholeTarget"/>) の一番低い台にする
-        ///   (札の窓が閉じて守れなかったとき・まだ吸われた台を知らせないミニゲームのとき。変更前はいつもこちらだった)
+        ///   (吸われた台を知らせないとき・読み直しなど。変更前はいつもこちらだった)
         /// 吸われる台が無ければ false。
         /// </summary>
         public static bool BlackholeVictim(LineState s, string stage, int tier, out string victimStage, out int unit)
@@ -838,7 +839,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>
         /// 守った結果 (Issue #272)。失敗するとミニゲームで吸われた 1 台 (lostStage・lostTier。<see cref="BlackholeVictim"/>) をうしなう。
-        /// 吸われた台を知らせないとき (札の窓が閉じた・いまのミニゲーム) は、台数が一番多い工程の一番低い Lv の台。
+        /// 吸われた台を知らせないときは、台数が一番多い工程の一番低い Lv の台。
         /// うしなった設備の値 (無ければ -1)。画面が結果の演出に使えるよう、SpecialScore にもうしなった値 (うしなわなければ 0) を残す。
         /// </summary>
         public static int BlackholeResult(LineState s, bool ok, string lostStage = null, int lostTier = 0)
