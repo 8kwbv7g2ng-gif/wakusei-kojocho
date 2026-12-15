@@ -447,7 +447,10 @@ namespace WakuseiKojocho.UnitySide
                 _spBandId = band ? def.Id : null;
                 if (band) { _spBand.SetAsLastSibling(); SetupSpecialBand(def); }
             }
-            if (banner) _spTime.text = $"<color=#9BB6B4>{NoticeWord(def)}</color> {ShopClock(Math.Max(0, _s.SpecialLeft))}";
+            if (banner)
+                _spTime.text = def.Id == "blackhole" && _s.SpecialLeft <= 0
+                    ? "<color=#9BB6B4>押すまで待っている</color>" // 前ぶれのあと、札で「設備を守る」を押すまで待つ (Issue #272)
+                    : $"<color=#9BB6B4>{NoticeWord(def)}</color> {ShopClock(Math.Max(0, _s.SpecialLeft))}";
             if (band) RefreshSpecialBand(def);
             UpdateWhaleBubbles(def != null && LineSpecial.IsActive(_s, "whale") && !modal && !blocked);
 
@@ -537,8 +540,6 @@ namespace WakuseiKojocho.UnitySide
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
                 ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
-            if (id == null && was == "blackhole" && wasPhase == LineSpecialPhase.Notice && _spGame == null)
-                BlackholeWindowClosed(); // 札の窓が閉じて守れなかった: 吸い込まれたの演出 (Issue #272)
             if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 if (def.Id != "blackhole") Sound(def.Plus ? Sfx.Collect : Sfx.Fail); // ブラックホールは専用の結果の音 (Issue #272)

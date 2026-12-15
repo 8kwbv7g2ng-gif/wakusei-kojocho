@@ -489,7 +489,7 @@ namespace WakuseiKojocho.Core.Line
                 // 開いていた画面 (ミニゲーム・店) は、読み直したら知らせの状態に戻す (途中から再開しない)
                 s.SpecialPhase = phase == LineSpecialPhase.Open ? LineSpecialPhase.Notice : phase;
                 s.SpecialLeft = Math.Max(0, Math.Min(600, Finite(d.specialLeft)));
-                if (s.SpecialPhase == LineSpecialPhase.Notice && s.SpecialLeft <= 0) s.SpecialLeft = Math.Max(5, def.Notice);
+                if (s.SpecialPhase == LineSpecialPhase.Notice && s.SpecialLeft <= 0 && def.Id != "blackhole") s.SpecialLeft = Math.Max(5, def.Notice);
             }
             else { s.SpecialId = null; s.SpecialPhase = LineSpecialPhase.None; s.SpecialLeft = 0; }
             if (d.specialCount > 0 || def != null || d.specialNextAt > 0)
