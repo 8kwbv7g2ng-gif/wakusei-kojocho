@@ -23,6 +23,7 @@ namespace WakuseiKojocho.UnitySide
     /// </summary>
     public sealed partial class LineGame
     {
+        private const double SpecialStepSeconds = 0.25;
         private const float SpGameW = 1200, SpGameH = 760, SpPlayW = 1100, SpPlayH = 380;
         private const float SpShopW = 1440, SpShopH = 800, SpCardW = 316, SpCardH = 452, SpCardGap = 24;
 
@@ -392,7 +393,19 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_s == null || _spBanner == null) return;
             if (playing && !OxygenPaused && !LineOxygen.Out(_s) && (!_demo || _spArmed))
-                LineSpecial.Advance(_s, dt);
+            {
+                // 倍速で dt が大きいとき、来たイベントの時間を先に進めてしまわないよう、0.25 秒ずつ進めて
+                // 種類か段階が変わった (来た・前ぶれが終わった・終わった) ところで止める (変更前: dt をまとめて 1 回で進めた)
+                string idBefore = _s.SpecialId;
+                var phaseBefore = _s.SpecialPhase;
+                for (double left = dt; left > 1e-9;)
+                {
+                    double step = Math.Min(left, SpecialStepSeconds);
+                    LineSpecial.Advance(_s, step);
+                    left -= step;
+                    if (_s.SpecialPhase != phaseBefore || _s.SpecialId != idBefore) break;
+                }
+            }
             NoticeSpecialChange();
 
             bool blocked = EscapeOpen || LineOxygen.Out(_s);
