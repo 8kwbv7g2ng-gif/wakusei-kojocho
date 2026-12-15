@@ -52,12 +52,18 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanBuyDirect(LineState s, string stage)
             => s != null && s.Layout.HasStage(stage) && HasFreeSlot(s, stage) && s.Credits >= DirectPrice(s, stage) - 1e-9;
 
+        /// <summary>最後に直接買った設備の形 (画面の表示用。盤面 (#280) ができるまでの仮。セーブしない)。</summary>
+        public static LineShape LastDirectShape;
+
         /// <summary>Lv1 を直接1台買って置く (空きが無い・お金が足りないなら false)。次の値段は <see cref="DirectUnits"/> 台分上がる。</summary>
         public static bool TryBuyDirect(LineState s, string stage)
         {
             if (!CanBuyDirect(s, stage)) return false;
             s.Credits -= DirectPrice(s, stage);
-            s.Bought[stage] = (s.Bought.TryGetValue(stage, out var b) ? b : 0) + DirectUnits;
+            int bought = s.Bought.TryGetValue(stage, out var b) ? b : 0;
+            // 形はランダム固定 (仮。Issue #279): 買った台数を番号にして LineGen の入口で引く
+            LastDirectShape = LineGen.RollFor(s, LineGen.SeedFor(s, LineGen.PathDirect, bought), stage).Shape;
+            s.Bought[stage] = bought + DirectUnits;
             s.Units[stage].Add(LineUnit.Make(1, 0));
             LineUnit.SortDesc(s.Units[stage]);
             return true;

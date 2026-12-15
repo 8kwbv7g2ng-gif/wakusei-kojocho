@@ -84,6 +84,11 @@ namespace WakuseiKojocho.Core.Line
         public int Rerolls;
         /// <summary>いま開いているショップのカード (空なら閉じている)。</summary>
         public List<LineOffer> Offers = new List<LineOffer>();
+        /// <summary>
+        /// 手持ち (置き待ちの設備。Issue #279)。置く場所が無いときに設備を入れておく。盤面 (#280) ができるまで、置き直しは LineGen.PlaceFromHand。
+        /// セーブはまだしない (セーブの版上げは #289 にまとめる)。
+        /// </summary>
+        [NonSerialized] public List<LineHandItem> Hand = new List<LineHandItem>();
 
         // ---- レア設備の図鑑 (Issue #88。LineCodex。脱出・やり直しでも消えない) ----
         /// <summary>埋まった図鑑の枠 ("Miner:1" のように 設備の種類:レア度)。</summary>
@@ -258,6 +263,7 @@ namespace WakuseiKojocho.Core.Line
                 UfoAt = UfoAt, UfoState = UfoState, UfoTrading = UfoTrading
             };
             foreach (var o in Offers) c.Offers.Add(o.Copy());
+            c.Hand.AddRange(Hand);
             c.Codex.UnionWith(Codex);
             c.UfoSold.UnionWith(UfoSold);
             c.WeatherSeen = WeatherSeen;

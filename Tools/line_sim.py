@@ -14,6 +14,7 @@ C# (LineDefs / LineLayouts / LineTree / LineSim / LineShop) の数字を変え�
 import argparse
 import json
 import math
+import random
 import sys
 
 # ---- LineDefs (どの工場にも共通) ----
@@ -154,6 +155,7 @@ class State:
         self.lay = LAYOUTS[layout]
         self.units = {st["id"]: [1] for st in self.lay["stages"]}
         self.bought = {st["id"]: 0 for st in self.lay["stages"]}
+        self.shapes_bought = {}  # 買った設備の形ごとの数 (Issue #279。数字は変えない)
         self.buffer = {r: 0.0 for r in self.lay["buffer_items"]}
         self.credits = START_CREDITS  # 始めたときのお金 (C# の LineDefs.StartCredits。Issue #72)
         self.shipped = 0.0
@@ -670,6 +672,30 @@ RARE_WEIGHTS = [(1, 0.06), (2, 0.02), (3, 0.005)]
 SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
 
 
+# 設備の形の出現テーブル (C# の LineDefs.ShapeWeights / LineShapes.Pick。Issue #279)。形の Id は LineShape の整数 (仮の採番)。
+# 重みは仮置き (PR #299 の値のまま。#295 で試算し直す): ドミノ20／直線3・L字3 各12／直線4・T字 各7／L字・J字・S字・Z字 各6／正方形8、合計90。
+# 形はレア度・段位・工程と無関係に引く。形が決まっても数字 (速さ・値段) は変わらない (形ごとの速さは #287) ので、試算の結果は変わらない。
+SHAPE_WEIGHTS = [(1, 20), (2, 12), (3, 12), (4, 7), (5, 6), (6, 6), (7, 7), (8, 8), (9, 6), (10, 6)]
+SHAPE_TOTAL = sum(w for _, w in SHAPE_WEIGHTS)
+
+
+def shape_pick(u):
+    """0〜1 未満の乱数 u から形の Id を選ぶ (重みつき。C# の LineShapes.Pick)。"""
+    t = min(max(u, 0.0), 0.999999999) * SHAPE_TOTAL
+    acc = 0
+    for sid, w in SHAPE_WEIGHTS:
+        acc += w
+        if t < acc:
+            return sid
+    return SHAPE_WEIGHTS[-1][0]
+
+
+def shop_shape(visit, index, stage):
+    """カード1枚の形。ショップの乱数 (rng) とは別の種で引くので、設備・スキルの引きの並びは変わらない。
+    C# の LineGen と同じ決め方 (種から決まる・工程ごとに独立) だが、乱数そのものは C# と別 (傾向だけ見る)。"""
+    return shape_pick(random.Random(f"{visit}:{index}:{stage}").random())
+
+
 def shop_tier(rng):
     r = rng.random()
     for tier, w in SHOP_TIER_WEIGHTS:
@@ -796,8 +822,9 @@ def shop_visit(s, rng, visit, skills=True, items=True):
         stg, tier = rng.choice(free), shop_tier(rng)
         rare = shop_rare(rng)
         cards.append([stg, tier + RARE_STEP * rare])
-    for c in cards:
+    for i, c in enumerate(cards):
         c.append(shop_price(s, c[0], u_tier(c[1])) * RARE_MULT[u_rare(c[1])])
+        c.append(shop_shape(visit, i, c[0]))  # 形 (c[3]。Issue #279)
     item = deal_item(rng) if items else None  # 品物のカード (最初のショップにも出る。Issue #187)
     bought = 0
     while True:
@@ -816,6 +843,7 @@ def shop_visit(s, rng, visit, skills=True, items=True):
         s.units[c[0]].append(c[1])
         sort_units(s.units[c[0]])
         s.bought[c[0]] += shop_units(u_tier(c[1]))
+        s.shapes_bought[c[3]] = s.shapes_bought.get(c[3], 0) + 1  # 買った設備の形の数 (盤面 #280 ができるまでは数えるだけ)
         c[2] = None
         bought += 1
         buy_skills(s, picks)
@@ -989,7 +1017,9 @@ def parity_scenarios():
         (20, "tree", "speed_smelt"), (40, "buy", "Process"), (60, "buy", "Assemble"), (80, "buy", "Mine"),
         (100, "merge", "Mine"), (120, "buy", "Assemble"),
     ], 1.0, 1200, layout="elysion", planet=4)
-    return dict(scenarios=out)
+    # 形の出現テーブルと、u から形を選ぶ結果 (LineParityTests.ShapeTableMatchesLineSim)
+    picks = [dict(u=u, shape=shape_pick(u)) for u in [i / 90.0 + 0.001 for i in range(90)] + [0.0, 0.5, 0.9999999]]
+    return dict(scenarios=out, shapes=dict(weights=[dict(shape=a, weight=b) for a, b in SHAPE_WEIGHTS], picks=picks))
 
 
 # ---- 脱出の開拓データ (C# の LineEscape.ClearPoints と同じ式。Issue #121 のモックの案) ----

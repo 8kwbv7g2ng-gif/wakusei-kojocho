@@ -428,10 +428,9 @@ namespace WakuseiKojocho.Core.Line
             foreach (var def in n.Layout.Stages)
             {
                 int tier = LandingTier(n, def.Kind);
-                if (tier <= 0 || !LineShop.HasFreeSlot(n, def.Id)) continue;
-                n.Units[def.Id].Add(LineUnit.Make(tier, 0));
-                LineUnit.SortDesc(n.Units[def.Id]);
-                n.BestTier = Math.Max(n.BestTier, tier);
+                if (tier <= 0) continue;
+                // 形は LineGen の入口で引く。空きが無ければ手持ちへ (Issue #279。変更前は空きが無いと置かなかった)
+                LineGen.Give(n, def.Id, LineGen.Roll(n, LineGen.SeedFor(n, LineGen.PathLand, (int)def.Kind), def.Kind, tier));
             }
         }
 

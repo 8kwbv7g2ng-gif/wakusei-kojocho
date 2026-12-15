@@ -79,6 +79,18 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(exp.GetProperty("bottleneck").GetString(), LineAnalysis.Bottleneck(s));
         }
 
+        [Fact]
+        public void ShapeTableMatchesLineSim()
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(FixturePath()));
+            var sh = doc.RootElement.GetProperty("shapes");
+            foreach (var w in sh.GetProperty("weights").EnumerateArray())
+                Assert.Equal(w.GetProperty("weight").GetInt32(), LineShapes.Weight((LineShape)w.GetProperty("shape").GetInt32()));
+            Assert.Equal(LineShapes.All.Length, sh.GetProperty("weights").GetArrayLength());
+            foreach (var p in sh.GetProperty("picks").EnumerateArray())
+                Assert.Equal(p.GetProperty("shape").GetInt32(), (int)LineShapes.Pick(p.GetProperty("u").GetDouble()));
+        }
+
         private static void Near(double expected, double actual, string what)
         {
             double tol = 1e-6 * Math.Max(1.0, Math.Abs(expected));

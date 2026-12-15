@@ -16,6 +16,8 @@ namespace WakuseiKojocho.Core.Line
         public int Tier = 1;
         /// <summary>設備のカード: レア度 (0 ふつう / 1 レア / 2 エピック / 3 伝説。Issue #88)。</summary>
         public int Rarity;
+        /// <summary>設備のカード: 形 (カードが出たときに LineGen で決まる。Issue #279)。</summary>
+        public LineShape Shape = LineShape.Domino;
         /// <summary>スキルのカード: スキルツリーのノードの Id (Issue #84)。</summary>
         public string Node;
         /// <summary>品物のカード: 消費アイテム (LineItems) か効果アイテム (商船団の品 cv_*) の Id (Issue #187)。</summary>
@@ -31,7 +33,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>設備のカードの1台の値 (LineUnit)。</summary>
         public int Unit => LineUnit.Make(Tier, Rarity);
 
-        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Node = Node, Item = Item, Price = Price, Sold = Sold };
+        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Shape = Shape, Node = Node, Item = Item, Price = Price, Sold = Sold };
     }
 
     /// <summary>カードを買えない理由 (画面の表示)。Locked はスキルの前提が足りない・上げきった。</summary>
@@ -227,6 +229,7 @@ namespace WakuseiKojocho.Core.Line
                 int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま
                 if (PrepHit(s, index)) tier++; // 仕込み (開拓ツリー): ときどき1つ上の Lv で届く
                 LastBuyTier = tier;
+                LastBuyShape = o.Shape;
                 s.Units[o.Stage].Add(LineUnit.Make(tier, o.Rarity));
                 LineUnit.SortDesc(s.Units[o.Stage]);
                 s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
@@ -239,6 +242,8 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>最後に買った設備の段位 (仕込みで上がったかを画面で見る。セーブしない)。</summary>
         public static int LastBuyTier;
+        /// <summary>最後に買った設備の形 (画面の表示用。盤面 (#280) ができるまでの仮。セーブしない)。</summary>
+        public static LineShape LastBuyShape;
 
         /// <summary>仕込み (開拓ツリー) が当たるか (惑星・ショップの回数・入れ替え・カードの番号で決まる)。</summary>
         private static bool PrepHit(LineState s, int index)
@@ -407,8 +412,13 @@ namespace WakuseiKojocho.Core.Line
             else LineItems.Add(s, id);
         }
 
+        /// <summary>設備のカードを作る。形は LineGen の入口で、このカードの番号 (並んでいる枚数) から決める (Issue #279)。</summary>
         private static LineOffer MakeUnit(LineState s, string stage, int tier, int rarity)
-            => new LineOffer { Stage = stage, Tier = tier, Rarity = rarity, Price = PriceOf(s, stage, tier, rarity) };
+            => new LineOffer
+            {
+                Stage = stage, Tier = tier, Rarity = rarity, Price = PriceOf(s, stage, tier, rarity),
+                Shape = LineGen.RollFor(s, LineGen.SeedFor(s, LineGen.PathShop, s.Offers.Count), stage).Shape,
+            };
 
         private static int Seed(LineState s)
         {

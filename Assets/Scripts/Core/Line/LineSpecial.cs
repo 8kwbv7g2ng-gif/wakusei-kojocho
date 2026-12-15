@@ -66,6 +66,8 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>レア設備ショップ: 工程とレア度。</summary>
         public string Stage;
         public int Rarity;
+        /// <summary>レア設備の形 (並べたときに LineGen で決まる。Issue #279)。</summary>
+        public LineShape Shape = LineShape.Domino;
     }
 
     /// <summary>
@@ -668,26 +670,26 @@ namespace WakuseiKojocho.Core.Line
             if (s == null || s.SpecialId != "pirate" || s.SpecialPhase != LineSpecialPhase.Notice) return null;
             var rng = new Random(Seed(s, 3));
             var got = new List<string>();
-            for (int i = 0; i < Amp(s); i++) got.Add(OpenChest(s, rng)); // イベント増幅なら 2 つ
+            for (int i = 0; i < Amp(s); i++) got.Add(OpenChest(s, rng, i)); // イベント増幅なら 2 つ
             s.LastResult = string.Join("\n", got);
             End(s);
             return s.LastResult;
         }
 
-        private static string OpenChest(LineState s, Random rng)
+        private static string OpenChest(LineState s, Random rng, int n)
         {
             var got = new List<string>();
-            // 宝箱の鍵: レア設備 (律速の工程の空き枠へ。空きが無ければ入っていない)
+            // 宝箱の鍵: レア設備 (律速の工程の空き枠へ。空きが無ければ手持ちへ。Issue #279。形は LineGen の入口で引く)
             if (rng.NextDouble() < ChestRareChance(s))
             {
-                string stage = ChestStage(s);
+                string stage = ChestStage(s) ?? LineAnalysis.Bottleneck(s) ?? s.Layout?.Stages[0].Id;
                 if (stage != null)
                 {
                     int rar = rng.NextDouble() < 0.2 ? 2 : 1;
-                    s.Units[stage].Add(LineUnit.Make(1, rar));
-                    LineUnit.SortDesc(s.Units[stage]);
+                    var eq = LineGen.RollFor(s, LineGen.SeedFor(s, LineGen.PathChest, s.SpecialCount * 4 + n), stage, 1, rar);
+                    bool toHand = LineGen.Give(s, stage, eq);
                     LineCodex.Register(s, stage, rar);
-                    got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")})");
+                    got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")}・{LineShapes.Name(eq.Shape)}){(toHand ? " (置き場が無いので手持ちへ)" : "")}");
                 }
             }
             s.Boosts["chest"] = Left(s, "chest") + 60;
@@ -986,7 +988,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanBuy(LineState s, LineSpecialGood g)
         {
             if (!IsOpen(s) || g == null || s.Credits < PriceOf(s, g) - 1e-9) return false;
-            if (g.Stage != null) return !s.SpecialSold.Contains(g.Id) && LineShop.HasFreeSlot(s, g.Stage);
+            if (g.Stage != null) return !s.SpecialSold.Contains(g.Id); // 置き場が無くても買える (手持ちへ入る。Issue #279)
             if (s.SpecialId == "blackmarket" || s.SpecialId == "shady") return !s.SpecialSold.Contains(g.Id);
             return true; // 商船団の品は重ねて買える (時間がのびる)
         }
@@ -1011,8 +1013,7 @@ namespace WakuseiKojocho.Core.Line
                     if (g.Id == "bm_vault") s.Credits += Math.Round(s.ShipNeed * 0.15 / 10) * 10;
                     break;
                 case "rareshop":
-                    s.Units[g.Stage].Add(LineUnit.Make(1, g.Rarity));
-                    LineUnit.SortDesc(s.Units[g.Stage]);
+                    LineGen.Give(s, g.Stage, new LineEquipment(LineGen.KindOf(s, g.Stage), g.Shape, 1, g.Rarity)); // 置き場が無ければ手持ちへ (Issue #279)
                     LineCodex.Register(s, g.Stage, g.Rarity);
                     break;
             }
@@ -1071,7 +1072,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 var st = stages[rng.Next(stages.Count)];
                 stages.Remove(st);
-                s.RareGoods.Add(new LineSpecialGood { Id = "rs_" + i, Name = st.Name, Stage = st.Id, Rarity = rar[i], Plus = $"速さ ×{LineUnit.RareMultiplier(rar[i]):0.#}" });
+                s.RareGoods.Add(new LineSpecialGood { Id = "rs_" + i, Name = st.Name, Stage = st.Id, Rarity = rar[i], Shape = LineGen.RollFor(s, LineGen.SeedFor(s, LineGen.PathRareShop, i), st.Id).Shape, Plus = $"速さ ×{LineUnit.RareMultiplier(rar[i]):0.#}" });
             }
         }
 
