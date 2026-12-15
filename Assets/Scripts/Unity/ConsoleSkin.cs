@@ -221,6 +221,65 @@ namespace WakuseiKojocho.UnitySide
             return s;
         }
 
+        /// <summary>
+        /// 丸の縁 (直径 size・太さ thick。ブラックホールの核の縁と広がる輪。Issue #272)。
+        /// dashes が 1 以上なら縁を dashes 本の点線にする (線 6 割・すき間 4 割)。
+        /// 大きさを変えて使うと縁の太さも変わるので、使う大きさに近い size で作る。
+        /// </summary>
+        public static Sprite Circle(int size, float thick, int dashes = 0)
+        {
+            string key = $"circle{size}:{thick}:{dashes}";
+            if (Cache.TryGetValue(key, out var s)) return s;
+            var px = new Color32[size * size];
+            float r = size / 2f - 1f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - size / 2f, dy = y + 0.5f - size / 2f;
+                float d = Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - (r - thick / 2f));
+                float a = Mathf.Clamp01(thick / 2f + 0.5f - d);
+                if (dashes > 0 && a > 0)
+                {
+                    float f = (Mathf.Atan2(dy, dx) / (Mathf.PI * 2f) + 1f) * dashes % 1f;
+                    if (f > 0.6f) a = 0;
+                }
+                px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+            }
+            s = Make(px, size, size, Vector4.zero, FilterMode.Bilinear);
+            Cache[key] = s;
+            return s;
+        }
+
+        /// <summary>左が濃く右へ消える線 (尾を引く筋。左端を頭にして置く。Issue #272)。</summary>
+        public static Sprite FadeLine()
+        {
+            const string key = "fadeline";
+            if (Cache.TryGetValue(key, out var s)) return s;
+            const int w = 64, h = 4;
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                px[y * w + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt((1f - (x + 0.5f) / w) * 255f));
+            s = Make(px, w, h, Vector4.zero, FilterMode.Bilinear);
+            Cache[key] = s;
+            return s;
+        }
+
+        /// <summary>横の破線 (32px で 18px 描いて 14px 空ける。繰り返して RawImage の uvRect で流す。Issue #272)。</summary>
+        public static Sprite DashLine()
+        {
+            const string key = "dashline";
+            if (Cache.TryGetValue(key, out var s)) return s;
+            const int w = 32, h = 4;
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                px[y * w + x] = new Color32(255, 255, 255, (byte)(x < 18 ? 255 : 0));
+            s = Make(px, w, h, Vector4.zero, FilterMode.Point, TextureWrapMode.Repeat);
+            Cache[key] = s;
+            return s;
+        }
+
         internal static Sprite Make(Color32[] px, int w, int h, Vector4 border, FilterMode filter,
             TextureWrapMode wrap = TextureWrapMode.Clamp)
         {

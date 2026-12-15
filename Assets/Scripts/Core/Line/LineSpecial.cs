@@ -801,22 +801,59 @@ namespace WakuseiKojocho.Core.Line
             return best;
         }
 
-        /// <summary>踏ん張った結果。失敗するとその工程の一番低い Lv の設備を1台うしなう。うしなった設備 (無ければ -1)。</summary>
-        public static int BlackholeResult(LineState s, bool ok)
+        /// <summary>
+        /// ブラックホールに吸われる 1 台を決める (Issue #272)。stage・tier は #253 のミニゲームで吸われた台の工程と Lv。
+        /// - その工程に設備があれば、Lv が一番近い台 (同じだけ離れていたら低い Lv、同じ Lv ならレア度の低い台) を選ぶ。tier が 0 以下ならその工程の一番低い台
+        /// - stage が無い・その工程に設備が無いときは、前ぶれの目印 (<see cref="BlackholeTarget"/>) の一番低い台にする
+        ///   (札の窓が閉じて踏ん張れなかったとき・まだ吸われた台を知らせないミニゲームのとき。変更前はいつもこちらだった)
+        /// 吸われる台が無ければ false。
+        /// </summary>
+        public static bool BlackholeVictim(LineState s, string stage, int tier, out string victimStage, out int unit)
+        {
+            victimStage = null;
+            unit = -1;
+            if (s?.Layout == null) return false;
+            if (string.IsNullOrEmpty(stage) || s.Layout.Get(stage) == null || LineShop.Count(s, stage) <= 0)
+            {
+                stage = BlackholeTarget(s);
+                tier = 0;
+            }
+            if (stage == null || !s.Units.TryGetValue(stage, out var units) || units.Count == 0) return false;
+            var sorted = new List<int>(units);
+            LineUnit.SortDesc(sorted); // 高い順。同じ Lv はレアな順なので、後ろほど「低い・ふつう」
+            int best = sorted[sorted.Count - 1];
+            if (tier > 0)
+            {
+                int bestGap = int.MaxValue;
+                for (int i = sorted.Count - 1; i >= 0; i--)
+                {
+                    int gap = Math.Abs(LineUnit.Tier(sorted[i]) - tier);
+                    if (gap < bestGap) { bestGap = gap; best = sorted[i]; } // 後ろから見るので、同じ差なら低い Lv・低いレア度が残る
+                }
+            }
+            victimStage = stage;
+            unit = best;
+            return true;
+        }
+
+        /// <summary>
+        /// 踏ん張った結果 (Issue #272)。失敗するとミニゲームで吸われた 1 台 (lostStage・lostTier。<see cref="BlackholeVictim"/>) をうしなう。
+        /// 吸われた台を知らせないとき (札の窓が閉じた・いまのミニゲーム) は、台数が一番多い工程の一番低い Lv の台。
+        /// うしなった設備の値 (無ければ -1)。画面が結果の演出に使えるよう、SpecialScore にもうしなった値 (うしなわなければ 0) を残す。
+        /// </summary>
+        public static int BlackholeResult(LineState s, bool ok, string lostStage = null, int lostTier = 0)
         {
             if (s == null || s.SpecialId != "blackhole") return -1;
             int lost = -1;
-            string stage = BlackholeTarget(s);
-            if (!ok && stage != null)
+            if (!ok && BlackholeVictim(s, lostStage, lostTier, out var stage, out int unit))
             {
-                var units = s.Units[stage];
-                LineUnit.SortDesc(units);
-                lost = units[units.Count - 1];
-                units.RemoveAt(units.Count - 1);
+                s.Units[stage].Remove(unit);
+                lost = unit;
                 var name = s.Layout.Get(stage)?.Name ?? stage;
                 s.LastResult = $"吸い込まれた…… {name}の Lv{LineUnit.Tier(lost)} をうしなった (枠が 1 つ空いた)";
             }
             else s.LastResult = "逃げ切った！ ブラックホールは消えていった";
+            s.SpecialScore = Math.Max(0, lost);
             End(s);
             return lost;
         }

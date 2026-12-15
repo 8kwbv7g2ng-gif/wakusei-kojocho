@@ -30,6 +30,7 @@ namespace WakuseiKojocho.UnitySide
             _spFxTone = S.Image(_spFxRoot, "Tone", null, new Color(0, 0, 0, 0), false);
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
+            BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
@@ -113,6 +114,9 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "quake":
                     _spFxQuakeUntil = Time.unscaledTime + 1.6f; // 揺れ (設定「画面のゆれ」の強さで)
+                    break;
+                case "blackhole":
+                    BlackholeEntranceFx(); // 共通の角・走査線と、核から広がる輪 (核そのものは UpdateBlackholeFx。Issue #272)
                     break;
                 case "raid":
                     for (int i = 0; i < 6; i++)

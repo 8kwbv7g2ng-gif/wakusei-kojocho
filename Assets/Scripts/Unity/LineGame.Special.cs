@@ -461,6 +461,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialForecast(!blocked && !modal, chip);
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity"));
+            UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
         /// <summary>イベントの予報の札: 30 秒以内に来る特殊イベントを出す (酸素の秒が変わったときだけ計算し直す)。</summary>
@@ -531,6 +532,8 @@ namespace WakuseiKojocho.UnitySide
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
                 ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+            if (id == null && was == "blackhole" && wasPhase == LineSpecialPhase.Notice && _spGame == null)
+                BlackholeWindowClosed(); // 札の窓が閉じて踏ん張れなかった: 吸い込まれたの演出 (Issue #272)
             if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 Sound(def.Plus ? Sfx.Collect : Sfx.Fail);
@@ -908,6 +911,7 @@ namespace WakuseiKojocho.UnitySide
                     BuildRaidPlay();
                     break;
                 case "blackhole":
+                    BlackholeHoldStarted(); // #253 のミニゲームを入れるときは、ここから発生の演出 (LineGame.SpecialFx.Blackhole.cs)
                     _spDur = 6;
                     _spNeedle = 0.35f;
                     string st = LineSpecial.BlackholeTarget(_s);
@@ -1039,9 +1043,13 @@ namespace WakuseiKojocho.UnitySide
                     title = ok ? "撃退！" : "シールドが破られた";
                     break;
                 case "blackhole":
-                    LineSpecial.BlackholeResult(_s, ok);
+                {
+                    // 吸われた台 (#253 が BlackholeHoldLost で知らせた工程・Lv) をうしなう。知らせが無ければ目印の工程の一番低い台 (Issue #272)
+                    var lostUnit = BlackholeHoldFinished(ok);
+                    LineSpecial.BlackholeResult(_s, ok, lostUnit.stage, lostUnit.tier);
                     title = ok ? "逃げ切った！" : "吸い込まれた……";
                     break;
+                }
                 case "gamble":
                     title = _s.SpecialScore > 0 ? "当たり！" : "はずれ……";
                     break;
@@ -1068,10 +1076,12 @@ namespace WakuseiKojocho.UnitySide
         {
             Sound(Sfx.Click);
             if (!_spDone) return;
+            bool blackhole = _spGame == "blackhole";
             _spGame = null;
             _spDone = false;
             if (LineSpecial.IsOpen(_s)) LineSpecial.End(_s);
             _spGamePanel.SetActive(false);
+            if (blackhole) BlackholeHoldClosed(); // 工場へ戻ったら、逃げ切った／吸い込まれたの演出 (Issue #272)
             Refresh();
         }
 
