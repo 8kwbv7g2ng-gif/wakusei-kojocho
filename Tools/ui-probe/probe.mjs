@@ -1269,7 +1269,10 @@ async function core2SpecialCheck(browser, view, out) {
     await send('protocol:pick:0');
     await send('tut:skip;shop:in:1800');
     await frames(page, 5);
-    await sp('rich;sp:start:signal', 3, 'core2-sp-banner');
+    // 来たときのポップアップ: 出ている間は時間が止まる。閉じると札が出る
+    await sp('rich;sp:intro;sp:start:signal', 3, 'core2-sp-intro');
+    res.introStops = await page.evaluate(() => !!(window.__wkProbe && window.__wkProbe.special && window.__wkProbe.special.intro && window.__wkProbe.special.open));
+    await sp('sp:ok', 3, 'core2-sp-banner');
     await sp('sp:accept', 3);
     // 信号の解読のあいだも工場は動く (Issue #96 の答え): 出荷数が増えるか
     const shipAt = async () => page.evaluate(() => (window.__wkProbe && window.__wkProbe.shipped) || 0);
