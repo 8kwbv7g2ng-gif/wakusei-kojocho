@@ -13,7 +13,9 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 特殊イベント (Issue #94〜#117。モック Tools/design-mock-*)。決まりは Core の LineSpecial。
     ///
-    /// - 来たとき: 画面の上の中央に知らせの札 (名前・説明・残り時間・「集めに行く」「あとで」など)
+    /// - 来たとき: まず画面の真ん中に「来たよ」のポップアップ (名前と、よいこと／悪いこと)。出ている間は工場も酸素も止まり、
+    ///   タップ 1 回で閉じると時間が動き出して演出が始まる (倍速でも同じ。変更前は演出だけで、倍速だと気づきにくかった)
+    /// - そのあと: 画面の上の中央に知らせの札 (名前・説明・残り時間・「集めに行く」「あとで」など)
     /// - 効いている間: 小さな帯 (効き目・残り時間のバー。信号塔はエネルギー、停電は予備電源の連打、クジラは泡)
     /// - ミニゲーム (信号・結晶・賭博師・海賊団・ブラックホール) と店 (商船団・レア設備・怪しい宇宙人・怪しい商船団・闇市) を
     ///   開いている間は、工場も酸素も止まる (信号の解読だけは工場を止めない。Issue #96 の答え)
@@ -42,6 +44,13 @@ namespace WakuseiKojocho.UnitySide
         private readonly SpCardView[] _spCards = new SpCardView[4];
         private Button _spShopClose;
         private bool _spHeldOpen;
+
+        // ---- 来たときのポップアップ (時間を止めて見せる) ----
+        private GameObject _spIntro;
+        private Image _spIntroEdge;
+        private TextMeshProUGUI _spIntroKicker, _spIntroTitle, _spIntroLabel, _spIntroBody;
+        private Action _spIntroAfter;
+        private bool _spIntroProbe; // 確かめ用の命令 (sp:) で進めているあいだは、sp:intro が来るまで出さない (命令がポップアップで止まらないように)
 
         private Button _spHeldChip;
         private TextMeshProUGUI _spHeldLabel;
@@ -89,8 +98,10 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>店・ミニゲーム・持っている怪しい品の画面を開いているか (工場と酸素を止める)。</summary>
-        private bool SpecialOpen => _s != null && (LineSpecial.IsOpen(_s) || _spHeldOpen
+        private bool SpecialOpen => _s != null && (LineSpecial.IsOpen(_s) || _spHeldOpen || SpecialIntroOpen
                                                    || (_spGamePanel != null && _spGamePanel.activeSelf));
+
+        private bool SpecialIntroOpen => _spIntro != null && _spIntro.activeSelf;
 
         /// <summary>特殊イベントで工場を止めているか。信号の解読のミニゲームは生産を止めない (Issue #96 の答え。酸素は止まる)。</summary>
         private bool SpecialStopsFactory => SpecialOpen
@@ -203,6 +214,70 @@ namespace WakuseiKojocho.UnitySide
 
             BuildSpecialGamePanel();
             BuildSpecialShopPanel();
+            BuildSpecialIntro();
+        }
+
+        /// <summary>来たときのポップアップ。どこをタップしても閉じる。</summary>
+        private void BuildSpecialIntro()
+        {
+            _spIntro = Dim("SpecialIntro");
+            var btn = _spIntro.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(CloseSpecialIntro);
+            var box = S.Panel(_spIntro.transform, "Box", S.PanelFill, S.Teal, 14);
+            Center(box.rectTransform, 1000, 440);
+            var t = box.transform;
+            _spIntroEdge = S.Image(t, "Edge", S.CutRing(14, 3), S.Teal);
+            S.Stretch(_spIntroEdge.rectTransform);
+            _spIntroEdge.raycastTarget = false;
+            _spIntroKicker = L(t, "Kicker", "", 26, S.Teal);
+            S.Place(_spIntroKicker.rectTransform, 48, 32, 904, 36);
+            _spIntroTitle = L(t, "Title", "", 60, S.Text);
+            S.Place(_spIntroTitle.rectTransform, 48, 76, 904, 80);
+            S.Fit(_spIntroTitle, 36);
+            var line = S.Image(t, "Line", null, S.Line);
+            S.Place(line.rectTransform, 48, 170, 904, 2);
+            _spIntroLabel = L(t, "Label", "", 30, S.Teal);
+            S.Place(_spIntroLabel.rectTransform, 48, 190, 904, 40);
+            _spIntroBody = L(t, "Body", "", 30, S.Text, TextAlignmentOptions.TopLeft);
+            _spIntroBody.textWrappingMode = TextWrappingModes.Normal;
+            S.Place(_spIntroBody.rectTransform, 48, 238, 904, 110);
+            S.Fit(_spIntroBody, 24);
+            var hint = L(t, "Hint", "タップで閉じる　<color=#9BB6B4>(閉じるまで時間は止まっている)</color>", 24, S.Sub, TextAlignmentOptions.Right);
+            S.Place(hint.rectTransform, 48, 376, 904, 36);
+            S.Fit(hint, 18);
+            hint.raycastTarget = false;
+            _spIntro.SetActive(false);
+        }
+
+        /// <summary>
+        /// 特殊イベントが来たときのポップアップを出す (出ている間は <see cref="SpecialOpen"/> で工場も酸素も止まる)。
+        /// 閉じたら after (画面の演出・お知らせ) を動かす。見本・読み直しの途中 (Open) は出さずにすぐ動かす。
+        /// </summary>
+        private void OpenSpecialIntro(LineSpecialDef def, Action after)
+        {
+            if (_spIntro == null || (_spArmed && !_spIntroProbe) || _s.SpecialPhase == LineSpecialPhase.Open) { after?.Invoke(); return; }
+            Color tone = def.Plus ? S.Teal : S.SlowRed;
+            _spIntroEdge.color = tone;
+            _spIntroKicker.color = tone;
+            _spIntroKicker.text = def.Plus ? "特殊イベント" : "▲ 特殊イベント";
+            _spIntroTitle.text = def.Name;
+            _spIntroLabel.color = tone;
+            _spIntroLabel.text = def.Plus ? "★ よいこと" : "▲ 悪いこと";
+            _spIntroBody.text = LineSpecial.SummaryOf(_s, def);
+            _spIntroAfter = after;
+            _spIntro.SetActive(true);
+            _spIntro.transform.SetAsLastSibling();
+        }
+
+        private void CloseSpecialIntro()
+        {
+            if (!SpecialIntroOpen) return;
+            _spIntro.SetActive(false);
+            var after = _spIntroAfter;
+            _spIntroAfter = null;
+            after?.Invoke();
+            Refresh();
         }
 
         private void BuildSpecialGamePanel()
@@ -339,7 +414,7 @@ namespace WakuseiKojocho.UnitySide
             if (wantGame) UpdateSpecialGame(Mathf.Min(Time.unscaledDeltaTime, 0.1f)); // 止まったフレームでミニゲームの時間が飛ばないように
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
-            bool modal = wantGame || wantShop || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
+            bool modal = wantGame || wantShop || SpecialIntroOpen || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
             bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice;
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
             if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))
@@ -408,8 +483,13 @@ namespace WakuseiKojocho.UnitySide
             if (_s.SpecialPhase == LineSpecialPhase.None && _spSeenId == null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 var d0 = LineSpecial.Find(_s.SpecialId);
-                if (d0 != null) { SpecialEntranceFx(d0); Sound(Sfx.Star); ShowToast(d0.Name, _s.LastResult, null, d0.Plus ? S.Teal : S.SlowRed, 3.4f); }
+                string res0 = _s.LastResult;
                 _s.LastResult = null;
+                if (d0 != null)
+                {
+                    Sound(Sfx.Star);
+                    OpenSpecialIntro(d0, () => { SpecialEntranceFx(d0); ShowToast(d0.Name, res0, null, d0.Plus ? S.Teal : S.SlowRed, 3.4f); });
+                }
                 Save();
                 Refresh();
             }
@@ -426,11 +506,15 @@ namespace WakuseiKojocho.UnitySide
             if (id != null && was != id)
             {
                 ClearSelectionQuiet();
-                SpecialEntranceFx(def); // 画面の演出 (LineGame.SpecialFx.cs。Issue #194)
                 if (def.Plus) Sound(Sfx.Star); else Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)
-                // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせだけ
-                if (phase == LineSpecialPhase.Active)
-                    ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
+                // ポップアップで時間を止めて知らせ、閉じたら画面の演出 (LineGame.SpecialFx.cs。Issue #194) とお知らせを始める。
+                // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせも出す
+                bool active0 = phase == LineSpecialPhase.Active;
+                OpenSpecialIntro(def, () =>
+                {
+                    SpecialEntranceFx(def);
+                    if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
+                });
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
                 ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
@@ -1200,6 +1284,8 @@ namespace WakuseiKojocho.UnitySide
                         LineSpecial.Start(_s, p[2]);
                     }
                     break;
+                case "intro": _spIntroProbe = true; break; // 来たときのポップアップを出す (写真用)
+                case "ok": _spIntroProbe = false; CloseSpecialIntro(); break;
                 case "accept": OnSpecialGo(); break;
                 case "later": OnSpecialLater(); break;
                 case "game":
@@ -1276,6 +1362,7 @@ namespace WakuseiKojocho.UnitySide
               .Append(",\"held\":").Append(LineSpecial.ShadyCount(_s, "sh_oil") + LineSpecial.ShadyCount(_s, "sh_o2") + LineSpecial.ShadyCount(_s, "sh_coin"))
               .Append(",\"game\":\"").Append(_spGame ?? "").Append('"')
               .Append(",\"shop\":").Append(_spShopPanel != null && _spShopPanel.activeSelf ? "true" : "false")
+              .Append(",\"intro\":").Append(SpecialIntroOpen ? "true" : "false")
               .Append(",\"open\":").Append(SpecialOpen ? "true" : "false").Append('}');
         }
     }
