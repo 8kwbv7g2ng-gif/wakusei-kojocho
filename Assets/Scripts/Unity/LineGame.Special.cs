@@ -468,7 +468,7 @@ namespace WakuseiKojocho.UnitySide
             }
             UpdateSpecialForecast(!blocked && !modal, chip);
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
-            UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity"));
+            UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 

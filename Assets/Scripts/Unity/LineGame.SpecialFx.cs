@@ -119,6 +119,9 @@ namespace WakuseiKojocho.UnitySide
                 case "blackhole":
                     BlackholeEntranceFx(); // 共通の角・走査線と、核から広がる輪 (核そのものは UpdateBlackholeFx。Issue #272)
                     break;
+                case "gamble":
+                    GambleEntranceFx(); // 共通の角・走査線と、カードを配る扇 (卓の線とチップは UpdateGambleFx。Issue #259)
+                    break;
                 case "raid":
                     for (int i = 0; i < 6; i++)
                         FxStreak(new Vector2(half.x + 100, Random.Range(-half.y, half.y)), new Vector2(-half.x - 100, Random.Range(-half.y, half.y)), 180, 6, new Color(1f, 0.4f, 0.35f, 0.8f), Random.Range(0.7f, 1.1f));
@@ -154,6 +157,8 @@ namespace WakuseiKojocho.UnitySide
                 case "gravity": target = new Color(0.35f, 0.05f, 0.1f, 0.10f + (reduced ? 0f : 0.04f * Mathf.Sin(now * 2f))); break;
             }
             _spFxTone.color = Color.Lerp(_spFxTone.color, target, Mathf.Clamp01(Time.unscaledDeltaTime * 6f));
+
+            UpdateGambleFx(id == "gamble", reduced); // 賭博師の卓の線とチップ (動きを減らすときは線だけ。LineGame.SpecialFx.Gamble.cs)
 
             if (id == null || reduced || now < _spFxNextAt) return;
             if (_spFxRoot.childCount > 40) return; // 出しすぎない
