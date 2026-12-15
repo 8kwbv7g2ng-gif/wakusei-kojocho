@@ -85,6 +85,7 @@ namespace WakuseiKojocho.Core.Tests
             double lv2Card = LineStore.PriceOf(s, "Smelt", 2);
             Assert.True(LineShop.TryBuyDirect(s, "Smelt"));
             Assert.Equal(100000 - 90, s.Credits);
+            LineBoardOps.AutoPlaceHand(s);
             Assert.Equal(new List<int> { 1, 1 }, LineShop.Tiers(s, "Smelt")); // いつも Lv1 (レアにならない)
             // 次の値段は2台分上がる (Lv2 のカードを買ったのと同じ)
             var viaShop = LineState.NewGame();
@@ -92,7 +93,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineShop.Price(viaShop, "Smelt"), LineShop.Price(s, "Smelt"));
             Assert.True(lv2Card < LineShop.DirectPrice(LineState.NewGame(), "Smelt") * 2);
             Assert.True(LineShop.TryBuyDirect(s, "Smelt"));
-            Assert.False(LineShop.TryBuyDirect(s, "Smelt")); // 惑星0は3台まで
+            Assert.Single(s.Hand); // 台数の上限は無い (#280)。置き場が無くても手持ちの数までは買える
             var poor = LineState.NewGame();
             poor.Credits = 89;
             Assert.False(LineShop.CanBuyDirect(poor, "Smelt"));
@@ -102,7 +103,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Buy_CostsMoney_GrowsThePrice_AndStopsAtTheSlotCap()
+        public void Buy_CostsMoney_GrowsThePrice_GoesToTheHand_AndStopsWhenNothingCanHoldIt()
         {
             var s = LineState.NewGame();
             s.Credits = 100000;
@@ -110,9 +111,16 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineShop.TryBuy(s, "Smelt"));
             Assert.Equal(Math.Round(30 * 1.25), LineShop.Price(s, "Smelt"));
             Assert.True(LineShop.TryBuy(s, "Smelt"));
-            Assert.Equal(3, LineShop.Count(s, "Smelt"));
-            Assert.False(LineShop.TryBuy(s, "Smelt")); // 惑星0は3台まで
+            Assert.Equal(1, LineShop.Count(s, "Smelt")); // 買うと手持ちに入る。置くまで動かない (#280)
+            Assert.Equal(2, s.Hand.Count);
             Assert.Equal(100000 - 30 - Math.Round(30 * 1.25), s.Credits);
+            Assert.Equal(2, LineBoardOps.AutoPlaceHand(s));
+            Assert.Equal(3, LineShop.Count(s, "Smelt"));
+            Assert.Empty(s.Hand);
+            // 盤に置ける場所が無くなっても、手持ちの数までは買える。手持ちが満杯で置ける場所も無ければ買えない
+            for (int i = 0; i < s.Board.CellTotal; i++) s.Board.Block(i % s.Board.Cols, i / s.Board.Cols, 9);
+            for (int i = 0; i < LineDefs.HandCap; i++) Assert.True(LineShop.TryBuy(s, "Smelt"));
+            Assert.False(LineShop.TryBuy(s, "Smelt"));
         }
 
         [Fact]
@@ -126,24 +134,17 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void SlotCap_GrowsWithThePlanet()
-        {
-            Assert.Equal(3, LineShop.SlotCap(LineState.NewGame(0)));
-            Assert.Equal(4, LineShop.SlotCap(LineState.NewGame(1)));
-            Assert.Equal(6, LineShop.SlotCap(LineState.NewGame(3)));
-        }
-
-        [Fact]
         public void Merge_TurnsTwoOfATierIntoOneOfTheNext_FreesASlot_AndIsFaster()
         {
             var s = LineState.NewGame();
             s.Credits = 1000;
             LineShop.TryBuy(s, "Smelt");
+            LineBoardOps.AutoPlaceHand(s);
             double before = LineSim.Capacity(s, "Smelt");
             Assert.Equal(2, LineShop.TryMerge(s, "Smelt"));
             Assert.Equal(new List<int> { 2 }, LineShop.Tiers(s, "Smelt"));
             Assert.Equal(before * LineDefs.MergeMultiplier / 2, LineSim.Capacity(s, "Smelt"), 9);
-            Assert.True(LineShop.HasFreeSlot(s, "Smelt"));
+            Assert.Single(s.Board.Pieces, p => p.Equipment.Kind == LineKind.Smelt); // 盤でも2台が1台になる (空きマスが増える)
             Assert.Equal(1, s.Merges);
         }
 
@@ -154,7 +155,6 @@ namespace WakuseiKojocho.Core.Tests
             s.Units["Process"] = new List<int> { 3, 2, 1 };
             Assert.False(LineShop.CanMerge(s, "Process"));
             Assert.Equal(0, LineShop.TryMerge(s, "Process"));
-            Assert.False(LineShop.HasFreeSlot(s, "Process")); // 3台で [3,2,1] が天井
         }
 
         [Fact]
@@ -275,7 +275,6 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(Math.Round(90 * 0.9), LineShop.Price(s, "Assemble"));
             Assert.Equal(42, LineSim.SalePrice(s), 9);
             Assert.Equal(2.75, LineTree.MergeMultiplier(s));
-            Assert.Equal(4, LineShop.SlotCap(s));
         }
 
         // ---- 保存 ----

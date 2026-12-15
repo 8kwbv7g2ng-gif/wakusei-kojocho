@@ -110,7 +110,8 @@ namespace WakuseiKojocho.Core.Line
                     break;
                 }
                 case LineTree.ExtraSlotNode:
-                    rows.Add(new LineTreeEffectRow { Label = "1工程に置ける台数", Now = $"{LineShop.SlotCap(s)}", After = A($"{LineShop.SlotCap(after)}"), Unit = "台" });
+                    // 台数の上限は無くなった (#280)。「増設」の効きは盤の拡張として #291 で作り直す。それまでは効かない
+                    rows.Add(new LineTreeEffectRow { Label = "盤の広さ (拡張は準備中)", Now = $"{LineBoard.DefaultCols}×{LineBoard.DefaultRows}", After = A($"{LineBoard.DefaultCols}×{LineBoard.DefaultRows}"), Unit = "マス" });
                     break;
                 default:
                 {

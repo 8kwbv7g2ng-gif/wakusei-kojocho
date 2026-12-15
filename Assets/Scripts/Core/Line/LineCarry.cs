@@ -20,6 +20,10 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>持っている消費アイテム (Issue #81)。</summary>
         public Dictionary<string, int> Items = new Dictionary<string, int>();
         public double Credits;
+        /// <summary>盤 (設備の位置と向き。Issue #280)。セーブから戻した持ち越し (版7の Landing) には無い (null) ので、置き直す。</summary>
+        public LineBoard Board;
+        /// <summary>手持ち (置き待ちの設備。盤に置かないまま次の惑星へ持っていく)。</summary>
+        public List<LineEquipment> Hand = new List<LineEquipment>();
 
         /// <summary>今の工場を写す (元の状態は変えない)。</summary>
         public static LineCarry From(LineState s)
@@ -27,6 +31,8 @@ namespace WakuseiKojocho.Core.Line
             var c = new LineCarry();
             if (s == null) return c;
             c.Credits = s.Credits;
+            c.Board = s.Board?.Clone();
+            if (s.Hand != null) c.Hand.AddRange(s.Hand);
             foreach (var kv in s.Units) if (kv.Value != null && kv.Value.Count > 0) c.Units[kv.Key] = new List<int>(kv.Value);
             foreach (var kv in s.Bought) if (kv.Value > 0) c.Bought[kv.Key] = kv.Value;
             foreach (var kv in s.Tree) if (kv.Value > 0) c.Tree[kv.Key] = kv.Value;
@@ -55,6 +61,11 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in Items) n.Items[kv.Key] = kv.Value;
             n.Credits = Credits;
             n.EnsureShape();
+            // 盤と手持ちもそのまま持っていく (置き直さない)。盤が無い持ち越しは Units から自動で置く
+            if (Board != null) n.Board = Board.Clone();
+            n.Hand.Clear();
+            n.Hand.AddRange(Hand);
+            LineBoardOps.Reconcile(n);
         }
     }
 }

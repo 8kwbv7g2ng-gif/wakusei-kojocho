@@ -57,6 +57,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 1e6;
             Assert.True(LineCodex.IsNew(s, "Smelt", 2));
             Assert.True(LineStore.TryBuy(s, 0));
+            LineBoardOps.AutoPlaceHand(s);
             Assert.Contains(LineUnit.Make(1, 2), s.Units["Smelt"]);
             Assert.True(LineCodex.Has(s, FacilityKind.Smelter, 2));
             Assert.False(LineCodex.IsNew(s, "Smelt", 2));

@@ -253,7 +253,18 @@ namespace WakuseiKojocho.Core.Line
             d.blackStage = s.BlackStage ?? "";
             d.blackPaid = s.BlackPaid;
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
-            WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
+            // 手持ちはまだセーブの形に無い (#289 で版を上げて入れる)。それまでは手持ちの設備も工程の台として書き、読み込み後に盤へ自動で置く (買った設備を無くさないため)
+            var withHand = new Dictionary<string, List<int>>();
+            foreach (var kv in s.Units) withHand[kv.Key] = new List<int>(kv.Value);
+            foreach (var eq in s.Hand)
+            {
+                string stageId = null;
+                foreach (var def in s.Layout.Stages) if (def.Kind == eq.Kind) stageId = def.Id;
+                if (stageId == null) continue;
+                if (!withHand.TryGetValue(stageId, out var hl)) withHand[stageId] = hl = new List<int>();
+                hl.Add(eq.Unit);
+            }
+            WriteFactory(withHand, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             if (s.Landing != null)
             {
                 d.landing.has = true;
@@ -399,6 +410,7 @@ namespace WakuseiKojocho.Core.Line
                         Rarity = Math.Max(0, Math.Min(LineUnit.MaxRarity, e.rarity)), Price = Finite(e.price), Sold = e.sold
                     });
                 }
+            LineBoardOps.Reconcile(s); // 盤はまだセーブしない (#289)。台の位置は Units から置き直す
             return s;
         }
 
@@ -568,6 +580,7 @@ namespace WakuseiKojocho.Core.Line
             s.Units["Process"] = new List<int> { 2, 1, 1 };
             s.Units["Assemble"] = new List<int> { 2, 1 };
             s.Bought["Mine"] = 1; s.Bought["Smelt"] = 2; s.Bought["Process"] = 3; s.Bought["Assemble"] = 2;
+            LineBoardOps.Reconcile(s);
             s.Credits = 420;
             s.Shipped = 96;
             s.Earned = Math.Min(96 * s.Layout.ProductPrice, s.ShipNeed * 0.4); // 目標が Cr になってから、そのままでは完成してしまっていた
@@ -584,6 +597,7 @@ namespace WakuseiKojocho.Core.Line
                 s.Units[def.Id] = new List<int> { 2, 1 };
                 s.Bought[def.Id] = 2;
             }
+            LineBoardOps.Reconcile(s);
             s.Credits = 420;
             s.Earned = Math.Floor(s.Layout.ShipRequirement * 0.3);
             s.Shipped = Math.Floor(s.Earned / s.Layout.ProductPrice);

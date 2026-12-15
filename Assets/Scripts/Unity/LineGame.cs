@@ -266,6 +266,7 @@ namespace WakuseiKojocho.UnitySide
             int tier = LineShop.TryMerge(_s, id);
             if (tier > 0)
             {
+                PlaceHandForNow(); // マージでマスが空いたら、手持ちを置く (LineGame.Board.cs)
                 Sound(Sfx.Boost);
                 Haptics.Buzz(); // 設定「振動」
                 Say($"{StageName(id)}: 2台をマージして段位{tier}にした (速さ x{LineTree.MergeMultiplier(_s):0.##})");
@@ -502,6 +503,7 @@ namespace WakuseiKojocho.UnitySide
                 case "frontier": RunFrontierProbe(p); break;
                 case "ach": ProbeAchievements(p); break; // ach:open / close / check / grant:id / escape:id..
                 case "closecomplete": _completePanel.SetActive(false); if (_escapeConfirm != null) _escapeConfirm.SetActive(false); break; // 完成の知らせは脱出の確かめ (Issue #171)
+                case "board": ProbeBoard(p); break; // board:auto / board:place:手持ち番号:x:y:向き / board:move:番号:x:y / board:rotate:番号 / board:remove:番号 (LineGame.Board.cs)
                 case "shop": ProbeShop(p); break; // shop:open / shop:buy:i / shop:reroll / shop:close (LineGame.Shop.cs)
                 case "ufo": ProbeUfo(p); break; // ufo:arrive / later / open / buy:id / close (LineGame.Ufo.cs)
                 case "item": ProbeItem(p); break; // item:use:id / item:add:id:n
@@ -526,7 +528,7 @@ namespace WakuseiKojocho.UnitySide
                     {
                         var list = new List<int>();
                         foreach (var x in p[2].Split(',')) if (int.TryParse(x, out var v) && v > 0) list.Add(Math.Min(v, LineDefs.MaxTier));
-                        if (list.Count > 0) { LineUnit.SortDesc(list); _s.Units[p[1]] = list; _s.BestTier = Math.Max(_s.BestTier, list[0]); }
+                        if (list.Count > 0) { LineUnit.SortDesc(list); _s.Units[p[1]] = list; _s.BestTier = Math.Max(_s.BestTier, list[0]); LineBoardOps.Reconcile(_s); }
                     }
                     break;
                 case "clearsel": ClearSelectionQuiet(); break;

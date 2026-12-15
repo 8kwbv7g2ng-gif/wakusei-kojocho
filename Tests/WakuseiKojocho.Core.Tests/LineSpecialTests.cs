@@ -206,9 +206,11 @@ namespace WakuseiKojocho.Core.Tests
                 s.RunSeed = seed;
                 s.FrontierTree["rr_chest"] = 2;
                 int before = 0; foreach (var kv in s.Units) foreach (var u in kv.Value) if (LineUnit.Rarity(u) > 0) before++;
+                foreach (var h in s.Hand) if (h.Rarity > 0) before++; // 置ける場所が無ければ手持ちに入る (#280)
                 LineSpecial.Start(s, "pirate");
                 string got = LineSpecial.PirateOpen(s);
                 int after = 0; foreach (var kv in s.Units) foreach (var u in kv.Value) if (LineUnit.Rarity(u) > 0) after++;
+                foreach (var h in s.Hand) if (h.Rarity > 0) after++;
                 if (got.StartsWith("レア設備")) { rare++; Assert.Equal(before + 1, after); }
                 else Assert.Equal(before, after);
                 Assert.Contains("効果アイテム", got); // レア設備はふつうの中身に上乗せ
@@ -676,6 +678,8 @@ namespace WakuseiKojocho.Core.Tests
             foreach (var st in s.Layout.Stages) s.Units[st.Id] = new List<int> { 1 };
             var g0 = s.RareGoods[0];
             Assert.True(LineSpecial.Buy(s, g0.Id));
+            Assert.Single(s.Hand); // 買うと手持ちへ (#280)
+            LineBoardOps.AutoPlaceHand(s);
             Assert.Contains(s.Units[g0.Stage], u => LineUnit.Rarity(u) == 1);
             Assert.False(LineSpecial.Buy(s, g0.Id)); // 1 品 1 回
         }

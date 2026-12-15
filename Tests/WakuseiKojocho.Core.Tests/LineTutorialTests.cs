@@ -65,7 +65,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.NotNull(o);
             Assert.False(LineTutorial.CanCloseShop(s));
             Assert.True(LineStore.TryBuy(s, s.Offers.IndexOf(o)));
-            Assert.True(LineTutorial.Bought(s));
+            Assert.True(LineTutorial.Bought(s)); // 買った台は手持ちにある (#280)
             Assert.True(LineTutorial.CanCloseShop(s));
             // 開いている間はショップの手順のまま。閉じたら Cr へ
             Assert.Equal(LineTutorial.Shop, LineTutorial.Advance(LineTutorial.Shop, s));
@@ -75,6 +75,7 @@ namespace WakuseiKojocho.Core.Tests
             // 3 は状態では進まない (次へ)
             Assert.Equal(LineTutorial.Credits, LineTutorial.Advance(LineTutorial.Credits, s));
 
+            LineBoardOps.AutoPlaceHand(s); // 買った台を盤に置く (#280)
             Assert.True(LineTutorial.CanMerge(s));
             Assert.Equal(LineTutorial.Merge, LineTutorial.Advance(LineTutorial.Merge, s));
             Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
@@ -114,6 +115,7 @@ namespace WakuseiKojocho.Core.Tests
             LineProtocols.Pick(s, 0);
             s.Credits = 1000;
             LineShop.TryBuy(s, "Mine");
+            LineBoardOps.AutoPlaceHand(s);
             // 手順2の途中で閉じて、そのあと買ってあった → 手順3から
             Assert.Equal(LineTutorial.Credits, LineTutorial.Initial(LineTutorial.Shop, s));
             // 酸素の手順の途中で閉じた → そこから
