@@ -48,6 +48,27 @@ namespace WakuseiKojocho.UnitySide
         Separate,
         /// <summary>ワープ (駆け上がる音ときらめき)。</summary>
         Warp,
+        // ---- ブラックホールのミニゲーム「全員を守れ」(Issue #253。モック Tools/design-mock-blackhole-hold の CUES) ----
+        /// <summary>発生の演出の予兆 (低い唸りが上がる。約 1.3 秒)。</summary>
+        BhOmen,
+        /// <summary>衝撃の「ドン！」。</summary>
+        BhImpact,
+        /// <summary>「ブラックホール発生！」のバナー。</summary>
+        BhBanner,
+        /// <summary>設備が軌道に乗る (1 台ごとに高さが少し上がる。<see cref="GameAudio.PlayBhLand"/>)。</summary>
+        BhLand,
+        /// <summary>「踏ん張れ！」(上がる 2 音)。</summary>
+        BhReady,
+        /// <summary>噴射 (設備をタップ)。</summary>
+        BhJet,
+        /// <summary>設備が金の枠に入った。</summary>
+        BhDanger,
+        /// <summary>大きな引力の 1 秒前の予告 (<see cref="GameAudio.PlayAlarm"/> で鳴らす)。</summary>
+        BhWarn,
+        /// <summary>大きな引力。</summary>
+        BhSurge,
+        /// <summary>アウト (下降音とドスッ)。</summary>
+        BhOut,
     }
 
     /// <summary>
@@ -92,6 +113,16 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Liftoff: return 2.2;
                 case Sfx.Separate: return 0.5;
                 case Sfx.Warp: return 1.0;
+                case Sfx.BhOmen: return 1.4;
+                case Sfx.BhImpact: return 1.0;
+                case Sfx.BhBanner: return 1.1;
+                case Sfx.BhLand: return 0.2;
+                case Sfx.BhReady: return 0.4;
+                case Sfx.BhJet: return 0.32;
+                case Sfx.BhDanger: return 0.18;
+                case Sfx.BhWarn: return 0.6;
+                case Sfx.BhSurge: return 1.3;
+                case Sfx.BhOut: return 1.3;
                 default: return 0.2;
             }
         }
@@ -112,6 +143,11 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Drop: return 0.55f;
                 case Sfx.Countdown: return 0.5f;
                 case Sfx.Liftoff: return 0.6f;
+                case Sfx.BhOmen: return 0.55f;
+                case Sfx.BhLand: return 0.45f; // 12 台ぶんが 0.9 秒に並ぶので控えめ
+                case Sfx.BhReady: return 0.5f;
+                case Sfx.BhJet: return 0.5f;
+                case Sfx.BhDanger: return 0.4f;
                 default: return 0.7f;
             }
         }
@@ -272,9 +308,100 @@ namespace WakuseiKojocho.UnitySide
                     AddNote(buf, rate, 0.42, 0.05, MidiToHz(81), 0.6, Wave.Triangle, 0.003, 0.3, decayTau: 0.2);
                     AddNote(buf, rate, 0.42, 0.05, MidiToHz(88), 0.5, Wave.Sine, 0.003, 0.3, decayTau: 0.2);
                     break;
+                case Sfx.BhOmen:
+                    // 低い唸りが上がる (40 → 95Hz。1.25 秒かけて大きくなる)
+                    AddNote(buf, rate, 0, 1.25, 40, 0.55, Wave.Sine, 1.25, 0.1, hzEnd: 95);
+                    AddNote(buf, rate, 0, 1.25, 80, 0.12, Wave.Triangle, 1.25, 0.1, hzEnd: 190);
+                    AddSweepNoise(buf, rate, 0, 1.3, 0.28, 1.2, 0, 301, 150, 700);
+                    break;
+                case Sfx.BhImpact:
+                    // ドン！: 低い音が落ち、雑音が閉じていく
+                    AddNote(buf, rate, 0, 0.9, 150, 1.0, Wave.Sine, 0.005, 0.1, decayTau: 0.15, hzEnd: 30);
+                    AddSweepNoise(buf, rate, 0, 0.9, 0.7, 0.005, 0.2, 302, 3000, 120);
+                    AddNote(buf, rate, 0, 0.5, 900, 0.14, Wave.Triangle, 0.005, 0.08, decayTau: 0.1, hzEnd: 120);
+                    AddNote(buf, rate, 0.05, 0.8, 1760, 0.05, Wave.Sine, 0.005, 0.1, decayTau: 0.15, hzEnd: 440);
+                    break;
+                case Sfx.BhBanner:
+                    AddNote(buf, rate, 0, 0.9, 98, 0.28, Wave.Triangle, 0.02, 0.1, decayTau: 0.3);
+                    AddNote(buf, rate, 0, 0.9, 147, 0.2, Wave.Triangle, 0.02, 0.1, decayTau: 0.3);
+                    AddNote(buf, rate, 0, 1.0, 49, 0.35, Wave.Sine, 0.02, 0.1, decayTau: 0.35);
+                    break;
+                case Sfx.BhLand:
+                    RenderBhLand(buf, rate, 0);
+                    break;
+                case Sfx.BhReady:
+                    // 踏ん張れ！: 上がる 2 音 (E5 → B5)
+                    AddNote(buf, rate, 0, 0.09, 660, 0.2, Wave.Triangle, 0.003, 0.05, decayTau: 0.06);
+                    AddNote(buf, rate, 0.1, 0.16, 990, 0.22, Wave.Triangle, 0.003, 0.1, decayTau: 0.1);
+                    break;
+                case Sfx.BhJet:
+                    // シュッ: 雑音が開いていく + 上がる短い音
+                    AddSweepNoise(buf, rate, 0, 0.22, 0.32, 0.005, 0.1, 303, 600, 3200);
+                    AddNote(buf, rate, 0, 0.12, 300, 0.12, Wave.Triangle, 0.003, 0.05, hzEnd: 760);
+                    break;
+                case Sfx.BhDanger:
+                    AddNote(buf, rate, 0, 0.1, 760, 0.16, Wave.Triangle, 0.003, 0.05, decayTau: 0.08, hzEnd: 520);
+                    break;
+                case Sfx.BhWarn:
+                    // 予告: 高・低・高 の 3 連 (大きな引力の 1 秒前)
+                    AddNote(buf, rate, 0, 0.11, 880, 0.22, Wave.Triangle, 0.003, 0.05, decayTau: 0.08);
+                    AddNote(buf, rate, 0.16, 0.11, 660, 0.22, Wave.Triangle, 0.003, 0.05, decayTau: 0.08);
+                    AddNote(buf, rate, 0.32, 0.11, 880, 0.22, Wave.Triangle, 0.003, 0.05, decayTau: 0.08);
+                    break;
+                case Sfx.BhSurge:
+                    AddNote(buf, rate, 0, 0.5, 55, 0.5, Wave.Sine, 0.5, 0.7, decayTau: 0.4, hzEnd: 120);
+                    AddSweepNoise(buf, rate, 0, 1.2, 0.22, 0.5, 0.5, 304, 200, 900);
+                    break;
+                case Sfx.BhOut:
+                    // 下降音 + 少しあとにドスッ
+                    AddNote(buf, rate, 0, 0.7, 620, 0.45, Wave.Sine, 0.005, 0.1, decayTau: 0.25, hzEnd: 55);
+                    AddSweepNoise(buf, rate, 0, 0.7, 0.4, 0.005, 0.25, 305, 3200, 180);
+                    AddNote(buf, rate, 0.62, 0.5, 70, 0.9, Wave.Sine, 0.005, 0.1, decayTau: 0.15, hzEnd: 28);
+                    break;
             }
             Normalize(buf, SfxPeak(id));
             return buf;
+        }
+
+        /// <summary>設備が軌道に乗る音 (index が 1 つ上がるごとに高くなる。8 台で 1 周)。</summary>
+        public static float[] RenderBhLand(int index, int rate = SfxRate)
+        {
+            var buf = new float[Math.Max(1, (int)Math.Round(SfxSeconds(Sfx.BhLand) * rate))];
+            RenderBhLand(buf, rate, index);
+            Normalize(buf, SfxPeak(Sfx.BhLand));
+            return buf;
+        }
+
+        private static void RenderBhLand(float[] buf, int rate, int index)
+        {
+            double f = 420 + (Math.Abs(index) % 8) * 45;
+            AddNote(buf, rate, 0, 0.08, f, 0.13, Wave.Triangle, 0.003, 0.06, decayTau: 0.06, hzEnd: f * 0.9);
+        }
+
+        /// <summary>
+        /// 丸めた雑音を、切れ目の周波数を f0 → f1 (指数) へ動かしながら足す (予兆の唸り・衝撃・噴射)。
+        /// attack で立ち上がり、decayTau (0 なら減衰なし) で減衰し、終わりは length に向けて 0 へ。
+        /// </summary>
+        public static void AddSweepNoise(float[] buf, int rate, double start, double length, double amp, double attack, double decayTau,
+            int seed, double f0, double f1)
+        {
+            var rng = new System.Random(seed);
+            int s0 = (int)Math.Round(start * rate);
+            int len = (int)Math.Round(length * rate);
+            double y1 = 0, y2 = 0;
+            for (int i = 0; i < len && s0 + i < buf.Length; i++)
+            {
+                double t = (double)i / rate;
+                double f = f0 * Math.Pow(f1 / f0, Math.Min(1.0, t / length));
+                double k = 1.0 - Math.Exp(-2.0 * Math.PI * f / rate);
+                double x = rng.NextDouble() * 2 - 1;
+                y1 += k * (x - y1);
+                y2 += k * (y1 - y2);
+                double env = (attack > 0 ? Math.Min(1.0, t / attack) : 1.0) * (decayTau > 0 ? Math.Exp(-t / decayTau) : 1.0) * (1.0 - (double)i / len);
+                // 切れ目が低いほど雑音の量が減るので、そのぶん持ち上げる
+                double lift = Math.Min(4.0, Math.Sqrt(8000.0 / Math.Max(60.0, f)));
+                buf[s0 + i] += (float)(amp * env * y2 * lift);
+            }
         }
 
         /// <summary>マージの和音の長さ (秒)。</summary>
@@ -458,6 +585,9 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.Drop: return 0.08f;
                 case Sfx.Countdown: return 0.3f;
                 case Sfx.Merge: return 0.15f;
+                case Sfx.BhLand: return 0.05f; // 12 台が 0.07 秒ずつ着地する
+                case Sfx.BhJet: return 0.08f;  // タップは毎秒 4〜5 回
+                case Sfx.BhDanger: return 0.4f; // 同時に何台入っても 0.4 秒に 1 回 (モックと同じ)
                 default: return 0.4f; // ファンファーレ・ブースト
             }
         }
@@ -553,6 +683,18 @@ namespace WakuseiKojocho.UnitySide
         private bool _previewPlaying;
         private float _previewStartedAt;
         private bool _mainPausedForPreview;
+        // ---- BGM のゆがみ (Issue #253。ブラックホールのミニゲーム) ----
+        private AudioSource _warpSource;   // ゆがみ版を、本編と同じ位置で同時に鳴らす
+        private AudioClip _warpClip;
+        private string _warpClipFor;       // ゆがみ版の元の曲 (SelectedBgm)
+        private BgmWarpRender _warpJob;
+        private string _warpJobFor;
+        private bool _warpWanted;          // 先に作っておく (PrepareBgmWarp)
+        private bool _warpActive;          // ゆがませている (SetBgmWarp から BgmWarpEnd が終わるまで)
+        private float _warpTarget, _warpDuck = 1f, _warpCur, _warpDuckCur = 1f;
+        private bool _warpEnding, _tape;
+        private float _tapeT;
+        private float _warpTime;
         private bool _urgent;              // 酸素ラスト1分: 本編の曲を急ぎ版 (同じ音程でテンポだけ速い) にする
 
         /// <summary>BGM を鳴らす場面。</summary>
@@ -641,6 +783,14 @@ namespace WakuseiKojocho.UnitySide
                 _alarmSource.loop = false;
                 _alarmSource.spatialBlend = 0f;
                 _alarmSource.volume = Gain(AlarmVolume);
+            }
+            _warpSource = gameObject.AddComponent<AudioSource>();
+            if (_warpSource != null)
+            {
+                _warpSource.playOnAwake = false;
+                _warpSource.loop = true;
+                _warpSource.spatialBlend = 0f;
+                _warpSource.volume = 0f;
             }
             _previewSource = gameObject.AddComponent<AudioSource>();
             if (_previewSource != null)
@@ -804,6 +954,30 @@ namespace WakuseiKojocho.UnitySide
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
         }
 
+        /// <summary>鳴っている効果音を止める (ブラックホールの演出をタップでとばしたとき。警告音は止めない)。</summary>
+        public void StopSfx()
+        {
+            if (_seSource != null) _seSource.Stop();
+        }
+
+        /// <summary>設備が軌道に乗る音 (ブラックホールのミニゲーム。index で高さが上がる。Issue #253)。</summary>
+        public void PlayBhLand(int index)
+        {
+            Setup();
+            StartBgm();
+            if (_seSource == null || SeVolume <= 0f || !SeEnabled) return;
+            if (!_gate.Allow(Sfx.BhLand, Time.unscaledTime, Time.frameCount)) return;
+            int key = 2000 + Math.Abs(index) % 8;
+            if (!_clips.TryGetValue(key, out var clip))
+            {
+                var data = SoundSynth.RenderBhLand(index, SoundSynth.SfxRate);
+                clip = AudioClip.Create($"sfx_bhland{key - 2000}", data.Length, 1, SoundSynth.SfxRate, false);
+                if (clip != null) clip.SetData(data, 0);
+                _clips[key] = clip;
+            }
+            if (clip != null) _seSource.PlayOneShot(clip, 1f);
+        }
+
         private readonly Dictionary<string, AudioClip> _wavClips = new Dictionary<string, AudioClip>();
 
         /// <summary>確かめ用: 鳴らしたカウントダウンの音の名前 (新しい順に 8 つまで。音量 0 でも記録する)。</summary>
@@ -925,6 +1099,7 @@ namespace WakuseiKojocho.UnitySide
         {
             Setup();
             if (_scene == scene) return;
+            BgmWarpEnd(); // 場面が変わったら、ゆがみは必ず元に戻す (Issue #253)
             _scene = scene;
             Want(SceneTrack());
             SwitchMainIfReady();
@@ -950,6 +1125,149 @@ namespace WakuseiKojocho.UnitySide
         {
             Setup();
             Want(SelectedBgm + BgmCatalog.UrgentSuffix);
+        }
+
+        /// <summary>
+        /// BGM のゆがみ版を先に作っておく (ブラックホールのミニゲームに入る前。作るのに数秒かかる)。間に合わなければ、
+        /// ゆがみ版なしで pitch と音量だけでゆがめる。作るのは、鳴らしている曲の波形を、高い音を落として少しつぶしたもの (BgmWarpRender)。
+        /// </summary>
+        public void PrepareBgmWarp()
+        {
+            Setup();
+            _warpWanted = true;
+            Want(SelectedBgm, front: true);
+        }
+
+        /// <summary>
+        /// BGM をゆがませる (毎フレーム呼んでよい)。amount 0〜1 (1 で最大 −8 半音・こもり・つぶれ・ゆらぎ)、duck は音量の倍率。
+        /// ゆがみが増えるときは速く (約 0.25 秒)、戻るときはゆっくり (約 0.7 秒) 動く。
+        /// 「音を出さない」・BGM の音量・裏に回ったときの無音は、ふだんと同じく効く。
+        /// </summary>
+        public void SetBgmWarp(float amount, float duck = 1f)
+        {
+            Setup();
+            if (!_warpActive) { _warpTime = 0f; PrepareBgmWarp(); }
+            _warpActive = true;
+            _warpEnding = false;
+            _warpTarget = Mathf.Clamp01(amount);
+            _warpDuck = Mathf.Clamp(duck, 0f, 1f);
+        }
+
+        /// <summary>アウト: テープが止まるように、音が下がって (−24 半音) こもって、約 0.9 秒で無音になる。<see cref="BgmWarpEnd"/> までは無音のまま。</summary>
+        public void BgmTapeStop()
+        {
+            Setup();
+            if (!_warpActive) SetBgmWarp(1f, 1f);
+            _tape = true;
+            _tapeT = 0f;
+            _warpTarget = 1f;
+        }
+
+        /// <summary>
+        /// ゆがみをやめて元に戻す (勝ち・「工場へ戻る」・ミニゲームの強制終了・アプリが裏に回った・場面が変わったとき、どの経路でも)。
+        /// テープ停止のあとは、いつもの BGM が <see cref="BgmFadeInSeconds"/> でフェードインして戻る。何度呼んでもよい。
+        /// </summary>
+        public void BgmWarpEnd()
+        {
+            if (!_warpActive) { if (_warpWanted || _warpClip != null || _warpJob != null) FinishWarp(); return; } // 作っておいただけのゆがみ版も捨てる
+            _warpTarget = 0f;
+            _warpDuck = 1f;
+            _warpEnding = true;
+            if (_tape)
+            {
+                // テープ停止からは、いつもの BGM が頭から (フェードインで) 戻る。ゆがみはその場でやめる
+                _tape = false;
+                _warpCur = 0f;
+                _warpDuckCur = 1f;
+                _fade = 0f;
+                FinishWarp();
+            }
+        }
+
+        /// <summary>BGM がゆがんでいる (または戻している途中) か。</summary>
+        public bool WarpActive => _warpActive;
+        /// <summary>いまのゆがみ (確かめ用)。</summary>
+        public float WarpAmount => _warpCur;
+        /// <summary>ゆがみ版が出来ているか (確かめ用)。</summary>
+        public bool WarpClipReady => _warpClip != null && _warpClipFor == SelectedBgm;
+
+        private void FinishWarp()
+        {
+            _warpActive = false;
+            _warpEnding = false;
+            _warpCur = 0f;
+            _tape = false;
+            if (_bgmSource != null) _bgmSource.pitch = 1f;
+            if (_warpSource != null) { _warpSource.Stop(); _warpSource.pitch = 1f; _warpSource.volume = 0f; }
+            if (_warpClip != null) { Destroy(_warpClip); _warpClip = null; _warpClipFor = null; } // 13MB 前後。使い終わったら捨てる
+            _warpJob = null;
+            _warpJobFor = null;
+            _warpWanted = false;
+        }
+
+        /// <summary>毎フレーム: ゆがみ版の波形を少しずつ作る (曲の波形を作っていないフレームだけ)。</summary>
+        private void PumpWarp()
+        {
+            if (!_warpWanted || _render != null) return;
+            if (_warpClip != null && _warpClipFor == SelectedBgm) return;
+            if (_warpJob == null)
+            {
+                if (!_songClips.TryGetValue(SelectedBgm, out var src) || src == null) return; // 元の曲が出来てから
+                var data = new float[src.samples * src.channels];
+                if (!src.GetData(data, 0)) return;
+                _warpJob = new BgmWarpRender(data, src.frequency);
+                _warpJobFor = SelectedBgm;
+                _warpChannels = src.channels;
+                _warpFreq = src.frequency;
+            }
+            if (!_warpJob.StepFor(RenderBudgetMs)) return;
+            var clip = AudioClip.Create("bgm_warp_" + _warpJobFor, _warpJob.Result.Length / _warpChannels, _warpChannels, _warpFreq, false);
+            if (clip != null) { clip.SetData(_warpJob.Result, 0); _warpClip = clip; _warpClipFor = _warpJobFor; }
+            _warpJob = null;
+        }
+        private int _warpChannels = 2, _warpFreq = BgmSynth.Rate;
+
+        /// <summary>
+        /// 毎フレーム (Update の最後): ゆがみを本編とゆがみ版の AudioSource に反映する。baseVolume = ふだんの BGM の音量。
+        /// pitch は 2 つとも同じ。ゆがみ版が出来ていれば、同じ位置で同時に鳴らして音量を入れ替える (クロスフェード)。
+        /// </summary>
+        private void ApplyWarp(float baseVolume)
+        {
+            float dt = Time.unscaledDeltaTime;
+            _warpTime += dt;
+            float rate = _warpTarget > _warpCur ? 4f : 1.5f; // 増えるときは速く (約 0.25 秒)、戻るときはゆっくり (約 0.7 秒)
+            _warpCur += (_warpTarget - _warpCur) * Mathf.Min(1f, dt * rate);
+            _warpDuckCur += (_warpDuck - _warpDuckCur) * Mathf.Min(1f, dt * 4f);
+            if (_tape) _tapeT = Mathf.Min(1f, _tapeT + dt / 0.9f);
+            if (_warpEnding && !_tape && _warpCur < 0.01f) { FinishWarp(); return; }
+
+            float w = _warpCur;
+            float cents = -w * 800f - _tapeT * 2400f + Mathf.Sin(_warpTime * 2f * Mathf.PI * 5.5f) * w * 50f;
+            float pitch = Mathf.Pow(2f, cents / 1200f);
+            float vol = baseVolume * _warpDuckCur * (1f - _tapeT);
+            bool haveWarp = WarpClipReady && _warpSource != null && _bgmSource != null && _bgmSource.clip != null;
+            float mix = haveWarp ? Mathf.Clamp01(w * 1.15f) : 0f;
+            if (haveWarp && !_warpSource.isPlaying)
+            {
+                _warpSource.clip = _warpClip;
+                _warpSource.loop = _bgmSource.loop;
+                _warpSource.timeSamples = Mathf.Clamp(_bgmSource.timeSamples, 0, Mathf.Max(0, _warpClip.samples - 1));
+                _warpSource.Play();
+            }
+            else if (haveWarp && Mathf.Abs(_warpSource.timeSamples - _bgmSource.timeSamples) > _warpClip.frequency * 0.08f
+                     && _warpClip.samples - Mathf.Abs(_warpSource.timeSamples - _bgmSource.timeSamples) > _warpClip.frequency * 0.08f)
+                _warpSource.timeSamples = Mathf.Clamp(_bgmSource.timeSamples, 0, Mathf.Max(0, _warpClip.samples - 1)); // ずれたら合わせる
+            if (_bgmSource != null)
+            {
+                _bgmSource.pitch = pitch;
+                // ゆがみ版が無いときは、そのぶん音量を少し絞ってこもった感じに寄せる
+                _bgmSource.volume = vol * (haveWarp ? 1f - mix : 1f - 0.25f * w);
+            }
+            if (_warpSource != null)
+            {
+                _warpSource.pitch = pitch;
+                _warpSource.volume = haveWarp ? vol * mix : 0f;
+            }
         }
 
         /// <summary>脱出の演出の曲 (10) を1回だけ流す。終わったら本編の曲へ戻る。</summary>
@@ -1150,6 +1468,7 @@ namespace WakuseiKojocho.UnitySide
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
             PumpRender();
             UpdateBlackholeSound();
+            PumpWarp();
             if (_previewId != null)
             {
                 if (_previewPlaying && _previewSource != null) _previewSource.volume = Gain(BgmVolume) * MusicLevel;
@@ -1159,9 +1478,11 @@ namespace WakuseiKojocho.UnitySide
             // 脱出の曲は1回だけ。鳴り終わったら本編の曲へ
             if (_scene == BgmScene.Escape && _mainId == BgmCatalog.EscapeId && _bgmSource.clip != null && !_bgmSource.isPlaying && _previewId == null)
                 SetScene(BgmScene.Game);
-            if (_held) { _fade = 0f; _bgmSource.volume = 0f; return; }
+            if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade;
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade;
+            _bgmSource.volume = baseVol;
+            if (_warpActive) ApplyWarp(baseVol);
         }
 
         /// <summary>変えた音量をまだ書き出していなければ書き出す (アプリの中断・終了のときも)。</summary>
@@ -1182,6 +1503,7 @@ namespace WakuseiKojocho.UnitySide
         private void OnApplicationFocus(bool focused) { if (!focused) FlushVolumes(); _away = !focused; ApplyListener(); }
 #endif
         private void OnApplicationQuit() => FlushVolumes();
+        private void OnDisable() => BgmWarpEnd();
 
         private void MarkVolumeChanged()
         {

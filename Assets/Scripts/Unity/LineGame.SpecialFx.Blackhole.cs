@@ -112,8 +112,8 @@ namespace WakuseiKojocho.UnitySide
             public void Show(bool on) { foreach (var b in Bars) if (b.gameObject.activeSelf != on) b.gameObject.SetActive(on); }
         }
 
-        private RectTransform _bhRoot, _bhDisk, _bhDiskSpin, _bhLostRt;
-        private Image _bhTone, _bhCore, _bhRim, _bhHalo, _bhWhite;
+        private RectTransform _bhFxRoot, _bhDisk, _bhDiskSpin, _bhLostRt;
+        private Image _bhTone, _bhCore, _bhRim, _bhFxHalo, _bhWhite;
         private RawImage _bhTether;
         private TextMeshProUGUI _bhLost;
         private readonly Image[] _bhRings = new Image[BlackholeFxDefs.RingMax];
@@ -146,12 +146,12 @@ namespace WakuseiKojocho.UnitySide
 
         private void BuildBlackholeFx()
         {
-            _bhRoot = S.Rect(_spFxRoot, "Blackhole");
-            S.Stretch(_bhRoot);
+            _bhFxRoot = S.Rect(_spFxRoot, "Blackhole");
+            S.Stretch(_bhFxRoot);
             var rng = new System.Random(272); // 毎回同じ並び (モックと同じ考え方)
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
-            _bhTone = S.Image(_bhRoot, "Tone", null, new Color(0, 0, 0, 0), false);
+            _bhTone = S.Image(_bhFxRoot, "Tone", null, new Color(0, 0, 0, 0), false);
             S.Stretch(_bhTone.rectTransform);
             _bhTone.raycastTarget = false;
 
@@ -161,7 +161,7 @@ namespace WakuseiKojocho.UnitySide
                 _bhStreakImgs[i] = BhImage("Streak", S.FadeLine(), new Vector2(0, 0.5f));
             }
 
-            var tether = S.Rect(_bhRoot, "Tether");
+            var tether = S.Rect(_bhFxRoot, "Tether");
             tether.anchorMin = tether.anchorMax = new Vector2(0.5f, 0.5f);
             tether.pivot = new Vector2(0, 0.5f);
             _bhTether = tether.gameObject.AddComponent<RawImage>();
@@ -185,7 +185,7 @@ namespace WakuseiKojocho.UnitySide
             }
 
             // 核: 粒の円盤 (楕円に見えるよう親を縦につぶし、子を回す) → 黒い丸 → 金の縁 → 白い細い輪
-            _bhDisk = S.Rect(_bhRoot, "Disk");
+            _bhDisk = S.Rect(_bhFxRoot, "Disk");
             _bhDisk.anchorMin = _bhDisk.anchorMax = _bhDisk.pivot = new Vector2(0.5f, 0.5f);
             _bhDisk.localScale = new Vector3(1, BlackholeFxDefs.DiskSquash, 1);
             var spin = BhImage("Spin", DiskSprite(), new Vector2(0.5f, 0.5f));
@@ -193,7 +193,7 @@ namespace WakuseiKojocho.UnitySide
             _bhDiskSpin = spin.rectTransform;
             _bhCore = BhImage("Core", S.Disc(), new Vector2(0.5f, 0.5f));
             _bhRim = BhImage("Rim", S.Circle(160, 3f), new Vector2(0.5f, 0.5f));
-            _bhHalo = BhImage("Halo", S.Circle(176, 2f), new Vector2(0.5f, 0.5f));
+            _bhFxHalo = BhImage("Halo", S.Circle(176, 2f), new Vector2(0.5f, 0.5f));
 
             _bhTargetBk = BhBracketNew("TargetBracket");
             _bhSlotBk = BhBracketNew("SlotBracket");
@@ -207,7 +207,7 @@ namespace WakuseiKojocho.UnitySide
             _bhWhite = BhImage("White", S.Cut(10), new Vector2(0.5f, 0.5f));
             _bhWhite.type = Image.Type.Sliced;
 
-            _bhLostRt = S.Rect(_bhRoot, "Lost");
+            _bhLostRt = S.Rect(_bhFxRoot, "Lost");
             _bhLostRt.anchorMin = _bhLostRt.anchorMax = _bhLostRt.pivot = new Vector2(0.5f, 0.5f);
             _bhLostRt.sizeDelta = new Vector2(360, 60);
             _bhLost = L(_bhLostRt, "T", "", 36, S.SlowRed, TextAlignmentOptions.Center);
@@ -217,12 +217,12 @@ namespace WakuseiKojocho.UnitySide
             sh.effectColor = new Color(0, 0, 0, 0.85f);
             sh.effectDistance = new Vector2(2, -2);
 
-            _bhRoot.gameObject.SetActive(false);
+            _bhFxRoot.gameObject.SetActive(false);
         }
 
         private Image BhImage(string name, Sprite sprite, Vector2 pivot)
         {
-            var img = S.Image(_bhRoot, name, sprite, Color.clear, false);
+            var img = S.Image(_bhFxRoot, name, sprite, Color.clear, false);
             var rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = pivot;
@@ -520,7 +520,7 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private void UpdateBlackholeFx(bool canShow)
         {
-            if (_bhRoot == null) return;
+            if (_bhFxRoot == null) return;
             float now = Time.unscaledTime;
             bool reduced = MotionPrefs.Reduced;
             var def = LineSpecial.Current(_s);
@@ -540,7 +540,7 @@ namespace WakuseiKojocho.UnitySide
             }
 
             bool show = canShow && _bhScene != BhScene.None;
-            if (_bhRoot.gameObject.activeSelf != show) _bhRoot.gameObject.SetActive(show);
+            if (_bhFxRoot.gameObject.activeSelf != show) _bhFxRoot.gameObject.SetActive(show);
             if (!show) { _bhChainOffset = Vector2.zero; return; }
 
             // 前ぶれのあいだ、吸われる台 (目印の工程の一番低い台) の位置を覚えておく (窓が閉じて台が消えたあとに使う)
@@ -615,7 +615,7 @@ namespace WakuseiKojocho.UnitySide
             SetOn(_bhDiskSpin.gameObject, on);
             SetOn(_bhCore.gameObject, on);
             SetOn(_bhRim.gameObject, on);
-            SetOn(_bhHalo.gameObject, on);
+            SetOn(_bhFxHalo.gameObject, on);
             if (!on) return;
             float outer = 1.25f + 2.6f;
             _bhDisk.anchoredPosition = at;
@@ -624,7 +624,7 @@ namespace WakuseiKojocho.UnitySide
             _bhDiskSpin.GetComponent<Image>().color = new Color(1, 1, 1, a);
             Put(_bhCore, at, r * 2f, new Color(0, 0, 0, 0.96f * a));
             Put(_bhRim, at, r * 1.06f * 2f, Alpha(S.Gold, 0.9f * a));
-            Put(_bhHalo, at, r * 1.2f * 2f, Alpha(S.Text, 0.45f * a));
+            Put(_bhFxHalo, at, r * 1.2f * 2f, Alpha(S.Text, 0.45f * a));
         }
 
         private void DrawRings(Vector2 at, float r, float count, float a, float spread)
