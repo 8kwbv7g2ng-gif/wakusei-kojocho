@@ -286,6 +286,7 @@ namespace WakuseiKojocho.UnitySide
             _spGamePanel = Dim("SpecialGame");
             var box = S.Panel(_spGamePanel.transform, "Box", S.PanelFill, S.Teal, 14);
             Center(box.rectTransform, SpGameW, SpGameH);
+            _spGameBox = box.rectTransform;
             var t = box.transform;
             _spGameEdge = S.Image(t, "Edge", S.CutRing(14, 3), S.Teal);
             S.Stretch(_spGameEdge.rectTransform);
@@ -295,6 +296,7 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_spGameTitle, 22);
             var ox = L(t, "Ox", "<color=#46D6C8>●</color> 酸素 停止中", 22, S.Sub, TextAlignmentOptions.Right);
             S.Place(ox.rectTransform, SpGameW - 360, 36, 320, 40);
+            _spGameOx = ox.gameObject;
             _spGameDesc = L(t, "Desc", "", 22, S.Sub);
             _spGameDesc.textWrappingMode = TextWrappingModes.Normal;
             S.Place(_spGameDesc.rectTransform, 40, 92, SpGameW - 80, 64);
@@ -312,6 +314,8 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_spGameTime, 16);
             _spGameA = S.Button(t, "SpGameA", "工場へ戻る", S.ButtonKind.Primary, 28, OnSpecialGameA, _font);
             S.Place((RectTransform)_spGameA.transform, SpGameW - 400, SpGameH - 108, 360, 76);
+            BuildBlackholeLayer(_spGameBox); // ブラックホール「全員を守れ」(Issue #253)。ふだんは隠れている
+            _spGameA.transform.SetAsLastSibling();
             _spGamePanel.SetActive(false);
         }
 
@@ -391,6 +395,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void UpdateSpecial(float dt, bool playing)
         {
+            GuardBlackholeAudio(); // ブラックホールの BGM のゆがみが残らないように (Issue #253)
             if (_s == null || _spBanner == null) return;
             if (playing && !OxygenPaused && !LineOxygen.Out(_s) && (!_demo || _spArmed))
             {
@@ -557,7 +562,8 @@ namespace WakuseiKojocho.UnitySide
             if (d.Id == "blackhole")
             {
                 string st = LineSpecial.BlackholeTarget(_s);
-                body = $"{(st == null ? "設備" : StageName(st))}が引き寄せられている。踏ん張れなかったら、一番低い Lv の設備が 1 台吸い込まれる";
+                body = $"{(st == null ? "設備" : StageName(st))}が引き寄せられている。20 秒、全員を守りきれ。1 台でも吸われたらアウト (一番低い Lv の設備が 1 台吸い込まれる)";
+                if (_audio != null) _audio.PrepareBgmWarp(); // ゆがみ版の BGM を先に作っておく (Issue #253)
             }
             _spBody.text = body;
             string go = d.Id switch
@@ -872,6 +878,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void StartSpecialGame(string id)
         {
+            if (_bhLayoutOn) SpecialBlackholeLayout(false); // ほかのミニゲームの前に、ブラックホールの大きな箱を元に戻す
             _spGame = id;
             _spDone = false;
             _spT = 0;
@@ -908,12 +915,10 @@ namespace WakuseiKojocho.UnitySide
                     BuildRaidPlay();
                     break;
                 case "blackhole":
-                    _spDur = 6;
-                    _spNeedle = 0.35f;
-                    string st = LineSpecial.BlackholeTarget(_s);
+                    // 全員を守れ (Issue #253)。変更前は 6 秒の針バー (長押しで逆噴射)
                     _spGameTitle.text = "▲ ブラックホール";
-                    _spGameDesc.text = $"長押しで逆噴射。針を水色の範囲に入れておこう (右の赤まで行くと{(st == null ? "設備" : StageName(st))}が吸い込まれる)";
-                    BuildBlackholePlay();
+                    _spGameDesc.text = "";
+                    StartBlackholeGame();
                     break;
                 case "gamble":
                     _spDur = 0;
@@ -932,6 +937,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (_spGame == null || _spDone) return;
             if (_spGame == "gamble") return;
+            if (_spGame == "blackhole") { UpdateBlackhole(dt); return; }
             _spT += dt;
             float left = Math.Max(0, _spDur - _spT);
             _spGameTime.text = $"<color=#9BB6B4>のこり</color> {left:0.0} <size=70%>秒</size>";
@@ -998,16 +1004,6 @@ namespace WakuseiKojocho.UnitySide
                     else if ((_spSpawned >= _spNeed && live == 0) || left <= 0) FinishSpecialGame(true);
                     break;
                 }
-                case "blackhole":
-                {
-                    float pull = (0.24f + 0.16f * Mathf.Sin(_spT * 2.3f) + 0.06f * Mathf.Sin(_spT * 7.1f)) * (float)LineSpecial.BlackholePullOf(_s); // 重力の綱で弱い
-                    _spNeedle = Mathf.Clamp(_spNeedle + (pull - (_spHold ? 0.62f : 0)) * dt, 0, 1);
-                    _spNeedleRt.anchoredPosition = new Vector2(30 + _spNeedle * (SpPlayW - 60), _spNeedleRt.anchoredPosition.y);
-                    _spGameScore.text = $"踏ん張った {Math.Min(_spT, _spDur):0.0} <size=70%>/ {_spDur:0.0} 秒</size>";
-                    if (_spNeedle >= 0.999f) FinishSpecialGame(false);
-                    else if (left <= 0) FinishSpecialGame(true);
-                    break;
-                }
             }
         }
 
@@ -1040,7 +1036,7 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "blackhole":
                     LineSpecial.BlackholeResult(_s, ok);
-                    title = ok ? "逃げ切った！" : "吸い込まれた……";
+                    title = ok ? "全員守りきった！" : "アウト！"; // (変更前 逃げ切った！／吸い込まれた……)
                     break;
                 case "gamble":
                     title = _s.SpecialScore > 0 ? "当たり！" : "はずれ……";
@@ -1050,13 +1046,15 @@ namespace WakuseiKojocho.UnitySide
                     break;
             }
             bool good = ok && !(_spGame == "gamble" && _s.SpecialScore <= 0);
-            Sound(good ? Sfx.Fanfare : Sfx.Fail);
+            if (_spGame != "blackhole") Sound(good ? Sfx.Fanfare : Sfx.Fail); // ブラックホールは結果の音を ShowBlackholeResult で鳴らす
             _spGameTitle.text = title;
             _spGameTitle.color = good ? S.Gold : S.SlowRed;
             _spGameDesc.text = _s.LastResult ?? "";
             _spGameTime.text = "";
             _spGameA.gameObject.SetActive(true);
             S.SetLabel(_spGameA, "工場へ戻る");
+            // 負けの題名の色は未決 (モックは灰色・ここは赤のまま)
+            if (_spGame == "blackhole") ShowBlackholeResult(ok, title, good ? S.Gold : S.SlowRed);
             _s.LastResult = null;
             _spSeenId = null;
             _spSeenPhase = LineSpecialPhase.None;
@@ -1068,6 +1066,7 @@ namespace WakuseiKojocho.UnitySide
         {
             Sound(Sfx.Click);
             if (!_spDone) return;
+            if (_spGame == "blackhole") EndBlackholeGame();
             _spGame = null;
             _spDone = false;
             if (LineSpecial.IsOpen(_s)) LineSpecial.End(_s);
@@ -1183,28 +1182,6 @@ namespace WakuseiKojocho.UnitySide
                 Destroy(o.Rt.gameObject);
             });
             _spObjs.Add(o);
-        }
-
-        // ---- ブラックホール ----
-
-        private void BuildBlackholePlay()
-        {
-            var bar = S.Image(_spPlay, "Bar", S.Cut(8), S.Cell);
-            S.Place(bar.rectTransform, 30, 90, SpPlayW - 60, 90);
-            var safe = S.Image(_spPlay, "Safe", S.Cut(6), new Color(0.27f, 0.84f, 0.78f, 0.35f));
-            S.Place(safe.rectTransform, 30, 90, (SpPlayW - 60) * 0.75f, 90);
-            var red = S.Image(_spPlay, "Red", S.Cut(6), new Color(1f, 0.56f, 0.52f, 0.45f));
-            S.Place(red.rectTransform, 30 + (SpPlayW - 60) * 0.88f, 90, (SpPlayW - 60) * 0.12f, 90);
-            var label = L(_spPlay, "Pull", "吸い込まれる →", 22, S.SlowRed, TextAlignmentOptions.Right);
-            S.Place(label.rectTransform, SpPlayW - 330, 44, 300, 36);
-            _spNeedleRt = S.Image(_spPlay, "Needle", null, S.Gold, false).rectTransform;
-            S.Place(_spNeedleRt, 30, 70, 10, 130);
-            _spNeedleRt.pivot = new Vector2(0.5f, 1);
-            var hold = S.Button(_spPlay, "Thrust", "←← 長押しで逆噴射", S.ButtonKind.Primary, 32, null, _font);
-            S.Place((RectTransform)hold.transform, (SpPlayW - 520) / 2f, 236, 520, 100);
-            var relay = hold.gameObject.AddComponent<HoldRelay>();
-            relay.Down = () => _spHold = true;
-            relay.Up = () => _spHold = false;
         }
 
         // ---- 賭博師 ----
