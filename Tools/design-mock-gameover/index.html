@@ -200,13 +200,16 @@ function render(t){
 }
 var fixed=q.get('t');
 function mode(){return (location.hash||'#intro').slice(1)}
-var start=performance.now();
+var start=performance.now(), skipUntil=0, lastT=-0.8;
+// 入りの途中 (「タイトルへ」が出る前) のタップで飛ばす (ユーザー決定 2026-12-15)。結果をすべて出し、BGM もその場で止める。見せるために2秒止めてからくり返す
+document.addEventListener('pointerdown',function(){if(fixed===null&&mode()==='intro'&&lastT<T_BTN&&!skipUntil){skipUntil=performance.now()+2000}});
 function tick(now){
  var m=mode();
  if(fixed!==null){render(parseFloat(fixed));return}
  if(m==='result'){render(99);return}
+ if(skipUntil){if(now<skipUntil){render(99);requestAnimationFrame(tick);return}skipUntil=0;start=now}
  var t=((now-start)/1000)%LOOP-0.8; // -0.8 秒から（警告音が鳴っている区間を見せる）
- render(t);requestAnimationFrame(tick);
+ lastT=t;render(t);requestAnimationFrame(tick);
 }
 window.addEventListener('hashchange',function(){start=performance.now();requestAnimationFrame(tick)});
 window.render=render;requestAnimationFrame(tick);
