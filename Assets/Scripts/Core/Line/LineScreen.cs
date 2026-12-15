@@ -47,20 +47,11 @@ namespace WakuseiKojocho.Core.Line
         public const double JamThreshold = 0.10;
 
         /// <summary>
-        /// 工程の設備の種類 (アイコンと名前)。掘る工程は採掘機、出荷は出荷ポート、原料から作る工程は精錬炉、
-        /// 2種類以上の材料を合わせる工程は組立機、それ以外 (1種類の素材を加工する) は加工機。
+        /// 工程の設備の種類 (アイコンと名前。旧核と共用の FacilityKind で引く既存の表示向け)。
+        /// 種類は工場の表にデータで持つ (<see cref="LineStageDef.Kind"/>)。変更前は材料の構成から推定していた (Issue #278)。
+        /// 出荷ポートは盤面外の常設になり、設備ではなくなった。
         /// </summary>
-        public static FacilityKind Machine(LineStageDef def)
-        {
-            if (def.IsShip) return FacilityKind.Port;
-            if (def.IsRaw) return FacilityKind.Miner;
-            bool fromRaw = false;
-            foreach (var (item, _) in def.Inputs)
-                if (Enum.TryParse(item, out ResourceId id) && ResourceCatalog.All.TryGetValue(id, out var r) && r.Tier == ResourceTier.Raw)
-                    fromRaw = true;
-            if (fromRaw) return FacilityKind.Smelter;
-            return def.Inputs.Count >= 2 ? FacilityKind.Assembler : FacilityKind.Processor;
-        }
+        public static FacilityKind Machine(LineStageDef def) => LineKinds.ToFacilityKind(def.Kind);
 
         public static string MachineName(FacilityKind k) => k switch
         {
@@ -68,7 +59,7 @@ namespace WakuseiKojocho.Core.Line
             FacilityKind.Smelter => "精錬炉",
             FacilityKind.Processor => "加工機",
             FacilityKind.Assembler => "組立機",
-            FacilityKind.Port => "出荷ポート",
+            FacilityKind.Port => "出荷ポート", // 旧核のみ (新核の出荷は盤面外の常設)
             _ => "設備",
         };
 

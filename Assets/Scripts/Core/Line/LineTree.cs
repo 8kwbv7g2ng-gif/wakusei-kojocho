@@ -44,7 +44,6 @@ namespace WakuseiKojocho.Core.Line
         public const string SpeedSmelt = "speed_smelt";
         public const string SpeedProcess = "speed_process";
         public const string SpeedAssemble = "speed_assemble";
-        public const string SpeedShip = "speed_ship";
         public const string BufferNode = "buffer";
         public const string DiscountNode = "discount";
         public const string SaleNode = "sale";

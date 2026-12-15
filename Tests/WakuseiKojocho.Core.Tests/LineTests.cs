@@ -27,8 +27,8 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Recipes_ComeFromTheResourceCatalog_AndUseOnlyIron()
         {
-            Assert.Equal(new[] { ("IronPlate", 2.0), ("Pipe", 1.0) }, LineLayouts.Iron.Get("Assemble").Inputs);
-            Assert.Equal(new[] { ("Iron", 2.0) }, LineLayouts.Iron.Get("Pipe").Inputs);
+            Assert.Equal(new[] { ("IronPlate", 2.0) }, LineLayouts.Iron.Get("Assemble").Inputs);
+            Assert.Equal(new[] { ("Iron", 1.0) }, LineLayouts.Iron.Get("Process").Inputs);
             Assert.Equal(35, LineLayouts.Iron.ProductPrice);
             foreach (var def in LineLayouts.Iron.Stages)
                 foreach (var (item, _) in def.Inputs)
@@ -47,14 +47,16 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void SlowStage_PilesUpInFront_AndStarvesTheNext()
         {
-            // 精錬だけ遅いまま、採掘を速くする → 鉄鉱石が精錬の前に山積み、後ろは素材待ち
+            // 加工だけ遅いまま、採掘・精錬・組立を速くする → 鉄が加工の前に山積み (前の工程は止まる)、後ろの組立は素材待ち
             var s = LineState.NewGame();
             s.Units["Mine"] = new List<int> { 3, 3 };
+            s.Units["Smelt"] = new List<int> { 3, 3 };
+            s.Units["Assemble"] = new List<int> { 3, 3 };
             Run(s, 300);
-            Assert.True(s.Stock(ResourceId.IronOre) > LineDefs.BufferCap - 1, $"鉄鉱石 {s.Stock(ResourceId.IronOre)}"); // 満杯近く (この tick に使った分だけ欠ける)
+            Assert.True(s.Stock(ResourceId.Iron) > LineDefs.BufferCap - 1, $"鉄 {s.Stock(ResourceId.Iron)}"); // 満杯近く (この tick に使った分だけ欠ける)
             Assert.True(s.Status["Mine"].Blocked > 0.9, "採掘は置き場が満杯で止まる");
-            Assert.True(s.Status["Pipe"].Starved > 0.3, "パイプは鉄待ち");
-            Assert.Equal("Smelt", LineAnalysis.Bottleneck(s));
+            Assert.True(s.Status["Assemble"].Starved > 0.3, "組立は鉄板待ち");
+            Assert.Equal("Process", LineAnalysis.Bottleneck(s));
         }
 
         [Fact]
@@ -72,16 +74,6 @@ namespace WakuseiKojocho.Core.Tests
                     Assert.True(s.Stock(r) <= LineTree.BufferCap(s) + 1e-9, $"{r} {s.Stock(r)}");
                 }
             }
-        }
-
-        [Fact]
-        public void Iron_IsSharedBetweenPlateAndPipe_ByDemand()
-        {
-            var s = LineState.NewGame();
-            s.Units["Mine"] = new List<int> { 4 };
-            Run(s, 600);
-            // 鉄が足りない間は、鉄板 (1個に鉄1) とパイプ (1個に鉄2) が同じ割合で絞られる
-            Assert.Equal(s.Status["Plate"].Starved, s.Status["Pipe"].Starved, 3);
         }
 
         [Fact]
@@ -159,34 +151,34 @@ namespace WakuseiKojocho.Core.Tests
         public void Merge_NeedsAPairOfTheSameTier()
         {
             var s = LineState.NewGame();
-            s.Units["Plate"] = new List<int> { 3, 2, 1 };
-            Assert.False(LineShop.CanMerge(s, "Plate"));
-            Assert.Equal(0, LineShop.TryMerge(s, "Plate"));
-            Assert.False(LineShop.HasFreeSlot(s, "Plate")); // 3台で [3,2,1] が天井
+            s.Units["Process"] = new List<int> { 3, 2, 1 };
+            Assert.False(LineShop.CanMerge(s, "Process"));
+            Assert.Equal(0, LineShop.TryMerge(s, "Process"));
+            Assert.False(LineShop.HasFreeSlot(s, "Process")); // 3台で [3,2,1] が天井
         }
 
         [Fact]
         public void Merge_PicksTheLowestPair_OrTheTierAsked()
         {
             var s = LineState.NewGame();
-            s.Units["Plate"] = new List<int> { 2, 2, 1, 1 };
-            Assert.Equal(2, LineShop.TryMerge(s, "Plate"));
-            Assert.Equal(new List<int> { 2, 2, 2 }, LineShop.Tiers(s, "Plate"));
-            Assert.Equal(3, LineShop.TryMerge(s, "Plate", 2));
-            Assert.Equal(new List<int> { 3, 2 }, LineShop.Tiers(s, "Plate"));
+            s.Units["Process"] = new List<int> { 2, 2, 1, 1 };
+            Assert.Equal(2, LineShop.TryMerge(s, "Process"));
+            Assert.Equal(new List<int> { 2, 2, 2 }, LineShop.Tiers(s, "Process"));
+            Assert.Equal(3, LineShop.TryMerge(s, "Process", 2));
+            Assert.Equal(new List<int> { 3, 2 }, LineShop.Tiers(s, "Process"));
         }
 
         [Fact]
         public void Bottleneck_IsTheSlowestStage_AndTheGainIsTheGapToTheNext()
         {
             var s = LineState.NewGame();
-            // 段位1が1台ずつ: 燃料タンク換算は 採掘 0.25・精錬 0.0625・鉄板 0.0625・パイプ 0.125・組立 0.0625・出荷 0.08
-            Assert.Equal("Smelt", LineAnalysis.Bottleneck(s)); // 並んだら上流
-            Assert.Equal(1.0, LineAnalysis.GainIfFixed(s, "Smelt"), 9);
+            // 段位1が1台ずつ: 燃料タンク換算は 採掘 0.5・精錬 0.125・加工 0.0625・組立 0.0625
+            Assert.Equal("Process", LineAnalysis.Bottleneck(s)); // 並んだら上流
+            Assert.Equal(1.0, LineAnalysis.GainIfFixed(s, "Process"), 9);
             s.Units["Smelt"] = new List<int> { 2 };
-            s.Units["Plate"] = new List<int> { 2 };
+            s.Units["Process"] = new List<int> { 2 };
             Assert.Equal("Assemble", LineAnalysis.Bottleneck(s));
-            Assert.Equal(0.08 / 0.0625, LineAnalysis.GainIfFixed(s, "Assemble"), 9);
+            Assert.Equal(0.0625 * 2.5 / 0.0625, LineAnalysis.GainIfFixed(s, "Assemble"), 9); // 次に遅いのは加工 (段位2 = ×2.5)
         }
 
         [Fact]
@@ -197,7 +189,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineLayouts.Iron.Stages.Count, r.Stages.Count);
             Assert.Single(r.Stages.FindAll(x => x.IsBottleneck));
             var asm = r.Stages.Find(x => x.Id == "Assemble");
-            Assert.Equal(2, asm.InputPiles.Count);
+            Assert.Single(asm.InputPiles); // 1工程1ライン: 材料は前の工程が作った物だけ
             Assert.Equal(60, r.Stages[0].CapacityPerMin, 9);
             Assert.False(string.IsNullOrEmpty(LineAnalysis.StatusText(asm)));
         }
@@ -235,11 +227,10 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             s.Credits = 200;
-            double plate = LineSim.Capacity(s, "Plate"), smelt = LineSim.Capacity(s, "Smelt");
+            double plate = LineSim.Capacity(s, "Process"), smelt = LineSim.Capacity(s, "Smelt");
             Assert.True(LineTree.TryBuy(s, LineTree.SpeedProcess));
             Assert.Equal(0, s.Credits);
-            Assert.Equal(plate * 1.25, LineSim.Capacity(s, "Plate"), 9);
-            Assert.Equal(plate * 1.25, LineSim.Capacity(s, "Pipe"), 9);
+            Assert.Equal(plate * 1.25, LineSim.Capacity(s, "Process"), 9);
             Assert.Equal(smelt, LineSim.Capacity(s, "Smelt"), 9);
         }
 
@@ -294,8 +285,8 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Run(LineState.NewGame(), 200);
             s.Credits = 1234.5;
-            s.Units["Plate"] = new List<int> { 3, 1 };
-            s.Bought["Plate"] = 4;
+            s.Units["Process"] = new List<int> { 3, 1 };
+            s.Bought["Process"] = 4;
             s.Tree[LineTree.SpeedSmelt] = 2;
             s.Merges = 3;
             var opt = new JsonSerializerOptions { IncludeFields = true };
@@ -303,8 +294,8 @@ namespace WakuseiKojocho.Core.Tests
             var back = LineSave.FromData(JsonSerializer.Deserialize<LineSaveData>(json, opt));
             Assert.Equal(s.Credits, back.Credits);
             Assert.Equal(s.Shipped, back.Shipped);
-            Assert.Equal(new List<int> { 3, 1 }, back.Units["Plate"]);
-            Assert.Equal(4, back.Bought["Plate"]);
+            Assert.Equal(new List<int> { 3, 1 }, back.Units["Process"]);
+            Assert.Equal(4, back.Bought["Process"]);
             Assert.Equal(2, back.TreeLevel(LineTree.SpeedSmelt));
             Assert.Equal(3, back.Merges);
             foreach (var r in LineLayouts.Iron.BufferItems) Assert.Equal(s.Stock(r), back.Stock(r));
@@ -360,7 +351,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineDemo.MidGame();
             Assert.True(s.Shipped > 96);
-            Assert.True(LineShop.CanMerge(s, "Plate"));
+            Assert.True(LineShop.CanMerge(s, "Process"));
         }
     }
 }

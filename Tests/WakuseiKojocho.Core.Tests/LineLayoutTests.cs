@@ -6,46 +6,52 @@ using Xunit;
 
 namespace WakuseiKojocho.Core.Tests
 {
-    /// <summary>工場の表 (LineLayout) から自動で決まるもの (回る回数・列と段・置き場・スキル) と、表の確かめ。</summary>
+    /// <summary>工場の表 (LineLayout) から自動で決まるもの (回る回数・列・置き場・スキル) と、表の確かめ。工程は全惑星共通の4つ (Issue #278)。</summary>
     public class LineLayoutTests
     {
         private static Dictionary<string, double> Cycles(LineLayout l) => l.Stages.ToDictionary(s => s.Id, s => s.CyclesPerProduct);
 
         [Fact]
-        public void IronLayoutDerivesTheSliceNumbers()
+        public void EveryLayoutHasTheFourSharedKindsInOrder()
         {
-            // 縦切り (PR #51) で手で書いていた「燃料タンク1個あたりに回る回数」と同じになる
-            var c = Cycles(LineLayouts.Iron);
-            Assert.Equal(new Dictionary<string, double>
+            foreach (var l in LineLayouts.All)
             {
-                ["Mine"] = 4, ["Smelt"] = 4, ["Plate"] = 2, ["Pipe"] = 1, ["Assemble"] = 1, ["Ship"] = 1
-            }, c);
-            Assert.Equal(new[] { "IronOre", "Iron", "IronPlate", "Pipe", "FuelTank" }, LineLayouts.Iron.BufferItems);
-            Assert.Equal("Ship", LineLayouts.Iron.ShipStage.Id);
-            Assert.Equal("FuelTank", LineLayouts.Iron.Product);
-            Assert.Equal(4000, LineLayouts.Iron.ShipRequirement); // Issue #179 (変更前 2500)
+                Assert.Equal(LineKinds.All, l.Stages.Select(s => s.Kind).ToArray());
+                Assert.Equal(new[] { "Mine", "Smelt", "Process", "Assemble" }, l.Stages.Select(s => s.Id).ToArray());
+                Assert.Equal(new[] { "採掘", "精錬", "加工", "組立" }, l.Stages.Select(s => s.Name).ToArray()); // 名前は「精錬」のまま
+                Assert.Equal(4, l.Columns);
+                Assert.Same(l.Stages[3], l.FinalStage);
+                Assert.Equal(l.Product, l.FinalStage.Output);
+                Assert.All(l.Stages, s => Assert.Equal((s.Column, 0, 1), (Array.IndexOf(LineKinds.All, s.Kind), s.Lane, s.LaneCount)));
+            }
         }
 
         [Fact]
-        public void IronLayoutPlacesStagesLikeTheSliceScreen()
+        public void SpeedSkillsAreTheSameFourForEveryPlanet()
         {
-            // 5列。3列目は鉄板 (上) とパイプ (下) の2段
-            var l = LineLayouts.Iron;
-            Assert.Equal(5, l.Columns);
-            var col = l.Stages.ToDictionary(s => s.Id, s => (s.Column, s.Lane, s.LaneCount));
-            Assert.Equal((0, 0, 1), col["Mine"]);
-            Assert.Equal((1, 0, 1), col["Smelt"]);
-            Assert.Equal((2, 0, 2), col["Plate"]);
-            Assert.Equal((2, 1, 2), col["Pipe"]);
-            Assert.Equal((3, 0, 1), col["Assemble"]);
-            Assert.Equal((4, 0, 1), col["Ship"]);
+            foreach (var l in LineLayouts.All)
+                Assert.Equal(new[] { "speed_mine", "speed_smelt", "speed_process", "speed_assemble" }, l.SpeedGroups.Select(g => g.NodeId).ToArray());
+            // 出荷・充電・冷却・合金の増速は無い
+            foreach (var id in new[] { "speed_ship", "speed_charge", "speed_cool", "speed_alloy" })
+                Assert.Null(LineTree.Find(LineLayouts.Iron, id));
+        }
+
+        [Fact]
+        public void IronLayoutDerivesTheCycles()
+        {
+            // 燃料タンク1個 = 鉄板2 = 鉄2 = 鉄鉱石2
+            Assert.Equal(new Dictionary<string, double> { ["Mine"] = 2, ["Smelt"] = 2, ["Process"] = 2, ["Assemble"] = 1 }, Cycles(LineLayouts.Iron));
+            // 出荷品は置き場に置かず、そのまま売る
+            Assert.Equal(new[] { "IronOre", "Iron", "IronPlate" }, LineLayouts.Iron.BufferItems);
+            Assert.Equal("FuelTank", LineLayouts.Iron.Product);
+            Assert.Equal(4000, LineLayouts.Iron.ShipRequirement);
         }
 
         [Fact]
         public void IronRecipesMatchTheResourceCatalog()
         {
-            // 鉄ラインのレシピは旧核と共通の資源カタログと同じ (表に写したときの書き間違いを防ぐ)
-            foreach (var def in LineLayouts.Iron.Stages.Where(s => !s.IsShip))
+            // 鉄ラインのレシピは旧核と共通の資源カタログと同じ (表に写したときの書き間違いを防ぐ)。組立は鉄板2 (パイプを使わない1本ライン)
+            foreach (var def in LineLayouts.Iron.Stages.Where(s => s.Kind != LineKind.Assemble))
             {
                 var r = (ResourceId)Enum.Parse(typeof(ResourceId), def.Output);
                 var want = ResourceCatalog.All[r].Recipe.Select(kv => (kv.Key.ToString(), kv.Value)).OrderBy(x => x.Item1).ToList();
@@ -57,28 +63,14 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void SampleLayoutHandlesJoiningAndSharing()
+        public void SampleLayoutHandlesOutputCount()
         {
-            // 見本: 鋼鉄は組立1＋バネ1 = 2 (合金炉 2回)、石炭は 2、鉄は 合金炉 2回 x2 ＋ ボルト 1回 = 5、ボルトは1回で2本
+            // 見本: ベアリング1個 = ボルト2本 = ボルトの工程 1回 (1回で2本) = 鉄 1 = 鉄鉱石 1
             var c = Cycles(LineLayouts.Sample);
-            Assert.Equal(1, c["Ship"]);
             Assert.Equal(1, c["Assemble"]);
-            Assert.Equal(1, c["Spring"]);
-            Assert.Equal(1, c["Bolt"]);
-            Assert.Equal(2, c["Alloy"]);
-            Assert.Equal(2, c["MineCoal"]);
-            Assert.Equal(5, c["Smelt"]);
-            Assert.Equal(5, c["Mine"]);
-            var col = LineLayouts.Sample.Stages.ToDictionary(s => s.Id, s => s.Column);
-            Assert.Equal(0, col["Mine"]);
-            Assert.Equal(0, col["MineCoal"]);
-            Assert.Equal(1, col["Smelt"]);
-            Assert.Equal(2, col["Alloy"]);   // 鉄 (1列目) と石炭 (0列目) の右
-            Assert.Equal(2, col["Bolt"]);
-            Assert.Equal(3, col["Spring"]);
-            Assert.Equal(4, col["Assemble"]);
-            Assert.Equal(5, col["Ship"]);
-            Assert.Equal(6, LineLayouts.Sample.Columns);
+            Assert.Equal(1, c["Process"]);
+            Assert.Equal(1, c["Smelt"]);
+            Assert.Equal(1, c["Mine"]);
         }
 
         [Fact]
@@ -87,36 +79,35 @@ namespace WakuseiKojocho.Core.Tests
             var s = LineState.NewGame(0, LineLayouts.Sample);
             s.Buffer["Iron"] = 10;
             // ボルトだけを見る: 1秒で 0.1回 → 0.2本
-            foreach (var def in LineLayouts.Sample.Stages) if (def.Id != "Bolt") s.Units[def.Id].Clear();
+            foreach (var def in LineLayouts.Sample.Stages) if (def.Id != "Process") s.Units[def.Id].Clear();
             LineSim.Tick(s, 1.0);
             Assert.Equal(0.2, s.Stock("Bolt"), 9);
             Assert.Equal(10 - 0.1, s.Stock("Iron"), 9);
         }
 
         [Fact]
-        public void SharedMaterialIsSplitByDemand()
+        public void FinalStageSellsItsOutputDirectlyWithoutAShippingStage()
         {
-            // 鉄が足りないとき、合金炉 (1回に鉄2) とボルト (1回に鉄1) は使いたい量の比で分け合う (同じ率で絞られる)
+            // 出荷は盤面外の常設: 組立が作った出荷品はそのまま売れて、置き場には残らない
             var s = LineState.NewGame(0, LineLayouts.Sample);
-            s.Buffer["Iron"] = 0.1;
-            s.Buffer["Coal"] = 10;
-            foreach (var id in new[] { "Mine", "MineCoal", "Smelt", "Spring", "Assemble", "Ship" }) s.Units[id].Clear();
-            LineSim.Tick(s, 1.0);
-            // 使いたい鉄: 合金炉 0.1x2 + ボルト 0.1x1 = 0.3。あるのは 0.1 → どちらも 1/3 で回る
-            Assert.Equal(0.1 / 3, s.Stock("Steel"), 9);
-            Assert.Equal(0.1 / 3 * 2, s.Stock("Bolt"), 9);
-            Assert.Equal(0, s.Stock("Iron"), 9);
+            s.Buffer["Bolt"] = 10;
+            foreach (var def in LineLayouts.Sample.Stages) if (def.Id != "Assemble") s.Units[def.Id].Clear();
+            double earned = LineSim.Tick(s, 1.0); // 組立 0.05回/秒 → 1個 0.05
+            Assert.Equal(0.05, s.Shipped, 9);
+            Assert.Equal(0.05 * LineLayouts.Sample.ProductPrice, earned, 9);
+            Assert.Equal(10 - 0.05 * 2, s.Stock("Bolt"), 9);
+            Assert.Equal(0, s.Stock("Bearing"), 9);
+            Assert.False(s.Buffer.ContainsKey("Bearing"));
         }
 
         [Fact]
-        public void SpeedSkillCanCoverSeveralStages()
+        public void SpeedSkillCoversItsOwnStage()
         {
             var s = LineState.NewGame(0, LineLayouts.Sample);
-            double smelt = LineSim.Capacity(s, "Smelt"), alloy = LineSim.Capacity(s, "Alloy"), mine = LineSim.Capacity(s, "Mine");
+            double smelt = LineSim.Capacity(s, "Smelt"), process = LineSim.Capacity(s, "Process");
             s.Tree["speed_smelt"] = 1;
             Assert.Equal(smelt * 1.25, LineSim.Capacity(s, "Smelt"), 9);
-            Assert.Equal(alloy * 1.25, LineSim.Capacity(s, "Alloy"), 9);
-            Assert.Equal(mine, LineSim.Capacity(s, "Mine"), 9);
+            Assert.Equal(process, LineSim.Capacity(s, "Process"), 9);
         }
 
         [Fact]
@@ -134,17 +125,16 @@ namespace WakuseiKojocho.Core.Tests
             // 出荷の値上げの説明は、その工場の出荷品の名前
             Assert.Contains("燃料タンク", LineTree.Find(LineLayouts.Iron, LineTree.SaleNode).EffectText(0));
             Assert.Contains("ベアリング", LineTree.Find(LineLayouts.Sample, LineTree.SaleNode).EffectText(0));
-            Assert.Contains("鉄板とパイプ", LineTree.Find(LineLayouts.Iron, "speed_process").EffectText(0));
         }
 
         [Fact]
         public void BottleneckUsesDerivedCycles()
         {
-            // 見本の初期: 鉄は 0.25/5 = 0.05、合金炉 0.1/2 = 0.05、組立 0.05/1 = 0.05、出荷 0.06 … 並んだら上流 (精錬)
+            // 見本の初期: 鉄鉱石 1.0/1、鉄 0.25/1、ボルトの工程 0.1/1、組立 0.05/1 → 組立が一番遅い
             var s = LineState.NewGame(0, LineLayouts.Sample);
-            Assert.Equal("Smelt", LineAnalysis.Bottleneck(s));
-            s.Units["Smelt"] = new List<int> { 2 };
-            Assert.Equal("Alloy", LineAnalysis.Bottleneck(s));
+            Assert.Equal("Assemble", LineAnalysis.Bottleneck(s));
+            s.Units["Assemble"] = new List<int> { 2 };
+            Assert.Equal("Process", LineAnalysis.Bottleneck(s));
         }
 
         [Fact]
@@ -157,58 +147,78 @@ namespace WakuseiKojocho.Core.Tests
 
         // ---- 表の確かめ (おかしな表は作れない) ----
 
-        private static LineStageDef S(string id, string output, params (string, double)[] inputs)
-            => new LineStageDef { Id = id, Name = id, Output = output, Inputs = inputs, BaseRate = 1, BasePrice = 10, SpeedNode = "sp" };
+        private static LineStageDef S(LineKind kind, string output, params (string, double)[] inputs)
+            => new LineStageDef { Id = kind.ToString(), Name = kind.ToString(), Kind = kind, Output = output, Inputs = inputs, BaseRate = 1, BasePrice = 10 };
 
-        private static readonly LineSpeedGroup[] Sp = { new LineSpeedGroup { NodeId = "sp", Name = "増速", What = "工程" } };
+        private static LineStageDef[] Valid() => new[]
+        {
+            S(LineKind.Mine, "Ore"), S(LineKind.Smelt, "Bar", ("Ore", 1)), S(LineKind.Process, "Part", ("Bar", 2)), S(LineKind.Assemble, "P", ("Part", 1)),
+        };
 
         private static string Fails(params LineStageDef[] stages)
-        {
-            var ex = Assert.Throws<ArgumentException>(() => LineLayout.Create("x", "テスト", "P", 10, 100, stages, Sp));
-            return ex.Message;
-        }
+            => Assert.Throws<ArgumentException>(() => LineLayout.Create("x", "テスト", "P", 10, 100, stages)).Message;
 
         [Fact]
         public void ValidLayoutIsAccepted()
         {
-            var l = LineLayout.Create("x", "テスト", "P", 10, 100,
-                new[] { S("A", "Ore"), S("B", "P", ("Ore", 2)), S("Ship", null, ("P", 1)) }, Sp);
-            Assert.Equal(2, l.Get("A").CyclesPerProduct);
+            var l = LineLayout.Create("x", "テスト", "P", 10, 100, Valid());
+            Assert.Equal(2, l.Get("Smelt").CyclesPerProduct);
+            Assert.Equal("Assemble", l.FinalStage.Id);
         }
 
         [Fact]
-        public void MissingProducerIsRejected()
-            => Assert.Contains("Gem を作る工程が無い", Fails(S("A", "Ore"), S("B", "P", ("Ore", 1), ("Gem", 1)), S("Ship", null, ("P", 1))));
-
-        [Fact]
-        public void TwoProducersAreRejected()
-            => Assert.Contains("Ore を作る工程が2つある", Fails(S("A", "Ore"), S("A2", "Ore"), S("B", "P", ("Ore", 1)), S("Ship", null, ("P", 1))));
-
-        [Fact]
-        public void LoopIsRejected()
-            => Assert.Contains("輪になっている", Fails(S("A", "X", ("Y", 1)), S("B", "Y", ("X", 1)), S("C", "P", ("X", 1)), S("Ship", null, ("P", 1))));
-
-        [Fact]
-        public void ShipStageMustBeSingleAndUseTheProduct()
+        public void ShipStageIsNotAllowed()
         {
-            Assert.Contains("出荷の工程", Fails(S("A", "Ore"), S("B", "P", ("Ore", 1))));
-            Assert.Contains("出荷品 P だけを使う", Fails(S("A", "Ore"), S("B", "P", ("Ore", 1)), S("Ship", null, ("Ore", 1))));
+            var v = Valid().ToList();
+            v.Add(new LineStageDef { Id = "Ship", Name = "出荷", Kind = LineKind.Assemble, Output = null, Inputs = new[] { ("P", 1.0) }, BaseRate = 1, BasePrice = 10 });
+            Assert.Contains("出荷の工程は置かない", Fails(v.ToArray()));
         }
 
         [Fact]
-        public void UnusedStageIsRejected()
-            => Assert.Contains("工程 C は出荷品に使われていない", Fails(S("A", "Ore"), S("B", "P", ("Ore", 1)), S("C", "Junk", ("Ore", 1)), S("Ship", null, ("P", 1))));
+        public void StageCountMustBeFour()
+            => Assert.Contains("工程は 4 つ", Fails(Valid().Take(3).ToArray()));
 
         [Fact]
-        public void UnknownSpeedSkillIsRejected()
+        public void KindsMustFollowTheFixedOrder()
         {
-            var bad = S("A", "Ore");
-            bad.SpeedNode = "nope";
-            Assert.Contains("速さのスキル nope", Fails(bad, S("B", "P", ("Ore", 1)), S("Ship", null, ("P", 1))));
+            var v = Valid();
+            (v[1], v[2]) = (v[2], v[1]);
+            Assert.Contains("番目の工程は", Fails(v));
         }
 
         [Fact]
-        public void DuplicateStageIdIsRejected()
-            => Assert.Contains("工程 A が2つある", Fails(S("A", "Ore"), S("A", "P", ("Ore", 1)), S("Ship", null, ("P", 1))));
+        public void EachStageMustUseOnlyThePreviousOutput()
+        {
+            var v = Valid();
+            v[2] = S(LineKind.Process, "Part", ("Ore", 1)); // 1つ飛ばした材料 (合流・取り合いの元) は作れない
+            Assert.Contains("1工程1ライン", Fails(v));
+            v = Valid();
+            v[3] = S(LineKind.Assemble, "P", ("Part", 1), ("Bar", 1));
+            Assert.Contains("1工程1ライン", Fails(v));
+        }
+
+        [Fact]
+        public void MineMustNotUseMaterials()
+        {
+            var v = Valid();
+            v[0] = S(LineKind.Mine, "Ore", ("Rock", 1));
+            Assert.Contains("採掘は材料を使わない", Fails(v));
+        }
+
+        [Fact]
+        public void FinalOutputMustBeTheProduct()
+        {
+            var v = Valid();
+            v[3] = S(LineKind.Assemble, "Q", ("Part", 1));
+            Assert.Contains("組立の出力は出荷品 P", Fails(v));
+        }
+
+        [Fact]
+        public void DuplicateOutputIsRejected()
+        {
+            var v = Valid();
+            v[2] = S(LineKind.Process, "Bar", ("Bar", 2));
+            Assert.Contains("Bar を作る工程が2つある", Fails(v));
+        }
     }
 }

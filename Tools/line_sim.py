@@ -41,103 +41,74 @@ BASE_SLOT_CAP = 3
 
 
 # ---- LineLayouts (惑星ごとの工場の表。C# の LineLayouts と同じ) ----
-def stage(sid, name, out, rate, price, speed, *inputs, out_count=1.0):
-    return dict(id=sid, name=name, out=out, out_count=out_count, ins=list(inputs), rate=rate, price=price, speed=speed)
+# 工程は全惑星共通の4つ (C# の LineKind。Issue #278): 採掘→精錬→加工→組立。出荷は盤面外の常設で、組立の出力がそのまま売れる。
+# 惑星のひねり (合流・取り合い・充電) は無く、1工程1ライン。惑星の違いは物の名前・値段・船の目標 (Cr) だけ。
+KINDS = [("Mine", "採掘", "speed_mine"), ("Smelt", "精錬", "speed_smelt"), ("Process", "加工", "speed_process"), ("Assemble", "組立", "speed_assemble")]
+SPEEDS = [k[2] for k in KINDS]
+
+
+def stage(kind, out, rate, price, *inputs, out_count=1.0):
+    sid, name, speed = KINDS[kind]
+    return dict(id=sid, name=name, kind=kind, out=out, out_count=out_count, ins=list(inputs), rate=rate, price=price, speed=speed)
 
 
 # need は船の目標 (Cr: その惑星で出荷して稼ぐ額。C# の LineLayout.ShipRequirement)
 LAYOUTS = {
-    # 惑星0 プロメテウス: 採掘 → 精錬 → 鉄板・パイプ → 組立 (燃料タンク) → 出荷
+    # 惑星0 プロメテウス: 鉄鉱石 → 鉄 → 鉄板 → 燃料タンク (鉄板2)
     "iron": dict(product="FuelTank", price=35.0, need=4000.0, need_lap2=370000.0, stages=[
-        stage("Mine", "採掘", "IronOre", 1.0, 15, "speed_mine"),
-        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
-        stage("Plate", "鉄板", "IronPlate", 0.125, 60, "speed_process", ("Iron", 1)),
-        stage("Pipe", "パイプ", "Pipe", 0.125, 60, "speed_process", ("Iron", 2)),
-        stage("Assemble", "組立", "FuelTank", 0.0625, 90, "speed_assemble", ("IronPlate", 2), ("Pipe", 1)),
-        stage("Ship", "出荷", None, 0.08, 80, "speed_ship", ("FuelTank", 1)),
-    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
-    # 惑星1 グレイシア (冷却): 2本の流れの合流。鉄 → パイプ ／ 氷結水 → 冷却材 → 組立 (冷却ユニット) → 出荷
+        stage(0, "IronOre", 1.0, 15),
+        stage(1, "Iron", 0.25, 30, ("IronOre", 1)),
+        stage(2, "IronPlate", 0.125, 60, ("Iron", 1)),
+        stage(3, "FuelTank", 0.0625, 90, ("IronPlate", 2)),
+    ], speed=SPEEDS),
+    # 惑星1 グレイシア (冷却): 氷結水 → 冷却材 → 冷却パイプ → 冷却ユニット (冷却パイプ2)
     "glacia": dict(product="CoolingUnit", price=35.0, need=21000.0, need_lap2=480000.0, stages=[
-        stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
-        stage("MineIce", "採掘 (氷結水)", "IceWater", 0.5, 20, "speed_mine"),
-        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
-        stage("Cool", "冷却", "Coolant", 0.125, 40, "speed_cool", ("IceWater", 1)),
-        stage("Pipe", "パイプ", "Pipe", 0.125, 60, "speed_process", ("Iron", 2)),
-        stage("Assemble", "組立", "CoolingUnit", 0.0625, 90, "speed_assemble", ("Pipe", 1), ("Coolant", 2)),
-        stage("Ship", "出荷", None, 0.08, 80, "speed_ship", ("CoolingUnit", 1)),
-    ], speed=["speed_mine", "speed_smelt", "speed_cool", "speed_process", "speed_assemble", "speed_ship"]),
-    # 惑星2 ヴォルカン (合金): 鉄を合金炉とボルトが取り合う
+        stage(0, "IceWater", 1.0, 15),
+        stage(1, "Coolant", 0.25, 30, ("IceWater", 1)),
+        stage(2, "CoolantPipe", 0.125, 60, ("Coolant", 2)),
+        stage(3, "CoolingUnit", 0.0625, 90, ("CoolantPipe", 1)),
+    ], speed=SPEEDS),
+    # 惑星2 ヴォルカン (合金): 鉄鉱石 → 鉄 → 鋼板 → 合金フレーム (鋼板2)
     "volcan": dict(product="AlloyFrame", price=45.0, need=32000.0, need_lap2=500000.0, stages=[
-        stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
-        stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
-        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
-        stage("Alloy", "合金炉", "Steel", 0.1, 60, "speed_alloy", ("Iron", 2), ("Coal", 1)),
-        stage("Bolt", "ボルト", "Bolt", 0.1, 50, "speed_process", ("Iron", 1), out_count=2.0),
-        stage("SteelPlate", "鋼板", "SteelPlate", 0.1, 60, "speed_process", ("Steel", 1)),
-        stage("Assemble", "組立", "AlloyFrame", 0.05, 90, "speed_assemble", ("SteelPlate", 2), ("Bolt", 4)),
-        stage("Ship", "出荷", None, 0.06, 80, "speed_ship", ("AlloyFrame", 1)),
-    ], speed=["speed_mine", "speed_smelt", "speed_alloy", "speed_process", "speed_assemble", "speed_ship"]),
-    # 惑星3 テンペスト (充電): 組み立てた電池を、時間をかけて4個まとめて充電する
+        stage(0, "IronOre", 1.0, 15),
+        stage(1, "Iron", 0.25, 30, ("IronOre", 1)),
+        stage(2, "SteelPlate", 0.1, 60, ("Iron", 2)),
+        stage(3, "AlloyFrame", 0.05, 90, ("SteelPlate", 2)),
+    ], speed=SPEEDS),
+    # 惑星3 テンペスト (電池): 銅鉱石 → 銅 → 導線 (1回で2本) → 充電済みバッテリー (導線2)。充電の工程は廃止
     "tempest": dict(product="ChargedBattery", price=50.0, need=115000.0, need_lap2=1000000.0, stages=[
-        stage("Mine", "採掘 (銅鉱石)", "CopperOre", 1.0, 15, "speed_mine"),
-        stage("MineOil", "採掘 (原油)", "CrudeOil", 0.5, 20, "speed_mine"),
-        stage("Smelt", "精錬", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
-        stage("Plastic", "プラスチック", "Plastic", 0.125, 40, "speed_smelt", ("CrudeOil", 2)),
-        stage("Wire", "導線", "Wire", 0.125, 50, "speed_process", ("Copper", 1), out_count=2.0),
-        stage("Assemble", "組立", "Battery", 0.0625, 90, "speed_assemble", ("Wire", 2), ("Plastic", 1)),
-        stage("Charge", "充電", "ChargedBattery", 1.0 / 60.0, 110, "speed_charge", ("Battery", 4), out_count=4.0),
-        stage("Ship", "出荷", None, 0.06, 80, "speed_ship", ("ChargedBattery", 1)),
-    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_charge", "speed_ship"]),
-    # 惑星4 エリュシオン (ソーラー): 1周の締めくくり。3本の合流 (ガラス・シリコン・導線) と、石英の取り合い (ガラスとシリコン)
+        stage(0, "CopperOre", 1.0, 15),
+        stage(1, "Copper", 0.25, 30, ("CopperOre", 1)),
+        stage(2, "Wire", 0.125, 50, ("Copper", 1), out_count=2.0),
+        stage(3, "ChargedBattery", 0.0625, 90, ("Wire", 2)),
+    ], speed=SPEEDS),
+    # 惑星4 エリュシオン (ソーラー): 石英 → シリコン → ガラス → ソーラーパネル (ガラス2)
     "elysion": dict(product="SolarPanel", price=55.0, need=330000.0, need_lap2=1100000.0, stages=[
-        stage("Mine", "採掘 (石英)", "Quartz", 1.0, 15, "speed_mine"),
-        stage("MineCu", "採掘 (銅鉱石)", "CopperOre", 0.5, 20, "speed_mine"),
-        stage("Glass", "ガラス", "Glass", 0.125, 40, "speed_smelt", ("Quartz", 2)),
-        stage("Silicon", "シリコン", "Silicon", 0.125, 40, "speed_smelt", ("Quartz", 1)),
-        stage("Smelt", "精錬 (銅)", "Copper", 0.25, 30, "speed_smelt", ("CopperOre", 1)),
-        stage("Wire", "導線", "Wire", 0.125, 50, "speed_process", ("Copper", 1), out_count=2.0),
-        stage("Assemble", "組立", "SolarPanel", 0.0625, 90, "speed_assemble", ("Glass", 2), ("Silicon", 1), ("Wire", 1)),
-        stage("Ship", "出荷", None, 0.06, 80, "speed_ship", ("SolarPanel", 1)),
-    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
-    # 見本 (ゲームでは使わない): 合流 (鉄鉱石と石炭)・取り合い (鉄・鋼鉄)・1回で2本 (ボルト)
+        stage(0, "Quartz", 1.0, 15),
+        stage(1, "Silicon", 0.25, 30, ("Quartz", 1)),
+        stage(2, "Glass", 0.125, 40, ("Silicon", 1)),
+        stage(3, "SolarPanel", 0.0625, 90, ("Glass", 2)),
+    ], speed=SPEEDS),
+    # 見本 (ゲームでは使わない): 1回で2本できる工程 (ボルト) を含む
     "sample": dict(product="Bearing", price=60.0, need=2500.0, stages=[
-        stage("Mine", "採掘 (鉄鉱石)", "IronOre", 1.0, 15, "speed_mine"),
-        stage("MineCoal", "採掘 (石炭)", "Coal", 0.5, 20, "speed_mine"),
-        stage("Smelt", "精錬", "Iron", 0.25, 30, "speed_smelt", ("IronOre", 1)),
-        stage("Alloy", "合金炉", "Steel", 0.1, 60, "speed_smelt", ("Iron", 2), ("Coal", 1)),
-        stage("Spring", "バネ", "Spring", 0.1, 60, "speed_process", ("Steel", 1)),
-        stage("Bolt", "ボルト", "Bolt", 0.1, 50, "speed_process", ("Iron", 1), out_count=2.0),
-        stage("Assemble", "組立", "Bearing", 0.05, 150, "speed_assemble", ("Steel", 1), ("Spring", 1), ("Bolt", 2)),
-        stage("Ship", "出荷", None, 0.06, 120, "speed_ship", ("Bearing", 1)),
-    ], speed=["speed_mine", "speed_smelt", "speed_process", "speed_assemble", "speed_ship"]),
+        stage(0, "IronOre", 1.0, 15),
+        stage(1, "Iron", 0.25, 30, ("IronOre", 1)),
+        stage(2, "Bolt", 0.1, 50, ("Iron", 1), out_count=2.0),
+        stage(3, "Bearing", 0.05, 150, ("Bolt", 2)),
+    ], speed=SPEEDS),
 }
 
 
 def derive(lay):
-    """表から自動で決まるもの: 置き場の物・出荷品1個あたりに回る回数・列 (C# の LineLayout.Create と同じ)。"""
+    """表から自動で決まるもの: 置き場の物・出荷品1個あたりに回る回数 (C# の LineLayout.Derive と同じ)。"""
     stages = lay["stages"]
-    producer = {st["out"]: st for st in stages if st["out"] is not None}
-    order, seen = [], set()
-
-    def visit(st):
-        if st["id"] in seen:
-            return
-        seen.add(st["id"])
-        for item, _ in st["ins"]:
-            visit(producer[item])
-        order.append(st)
-
-    for st in stages:
-        visit(st)
-    items = {}
-    for st in reversed(order):
-        c = 1.0 / st["ins"][0][1] if st["out"] is None else items.get(st["out"], 0.0) / st["out_count"]
+    items = 1.0  # 出荷品1個
+    for st in reversed(stages):
+        c = items / st["out_count"]
         st["cycles"] = c
-        for item, n in st["ins"]:
-            items[item] = items.get(item, 0.0) + n * c
-    for st in order:
-        st["col"] = 0 if not st["ins"] else max(producer[i]["col"] for i, _ in st["ins"]) + 1
-    lay["buffer_items"] = [st["out"] for st in stages if st["out"] is not None]
+        if st["ins"]:
+            items = st["ins"][0][1] * c
+    lay["buffer_items"] = [st["out"] for st in stages if st["kind"] != 3]  # 出荷品 (組立の出力) は置き場に置かずそのまま売る
     lay["by_id"] = {st["id"]: st for st in stages}
     return lay
 
@@ -493,7 +464,7 @@ def tick(s, dt):
     for st in stages:
         w = capacity(s, st["id"]) * dt
         full.append(w)
-        if st["out"] is not None:
+        if st["kind"] != 3:
             w = min(w, max(0.0, cap - s.buffer[st["out"]]) / st["out_count"])
         want.append(w)
         for item, n in st["ins"]:
@@ -513,11 +484,12 @@ def tick(s, dt):
     earned = 0.0
     p = sale_price(s)
     for i, st in enumerate(stages):
-        if st["out"] is not None:
+        if st["kind"] != 3:
             s.buffer[st["out"]] = s.buffer[st["out"]] + cycles[i] * st["out_count"]
         else:
-            s.shipped += cycles[i]
-            earned += cycles[i] * p
+            made = cycles[i] * st["out_count"]  # 組立が作った出荷品はそのまま売れる (出荷は盤面外の常設)
+            s.shipped += made
+            earned += made * p
     s.credits += earned
     s.earned += earned
     s.play += dt
@@ -981,41 +953,41 @@ def parity_scenarios():
     run("start", 0.0, [], 0.5, 1200)
     run("rich", 5000.0, [
         (0, "buy", "Smelt"), (0, "buy", "Smelt"), (10, "merge", "Smelt"),
-        (20, "buy", "Plate"), (20, "buy", "Pipe"), (30, "tree", "speed_assemble"),
-        (40, "buy", "Assemble"), (60, "buy", "Ship"), (80, "tree", "buffer"),
+        (20, "buy", "Process"), (20, "buy", "Process"), (30, "tree", "speed_assemble"),
+        (40, "buy", "Assemble"), (60, "merge", "Process"), (80, "tree", "buffer"),
         (100, "tree", "discount"), (120, "buy", "Mine"), (140, "tree", "sale"),
         (150, "merge", "Mine"), (160, "buy", "Assemble"), (170, "merge", "Assemble"),
-        (200, "tree", "merge_tech"), (210, "buy", "Ship"), (220, "merge", "Ship"),
+        (200, "tree", "merge_tech"), (210, "buy", "Process"), (220, "merge", "Process"),
     ], 1.0, 900)
     # 段位1の直接購入 (惑星0は3台まで: 2台目の直接購入のあとの buy は満杯で失敗する)
     run("direct", 3000.0, [(0, "direct", "Smelt"), (0, "direct", "Smelt"), (5, "buy", "Smelt"), (10, "merge", "Smelt"),
-                           (20, "direct", "Plate"), (30, "direct", "Smelt"), (40, "buy", "Smelt")], 1.0, 300)
+                           (20, "direct", "Process"), (30, "direct", "Smelt"), (40, "buy", "Smelt")], 1.0, 300)
     run("frame", 200.0, [(0, "buy", "Smelt"), (600, "buy", "Smelt"), (601, "merge", "Smelt")], 1.0 / 60.0, 3600)
     # 見本の工場 (合流・取り合い・1回で2本)。表から作る仕組みそのものを照合する
     run("sample_start", 0.0, [], 0.5, 1600, layout="sample")
     run("sample_rich", 8000.0, [
-        (0, "buy", "Alloy"), (0, "buy", "Alloy"), (5, "merge", "Alloy"), (10, "buy", "Bolt"),
-        (20, "buy", "Assemble"), (30, "tree", "speed_smelt"), (40, "buy", "MineCoal"), (60, "buy", "Spring"),
-        (80, "tree", "buffer"), (100, "buy", "Ship"), (120, "merge", "Assemble"), (140, "tree", "speed_process"),
+        (0, "buy", "Process"), (0, "buy", "Process"), (5, "merge", "Process"), (10, "buy", "Smelt"),
+        (20, "buy", "Assemble"), (30, "tree", "speed_smelt"), (40, "buy", "Mine"), (60, "buy", "Assemble"),
+        (80, "tree", "buffer"), (100, "buy", "Smelt"), (120, "merge", "Assemble"), (140, "tree", "speed_process"),
     ], 1.0, 1200, layout="sample")
     # 惑星1〜3 の工場 (台数の上限 = 3 + 惑星番号 も一緒に照合する)
     run("glacia_rich", 6000.0, [
-        (0, "buy", "Cool"), (0, "buy", "Cool"), (5, "merge", "Cool"), (10, "buy", "Assemble"),
-        (20, "tree", "speed_cool"), (40, "buy", "Pipe"), (60, "buy", "MineIce"), (80, "buy", "Ship"),
+        (0, "buy", "Process"), (0, "buy", "Process"), (5, "merge", "Process"), (10, "buy", "Assemble"),
+        (20, "tree", "speed_process"), (40, "buy", "Smelt"), (60, "buy", "Mine"), (80, "buy", "Assemble"),
     ], 1.0, 900, layout="glacia", planet=1)
     run("volcan_rich", 8000.0, [
-        (0, "buy", "Alloy"), (0, "buy", "Bolt"), (10, "buy", "Smelt"), (10, "buy", "Smelt"),
-        (20, "tree", "speed_alloy"), (40, "buy", "SteelPlate"), (60, "buy", "Assemble"), (80, "merge", "Smelt"),
+        (0, "buy", "Process"), (0, "buy", "Process"), (10, "buy", "Smelt"), (10, "buy", "Smelt"),
+        (20, "tree", "speed_process"), (40, "buy", "Assemble"), (60, "buy", "Assemble"), (80, "merge", "Smelt"),
     ], 1.0, 900, layout="volcan", planet=2)
     run("tempest_rich", 12000.0, [
-        (0, "buy", "Charge"), (0, "buy", "Charge"), (0, "buy", "Charge"), (0, "buy", "Charge"),
-        (0, "buy", "Charge"), (0, "buy", "Charge"), (10, "merge", "Charge"), (20, "tree", "speed_charge"),
-        (40, "buy", "Assemble"), (60, "buy", "Wire"), (80, "buy", "Ship"), (100, "buy", "Plastic"),
+        (0, "buy", "Assemble"), (0, "buy", "Assemble"), (0, "buy", "Assemble"), (0, "buy", "Assemble"),
+        (0, "buy", "Process"), (0, "buy", "Process"), (10, "merge", "Assemble"), (20, "tree", "speed_assemble"),
+        (40, "buy", "Process"), (60, "buy", "Smelt"), (80, "buy", "Mine"), (100, "buy", "Smelt"),
     ], 1.0, 1200, layout="tempest", planet=3)
     run("elysion_rich", 14000.0, [
-        (0, "buy", "Glass"), (0, "buy", "Glass"), (5, "merge", "Glass"), (10, "buy", "Silicon"),
-        (20, "tree", "speed_smelt"), (40, "buy", "Wire"), (60, "buy", "Assemble"), (80, "buy", "Mine"),
-        (100, "merge", "Mine"), (120, "buy", "Ship"),
+        (0, "buy", "Process"), (0, "buy", "Process"), (5, "merge", "Process"), (10, "buy", "Smelt"),
+        (20, "tree", "speed_smelt"), (40, "buy", "Process"), (60, "buy", "Assemble"), (80, "buy", "Mine"),
+        (100, "merge", "Mine"), (120, "buy", "Assemble"),
     ], 1.0, 1200, layout="elysion", planet=4)
     return dict(scenarios=out)
 

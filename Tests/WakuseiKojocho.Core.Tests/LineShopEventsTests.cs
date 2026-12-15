@@ -367,7 +367,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame(1);
             s.Units["Cool"] = new List<int> { LineUnit.Make(2, 1), 1 };
-            LineCodex.Register(s, "Cool", 1);
+            LineCodex.Register(s, "Process", 1);
             LineItems.Add(s, LineItems.BottleneckUp, 3);
             LineItems.Add(s, LineItems.SaleBoost);
             LineItems.TryUse(s, LineItems.SaleBoost);
@@ -380,7 +380,7 @@ namespace WakuseiKojocho.Core.Tests
 
             var back = LineSave.FromData(LineSave.ToData(s));
             Assert.Equal(9, LineSave.CurrentVersion);
-            Assert.Equal(s.Units["Cool"], back.Units["Cool"]);
+            Assert.Equal(s.Units["Process"], back.Units["Process"]);
             Assert.Equal(s.Codex, back.Codex);
             Assert.Equal(3, LineItems.Count(back, LineItems.BottleneckUp));
             Assert.Equal(1, LineItems.Count(back, LineItems.Oxygen));

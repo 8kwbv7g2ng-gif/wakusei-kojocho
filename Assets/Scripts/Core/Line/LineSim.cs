@@ -11,7 +11,8 @@ namespace WakuseiKojocho.Core.Line
     /// 2パス目: 材料ごとの配分率 = min(1, 置き場にある数 / 使いたい量の合計)。足りなければ使う工程が等しく絞られる
     ///          (鉄は鉄板とパイプが使いたい量の比で分け合う)。各工程は一番足りない材料の率で回る (= 素材待ち)。
     ///          材料を引いてから、作った物を置き場に足す (この tick に作った物は次の tick から使える)。
-    /// 出荷は出荷品を売ってクレジットにし、船の完成度の分子に足す。1回で何個もできる工程 (OutputCount) は、その数だけ置き場に足す。
+    /// 出荷は盤面外の常設 (Issue #278): 最後の工程 (組立) の出力はそのまま売ってクレジットにし、船の完成度の分子に足す (置き場には置かない)。
+    /// 1回で何個もできる工程 (OutputCount) は、その数だけ置き場 (組立は売る個数) に足す。
     /// 工程の並び・レシピは工場の表 (s.Layout)。表の順に計算する (順で結果は変わらない: 材料を引いてから作った物を足すため)。
     /// 値を変えたら Tools/line_sim.py も合わせる (照合テスト)。
     /// </summary>
@@ -116,7 +117,7 @@ namespace WakuseiKojocho.Core.Line
                 double w = Capacity(s, def.Id) * dt;
                 full[i] = w;
                 // 置き場の空きの分だけ回る (1回で何個もできる工程は、空きをその数で割った回数まで)
-                if (!def.IsShip)
+                if (!def.IsFinal)
                     w = Math.Min(w, Math.Max(0, cap - s.Stock(def.Output)) / def.OutputCount);
                 want[i] = w;
                 foreach (var (item, count) in def.Inputs)
@@ -144,11 +145,12 @@ namespace WakuseiKojocho.Core.Line
             for (int i = 0; i < n; i++)
             {
                 var def = stages[i];
-                if (!def.IsShip) s.Buffer[def.Output] = s.Stock(def.Output) + cycles[i] * def.OutputCount;
+                if (!def.IsFinal) s.Buffer[def.Output] = s.Stock(def.Output) + cycles[i] * def.OutputCount;
                 else
                 {
-                    s.Shipped += cycles[i];
-                    earned += cycles[i] * price;
+                    double made = cycles[i] * def.OutputCount; // 組立が作った出荷品の数 (そのまま売れる)
+                    s.Shipped += made;
+                    earned += made * price;
                 }
             }
             bool wasDone = s.ShipComplete;

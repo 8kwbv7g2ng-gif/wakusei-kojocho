@@ -9,36 +9,31 @@ namespace WakuseiKojocho.Core.Tests
     public class LineScreenTests
     {
         [Fact]
-        public void MachineKindsFollowTheChain()
+        public void MachineKindsAreDataNotGuessedFromTheRecipe()
         {
-            var l = LineLayouts.Iron;
-            Assert.Equal(FacilityKind.Miner, LineScreen.Machine(l.Get("Mine")));
-            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(l.Get("Smelt")));
-            Assert.Equal(FacilityKind.Processor, LineScreen.Machine(l.Get("Plate")));
-            Assert.Equal(FacilityKind.Processor, LineScreen.Machine(l.Get("Pipe")));
-            Assert.Equal(FacilityKind.Assembler, LineScreen.Machine(l.Get("Assemble")));
-            Assert.Equal(FacilityKind.Port, LineScreen.Machine(l.Get("Ship")));
-            // 惑星1〜3: 原料から作る工程は精錬炉 (冷却・合金炉・プラスチック)
-            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(LineLayouts.Glacia.Get("Cool")));
-            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(LineLayouts.Volcan.Get("Alloy")));
-            Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(LineLayouts.Tempest.Get("Plastic")));
-            Assert.Equal(FacilityKind.Processor, LineScreen.Machine(LineLayouts.Tempest.Get("Charge")));
+            // 設備の種類は工場の表に持つ (Issue #278)。どの惑星も同じ4つ
+            foreach (var l in LineLayouts.All)
+            {
+                Assert.Equal(FacilityKind.Miner, LineScreen.Machine(l.Get("Mine")));
+                Assert.Equal(FacilityKind.Smelter, LineScreen.Machine(l.Get("Smelt")));
+                Assert.Equal(FacilityKind.Processor, LineScreen.Machine(l.Get("Process")));
+                Assert.Equal(FacilityKind.Assembler, LineScreen.Machine(l.Get("Assemble")));
+            }
             Assert.Equal("精錬炉", LineScreen.MachineName(FacilityKind.Smelter));
+            Assert.Equal("精錬炉", LineKinds.MachineName(LineKind.Smelt)); // 名前は「精錬」のまま
         }
 
         [Fact]
-        public void UnitCardNameNamesTheStageWhenMachinesAreShared()
+        public void UnitCardNameIsJustTheMachineNameBecauseEachKindHasOneStage()
         {
-            // Issue #164: 鉄板とパイプはどちらも加工機。カードで見分けられるよう、何を作るかを添える
-            var l = LineLayouts.Iron;
-            Assert.Equal("加工機（鉄板）", LineScreen.UnitCardName(l, "Plate"));
-            Assert.Equal("加工機（パイプ）", LineScreen.UnitCardName(l, "Pipe"));
-            Assert.Equal("採掘機", LineScreen.UnitCardName(l, "Mine"));      // 1つしかなければ名前だけ
-            Assert.Equal("出荷ポート", LineScreen.UnitCardName(l, "Ship"));
-            // グレイシア: 採掘場が2つ、精錬炉が2つ (精錬と冷却)
-            Assert.Equal("採掘機（氷結水）", LineScreen.UnitCardName(LineLayouts.Glacia, "MineIce"));
-            Assert.StartsWith("精錬炉（", LineScreen.UnitCardName(LineLayouts.Glacia, "Cool"));
-            Assert.NotEqual(LineScreen.UnitCardName(LineLayouts.Glacia, "Smelt"), LineScreen.UnitCardName(LineLayouts.Glacia, "Cool"));
+            // 同じ種類の工程は1つだけ (Issue #278 で、鉄板とパイプなどの2工程・2つの採掘場は無くなった) ので、設備の名前だけ
+            foreach (var l in LineLayouts.All)
+            {
+                Assert.Equal("採掘機", LineScreen.UnitCardName(l, "Mine"));
+                Assert.Equal("精錬炉", LineScreen.UnitCardName(l, "Smelt"));
+                Assert.Equal("加工機", LineScreen.UnitCardName(l, "Process"));
+                Assert.Equal("組立機", LineScreen.UnitCardName(l, "Assemble"));
+            }
         }
 
         [Fact]
@@ -49,7 +44,7 @@ namespace WakuseiKojocho.Core.Tests
             for (int i = 0; i < 120; i++) LineSim.Tick(s, 0.5);
             double before = LineAnalysis.Report(s).EtaSeconds;
             Assert.True(before > 0);
-            var ship = s.Status[s.Layout.ShipStage.Id];
+            var ship = s.Status[s.Layout.FinalStage.Id];
             double eta = ship.EtaFlow;
             // 出荷が 2 秒止まったことにする (Tick の平滑化と同じ式で、速さ 0 を 2 秒)
             ship.EtaFlow += (0 - ship.EtaFlow) * System.Math.Min(1.0, 2.0 / LineSim.EtaSmoothingSeconds);
@@ -153,12 +148,10 @@ namespace WakuseiKojocho.Core.Tests
         public void PileBeforeIsTheBottlenecksBiggestInput()
         {
             var s = LineState.NewGame(0);
-            s.Buffer["IronPlate"] = 12; s.Buffer["Pipe"] = 3;
+            s.Buffer["IronPlate"] = 12;
             s.Units["Mine"] = new System.Collections.Generic.List<int> { 3, 3 };
             s.Units["Smelt"] = new System.Collections.Generic.List<int> { 3, 3 };
-            s.Units["Plate"] = new System.Collections.Generic.List<int> { 3, 3 };
-            s.Units["Pipe"] = new System.Collections.Generic.List<int> { 3, 3 };
-            s.Units["Ship"] = new System.Collections.Generic.List<int> { 3 };
+            s.Units["Process"] = new System.Collections.Generic.List<int> { 3, 3 };
             var r = LineAnalysis.Report(s);
             Assert.Equal("Assemble", r.Bottleneck);
             var pile = LineScreen.PileBefore(r);
@@ -181,26 +174,25 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void OnlyChargeIsABatchStageAndItsCycleIsSixtySeconds()
+        public void NoStageIsABatchStageNow()
         {
-            foreach (var l in LineLayouts.PlanetOrder)
+            // 60秒に4個まとめて作る「充電」の工程は無くなった (Issue #278)
+            foreach (var l in LineLayouts.All)
                 foreach (var def in l.Stages)
-                    Assert.Equal(l == LineLayouts.Tempest && def.Id == "Charge", LineScreen.IsBatchStage(def));
+                    Assert.False(LineScreen.IsBatchStage(def));
             var s = LineState.NewGame(3);
-            Assert.Equal(60.0, LineScreen.CycleSeconds(s, "Charge", 1), 6);
-            // マージで段位が上がると、1回の秒数は倍率の分だけ短くなる
-            Assert.Equal(60.0 / LineDefs.MergeMultiplier, LineScreen.CycleSeconds(s, "Charge", 2), 6);
+            Assert.Equal(1.0 / LineLayouts.Tempest.Get("Assemble").BaseRate, LineScreen.CycleSeconds(s, "Assemble", 1), 6);
         }
 
         [Fact]
         public void UtilizationIsFlowOverCapacity()
         {
             var s = LineState.NewGame(3);
-            Assert.Equal(0.0, LineScreen.Utilization(s, "Charge"));
-            s.Status["Charge"].Flow = LineSim.Capacity(s, "Charge") * 0.5;
-            Assert.Equal(0.5, LineScreen.Utilization(s, "Charge"), 6);
-            s.Status["Charge"].Flow = LineSim.Capacity(s, "Charge") * 3;
-            Assert.Equal(1.0, LineScreen.Utilization(s, "Charge"), 6);
+            Assert.Equal(0.0, LineScreen.Utilization(s, "Assemble"));
+            s.Status["Assemble"].Flow = LineSim.Capacity(s, "Assemble") * 0.5;
+            Assert.Equal(0.5, LineScreen.Utilization(s, "Assemble"), 6);
+            s.Status["Assemble"].Flow = LineSim.Capacity(s, "Assemble") * 3;
+            Assert.Equal(1.0, LineScreen.Utilization(s, "Assemble"), 6);
         }
     }
 }

@@ -28,13 +28,14 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void TheTreeHas94NodesIn8Groups()
+        public void TheTreeHas91NodesIn8Groups()
         {
-            Assert.Equal(94, LineFrontier.Nodes.Count); // Issue #197 で 127 → 87
-            Assert.Equal(223, LineFrontier.Nodes.Sum(n => n.MaxLevel)); // (変更前 284)
-            Assert.Equal(1768, LineFrontier.Nodes.Sum(n => n.Costs.Sum()));
-            Assert.Equal(94, LineFrontier.Nodes.Select(n => n.Id).Distinct().Count());
-            Assert.Equal(94, LineFrontier.Nodes.Select(n => (n.X, n.Y)).Distinct().Count()); // 位置は重ならない
+            // Issue #278: 出荷の設備を廃止したので「出荷の増速」「出荷の増設」「熟練工・出荷」の3ノードをなくした (変更前 94)
+            Assert.Equal(91, LineFrontier.Nodes.Count); // Issue #197 で 127 → 94
+            Assert.Equal(218, LineFrontier.Nodes.Sum(n => n.MaxLevel)); // (変更前 223・284)
+            Assert.Equal(1729, LineFrontier.Nodes.Sum(n => n.Costs.Sum())); // (変更前 1768)
+            Assert.Equal(91, LineFrontier.Nodes.Select(n => n.Id).Distinct().Count());
+            Assert.Equal(91, LineFrontier.Nodes.Select(n => (n.X, n.Y)).Distinct().Count()); // 位置は重ならない
             foreach (LineFrontierGroup g in Enum.GetValues(typeof(LineFrontierGroup)))
                 Assert.Single(LineFrontier.Nodes, n => n.Group == g && n.Big); // 分類ごとに大ノードは1つ (Issue #197 でラインとレアも置き直した)
             foreach (var n in LineFrontier.Nodes)
@@ -132,7 +133,7 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.False(LineFrontier.TryBuy(s, n.Id));
                 Assert.NotEqual(LineFrontierLook.CanBuy, LineFrontier.LookOf(s, n));
             }
-            Assert.Equal(94, LineFrontier.Nodes.Count(n => !n.Planned)); // (変更前 107。Issue #197 で減らした)
+            Assert.Equal(91, LineFrontier.Nodes.Count(n => !n.Planned)); // (変更前 107。Issue #197 で減らした)
         }
 
         [Fact]
@@ -490,7 +491,7 @@ namespace WakuseiKojocho.Core.Tests
             var speed = LineFrontier.Find(LineFrontier.Speed);
             Assert.Equal("+3%", LineFrontier.EffectAfter(s, speed));
             Assert.Equal("−2%", LineFrontier.EffectAfter(s, LineFrontier.Find(LineFrontier.Hull)));
-            Assert.Equal((0, 39), LineFrontier.GroupLevels(s, LineFrontierGroup.Line));
+            Assert.Equal((0, 35), LineFrontier.GroupLevels(s, LineFrontierGroup.Line)); // (変更前 39。出荷の増速・増設を廃止)
         }
     }
 }

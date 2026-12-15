@@ -60,7 +60,9 @@ namespace WakuseiKojocho.Core.Tests
             LineStore.Open(s);
             Assert.Equal(LineTutorial.TargetStage(s), s.Offers[0].Stage);
             Assert.Equal(1, s.Offers[0].Tier);
-            Assert.Equal(s.Offers.Count, s.Offers.Select(o => o.Stage).Distinct().Count());
+            // 工程は4つだけなので、設備のカードが4枚を超えたら同じ工程が重なる (空きの工程が無くなるまでは重ならない)
+            var units = s.Offers.Where(o => o.IsUnit).Select(o => o.Stage).ToList();
+            Assert.Equal(System.Math.Min(units.Count, LineKinds.All.Length), units.Distinct().Count());
         }
 
         [Fact]
