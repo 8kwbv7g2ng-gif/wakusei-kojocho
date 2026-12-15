@@ -28,7 +28,7 @@ namespace WakuseiKojocho.Core.Line
     /// 新核の実績 (旧核の Achievements とは別。セーブの枠ごとに持つ)。達成すると開拓データ (◈1〜25。Issue #121 のモックの「実績 ◈1〜25」) がもらえる。
     /// 中身は Claude の案 (実績の Issue はまだ無いので PR の相談事項)。
     /// - いつでも判定する実績は、画面が <see cref="Check"/> を呼んで、達成した分の開拓データを足す
-    /// - 脱出の仕方の実績 (余裕・ぎりぎり・稼ぎすぎ・もう一度) は、脱出のとき (LineEscape.Escape) に判定して次の惑星の状態に足す
+    /// - 脱出の仕方の実績 (余裕・ぎりぎり・稼ぎすぎ。「もう一度」は Issue #225 で無くした) は、脱出のとき (LineEscape.Escape) に判定して次の惑星の状態に足す
     /// 開拓ツリーが開く前 (初めての脱出・酸素切れの前) に達成した分も、開拓データとして貯まる。
     /// </summary>
     public static class LineAchievements
@@ -63,7 +63,6 @@ namespace WakuseiKojocho.Core.Line
             // 記録が無いとき (古いセーブ・確かめ用) は脱出のときの残りで見る
             Def("ach_close", "ぎりぎりの脱出", LineAchievementGroup.Escape, "酸素の残り 0:10 以下で船を完成させて脱出する", 3, s => (s.CompleteOxygen >= 0 ? s.CompleteOxygen : s.OxygenLeft) <= 10 + 1e-9, null, true),
             Def("ach_over4", "稼ぎすぎ", LineAchievementGroup.Escape, "船の目標の4倍を稼いでから脱出する", 5, s => s.Earned >= 4 * s.ShipNeed - 1e-9, null, true),
-            Def("ach_comeback", "もう一度", LineAchievementGroup.Escape, "酸素が切れた惑星で、やり直して脱出する", 2, s => s.PlanetRetries > 0, null, true),
             // ---- 開拓 ----
             Def("ach_protocol5", "プロトコル収集", LineAchievementGroup.Frontier, "着陸プロトコルを5種類持つ", 3, s => s.Protocols.Count >= 5, s => (s.Protocols.Count, 5)),
             Def("ach_frontier20", "開拓の一歩", LineAchievementGroup.Frontier, "開拓ツリーを合わせて 20段買う", 3, s => LineFrontier.LevelsBought(s) >= 20, s => (LineFrontier.LevelsBought(s), 20)),

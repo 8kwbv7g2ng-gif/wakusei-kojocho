@@ -152,16 +152,5 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(old.FaultNextAt <= old.OxygenLeft);
             Assert.Equal(LineEvents.SpanIndex(old), old.WeatherSeen);
         }
-
-        [Fact]
-        public void RetryReplansEvents()
-        {
-            var s = At(1, 0);
-            LineEvents.StartFault(s, s.Layout.Stages[1].Id, LineFaultKind.Jam);
-            var n = LineOxygen.Retry(s);
-            Assert.False(LineEvents.HasFault(n));
-            Assert.Equal(0, n.WeatherSeen);
-            Assert.True(n.FaultNextAt > 0);
-        }
     }
 }

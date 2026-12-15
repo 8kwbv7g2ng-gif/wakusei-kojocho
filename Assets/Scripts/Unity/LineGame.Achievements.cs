@@ -10,10 +10,10 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 新核の実績 (LineAchievements。25件、達成すると開拓データ +1〜25)。
+    /// 新核の実績 (LineAchievements。24件 (「もう一度」を無くした。変更前 25件)、達成すると開拓データ +1〜25)。
     /// - 表示の更新 (Refresh) のたびに <see cref="LineAchievements.Check"/> を呼び、新しく達成した分をお知らせに出して保存する
     /// - 脱出の仕方の実績は脱出のときに Core が次の惑星へ足すので、着陸して画面を作り直したあとにお知らせを出す
-    /// - 一覧は開拓ツリーの上の帯の「実績 n/25」から開く (6つの分類を3列に)
+    /// - 一覧は開拓ツリーの上の帯の「実績 n/24」から開く (6つの分類を3列に)
     /// 字体 (PixelMplus12) に ◈ が無いので、文字では「開拓データ +n」と書く。
     /// </summary>
     public sealed partial class LineGame
@@ -116,7 +116,7 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= 開拓ツリーの帯の入口 =================
 
-        /// <summary>開拓ツリーの上の帯に「実績 n/25」(x は帯の中の左端)。</summary>
+        /// <summary>開拓ツリーの上の帯に「実績 n/24」(x は帯の中の左端)。</summary>
         private void BuildAchievementsButton(Transform top, float x, float w)
         {
             _achButton = S.Button(top, "OpenAchievements", "実績", S.ButtonKind.Chip, 20, () => { Sound(Sfx.Click); ShowAchievements(); }, _font);

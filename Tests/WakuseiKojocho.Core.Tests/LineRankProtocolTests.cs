@@ -160,7 +160,7 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void EscapeKeepsProtocolsAndDealsAgain_RetryKeepsWithoutDealing()
+        public void EscapeKeepsProtocolsAndDealsAgain()
         {
             var s = With(LineProtocols.HighPrice);
             s.RunSeed = 5;
@@ -170,11 +170,6 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineProtocols.IsPicking(n));
             Assert.Equal(5, n.RunSeed);
             Assert.Equal(0, n.RankBase);
-            var dead = With(LineProtocols.HighPrice);
-            dead.OxygenLeft = 0;
-            var r = LineOxygen.Retry(dead);
-            Assert.Equal(1, LineProtocols.Level(r, LineProtocols.HighPrice));
-            Assert.False(LineProtocols.IsPicking(r));
         }
 
         [Fact]
