@@ -244,6 +244,26 @@ namespace WakuseiKojocho.Core.Line
             return piece.Id;
         }
 
+        /// <summary>
+        /// 設備を、決まった番号で置く (セーブの読み込み用。Issue #289)。番号が 1 未満・すでに使われているときは、ふつうに次の番号を付ける。
+        /// 番号の続き (NextId) は、読み込んだ番号より先へ進める (あとで置く設備と重ならないように)。
+        /// </summary>
+        public int PlaceWithId(LineEquipment equipment, int x, int y, int rotation, int id)
+        {
+            if (id < 1 || Find(id) != null) return Place(equipment, x, y, rotation);
+            int rot = LineShapes.CanonicalRotation(equipment.Shape, rotation);
+            if (!CanPlace(equipment.Shape, x, y, rot)) return 0;
+            var piece = new LinePiece { Id = id, Equipment = equipment, X = x, Y = y, Rotation = rot };
+            Occupy(piece, piece.Id);
+            _pieces.Add(piece);
+            if (_nextId <= id) _nextId = id + 1;
+            _version++;
+            return piece.Id;
+        }
+
+        /// <summary>番号の続きを、少なくとも next にする (セーブの読み込み用。外した設備の番号を再び使わないため)。</summary>
+        public void RaiseNextId(int next) { if (next > _nextId) _nextId = Math.Min(next, 1 << 24); }
+
         /// <summary>置いてある設備を、左上が (x, y) になるよう動かす (向きは変えない)。動かせなければ false (盤は変わらない)。</summary>
         public bool Move(int id, int x, int y)
         {

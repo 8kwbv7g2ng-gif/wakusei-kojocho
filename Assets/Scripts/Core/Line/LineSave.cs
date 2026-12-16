@@ -22,6 +22,10 @@ namespace WakuseiKojocho.Core.Line
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
         /// <summary>版8から: 持っていた消費アイテム (id と数)。</summary>
         public List<LineTreeEntry> items = new List<LineTreeEntry>();
+        /// <summary>版10から: 着いたときの盤 (大きさ・設備の位置と向き・次のId) と手持ち。無ければ (cols 0) 版9までなので並べ直す。</summary>
+        public int boardCols, boardRows, boardNextId;
+        public List<LinePieceEntry> pieces = new List<LinePieceEntry>();
+        public List<LineHandEntry> hand = new List<LineHandEntry>();
     }
 
     [Serializable]
@@ -36,6 +40,8 @@ namespace WakuseiKojocho.Core.Line
     public sealed class LinePieceEntry
     {
         public int kind, shape, unit, x, y, rot;
+        /// <summary>設備のId (LinePiece.Id。施設ブーストが指す)。版10の最初の保存から。無ければ 0 (読み込みで付け直す)。</summary>
+        public int id;
     }
 
     /// <summary>版10から (Issue #280): 手持ち (置き待ち) の設備1台。</summary>
@@ -106,6 +112,8 @@ namespace WakuseiKojocho.Core.Line
         public List<LineTreeEntry> frontierTree = new List<LineTreeEntry>();
         /// <summary>版10から (Issue #280): 盤の大きさ (0 なら盤なし = 版9まで)・置いてある設備・手持ち。</summary>
         public int boardCols, boardRows;
+        /// <summary>版10から (Issue #289): 盤の設備の次のId・施設ブーストしている設備のId (0 なら無し。古い形の boostUnit からも戻せる)。</summary>
+        public int boardNextId, boostPieceId;
         public List<LinePieceEntry> pieces = new List<LinePieceEntry>();
         public List<LineHandEntry> hand = new List<LineHandEntry>();
         /// <summary>版7から: 着いたときの工場。</summary>
@@ -192,6 +200,12 @@ namespace WakuseiKojocho.Core.Line
         /// 版9: ショップのカードに品物 (kind 2・item) を足した (Issue #187)。版8までのセーブはそのまま読める (品物のカードは無い)。
         /// 版10: 盤 (大きさ・置いてある設備の形・位置・向き) と手持ちを足した (Issue #280)。版9までのセーブは盤が無いので、読み込むとき工程ごとの台を
         /// 空いている一番前へ自動で並べる (形は買った台数などから決める。LineBoardOps.Reconcile)。手持ちは空。
+        /// 版10 (Issue #289 で仕上げ。版は #280 で上げた 10 のまま、版10に入れる変更をここへまとめる): ①設備に Id (LinePieceEntry.id・盤の次の Id) を保存し、施設ブーストは
+        /// 設備の Id (boostPieceId) で指す (変更前: 工程と設備の値で書いて読むとき探した)。②着いたときの工場 (landing) にも盤と手持ちを保存する。
+        /// ③旧セーブ (版9まで) の読み替え (LineLegacy): 旧の工程 Id (Plate・Pipe・MineIce・Alloy・Charge など) を4種 (Mine・Smelt・Process・Assemble) へ集めて台数を足し、
+        /// 買った台数 (値段の伸び) も足す。旧「出荷」設備は買値の100%を Cr で返す。盤が無いので、工程の順に段位の高い台から、つながる場所を優先して並べ、置けない台は手持ちへ
+        /// (上限を超えてよい)。旧版の図鑑 Port:* は捨てる (実績はそのまま)。ショップのカード・故障・闇市・宇宙ゴミの工程も同じ対応表で読み替える。
+        /// 宇宙ゴミ・闇市は工程単位 (設備の Id では指さない) なので、保存の形は変えない。
         /// </summary>
         public const int CurrentVersion = 10;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
@@ -202,14 +216,29 @@ namespace WakuseiKojocho.Core.Line
         private static void ReadBoard(LineSaveData d, LineState s)
         {
             if (d.version < 10 || d.boardCols <= 0 || d.boardRows <= 0) return;
-            s.Board = new LineBoard(Math.Min(d.boardCols, 32), Math.Min(d.boardRows, 32));
-            if (d.pieces != null)
-                foreach (var e in d.pieces)
+            s.Board = ReadPieces(d.boardCols, d.boardRows, d.boardNextId, d.pieces, d.hand, s.Hand);
+        }
+
+        private static LineBoard ReadPieces(int cols, int rows, int nextId, List<LinePieceEntry> pieces, List<LineHandEntry> handEntries, List<LineEquipment> hand)
+        {
+            var board = new LineBoard(Math.Min(cols, 32), Math.Min(rows, 32));
+            if (pieces != null)
+                foreach (var e in pieces)
                     if (e != null && TryEquipment(e.kind, e.shape, e.unit, out var eq))
-                        s.Board.Place(eq, e.x, e.y, e.rot);
-            if (d.hand != null)
-                foreach (var e in d.hand)
-                    if (e != null && s.Hand.Count < MaxHand && TryEquipment(e.kind, e.shape, e.unit, out var eq)) s.Hand.Add(eq);
+                        board.PlaceWithId(eq, e.x, e.y, e.rot, e.id);
+            board.RaiseNextId(nextId);
+            if (handEntries != null)
+                foreach (var e in handEntries)
+                    if (e != null && hand.Count < MaxHand && TryEquipment(e.kind, e.shape, e.unit, out var eq)) hand.Add(eq);
+            return board;
+        }
+
+        private static void WritePieces(LineBoard board, IEnumerable<LineEquipment> hand, List<LinePieceEntry> pieces, List<LineHandEntry> handEntries)
+        {
+            foreach (var p in board.Pieces)
+                pieces.Add(new LinePieceEntry { id = p.Id, kind = (int)p.Equipment.Kind, shape = (int)p.Equipment.Shape, unit = p.Equipment.Unit, x = p.X, y = p.Y, rot = p.Rotation });
+            foreach (var eq in hand)
+                handEntries.Add(new LineHandEntry { kind = (int)eq.Kind, shape = (int)eq.Shape, unit = eq.Unit });
         }
 
         /// <summary>手持ちとして読む数の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
@@ -301,16 +330,20 @@ namespace WakuseiKojocho.Core.Line
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
             // 版10: 盤と手持ち (Issue #280)。使えないマス (宇宙ゴミ) はイベントの状態から読み込み後に合わせるので書かない
             d.boardCols = s.Board.Cols; d.boardRows = s.Board.Rows;
-            foreach (var p in s.Board.Pieces)
-                d.pieces.Add(new LinePieceEntry { kind = (int)p.Equipment.Kind, shape = (int)p.Equipment.Shape, unit = p.Equipment.Unit, x = p.X, y = p.Y, rot = p.Rotation });
-            foreach (var eq in s.Hand)
-                d.hand.Add(new LineHandEntry { kind = (int)eq.Kind, shape = (int)eq.Shape, unit = eq.Unit });
+            d.boardNextId = s.Board.NextId;
+            WritePieces(s.Board, s.Hand, d.pieces, d.hand);
+            d.boostPieceId = LineFacilityBoost.Active(s) ? s.BoostPieceId : 0;
             if (s.Landing != null)
             {
                 d.landing.has = true;
                 d.landing.credits = s.Landing.Credits;
                 WriteFactory(s.Landing.Units, s.Landing.Bought, s.Landing.Buffer, s.Landing.Tree, d.landing.stages, d.landing.buffer, d.landing.tree);
                 WriteItems(s.Landing.Items, d.landing.items);
+                if (s.Landing.Board != null)
+                {
+                    d.landing.boardCols = s.Landing.Board.Cols; d.landing.boardRows = s.Landing.Board.Rows; d.landing.boardNextId = s.Landing.Board.NextId;
+                    WritePieces(s.Landing.Board, s.Landing.Hand, d.landing.pieces, d.landing.hand);
+                }
             }
             foreach (var n in LineFrontier.Nodes)
             {
@@ -342,15 +375,23 @@ namespace WakuseiKojocho.Core.Line
             };
             s.Layout = LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
-            ReadFactory(d.stages, d.buffer, d.tree, s.Units, s.Bought, s.Buffer, s.Tree, true);
+            bool legacy = d.version < 10;
+            var refund = new double[1];
+            ReadFactory(d.stages, d.buffer, d.tree, s.Units, s.Bought, s.Buffer, s.Tree, true, legacy ? d.planet : -1, refund);
+            s.Credits += refund[0]; // 旧「出荷」設備の払い戻し (Issue #289)
             s.EnsureShape();
             foreach (var def in s.Layout.Stages)
                 foreach (int u in s.Units[def.Id]) s.BestTier = Math.Max(s.BestTier, LineUnit.Tier(u));
             if (d.version >= 7 && d.landing != null && d.landing.has)
             {
                 var c = new LineCarry { Credits = Finite(d.landing.credits) };
-                ReadFactory(d.landing.stages, d.landing.buffer, d.landing.tree, c.Units, c.Bought, c.Buffer, c.Tree, false);
+                var landRefund = new double[1];
+                ReadFactory(d.landing.stages, d.landing.buffer, d.landing.tree, c.Units, c.Bought, c.Buffer, c.Tree, false, legacy ? d.planet : -1, landRefund);
+                c.Credits += landRefund[0];
                 ReadItems(d.landing.items, c.Items);
+                if (!legacy && d.landing.boardCols > 0 && d.landing.boardRows > 0)
+                    c.Board = ReadPieces(d.landing.boardCols, d.landing.boardRows, d.landing.boardNextId, d.landing.pieces, d.landing.hand, c.Hand);
+                else if (legacy) LineLegacy.PlaceCarry(c, s.Planet, null); // 版9まで: 盤が無いので並べる。版10で盤が無い持ち越しは、渡すとき Reconcile が置く
                 s.Landing = c;
             }
             if (d.version >= 8)
@@ -366,9 +407,10 @@ namespace WakuseiKojocho.Core.Line
                 s.UfoTrading = d.ufoTrading && s.UfoState == LineUfoState.Here;
                 if (d.ufoSold != null) foreach (var k in d.ufoSold) if (LineItems.Find(k) != null) s.UfoSold.Add(k);
                 s.WeatherSeen = Math.Max(0, d.weatherSeen);
-                bool fault = !string.IsNullOrEmpty(d.faultStage) && s.Layout.Get(d.faultStage) != null
+                string faultStage = Stage(d, d.faultStage);
+                bool fault = !string.IsNullOrEmpty(faultStage) && s.Layout.Get(faultStage) != null
                              && d.faultKind >= 1 && d.faultKind <= 3;
-                s.FaultStage = fault ? d.faultStage : null;
+                s.FaultStage = fault ? faultStage : null;
                 s.FaultKind = fault ? (LineFaultKind)d.faultKind : LineFaultKind.None;
                 s.FaultLeft = fault ? Math.Min(LineEvents.FaultNaturalSeconds, Math.Max(1, Finite(d.faultLeft))) : 0; // 自己修復の秒数は、これより短い
                 s.FaultNextAt = double.IsNaN(d.faultNextAt) || double.IsInfinity(d.faultNextAt) ? -1 : Math.Min(LineOxygen.Full, d.faultNextAt);
@@ -437,14 +479,16 @@ namespace WakuseiKojocho.Core.Line
                         s.Offers.Add(new LineOffer { Kind = LineOfferKind.Skill, Node = e.node, Price = Finite(e.price), Sold = e.sold });
                         continue;
                     }
-                    if (!s.Layout.HasStage(e.stage)) continue;
+                    string offerStage = Stage(d, e.stage);
+                    if (offerStage == null || !s.Layout.HasStage(offerStage)) continue;
                     s.Offers.Add(new LineOffer
                     {
-                        Stage = e.stage, Tier = Math.Max(1, Math.Min(LineStore.TierWeights.Length, e.tier)),
+                        Stage = offerStage, Tier = Math.Max(1, Math.Min(LineStore.TierWeights.Length, e.tier)),
                         Rarity = Math.Max(0, Math.Min(LineUnit.MaxRarity, e.rarity)), Price = Finite(e.price), Sold = e.sold
                     });
                 }
-            ReadBoard(d, s); // 版10: 盤と手持ち。版9までは盤が無いので、Reconcile が Units から自動で並べる
+            if (legacy || d.boardCols <= 0 || d.boardRows <= 0) LineLegacy.PlaceAll(s); // 盤が無い (版9まで): 工程の順に並べ、置けない台は手持ちへ (Issue #289)
+            else ReadBoard(d, s); // 版10: 盤と手持ち
             LineBoardOps.Reconcile(s);
             ReadBoost(d, s);
             return s;
@@ -456,6 +500,16 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         private static void ReadBoost(LineSaveData d, LineState s)
         {
+            string boostStage = Stage(d, d.boostStage);
+            if (d.version >= 10 && d.boostPieceId > 0 && !string.IsNullOrEmpty(boostStage) && Finite(d.boostLeft) > 0
+                && s.Board.Find(d.boostPieceId) is LinePiece bp && LineBoardOps.TryKindOf(s, boostStage, out var bk) && bp.Equipment.Kind == bk)
+            {
+                s.BoostStage = boostStage;
+                s.BoostPieceId = bp.Id;
+                s.BoostLeft = Math.Min(LineFacilityBoost.Seconds, Finite(d.boostLeft));
+                return;
+            }
+            d.boostStage = boostStage; // 旧の工程 Id は4種へ読み替えてから、設備の値で探す (版9まで・Id が無いとき)
             if (string.IsNullOrEmpty(d.boostStage) || !s.Units.TryGetValue(d.boostStage, out var units) || !units.Contains(d.boostUnit) || Finite(d.boostLeft) <= 0) return;
             int index = units.IndexOf(d.boostUnit);
             int id = LineFacilityBoost.PieceIdAt(s, d.boostStage, index);
@@ -497,13 +551,27 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         private static void ReadFactory(List<LineStageEntry> stages, List<LineAmountEntry> amounts, List<LineTreeEntry> nodes,
             Dictionary<string, List<int>> units, Dictionary<string, int> bought, Dictionary<string, double> buffer, Dictionary<string, int> tree,
-            bool emptyStagesToo)
+            bool emptyStagesToo, int legacyPlanet = -1, double[] refund = null)
         {
+            // legacyPlanet >= 0: 版9までのセーブ。旧の工程 Id を4種へ読み替えて足し合わせ、旧「出荷」設備は払い戻す (LineLegacy。Issue #289)
+            bool legacy = legacyPlanet >= 0;
             if (stages != null)
                 foreach (var e in stages)
                 {
-                    if (e == null || !KnownStage(e.stage)) continue;
-                    var list = new List<int>();
+                    if (e == null) continue;
+                    string stageId = e.stage;
+                    if (legacy)
+                    {
+                        if (LineLegacy.IsShip(stageId))
+                        {
+                            if (e.tiers != null && refund != null)
+                                foreach (int su in e.tiers) if (su >= 1) refund[0] += LineLegacy.ShipRefund(legacyPlanet, su);
+                            continue;
+                        }
+                        stageId = LineLegacy.Map(stageId) ?? stageId;
+                    }
+                    if (!KnownStage(stageId)) continue;
+                    var list = legacy && units.TryGetValue(stageId, out var merged) ? merged : new List<int>();
                     if (e.tiers != null)
                         foreach (int u in e.tiers)
                         {
@@ -513,8 +581,9 @@ namespace WakuseiKojocho.Core.Line
                             else list.Add(LineUnit.Make(Math.Min(LineUnit.Tier(u), MaxTier), LineUnit.Rarity(u)));
                         }
                     LineUnit.SortDesc(list);
-                    if (list.Count > 0 || emptyStagesToo) units[e.stage] = list;
-                    if (e.bought > 0 || emptyStagesToo) bought[e.stage] = Math.Max(0, e.bought);
+                    if (list.Count > 0 || emptyStagesToo) units[stageId] = list;
+                    // 旧の工程が同じ種類に集まったら、買った台数も足す (台数と値段の伸びを合わせる)
+                    if (e.bought > 0 || emptyStagesToo) bought[stageId] = Math.Max(0, e.bought) + (legacy && bought.TryGetValue(stageId, out var b0) ? b0 : 0);
                 }
             if (amounts != null)
                 foreach (var e in amounts)
@@ -525,6 +594,13 @@ namespace WakuseiKojocho.Core.Line
                     var n = e == null ? null : FindTreeNode(e.id);
                     if (n != null && e.level > 0) tree[n.Id] = Math.Min(e.level, n.MaxLevel);
                 }
+        }
+
+        /// <summary>保存の工程 Id を今の工程 Id にする (版9までは旧の工程 Id を読み替える。出荷・知らない Id は null)。</summary>
+        private static string Stage(LineSaveData d, string id)
+        {
+            if (string.IsNullOrEmpty(id)) return id;
+            return d.version < 10 ? LineLegacy.Map(id) : id;
         }
 
         private static void WriteItems(Dictionary<string, int> items, List<LineTreeEntry> into)
@@ -575,10 +651,16 @@ namespace WakuseiKojocho.Core.Line
             s.TowerGoal = Math.Max(0, Finite(d.towerGoal));
             s.TowerTier = Math.Max(0, Math.Min(3, d.towerTier));
             s.Debris.Clear();
-            if (d.debris != null) foreach (var e in d.debris) if (e != null && s.Layout?.Get(e.id) != null && e.level > 0) s.Debris[e.id] = Math.Min(5, e.level);
+            if (d.debris != null)
+                foreach (var e in d.debris)
+                {
+                    string ds = e == null ? null : Stage(d, e.id);
+                    if (ds != null && s.Layout?.Get(ds) != null && e.level > 0) s.Debris[ds] = Math.Min(5, (s.Debris.TryGetValue(ds, out var dn) ? dn : 0) + e.level);
+                }
             s.Black.Clear();
             if (d.black != null) foreach (var id in d.black) if (IsBlackGood(id)) s.Black.Add(id);
-            s.BlackStage = string.IsNullOrEmpty(d.blackStage) || s.Layout?.Get(d.blackStage) == null ? null : d.blackStage;
+            string blackStage = Stage(d, d.blackStage);
+            s.BlackStage = string.IsNullOrEmpty(blackStage) || s.Layout?.Get(blackStage) == null ? null : blackStage;
             s.BlackPaid = Math.Max(0, Finite(d.blackPaid));
         }
 
