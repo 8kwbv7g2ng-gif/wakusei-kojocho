@@ -749,17 +749,25 @@ SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
 # 形はレア度・段位・工程と無関係に引く。形が決まっても数字 (速さ・値段) は変わらない (形ごとの速さは #287) ので、試算の結果は変わらない。
 SHAPE_WEIGHTS = [(1, 20), (2, 12), (3, 12), (4, 7), (5, 6), (6, 6), (7, 7), (8, 8), (9, 6), (10, 6)]
 SHAPE_TOTAL = sum(w for _, w in SHAPE_WEIGHTS)
+SHAPE_CELLS = {1: 2, 2: 3, 3: 3, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4, 10: 4}  # 形の Id → マス数 (C# の LineShapes.CellCount)
+# レア度ごとの重みの掛け率 [レア度][マス数-2] (C# の LineDefs.RareShapeFactors。Issue #286・仮置き: レアは小さい形に偏り、伝説は4マスだけ)
+RARE_SHAPE_FACTORS = [[1, 1, 1], [2, 2, 1], [1, 1, 1], [0, 0, 1]]
 
 
-def shape_pick(u):
-    """0〜1 未満の乱数 u から形の Id を選ぶ (重みつき。C# の LineShapes.Pick)。"""
-    t = min(max(u, 0.0), 0.999999999) * SHAPE_TOTAL
+def shape_weight(sid, w, rarity):
+    return w * RARE_SHAPE_FACTORS[max(0, min(3, rarity))][SHAPE_CELLS[sid] - 2]
+
+
+def shape_pick(u, rarity=0):
+    """0〜1 未満の乱数 u から形の Id を選ぶ (重みつき。C# の LineShapes.Pick。rarity は Issue #286 のレア度の偏り)。"""
+    ws = [(sid, shape_weight(sid, w, rarity)) for sid, w in SHAPE_WEIGHTS]
+    t = min(max(u, 0.0), 0.999999999) * sum(w for _, w in ws)
     acc = 0
-    for sid, w in SHAPE_WEIGHTS:
+    for sid, w in ws:
         acc += w
         if t < acc:
             return sid
-    return SHAPE_WEIGHTS[-1][0]
+    return [sid for sid, w in ws if w > 0][-1]
 
 
 def shop_shape(visit, index, stage):
@@ -1099,7 +1107,7 @@ def parity_scenarios():
         (100, "merge", "Mine"), (120, "buy", "Assemble"),
     ], 1.0, 1200, layout="elysion", planet=4)
     # 形の出現テーブルと、u から形を選ぶ結果 (LineParityTests.ShapeTableMatchesLineSim)
-    picks = [dict(u=u, shape=shape_pick(u)) for u in [i / 90.0 + 0.001 for i in range(90)] + [0.0, 0.5, 0.9999999]]
+    picks = [dict(u=u, shape=shape_pick(u), rare=[shape_pick(u, r) for r in (1, 2, 3)]) for u in [i / 90.0 + 0.001 for i in range(90)] + [0.0, 0.5, 0.9999999]]
     return dict(scenarios=out, adjacency=adjacency_cases(), shapes=dict(weights=[dict(shape=a, weight=b) for a, b in SHAPE_WEIGHTS], picks=picks))
 
 

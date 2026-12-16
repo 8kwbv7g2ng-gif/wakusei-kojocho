@@ -792,7 +792,9 @@ namespace WakuseiKojocho.UnitySide
                 v.Id = g.Id;
                 bool rare = g.Stage != null;
                 v.Name.text = rare ? $"<color=#FFD36B>{LineUnit.Diamonds(g.Rarity)}</color> {LineUnit.RarityName(g.Rarity)} {g.Name}" : g.Name;
-                v.Plus.text = rare ? $"{g.Name} の Lv1 設備 1 台\n速さ ×{LineUnit.RareMultiplier(g.Rarity):0.#}" : g.Plus;
+                // 形の表示は文字だけの仮 (#265 の専用演出・モックで見た目を決める。レア度で形が偏る #286)
+                if (rare) { var gs = LineBoardOps.GoodShape(_s, g.Id); v.Plus.text = $"{g.Name} の Lv1 設備 1 台\n形 {LineShapes.Name(gs)}（{LineShapes.CellCount(gs)}マス）／速さ ×{LineUnit.RareMultiplier(g.Rarity):0.#}"; }
+                else v.Plus.text = g.Plus;
                 v.Minus.text = g.Minus == null ? "" : (g.MinusWhen != null ? $"<size=80%>【{g.MinusWhen}】</size>\n" : "▼ ") + g.Minus;
                 v.Extra.text = g.Tag == null ? "" : $"困りごと「{g.Tag}」 {LineSpecial.TagCount(_s, g.Tag)}/2\n<size=90%>逆手: {LineSpecial.ReversalText(g.Tag, 2)}</size>";
                 if (held)

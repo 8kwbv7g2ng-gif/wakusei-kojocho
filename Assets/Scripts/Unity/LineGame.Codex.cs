@@ -32,7 +32,7 @@ namespace WakuseiKojocho.UnitySide
 
         private bool CodexOpen => _codexPanel != null && _codexPanel.activeSelf;
 
-        /// <summary>ヘッダーの「図鑑 n/15」。</summary>
+        /// <summary>ヘッダーの「図鑑 n/12」。</summary>
         private void BuildCodexButton(RectTransform right, float x, float w)
         {
             _codexButton = S.Button(right, "OpenCodex", "", S.ButtonKind.Normal, 24, OpenCodex, _font);
