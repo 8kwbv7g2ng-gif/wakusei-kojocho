@@ -599,6 +599,13 @@ def lowest_pair(s, stage):
     return 0
 
 
+def merge_result_tier(a, b):
+    """マージ後の段位 (C# の LineShop.MergeResultTier。案C): 差が1以内なら高いほう+1、差が2以上なら高いほうのまま。Lv5 でクランプ。
+    このシミュレーションは形を持たず、同じ段位の2台だけを組む (差0 → +1) ので、結果は変わらない。"""
+    hi, lo = max(a, b), min(a, b)
+    return min(MERGE_MAX_TIER, hi + 1 if hi - lo <= 1 else hi)
+
+
 def try_merge(s, stage, tier=0):
     if tier <= 0:
         tier = lowest_pair(s, stage)
@@ -609,7 +616,7 @@ def try_merge(s, stage, tier=0):
     hi, lo = same[-1], same[0]
     s.units[stage].remove(hi)
     s.units[stage].remove(lo)
-    s.units[stage].append(tier + 1 + RARE_STEP * u_rare(hi))
+    s.units[stage].append(merge_result_tier(tier, tier) + RARE_STEP * u_rare(hi))
     sort_units(s.units[stage])
     s.merges += 1
     return tier + 1
