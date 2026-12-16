@@ -9,6 +9,7 @@
   - 低いサブベースと、こもったキック。ハットは裏拍だけで小さく、無線のノイズ (パチパチ) を常に薄く
   - 旋律は短い 5 音のこもった撥弦を、付点 8 分のエコーで跳ね返す (近くにいるのに見えない感じ)
   - 2 小節おきにソナーの「ピン」(船団の灯りの合図と同じ間隔)
+取引成立の音 shadyfleet_deal.wav (約 1 秒) は「品物を見る」で買った瞬間に 1 回だけ鳴らす。
 前兆はドラムなし。低いうなり + ピンの間隔が縮む + 心拍 + 最後の 2 秒のノイズのせり上がり。
 前兆の終わり (8.0 秒) で main の頭が入る。前兆の最後の 1 秒は main の頭に重ねる (尾を残す)。
 
@@ -178,6 +179,19 @@ def omen_track():
     return out
 
 
+def deal_track():
+    """取引成立の音 (約 1 秒)。低い一打 (握手) → D5・A5 の 2 音のベル → 小さなコインの金属音 3 つ。商船団の曲と同じ D の調。"""
+    buf = np.zeros((int(1.1 * SR), 2))
+    add(buf, 0.0, kick(0.25, 70), 0.55)
+    add(buf, 0.06, tone(74, 0.9, 'bell', attack=0.002, decay=5.0), 0.30, pan=-0.15)
+    add(buf, 0.20, tone(81, 0.9, 'bell', attack=0.002, decay=5.0), 0.30, pan=0.15)
+    for i, m in enumerate((93, 98, 101)):   # チャリ、チャリ、チャリ (だんだん高く・小さく)
+        t = np.arange(int(0.12 * SR)) / SR
+        f = freq(m)
+        add(buf, 0.34 + i * 0.07, (np.sin(2 * np.pi * f * t) + 0.6 * np.sin(2 * np.pi * f * 1.51 * t)) * np.exp(-t * 28), 0.07 - 0.015 * i, pan=0.3 - 0.3 * i)
+    return finish(buf, 0.7, echo=0.25, echo_sec=0.12, wrap=False)
+
+
 def write(name, buf):
     pcm = (np.clip(buf, -1, 1) * 32767).astype('<i2')
     with wave.open(os.path.join(OUT, name), 'wb') as w:
@@ -190,4 +204,5 @@ if __name__ == '__main__':
     o = omen_track()
     write('shadyfleet_main.wav', m)
     write('shadyfleet_omen.wav', o)
+    write('shadyfleet_deal.wav', deal_track())
     print('main %.2f 秒 / omen %.2f 秒' % (len(m) / SR, len(o) / SR))
