@@ -94,15 +94,15 @@ namespace WakuseiKojocho.Core.Line
             => $"惑星{Math.Max(0, planet)} {LineLayouts.PlanetName(planet)}";
 
         /// <summary>次の惑星の紹介の本文 (工場・流れ・船の目標・置ける台数)。</summary>
-        public static string IntroBody(int planet) => IntroBody(planet, 1.0, 0);
+        public static string IntroBody(int planet) => IntroBody(planet, 1.0);
 
-        /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」などの倍率と、置ける台数の上乗せを入れて数を出す。</summary>
-        public static string IntroBody(int planet, double hullMultiplier, int slotBonus)
+        /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」などの倍率を入れて数を出す。</summary>
+        public static string IntroBody(int planet, double hullMultiplier)
         {
             var l = LineLayouts.ForPlanet(planet);
             double need = LineFrontier.ShipNeedAt(l, planet, hullMultiplier);
             string chain = ChainOf(planet);
-            return $"{l.Name}。{chain}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。1工程に置ける台数は {LineDefs.BaseSlotCap + Math.Max(0, planet) + slotBonus} 台";
+            return $"{l.Name}。{chain}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。設備は {LineBoard.DefaultCols}×{LineBoard.DefaultRows} マスの盤に置く"; // (変更前: 1工程に置ける台数は 3+惑星番号 台);
         }
 
         /// <summary>

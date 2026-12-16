@@ -152,14 +152,14 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Escaped(1e9, 0);
             double mine0 = LineSim.Capacity(s, "Mine"), smelt0 = LineSim.Capacity(s, "Smelt");
-            int slotMine0 = LineShop.SlotCap(s, "Mine"), slotSmelt0 = LineShop.SlotCap(s, "Smelt");
             double buf0 = LineTree.BufferCap(s);
             BuyPath(s, "ln_mine");
             BuyPath(s, "ln_slot_mine"); // ライン高速化 → 精錬の増速 → 置き場の拡張 → 採掘の増設
             Assert.Equal(1, LineFrontier.Level(s, LineFrontier.Buffer));
             Assert.Equal(mine0 * 1.03 * 1.05, LineSim.Capacity(s, "Mine"), 6); // ライン高速化 + 採掘の増速
-            Assert.Equal(slotMine0 + 1, LineShop.SlotCap(s, "Mine"));
-            Assert.Equal(slotSmelt0, LineShop.SlotCap(s, "Smelt"));
+            // 「採掘の増設」の効き (1工程の台数 +1) は台数の上限が無くなった (#280) ので今は無い。盤の拡張として #291 で作り直す
+            Assert.Equal(1, LineFrontier.StageSlotBonus(s, "Mine"));
+            Assert.Equal(0, LineFrontier.StageSlotBonus(s, "Smelt"));
             Assert.Equal(buf0 * 1.1, LineTree.BufferCap(s), 6);
             Assert.True(LineSim.Capacity(s, "Smelt") > smelt0);
         }
@@ -456,7 +456,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(1, LineFrontier.Level(n, LineFrontier.Hull));
             Assert.Equal(had + 100, n.Credits); // クレジットは全部持っていき、着陸資金の分を足す
             Assert.Equal(2, n.Escapes);
-            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout, n.Planet, 0.98):N0} Cr", LineEscape.IntroBody(n.Planet, 0.98, 0));
+            Assert.Contains($"{LineFrontier.ShipNeedAt(n.Layout, n.Planet, 0.98):N0} Cr", LineEscape.IntroBody(n.Planet, 0.98));
         }
 
         [Fact]

@@ -162,7 +162,7 @@ namespace WakuseiKojocho.Core.Line
                 case "blackout": return R(key, d.Name, "全工程 停止", "", "event", left, total, true);
                 case "quake": return R(key, d.Name, "設備が故障しやすい", "", "event", left, total, true);
                 case "freeze": return R(key, d.Name, "マージできない", "", "event", left, total, true);
-                case "debris": return R(key, d.Name, "空き枠がゴミで埋まる", "", "event", left, total, true);
+                case "debris": return R(key, d.Name, "盤のマスがゴミで使えなくなる", "", "event", left, total, true);
                 default: return R(key, d.Name, d.Summary, "", "event", left, total, !d.Plus);
             }
         }

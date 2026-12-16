@@ -228,7 +228,7 @@
     }
    ],
    "expected": {
-    "credits": 3019.6875,
+    "credits": 2746.6875,
     "shipped": 18.5625,
     "earned": 649.6875,
     "buffer": {
@@ -243,6 +243,8 @@
      "Smelt": [
       2,
       1,
+      1,
+      1,
       1
      ],
      "Process": [
@@ -256,11 +258,11 @@
     "ok": [
      true,
      true,
-     false,
      true,
      true,
      true,
-     false
+     true,
+     true
     ],
     "bottleneck": "Assemble"
    }

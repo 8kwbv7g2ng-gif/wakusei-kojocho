@@ -75,6 +75,9 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 1000;
             Assert.True(LineStore.TryBuy(s, 0));
             Assert.Equal(1000 - o.Price, s.Credits);
+            Assert.Equal(1, LineShop.Count(s, o.Stage)); // 買うと手持ちへ (#280)
+            Assert.Single(s.Hand);
+            LineBoardOps.AutoPlaceHand(s);
             Assert.Equal(2, LineShop.Count(s, o.Stage));
             Assert.Equal(1, s.Bought[o.Stage]);
             Assert.Equal(LineOfferState.Sold, LineStore.StateOf(s, o));
@@ -89,6 +92,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineShop.Price(s, "Mine") + System.Math.Round(LineShop.Price(s, "Mine") * LineDefs.PriceGrowth), s.Offers[0].Price);
             s.Credits = 1000;
             Assert.True(LineStore.TryBuy(s, 0));
+            LineBoardOps.AutoPlaceHand(s);
             Assert.Contains(2, s.Units["Mine"]);
             Assert.Equal(2, s.Bought["Mine"]);
             Assert.Equal(2, s.BestTier);
@@ -104,6 +108,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Offers.Add(new LineOffer { Stage = "Mine", Tier = 3, Price = LineStore.PriceOf(s, "Mine", 3) });
             s.Credits = 1e6;
             Assert.True(LineStore.TryBuy(s, 0));
+            LineBoardOps.AutoPlaceHand(s);
             Assert.Contains(3, s.Units["Mine"]);
             Assert.Equal(4, s.Bought["Mine"]);
             Assert.Equal(3, s.BestTier);
@@ -136,7 +141,11 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 10;
             Assert.Equal(LineOfferState.Poor, LineStore.StateOf(s, s.Offers[0]));
             s.Credits = 1000;
-            while (LineShop.Count(s, "Mine") < LineShop.SlotCap(s)) s.Units["Mine"].Add(1);
+            // 盤に置ける場所が無く (使えないマスで埋める)、手持ちも満杯なら Full (#280。変更前: 工程の台数が上限)
+            Assert.Equal(LineOfferState.CanBuy, LineStore.StateOf(s, s.Offers[0]));
+            for (int i = 0; i < s.Board.CellTotal; i++) s.Board.Block(i % s.Board.Cols, i / s.Board.Cols, 9);
+            Assert.Equal(LineOfferState.CanBuy, LineStore.StateOf(s, s.Offers[0])); // 手持ちが空いていれば買える (ストック)
+            while (s.Hand.Count < LineDefs.HandCap) s.Hand.Add(new LineEquipment(LineKind.Mine, LineShape.Domino));
             Assert.Equal(LineOfferState.Full, LineStore.StateOf(s, s.Offers[0]));
             Assert.False(LineStore.TryBuy(s, 0));
             Assert.Equal(1000, s.Credits);

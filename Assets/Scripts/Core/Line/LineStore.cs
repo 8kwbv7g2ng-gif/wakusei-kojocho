@@ -16,8 +16,6 @@ namespace WakuseiKojocho.Core.Line
         public int Tier = 1;
         /// <summary>設備のカード: レア度 (0 ふつう / 1 レア / 2 エピック / 3 伝説。Issue #88)。</summary>
         public int Rarity;
-        /// <summary>設備のカード: 形 (カードが出たときに LineGen で決まる。Issue #279)。</summary>
-        public LineShape Shape = LineShape.Domino;
         /// <summary>スキルのカード: スキルツリーのノードの Id (Issue #84)。</summary>
         public string Node;
         /// <summary>品物のカード: 消費アイテム (LineItems) か効果アイテム (商船団の品 cv_*) の Id (Issue #187)。</summary>
@@ -33,7 +31,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>設備のカードの1台の値 (LineUnit)。</summary>
         public int Unit => LineUnit.Make(Tier, Rarity);
 
-        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Shape = Shape, Node = Node, Item = Item, Price = Price, Sold = Sold };
+        public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Node = Node, Item = Item, Price = Price, Sold = Sold };
     }
 
     /// <summary>カードを買えない理由 (画面の表示)。Locked はスキルの前提が足りない・上げきった。</summary>
@@ -50,7 +48,7 @@ namespace WakuseiKojocho.Core.Line
     ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分)
     /// - 設備のカードは低い確率でレア設備になる (<see cref="RareWeights"/>。Issue #88)。値段は速さの倍率 (×1.5 / ×2 / ×3) だけ高い
     /// - スキルのカードの値段はスキルツリーの次の段の値段
-    /// - 買える分だけ何枚でも買える。置き場 (台数の上限) が満杯の工程のカードは買えない
+    /// - 買える分だけ何枚でも買える。その形の置ける場所が盤に無く、手持ちも満杯なら、そのカードは買えない (Full)
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
     /// - どのショップにも (最初のショップにも。変更前は2回目から)、別枠で品物のカードが <see cref="ItemCards"/> 枚つく (Issue #187)。消費アイテム (交易UFOの品) か
@@ -211,11 +209,11 @@ namespace WakuseiKojocho.Core.Line
                 var n = LineTree.Find(s.Layout, o.Node);
                 if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
             }
-            else if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s, o.Stage)) return LineOfferState.Full;
+            else if (!LineBoardOps.CanStore(s, LineBoardOps.OfferShape(s, o))) return LineOfferState.Full; // 置ける場所も手持ちの空きも無い (#280。変更前: 工程の台数が上限)
             return s.Credits >= PriceFor(s, o) - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
         }
 
-        /// <summary>i 枚目のカードを買う。設備はその工程の空き枠に入り、スキルは1段上がる。レア設備は図鑑に載る。</summary>
+        /// <summary>i 枚目のカードを買う。設備は手持ちに入り (盤に置くのは LineBoardOps)、スキルは1段上がる。レア設備は図鑑に載る。</summary>
         public static bool TryBuy(LineState s, int index)
         {
             if (!IsOpen(s) || index < 0 || index >= s.Offers.Count) return false;
@@ -229,11 +227,8 @@ namespace WakuseiKojocho.Core.Line
                 int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま
                 if (PrepHit(s, index)) tier++; // 仕込み (開拓ツリー): ときどき1つ上の Lv で届く
                 LastBuyTier = tier;
-                LastBuyShape = o.Shape;
-                s.Units[o.Stage].Add(LineUnit.Make(tier, o.Rarity));
-                LineUnit.SortDesc(s.Units[o.Stage]);
+                LineBoardOps.AddToHand(s, o.Stage, LineBoardOps.OfferShape(s, o), LineUnit.Make(tier, o.Rarity)); // 買うと手持ちへ (#280)
                 s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
-                s.BestTier = Math.Max(s.BestTier, tier);
                 LineCodex.Register(s, o.Stage, o.Rarity);
             }
             o.Sold = true;
@@ -242,8 +237,6 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>最後に買った設備の段位 (仕込みで上がったかを画面で見る。セーブしない)。</summary>
         public static int LastBuyTier;
-        /// <summary>最後に買った設備の形 (画面の表示用。盤面 (#280) ができるまでの仮。セーブしない)。</summary>
-        public static LineShape LastBuyShape;
 
         /// <summary>仕込み (開拓ツリー) が当たるか (惑星・ショップの回数・入れ替え・カードの番号で決まる)。</summary>
         private static bool PrepHit(LineState s, int index)
@@ -412,13 +405,8 @@ namespace WakuseiKojocho.Core.Line
             else LineItems.Add(s, id);
         }
 
-        /// <summary>設備のカードを作る。形は LineGen の入口で、このカードの番号 (並んでいる枚数) から決める (Issue #279)。</summary>
         private static LineOffer MakeUnit(LineState s, string stage, int tier, int rarity)
-            => new LineOffer
-            {
-                Stage = stage, Tier = tier, Rarity = rarity, Price = PriceOf(s, stage, tier, rarity),
-                Shape = LineGen.RollFor(s, LineGen.SeedFor(s, LineGen.PathShop, s.Offers.Count), stage).Shape,
-            };
+            => new LineOffer { Stage = stage, Tier = tier, Rarity = rarity, Price = PriceOf(s, stage, tier, rarity) };
 
         private static int Seed(LineState s)
         {

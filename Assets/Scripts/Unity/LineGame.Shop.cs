@@ -230,7 +230,7 @@ namespace WakuseiKojocho.UnitySide
                     : left < 0 ? round + "<size=75%><color=#9BB6B4>最後のラウンド</color></size>"
                     : round + $"<size=75%><color={(soon ? "#FF8A3D" : "#9BB6B4")}>ショップ</color></size> {ShopClock(left)}";
             }
-            if (open)
+            if (ShopOpen) // 隠している間 (Issue #216) も文字は合わせておく。変数 open は UpdateShopPeekView の中だけにある
             {
                 _shopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>"; // O₂・❚❚ はフォントに無い
                 if (_shopStampIndex >= 0 && Time.unscaledTime >= _shopStampUntil)
@@ -343,15 +343,16 @@ namespace WakuseiKojocho.UnitySide
             int tier = LineStore.TierOnBuy(_s, o); // 生まれつき Lv3 (着陸プロトコル) なら Lv3 で置く
             // 同じ種類の設備を使う工程が2つあれば (鉄板とパイプの加工機など) 何を作るかを添える (Issue #164)
             v.Name.text = $"{LineScreen.UnitCardName(_s.Layout, o.Stage)} Lv{tier} を1台";
-            int units = sr?.Units ?? 0, cap = sr?.SlotCap ?? LineShop.SlotCap(_s, stage);
+            // 台数の上限は無くなった (#280): 置けるかは盤の空きと手持ちで決まる。(変更前: 「n/上限台」)
+            int units = sr?.Units ?? 0;
             v.Tag.text = st == LineOfferState.Full
-                ? $"<color=#FF8F84>{stage} {units}/{cap}台 満杯</color>"
-                : $"{stage} {units}/{cap}台";
-            v.Sub.text = st == LineOfferState.Full ? $"<color=#FF8A3D>{stage}の同じ Lv 2台をマージすると買える</color>" // 目立たせる (Issue #169)
+                ? $"<color=#FF8F84>{stage} {units}台 置き場なし</color>"
+                : $"{stage} {units}台";
+            v.Sub.text = st == LineOfferState.Full ? $"<color=#FF8A3D>盤にも手持ちにも置けない。マージでマスを空けると買える</color>" // 目立たせる (Issue #169)
                 : o.Rarity > 0 ? $"<color=#FFD36B>速さ ×{LineUnit.RareMultiplier(o.Rarity):0.#}</color> (ふつうの{machine}の)"
                 : tier > o.Tier ? $"<color=#46D6C8>生まれつき Lv{tier}</color> (値段は Lv{o.Tier} のまま)"
                 : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
-            v.Desc.text = $"{stage}の空き枠に1台置く";
+            v.Desc.text = $"買うと手持ちに入る (手持ち {_s.Hand.Count}/{LineDefs.HandCap})。盤に置くと動く";
             double now = sr?.CapacityPerMin ?? 0;
             double after = now + LineScreen.UnitPerMin(_s, o.Stage, LineUnit.Make(tier, o.Rarity));
             v.Rate.text = $"<color=#9BB6B4><size=85%>{Num(now)}</size> →</color> {Num(after)}<size=50%><color=#9BB6B4> /分</color></size>";
@@ -445,6 +446,7 @@ namespace WakuseiKojocho.UnitySide
             var skillBefore = SkillSnapshot();
             if (LineStore.TryBuy(_s, index))
             {
+                PlaceHandForNow(); // 盤の画面は #290。それまでは買ったら置ける所へ自動で置く (LineGame.Board.cs)
                 Sound(Sfx.Purchase);
                 bool prep = o.IsUnit && LineStore.LastBuyTier > placed; // 仕込み (開拓ツリー): 1段上で届いた
                 if (prep) placed = LineStore.LastBuyTier;
@@ -482,7 +484,7 @@ namespace WakuseiKojocho.UnitySide
             }
             Sound(Sfx.Fail);
             Say(st == LineOfferState.Full
-                ? $"{StageName(stage)}は満杯 ({LineShop.SlotCap(_s, stage)}台まで)。同じ Lv の2台をマージすると枠が空く"
+                ? $"{StageName(stage)}の設備を置く場所がない (盤も手持ちも満杯)。同じ Lv の2台をマージするとマスが空く"
                 : st == LineOfferState.Sold ? "そのカードはもう買った"
                 : st == LineOfferState.Locked ? "そのスキルは今は買えない"
                 : $"お金が足りない (あと {Num(LineStore.PriceFor(_s, o) - _s.Credits)} Cr)");
@@ -532,6 +534,7 @@ namespace WakuseiKojocho.UnitySide
             double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
             if (LineShop.TryBuyDirect(_s, id))
             {
+                PlaceHandForNow(); // 同上 (LineGame.Board.cs)
                 Sound(Sfx.Purchase);
                 Say($"{StageName(id)}に Lv1 の設備を1台置いた ({Num(price)} Cr)。ショップのカードなら1/{LineShop.DirectPremium:0}の値段");
                 Save();
@@ -541,8 +544,8 @@ namespace WakuseiKojocho.UnitySide
             }
             Sound(Sfx.Fail);
             string next = LineStore.SecondsLeft(_s) < 0 ? "" : $"。次のショップまで {Mathf.CeilToInt((float)LineStore.SecondsLeft(_s))}秒";
-            Say(!LineShop.HasFreeSlot(_s, id)
-                ? $"{StageName(id)}は満杯 ({LineShop.SlotCap(_s, id)}台まで)"
+            Say(!LineBoardOps.CanStore(_s, LineBoardOps.NextBuyShape(_s, id))
+                ? $"{StageName(id)}の設備を置く場所がない (盤も手持ちも満杯)"
                 : $"Lv1 を直接買うには {Num(price)} Cr いる{next}");
             Refresh();
         }
