@@ -1042,9 +1042,9 @@ namespace WakuseiKojocho.UnitySide
                 case "blackhole":
                 {
                     // 吸われた 1 台 (ミニゲームの LostUnit) をうしなう。台が分からなければ目印の工程の一番低い台 (Issue #272)
-                    if (!ok && _bh?.LostUnit != null) BlackholeHoldLost(_bh.LostUnit.Stage, _bh.LostUnit.Tier);
+                    if (!ok && _bh?.LostUnit != null) BlackholeHoldLost(_bh.LostUnit.Stage, _bh.LostUnit.Tier, _bh.LostUnit.PieceId);
                     var lostUnit = BlackholeHoldFinished(ok);
-                    LineSpecial.BlackholeResult(_s, ok, lostUnit.stage, lostUnit.tier);
+                    LineSpecial.BlackholeResult(_s, ok, lostUnit.stage, lostUnit.tier, _bhLostPieceId);
                     title = ok ? "全員守りきった！" : "アウト！"; // (変更前 逃げ切った！／吸い込まれた……)
                     break;
                 }

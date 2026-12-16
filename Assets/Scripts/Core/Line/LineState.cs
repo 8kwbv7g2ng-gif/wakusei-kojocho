@@ -159,12 +159,15 @@ namespace WakuseiKojocho.Core.Line
         public int BoostRoundUsed;
         /// <summary>前に出たミニゲーム (同じものを続けて出さない)。</summary>
         public string BoostLastGame;
-        /// <summary>挑戦中の設備 (ミニゲームの結果を待っている)。</summary>
+        /// <summary>挑戦中の設備 (ミニゲームの結果を待っている)。盤の設備の Id (LinePiece.Id。Issue #292。変更前は工程と設備の値)。</summary>
         public string BoostPickStage;
-        public int BoostPickUnit;
-        /// <summary>ブーストしている設備 (工程と設備の値) と残り秒数。</summary>
+        public int BoostPickPieceId;
+        /// <summary>
+        /// ブーストしている設備 (盤の設備の Id と、その工程) と残り秒数 (Issue #292。変更前は工程と設備の値)。
+        /// Id は動かす・回す・マージ・強化でも変わらないので、ブーストは対象の設備について行く。盤から外れた設備の Id は Tick で終わる。
+        /// </summary>
         public string BoostStage;
-        public int BoostUnit;
+        public int BoostPieceId;
         public double BoostLeft;
 
         // ---- 実績 (LineAchievements) ----
@@ -283,8 +286,8 @@ namespace WakuseiKojocho.Core.Line
             c.FaultNextAt = FaultNextAt; c.FaultCount = FaultCount;
             c.RankBase = RankBase; c.RankBest = RankBest; c.FullCalm = FullCalm; c.FullLeft = FullLeft; c.FullCount = FullCount;
             c.RunSeed = RunSeed; c.TailwindLeft = TailwindLeft;
-            c.BoostRoundUsed = BoostRoundUsed; c.BoostLastGame = BoostLastGame; c.BoostPickStage = BoostPickStage; c.BoostPickUnit = BoostPickUnit;
-            c.BoostStage = BoostStage; c.BoostUnit = BoostUnit; c.BoostLeft = BoostLeft;
+            c.BoostRoundUsed = BoostRoundUsed; c.BoostLastGame = BoostLastGame; c.BoostPickStage = BoostPickStage; c.BoostPickPieceId = BoostPickPieceId;
+            c.BoostStage = BoostStage; c.BoostPieceId = BoostPieceId; c.BoostLeft = BoostLeft;
             c.Achievements.UnionWith(Achievements);
             c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries; c.BestPlanet = BestPlanet; c.RunOver = RunOver;
             c.SpecialId = SpecialId; c.SpecialPhase = SpecialPhase; c.SpecialLeft = SpecialLeft; c.SpecialNextAt = SpecialNextAt;

@@ -270,7 +270,7 @@ namespace WakuseiKojocho.Core.Line
             d.boostLastGame = s.BoostLastGame ?? "";
             d.completeOxygen = s.CompleteOxygen;
             d.boostStage = LineFacilityBoost.Active(s) ? s.BoostStage : "";
-            d.boostUnit = LineFacilityBoost.Active(s) ? s.BoostUnit : 0;
+            d.boostUnit = LineFacilityBoost.Active(s) ? s.Board.Find(s.BoostPieceId)?.Equipment.Unit ?? 0 : 0; // 保存の形は変えない (Id は #289 の版上げで保存する。Issue #292): 設備の値で書き、読むとき盤の設備へ戻す
             d.boostLeft = LineFacilityBoost.Active(s) ? s.BoostLeft : 0;
             foreach (var a in LineAchievements.All) if (s.Achievements.Contains(a.Id)) d.achievements.Add(a.Id);
             d.pastMerges = s.PastMerges;
@@ -398,12 +398,6 @@ namespace WakuseiKojocho.Core.Line
                 s.BoostRoundUsed = Math.Max(0, Math.Min(10000, d.boostRoundUsed));
                 s.BoostLastGame = LineFacilityBoost.IsGame(d.boostLastGame) ? d.boostLastGame : null;
                 s.CompleteOxygen = double.IsNaN(d.completeOxygen) || double.IsInfinity(d.completeOxygen) || d.completeOxygen < 0 ? -1 : Math.Min(LineOxygen.Full, d.completeOxygen);
-                if (!string.IsNullOrEmpty(d.boostStage) && s.Units.TryGetValue(d.boostStage, out var bu) && bu.Contains(d.boostUnit) && Finite(d.boostLeft) > 0)
-                {
-                    s.BoostStage = d.boostStage;
-                    s.BoostUnit = d.boostUnit;
-                    s.BoostLeft = Math.Min(LineFacilityBoost.Seconds, Finite(d.boostLeft));
-                }
                 if (d.achievements != null) foreach (var id in d.achievements) if (LineAchievements.Find(id) != null) s.Achievements.Add(id);
                 s.PastMerges = Math.Max(0, d.pastMerges);
                 s.PlanetRetries = Math.Max(0, d.planetRetries);
@@ -452,7 +446,23 @@ namespace WakuseiKojocho.Core.Line
                 }
             ReadBoard(d, s); // 版10: 盤と手持ち。版9までは盤が無いので、Reconcile が Units から自動で並べる
             LineBoardOps.Reconcile(s);
+            ReadBoost(d, s);
             return s;
+        }
+
+        /// <summary>
+        /// 施設ブーストの対象を盤の設備へ戻す (Issue #292)。保存には工程と設備の値を書いてあるので、盤の設備のうち同じ工程・同じ値の台 (稼働している台を先に) を対象にする。
+        /// 盤の設備の Id は読み込みで付け直されるため。Id を保存するのは #289 (版上げ) で。
+        /// </summary>
+        private static void ReadBoost(LineSaveData d, LineState s)
+        {
+            if (string.IsNullOrEmpty(d.boostStage) || !s.Units.TryGetValue(d.boostStage, out var units) || !units.Contains(d.boostUnit) || Finite(d.boostLeft) <= 0) return;
+            int index = units.IndexOf(d.boostUnit);
+            int id = LineFacilityBoost.PieceIdAt(s, d.boostStage, index);
+            if (id <= 0) return;
+            s.BoostStage = d.boostStage;
+            s.BoostPieceId = id;
+            s.BoostLeft = Math.Min(LineFacilityBoost.Seconds, Finite(d.boostLeft));
         }
 
         /// <summary>版4までの開拓データ (惑星0 の脱出で 312) を、版5 の尺度 (同じく 4) に直す割る数。</summary>

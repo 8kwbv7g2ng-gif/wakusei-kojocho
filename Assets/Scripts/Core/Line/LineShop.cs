@@ -121,8 +121,7 @@ namespace WakuseiKojocho.Core.Line
             int made = LineUnit.Make(up, Math.Max(LineUnit.Rarity(hi), LineUnit.Rarity(lo))); // レア度は高いほうが残る
             units.Add(made);
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
-            LineBoardOps.AfterMerge(s, stage, hiPiece, loPiece, made); // 盤: 残る台 (段位の高いほう) の中身を新しい値にし、もう1台を外す (#280)
-            LineFacilityBoost.OnMerge(s, stage, hi, lo, made); // 施設ブーストはできた 1 台に移る
+            LineBoardOps.AfterMerge(s, stage, hiPiece, loPiece, made); // 盤: 残る台 (段位の高いほう) の中身を新しい値にし、もう1台を外す (#280)。施設ブーストは AfterMerge が残る台へ移す (#292)
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
             LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)
@@ -210,7 +209,6 @@ namespace WakuseiKojocho.Core.Line
             units.Add(made);
             LineUnit.SortDesc(units);
             LineBoardOps.AfterUpgrade(s, stage, target, materials, made); // 盤: 強化した台の中身を差し替え、素材の台を外す (#280)
-            LineFacilityBoost.OnMerge(s, stage, target, target, made); // 施設ブーストは強化した 1 台について行く
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
             LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)

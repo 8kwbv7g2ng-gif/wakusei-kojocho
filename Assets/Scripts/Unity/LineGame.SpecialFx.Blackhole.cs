@@ -141,6 +141,8 @@ namespace WakuseiKojocho.UnitySide
         // ミニゲーム (#253) とのつなぎ
         private string _bhLostStage;
         private int _bhLostTier;
+        /// <summary>吸われた設備の盤の Id (0 なら不明。Issue #292)。同じ工程・同じ Lv の台が複数あっても、吸われた 1 台を指す。</summary>
+        private int _bhLostPieceId;
         private bool _bhPendingOk, _bhPending;
 
         // ================= 作る =================
@@ -275,6 +277,7 @@ namespace WakuseiKojocho.UnitySide
             BhSound(BlackholeSound.Occur); // 前ぶれの音は切り替わる。押した瞬間に発生の音 (3.8 秒)
             _bhLostStage = null;
             _bhLostTier = 0;
+            _bhLostPieceId = 0;
             _bhPending = false;
         }
 
@@ -291,10 +294,11 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>#253 のミニゲームで台が吸われたとき、その台の工程と Lv を知らせる (いまのミニゲームは知らせない。そのときは前ぶれの目印の一番低い台)。</summary>
-        private void BlackholeHoldLost(string stage, int tier)
+        private void BlackholeHoldLost(string stage, int tier, int pieceId = 0)
         {
             _bhLostStage = stage;
             _bhLostTier = tier;
+            _bhLostPieceId = pieceId;
         }
 
         /// <summary>
@@ -305,7 +309,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _bhPending = true;
             _bhPendingOk = ok;
-            if (!ok && LineSpecial.BlackholeVictim(_s, _bhLostStage, _bhLostTier, out var st, out int unit)) CaptureVictim(st, unit);
+            if (!ok && LineSpecial.BlackholeVictim(_s, _bhLostPieceId, _bhLostStage, _bhLostTier, out var st, out int unit)) CaptureVictim(st, unit);
             return (_bhLostStage, _bhLostTier);
         }
 

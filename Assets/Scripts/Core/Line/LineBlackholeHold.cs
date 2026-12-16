@@ -26,6 +26,8 @@ namespace WakuseiKojocho.Core.Line
     public sealed class BlackholeUnit
     {
         public string Stage;
+        /// <summary>盤の設備の Id (LinePiece.Id)。吸われたとき、この Id の設備をうしなう (Issue #292。変更前は工程と Lv で探した)。</summary>
+        public int PieceId;
         public FacilityKind Kind;
         public int Tier;
         public double R, Ang, Phase, Speed;
@@ -73,12 +75,15 @@ namespace WakuseiKojocho.Core.Line
             Energy = EnergyMax;
             var all = new List<BlackholeUnit>();
             if (s?.Layout != null)
+            {
+                LineBoardOps.Reconcile(s); // 盤の設備を Units に合わせてから、盤の設備 1 台ごとに出す (Id を持たせるため。Issue #292)
                 foreach (var st in s.Layout.Stages)
                 {
-                    if (!s.Units.TryGetValue(st.Id, out var list)) continue;
                     var kind = LineScreen.Machine(st);
-                    foreach (int u in list) all.Add(new BlackholeUnit { Stage = st.Id, Kind = kind, Tier = LineUnit.Tier(u) });
+                    foreach (var p in s.Board.Pieces)
+                        if (p.Equipment.Kind == st.Kind) all.Add(new BlackholeUnit { Stage = st.Id, PieceId = p.Id, Kind = kind, Tier = p.Equipment.Tier });
                 }
+            }
             // 13 台以上は Lv の上位 12 台 (同じ Lv は工程の並びのまま)
             var order = new List<int>();
             for (int i = 0; i < all.Count; i++) order.Add(i);

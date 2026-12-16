@@ -42,11 +42,13 @@ namespace WakuseiKojocho.Core.Line
             var entries = LineAdjacency.ActiveEntries(s, stage);
             if (entries.Count > 0)
             {
-                bool boost = momentary && LineFacilityBoost.Active(s) && stage == s.BoostStage; // 施設ブースト: 1 台ぶんだけ ×3
-                foreach (var (u, adj) in entries)
+                int boostId = momentary && LineFacilityBoost.Active(s) && stage == s.BoostStage ? s.BoostPieceId : 0; // 施設ブースト: 設備 1 台ぶんだけ ×3 (盤の設備の Id で指す。Issue #292)
+                var ids = LineAdjacency.ActiveEntryIds(s, stage);
+                for (int i = 0; i < entries.Count; i++)
                 {
+                    var (u, adj) = entries[i];
                     double f = LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult) * adj; // 開拓ツリー (合成の技術など)
-                    if (boost && u == s.BoostUnit) { f *= LineFacilityBoost.Multiplier; boost = false; }
+                    if (boostId != 0 && i < ids.Count && ids[i] == boostId) f *= LineFacilityBoost.Multiplier;
                     sum += f;
                 }
             }

@@ -105,24 +105,46 @@ namespace WakuseiKojocho.Core.Line
             s.BestTier = Math.Max(s.BestTier, LineUnit.Tier(unit));
         }
 
-        /// <summary>
-        /// 設備をもらう (イベントの宝箱・熟練工など。買い物ではない): 盤に置ける場所があれば置き、無ければ手持ちに入れる
-        /// (もらったものは手持ちが満杯でも入れる。無くさない)。盤に置けたら true。
-        /// </summary>
-        public static bool Grant(LineState s, string stage, LineShape shape, int unit)
+        /// <summary>もらった設備の行き先 (<see cref="GrantTo"/>)。</summary>
+        public enum GrantResult
         {
-            if (s == null || !TryKindOf(s, stage, out var kind)) return false;
+            /// <summary>盤に置いた (すぐ動く)。</summary>
+            Placed = 0,
+            /// <summary>置き場所が無いので手持ちに入れた。</summary>
+            Hand = 1,
+            /// <summary>置き場所も手持ちの空きも無いので、売値ぶんの Cr に換えた。</summary>
+            Credits = 2,
+            /// <summary>もらえなかった (工程が無いなど)。</summary>
+            None = 3,
+        }
+
+        /// <summary>
+        /// 設備をもらう (イベントの宝箱・闇市・熟練工など。買い物ではない)。置き場所が無いときの共通ルール (Issue #292。2026-12-16 ユーザー決定):
+        /// 盤に置ける場所があれば置く → 無ければ手持ちへ → 手持ちも満杯なら売値 (<see cref="SellValue"/>) ぶんの Cr に換える。
+        /// (変更前: 手持ちが満杯でも手持ちへ入れていた。上限を超えて持てた。)
+        /// </summary>
+        public static GrantResult GrantTo(LineState s, string stage, LineShape shape, int unit)
+        {
+            if (s == null || !TryKindOf(s, stage, out var kind)) return GrantResult.None;
             Reconcile(s);
             var eq = LineEquipment.FromUnit(kind, shape, unit);
             s.BestTier = Math.Max(s.BestTier, eq.Tier);
             if (LineAdjacency.FirstPlacementFor(s, shape, kind, out var at)) // つながる場所を先に (Issue #281)
             {
                 PlaceOnBoard(s, stage, eq, at);
-                return true;
+                return GrantResult.Placed;
             }
-            s.Hand.Add(eq);
-            return false;
+            if (HandHasRoom(s))
+            {
+                s.Hand.Add(eq);
+                return GrantResult.Hand;
+            }
+            s.Credits += SellValue(s, eq);
+            return GrantResult.Credits;
         }
+
+        /// <summary><see cref="GrantTo"/> で盤に置けたら true (手持ち・Cr換算は false)。</summary>
+        public static bool Grant(LineState s, string stage, LineShape shape, int unit) => GrantTo(s, stage, shape, unit) == GrantResult.Placed;
 
         private static void PlaceOnBoard(LineState s, string stage, LineEquipment eq, LinePlacement at)
         {
@@ -269,6 +291,7 @@ namespace WakuseiKojocho.Core.Line
         public static void AfterMerge(LineState s, string stage, LinePiece hi, LinePiece lo, int made)
         {
             if (s == null || hi == null || lo == null || !TryKindOf(s, stage, out var kind)) return;
+            LineFacilityBoost.Handover(s, lo.Id, hi.Id); // 施設ブーストは残る台に移る (Issue #292)
             s.Board.Remove(lo.Id);
             s.Board.Replace(hi.Id, LineEquipment.FromUnit(kind, hi.Equipment.Shape, made));
             Reconcile(s);
@@ -297,6 +320,25 @@ namespace WakuseiKojocho.Core.Line
             if (stage == null || !s.Units.TryGetValue(stage, out var list) || !list.Remove(piece.Equipment.Unit)) return false;
             s.Board.Remove(pieceId);
             s.Credits += SellValue(s, piece.Equipment);
+            return true;
+        }
+
+        /// <summary>
+        /// 盤の上の設備を失わせる (ブラックホールに吸われるなど。Cr も手持ちも増えない)。Units の台も減らす。
+        /// 施設ブーストが対象にしていたら終わらせる。失わせた設備の工程と値を返す。盤に無ければ false (Issue #292)。
+        /// </summary>
+        public static bool Destroy(LineState s, int pieceId, out string stage, out int unit)
+        {
+            stage = null; unit = -1;
+            if (s == null) return false;
+            Reconcile(s);
+            var piece = s.Board.Find(pieceId);
+            if (piece == null) return false;
+            stage = StageIdOf(s, piece.Equipment.Kind);
+            if (stage == null || !s.Units.TryGetValue(stage, out var list) || !list.Remove(piece.Equipment.Unit)) { stage = null; return false; }
+            unit = piece.Equipment.Unit;
+            s.Board.Remove(pieceId);
+            if (s.BoostPieceId == pieceId) LineFacilityBoost.Clear(s);
             return true;
         }
 
@@ -331,7 +373,9 @@ namespace WakuseiKojocho.Core.Line
                 foreach (int m in materials)
                 {
                     var p = FindPiece(s.Board, kind, m, t.Id);
-                    if (p != null) s.Board.Remove(p.Id);
+                    if (p == null) continue;
+                    LineFacilityBoost.Handover(s, p.Id, t.Id); // 施設ブーストは強化した台について行く (Issue #292)
+                    s.Board.Remove(p.Id);
                 }
             }
             Reconcile(s);

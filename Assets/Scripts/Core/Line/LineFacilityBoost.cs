@@ -49,8 +49,9 @@ namespace WakuseiKojocho.Core.Line
     /// - ミニゲームは 5 種類 (<see cref="Games"/>)。選んだ設備の種類で決まる (<see cref="GameFor"/>。Issue #188:
     ///   採掘機 = 鉱石えらび、精錬炉 = 炉の温度調整、加工機 = タイミング溶接、組立機 = 配線つなぎ、出荷ポート = 発送の手順)。
     ///   (変更前: 5 種からランダム。同じものが 2 回続かない) 難しさ Lv1〜5 は惑星で決まる (<see cref="LevelOf"/>)。
-    /// - ブーストしている設備は「工程・設備の値 (LineUnit)」で覚える。同じ値の設備が何台あっても、効くのは 1 台ぶんだけ。
-    ///   その値の設備をマージしたら、できた 1 台に移る。設備が無くなったら終わる。
+    /// - ブーストしている設備は盤の設備の Id (LinePiece.Id) で覚える (Issue #292。変更前は「工程・設備の値」で、同じ値の設備は見分けがつかなかった)。
+    ///   動かす・回す・マージ (残る台) ・強化のあとも Id は変わらず同じ設備に効く。マージで消える台・強化の素材だった場合は残る台・強化した台に移る
+    ///   (<see cref="Handover"/>)。盤から外れた (売る・手持ちへ戻す・ブラックホールに吸われる) ら終わる。外して置き直すと別の Id になるので終わる。
     /// - ブーストは 1 台だけ。次のラウンドで別の設備をブーストしたら、前のブーストは終わる。
     /// </summary>
     public static class LineFacilityBoost
@@ -179,23 +180,57 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanStart(LineState s)
             => s != null && !UsedThisRound(s) && !s.ShipComplete && s.OxygenLeft > 0 && !LineStore.IsOpen(s);
 
-        /// <summary>この設備を選べるか。つながっていない (稼働していない) 設備は選べない: ブーストは稼働している設備にしか効かない (Issue #281)。</summary>
-        public static bool CanPick(LineState s, string stage, int index)
+        /// <summary>
+        /// 工程の設備の並び (LineState.Units の位置 index) に対応する盤の設備の Id (無ければ 0)。画面が「並びの位置」で台を選ぶときの入口。
+        /// 同じ値の設備が複数あるときは、稼働している台を先に数える (ActiveFlags が前から順に稼働を割り当てるのと同じ扱い)。
+        /// </summary>
+        public static int PieceIdAt(LineState s, string stage, int index)
         {
-            if (!CanStart(s) || stage == null || !s.Units.TryGetValue(stage, out var units) || index < 0 || index >= units.Count) return false;
-            return LineAdjacency.ActiveFlags(s, stage)[index];
+            if (s?.Layout == null || stage == null || !s.Units.TryGetValue(stage, out var units) || index < 0 || index >= units.Count) return 0;
+            var def = s.Layout.Get(stage);
+            if (def == null) return 0;
+            LineBoardOps.Reconcile(s);
+            int value = units[index], nth = 0;
+            for (int i = 0; i < index; i++) if (units[i] == value) nth++;
+            var same = new List<LinePiece>();
+            foreach (var p in s.Board.Pieces) if (p.Equipment.Kind == def.Kind && p.Equipment.Unit == value && LineAdjacency.IsActive(s, p)) same.Add(p); // 稼働している台が先
+            foreach (var p in s.Board.Pieces) if (p.Equipment.Kind == def.Kind && p.Equipment.Unit == value && !LineAdjacency.IsActive(s, p)) same.Add(p);
+            return nth < same.Count ? same[nth].Id : 0;
         }
 
-        /// <summary>挑戦を始める (ミニゲームを始めたところで、このラウンドのチャンスを使う)。出たミニゲームを返す (選べなければ null)。</summary>
-        public static string Begin(LineState s, string stage, int index)
+        /// <summary>この設備 (盤の設備の Id) を選べるか。つながっていない (稼働していない) 設備は選べない: ブーストは稼働している設備にしか効かない (Issue #281)。</summary>
+        public static bool CanPick(LineState s, int pieceId)
         {
-            if (!CanPick(s, stage, index)) return null;
+            if (!CanStart(s) || pieceId <= 0) return false;
+            var piece = s.Board.Find(pieceId);
+            return piece != null && LineAdjacency.IsActive(s, piece);
+        }
+
+        /// <summary>この設備を選べるか (工程の設備の並びの位置で指す入口。<see cref="PieceIdAt"/> で Id にして調べる)。</summary>
+        public static bool CanPick(LineState s, string stage, int index) => CanPick(s, PieceIdAt(s, stage, index));
+
+        /// <summary>挑戦を始める (ミニゲームを始めたところで、このラウンドのチャンスを使う)。出たミニゲームを返す (選べなければ null)。</summary>
+        public static string Begin(LineState s, int pieceId)
+        {
+            if (!CanPick(s, pieceId)) return null;
+            var piece = s.Board.Find(pieceId);
+            string stage = StageOf(s, piece);
+            if (stage == null) return null;
             string game = GameForStage(s, stage) ?? Weld; // 設備に合ったミニゲーム (Issue #188)
             s.BoostRoundUsed = RoundMark(s);
             s.BoostLastGame = game;
             s.BoostPickStage = stage;
-            s.BoostPickUnit = s.Units[stage][index];
+            s.BoostPickPieceId = pieceId;
             return game;
+        }
+
+        public static string Begin(LineState s, string stage, int index) => Begin(s, PieceIdAt(s, stage, index));
+
+        private static string StageOf(LineState s, LinePiece piece)
+        {
+            if (s?.Layout == null || piece == null) return null;
+            foreach (var def in s.Layout.Stages) if (def.Kind == piece.Equipment.Kind) return def.Id;
+            return null;
         }
 
         /// <summary>ミニゲームの結果。クリアなら選んだ設備を ×3 にする (前のブーストは終わる)。</summary>
@@ -203,12 +238,14 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.BoostPickStage == null) return false;
             string stage = s.BoostPickStage;
-            int unit = s.BoostPickUnit;
+            int id = s.BoostPickPieceId;
             s.BoostPickStage = null;
-            s.BoostPickUnit = 0;
-            if (!cleared || !s.Units.TryGetValue(stage, out var units) || !units.Contains(unit) || !LineAdjacency.HasActiveUnit(s, stage, unit)) return false; // ミニゲーム中に外された・つながりが切れた設備には効かない (Issue #281)
+            s.BoostPickPieceId = 0;
+            // ミニゲーム中に外された (売った・手持ちへ戻した・ブラックホールに吸われた)・つながりが切れた設備には効かない (Issue #281)
+            var piece = s.Board.Find(id);
+            if (!cleared || piece == null || !LineAdjacency.IsActive(s, piece)) return false;
             s.BoostStage = stage;
-            s.BoostUnit = unit;
+            s.BoostPieceId = id;
             s.BoostLeft = Seconds;
             return true;
         }
@@ -216,38 +253,38 @@ namespace WakuseiKojocho.Core.Line
         // ================= 効き目 =================
 
         /// <summary>ブーストが効いているか。</summary>
-        public static bool Active(LineState s) => s != null && s.BoostLeft > 0 && s.BoostStage != null;
+        public static bool Active(LineState s) => s != null && s.BoostLeft > 0 && s.BoostStage != null && s.BoostPieceId > 0;
 
         /// <summary>ブーストしている設備の並びの位置 (工程の設備の並び。効いていなければ -1)。</summary>
         public static int ActiveIndex(LineState s, string stage)
         {
             if (!Active(s) || stage != s.BoostStage || !s.Units.TryGetValue(stage, out var units)) return -1;
-            return units.IndexOf(s.BoostUnit);
+            var piece = s.Board.Find(s.BoostPieceId);
+            return piece == null ? -1 : units.IndexOf(piece.Equipment.Unit);
         }
 
-        /// <summary>遊んだ秒数ぶん減らす (LineSim.Tick)。設備が無くなっていたら終わる。</summary>
+        /// <summary>遊んだ秒数ぶん減らす (LineSim.Tick)。対象の設備が盤から無くなっていたら (売った・外した・吸われた) 終わる。</summary>
         public static void Tick(LineState s, double dt)
         {
             if (s == null || s.BoostLeft <= 0) return;
             s.BoostLeft = Math.Max(0, s.BoostLeft - dt);
-            if (s.BoostLeft <= 1e-9 || s.BoostStage == null || !s.Units.TryGetValue(s.BoostStage, out var units) || !units.Contains(s.BoostUnit))
+            if (s.BoostLeft <= 1e-9 || s.BoostStage == null || s.Board.Find(s.BoostPieceId) == null)
                 Clear(s);
         }
 
-        /// <summary>マージしたとき (LineShop.TryMerge): ブーストしている値の設備を合わせたら、できた 1 台に移す。</summary>
-        public static void OnMerge(LineState s, string stage, int a, int b, int made)
+        /// <summary>
+        /// 設備 pieceId が盤から消えるとき、ブーストを引き継ぐ設備 (マージで消える台 → 残る台、強化の素材 → 強化した台)。
+        /// 対象でなければ何もしない。残る台の Id が変わらないので、動かす・回す・マージのあとも同じ設備に効き続ける (Issue #292)。
+        /// </summary>
+        public static void Handover(LineState s, int fromPieceId, int toPieceId)
         {
-            if (!Active(s) || stage != s.BoostStage) return;
-            if (a != s.BoostUnit && b != s.BoostUnit) return;
-            // 同じ段位・レア度の設備が残っていれば、そちらが続けてブーストされている (見分けがつかないため)
-            if (s.Units.TryGetValue(stage, out var units) && units.Contains(s.BoostUnit) && made != s.BoostUnit) return;
-            s.BoostUnit = made;
+            if (Active(s) && s.BoostPieceId == fromPieceId && toPieceId > 0) s.BoostPieceId = toPieceId;
         }
 
         public static void Clear(LineState s)
         {
             s.BoostStage = null;
-            s.BoostUnit = 0;
+            s.BoostPieceId = 0;
             s.BoostLeft = 0;
         }
     }
