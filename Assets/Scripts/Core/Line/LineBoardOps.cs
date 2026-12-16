@@ -17,6 +17,52 @@ namespace WakuseiKojocho.Core.Line
     {
         /// <summary>宇宙ゴミ (特殊イベント #114) が使えなくした盤のマスの印。</summary>
         public const int DebrisTag = 1;
+        /// <summary>一点集中 (P27) の代償で使えなくした盤の外周のマスの印 (Issue #291)。</summary>
+        public const int RingTag = 2;
+
+        // ---- 盤の拡張 (Issue #291) ----
+
+        /// <summary>
+        /// 盤の拡張の回数 (行か列を 1 つ足す単位): 着陸プロトコル「増設許可」(1〜3) ＋ スキル「増設」(1) ＋ 開拓ツリー「盤の拡張」(0〜4)。
+        /// (変更前: 工程ごとの台数の上限 +1。惑星が進むごとの +1 は盤を広げず無くした。2026-12-16 ユーザー決定)
+        /// </summary>
+        public static int ExpansionCount(LineState s)
+            => s == null ? 0 : LineProtocols.BoardExpansion(s) + LineTree.BoardExpansion(s) + LineFrontier.BoardExpansion(s);
+
+        /// <summary>拡張 units 回ぶんの盤の大きさ。奇数回目は列、偶数回目は行を足す (6×7 → 7×7 → 7×8 → …)。上限は LineDefs.BoardMax*。</summary>
+        public static (int Cols, int Rows) SizeFor(int units)
+        {
+            int u = Math.Max(0, units);
+            return (Math.Min(LineDefs.BoardMaxCols, LineBoard.DefaultCols + (u + 1) / 2),
+                    Math.Min(LineDefs.BoardMaxRows, LineBoard.DefaultRows + u / 2));
+        }
+
+        /// <summary>
+        /// 盤の大きさと外周の使えないマスを、持っているプロトコル・スキル・開拓ツリーに合わせる (何度呼んでもよい。盤は減らさない)。
+        /// 一点集中 (P27) の間は、空いている外周のマスを使えなくする (設備が載っている外周は残し、外れたら次の呼び出しで塞ぐ)。
+        /// </summary>
+        public static void SyncSize(LineState s)
+        {
+            if (s == null) return;
+            var board = s.Board;
+            var (cols, rows) = SizeFor(ExpansionCount(s));
+            board.Grow(cols, rows);
+            SyncRing(s);
+        }
+
+        /// <summary>一点集中 (P27) の外周の使えないマスだけを合わせる (盤の大きさは変えない。Reconcile が毎回呼ぶ。設備が外れた外周のマスはここで塞がる)。</summary>
+        public static void SyncRing(LineState s)
+        {
+            if (s == null) return;
+            var board = s.Board;
+            bool ring = LineProtocols.FocusRing(s);
+            foreach (var c in board.BlockedCells(RingTag))
+                if (!ring || !board.OnRing(c.X, c.Y)) board.Unblock(c.X, c.Y); // 広がって外周でなくなったマス・一点集中でなくなったとき
+            if (!ring) return;
+            for (int y = 0; y < board.Rows; y++)
+                for (int x = 0; x < board.Cols; x++)
+                    if (board.OnRing(x, y)) board.Block(x, y, RingTag);
+        }
 
         // ---- 形・設備の決め方 (乱数の状態はセーブしない。持っている値から決まる) ----
 
@@ -421,12 +467,13 @@ namespace WakuseiKojocho.Core.Line
         /// 盤を LineState.Units に合わせる (何度呼んでもよい)。
         /// 値が Units に無くなった台は、同じ工程に増えた値があればその値に差し替え (形・位置はそのまま)、無ければ盤から外す。
         /// Units に増えた台は、ドミノの形で空いている一番前に置く (置けなければ盤の外のまま)。
-        /// 宇宙ゴミの使えないマスも合わせる。Units と手持ちは減らさない。
+        /// 盤の大きさ・一点集中の外周・宇宙ゴミの使えないマスも合わせる。Units と手持ちは減らさない。
         /// </summary>
         public static void Reconcile(LineState s)
         {
             if (s?.Layout == null) return;
             s.EnsureShape();
+            SyncRing(s); // 置き直す前に外周を塞ぐ (Issue #291。盤の大きさは拡張を買ったときなど SyncSize が変える)
             var board = s.Board;
             // 今の工場に無い種類の台は外す
             foreach (var p in new List<LinePiece>(board.Pieces))

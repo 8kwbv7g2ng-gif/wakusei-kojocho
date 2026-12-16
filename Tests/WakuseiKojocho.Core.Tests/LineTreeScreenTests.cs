@@ -79,8 +79,8 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("x2.5", m[0].Now);
             Assert.Equal("x2.75", m[0].After);
             var x = LineTreeScreen.Effect(s, Node(s, LineTree.ExtraSlotNode));
-            Assert.Equal("6×7", x[0].Now); // 台数の上限は無くなった (#280)。盤の拡張は #291
-            Assert.Equal("6×7", x[0].After);
+            Assert.Equal("6×7", x[0].Now); // 増設は盤の行か列を +1 (#291)
+            Assert.Equal("7×7", x[0].After);
         }
     }
 }

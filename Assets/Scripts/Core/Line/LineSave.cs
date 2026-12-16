@@ -444,7 +444,9 @@ namespace WakuseiKojocho.Core.Line
                         Rarity = Math.Max(0, Math.Min(LineUnit.MaxRarity, e.rarity)), Price = Finite(e.price), Sold = e.sold
                     });
                 }
-            ReadBoard(d, s); // 版10: 盤と手持ち。版9までは盤が無いので、Reconcile が Units から自動で並べる
+            ReadBoard(d, s);
+            LineBoardOps.SyncSize(s); // 拡張を持っているのに盤が小さいセーブ (拡張が効かなかった頃の版10) は広げる (Issue #291。版は上げない)
+            // 版10: 盤と手持ち。版9までは盤が無いので、Reconcile が Units から自動で並べる
             LineBoardOps.Reconcile(s);
             ReadBoost(d, s);
             return s;

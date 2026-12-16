@@ -54,7 +54,7 @@ namespace WakuseiKojocho.Core.Line
     /// 操作は 置く (<see cref="Place"/>)・動かす (<see cref="Move"/>)・回す (<see cref="Rotate"/>。90度ずつ。鏡像は無い)・外す (<see cref="Remove"/>)。
     /// 配置の検証は「盤の内・ほかの設備と重ならない・使えないマスでない」の3つだけ。
     /// 「置ける場所」の列挙 (全アンカー × 全向き。<see cref="Placements"/>) はゴースト表示と買えるかの判定が使う。
-    /// 盤の大きさを変える (行・列を足す) のは #291。ここでは作るときに決める。
+    /// 盤の大きさは作るときに決め、あとから行・列を足せる (<see cref="Grow"/>。拡張は #291)。減らさない。
     /// 盤は工場の設備の位置だけを持つ。生産の計算は今までどおり LineState.Units (工程ごとの段位の並び) で、
     /// 盤とのつながりは <see cref="LineBoardOps"/> が保つ。
     /// </summary>
@@ -63,12 +63,14 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>盤の既定の大きさ (試作品。仮。最大サイズと拡張のしかたは #291)。</summary>
         public const int DefaultCols = 6, DefaultRows = 7;
 
-        public readonly int Cols, Rows;
+        /// <summary>盤の大きさ。足すだけで減らない (<see cref="Grow"/>。Issue #291)。</summary>
+        public int Cols { get; private set; }
+        public int Rows { get; private set; }
 
         // マスごとの置いてある設備の番号 (0 = 空き、-1 = 使えないマス)。
-        private readonly int[] _cell;
+        private int[] _cell;
         // 使えないマスの種類の印 (0 = 印なし。イベントごとに別の値を使い、そのイベントが終わるとき自分の印だけ外す)。
-        private readonly int[] _blockTag;
+        private int[] _blockTag;
         private readonly List<LinePiece> _pieces = new List<LinePiece>();
         private int _nextId = 1;
         private int _version;
@@ -88,6 +90,33 @@ namespace WakuseiKojocho.Core.Line
         public int CellTotal => Cols * Rows;
         /// <summary>次に置く設備に付く番号 (Clone で引き継ぐ)。</summary>
         public int NextId => _nextId;
+
+        /// <summary>
+        /// 行・列を足して盤を広げる (Issue #291。減らす指定は無視する)。足すのは右と下だけで、置いてある設備・使えないマスの位置は変わらない
+        /// (なぜ: 画面の座標が動くと、いま見ている設備の位置が盤の拡張でずれるため)。広がったら true。
+        /// </summary>
+        public bool Grow(int cols, int rows)
+        {
+            int nc = Math.Max(Cols, cols), nr = Math.Max(Rows, rows);
+            if (nc == Cols && nr == Rows) return false;
+            var cell = new int[nc * nr];
+            var tag = new int[nc * nr];
+            for (int y = 0; y < Rows; y++)
+                for (int x = 0; x < Cols; x++)
+                {
+                    cell[y * nc + x] = _cell[y * Cols + x];
+                    tag[y * nc + x] = _blockTag[y * Cols + x];
+                }
+            _cell = cell;
+            _blockTag = tag;
+            Cols = nc;
+            Rows = nr;
+            _version++;
+            return true;
+        }
+
+        /// <summary>盤の一番外側のマスか (一点集中の代償で使えなくなるマス。Issue #291)。</summary>
+        public bool OnRing(int x, int y) => InBounds(x, y) && (x == 0 || y == 0 || x == Cols - 1 || y == Rows - 1);
 
         public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < Cols && y < Rows;
 
