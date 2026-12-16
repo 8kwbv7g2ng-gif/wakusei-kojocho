@@ -20,6 +20,12 @@ namespace WakuseiKojocho.Core.Tests
                 yield return new object[] { sc.GetProperty("name").GetString() };
         }
 
+        private static bool AutoPlaced(LineState s)
+        {
+            LineBoardOps.AutoPlaceHand(s);
+            return true;
+        }
+
         private static string FixturePath()
             => Path.Combine(AppContext.BaseDirectory, "Fixtures", "line_parity_expected.json");
 
@@ -38,6 +44,10 @@ namespace WakuseiKojocho.Core.Tests
             int planet = sc.TryGetProperty("planet", out var pl) ? pl.GetInt32() : 0;
             var s = LineState.NewGame(planet, layout);
             s.Credits = sc.GetProperty("credits").GetDouble();
+            // 盤の広さの制限は外して比べる (line_sim.py は台数の近似。形のはまり具合は LineBoardTests が確かめる)
+            s.Board = new LineBoard(30, 30);
+            s.ShapeOverride = LineShape.Domino; // line_sim.py はマージの形を見ない (同じ形にそろえて比べる。形が合う条件は LineBoardTests)
+            LineBoardOps.Reconcile(s);
             double dt = sc.GetProperty("dt").GetDouble();
             int steps = sc.GetProperty("steps").GetInt32();
             var actions = new List<(int at, string kind, string arg)>();
@@ -52,8 +62,9 @@ namespace WakuseiKojocho.Core.Tests
                     if (at != i) continue;
                     ok.Add(kind switch
                     {
-                        "buy" => LineShop.TryBuy(s, arg),
-                        "direct" => LineShop.TryBuyDirect(s, arg),
+                        // 買うと手持ちに入る (#280)。line_sim.py の遊び手は買ったらすぐ置くので、ここでも置く
+                        "buy" => LineShop.TryBuy(s, arg) & AutoPlaced(s),
+                        "direct" => LineShop.TryBuyDirect(s, arg) & AutoPlaced(s),
                         "merge" => LineShop.TryMerge(s, arg) > 0,
                         _ => LineTree.TryBuy(s, arg)
                     });

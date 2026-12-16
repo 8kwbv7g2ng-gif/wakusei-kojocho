@@ -130,7 +130,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool Bought(LineState s)
         {
             string stage = TargetStage(s);
-            return stage != null && (LineShop.Count(s, stage) >= 2 || MaxTier(s, stage) >= 2);
+            return stage != null && (LineShop.Count(s, stage) + LineBoardOps.HandCount(s, stage) >= 2 || MaxTier(s, stage) >= 2); // 買った台は手持ちにある (#280。置くのは次の手順)
         }
 
         /// <summary>手順2で開いているショップの、目標の工程のカード (無ければ null)。</summary>

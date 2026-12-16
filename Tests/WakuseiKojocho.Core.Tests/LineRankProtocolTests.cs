@@ -221,10 +221,11 @@ namespace WakuseiKojocho.Core.Tests
         {
             Assert.True(LineTree.BufferCap(With(LineProtocols.DirectBelt)) >= LineTree.NoBufferCap);
             var plain = LineState.NewGame(0);
-            Assert.Equal(LineShop.SlotCap(plain) + 2, LineShop.SlotCap(With(LineProtocols.ExtraSlot, 2), "Smelt"));
+            // 増設・一点集中の台数の効きは、台数の上限が無くなった (#280) ので今は盤に効かない (拡張は #291)。値の定義だけ確かめる
+            Assert.Equal(2, LineProtocols.SlotBonus(With(LineProtocols.ExtraSlot, 2), "Smelt"));
             var focus = With(LineProtocols.FocusMine);
-            Assert.Equal(LineShop.SlotCap(plain), LineShop.SlotCap(focus, "Mine"));
-            Assert.Equal(LineShop.SlotCap(plain) - 1, LineShop.SlotCap(focus, "Smelt"));
+            Assert.Equal(LineProtocols.SlotBonus(plain, "Mine"), LineProtocols.SlotBonus(focus, "Mine"));
+            Assert.Equal(LineProtocols.SlotBonus(plain, "Smelt") - 1, LineProtocols.SlotBonus(focus, "Smelt"));
             Assert.Equal(System.Math.Round(LineShop.Price(plain, "Smelt") * 0.7), LineShop.Price(With(LineProtocols.HalfPrice), "Smelt"), 0);
 
             var wide = With(LineProtocols.WideShop);
@@ -319,6 +320,7 @@ namespace WakuseiKojocho.Core.Tests
             born.Credits = 1e6;
             born.Offers.Add(new LineOffer { Stage = "Smelt", Tier = 1, Price = 10 });
             Assert.True(LineStore.TryBuy(born, 0));
+            LineBoardOps.AutoPlaceHand(born);
             Assert.Contains(3, born.Units["Smelt"]);
             Assert.Equal(1, born.Bought["Smelt"]);
         }

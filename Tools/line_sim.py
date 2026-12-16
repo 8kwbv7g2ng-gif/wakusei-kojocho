@@ -37,7 +37,14 @@ def upgrade_materials(to_tier):
 PRICE_GROWTH = 1.25
 START_BOUGHT_PER_PLANET = 1  # Issue #226: 惑星に着いたとき、どの工程も「買った台数」をこの値 × 惑星番号にそろえる (C# の LineDefs.StartBoughtPerPlanet)
 BUFFER_CAP = 60.0
-BASE_SLOT_CAP = 3
+# 盤 (Issue #280。C# の LineBoard / LineBoardOps): 工程ごとの台数の上限 (SlotCap) は無くなり、置けるかは盤の空きと形で決まる。
+# ここでは形のはまり具合を無視し、盤の広さ ÷ 設備1台の平均マス数 を「盤に置ける台数」とする近似にする
+# (C# は形の重み SHAPE_WEIGHTS で選んだ形を実際に置く。照合 --parity の台数では差が出ない)。盤の拡張 (#291)・数値の試算し直し (#295) は別。
+# (変更前: 1工程に BASE_SLOT_CAP = 3 + 惑星番号 (+増設) 台まで)
+BOARD_COLS, BOARD_ROWS = 6, 7
+SHAPE_WEIGHTS = [(2, 20), (3, 12), (3, 12), (4, 7), (4, 6), (4, 6), (4, 7), (4, 8), (4, 6), (4, 6)]  # (マス数, 重み)。LineShapes.Weight
+AVG_UNIT_CELLS = sum(c * w for c, w in SHAPE_WEIGHTS) / sum(w for _, w in SHAPE_WEIGHTS)
+BOARD_UNIT_CAP = int(BOARD_COLS * BOARD_ROWS / AVG_UNIT_CELLS)
 
 
 # ---- LineLayouts (惑星ごとの工場の表。C# の LineLayouts と同じ) ----
@@ -447,8 +454,9 @@ def sale_price(s):
     return s.lay["price"] * (1.0 + SALE_PER * s.lv("sale")) * (1.0 + FR_SALE * (s.fr("sp_sale") + s.fr("sp_sale2"))) * proto_sale(s) * item_sale(s)
 
 
-def slot_cap(s):
-    return BASE_SLOT_CAP + max(0, s.planet) + (EXTRA_SLOTS if s.lv("extra_slot") > 0 else 0) + proto_slots(s)
+def has_room(s):
+    """盤に置ける場所があるか (C# の LineBoardOps.CanStore の近似。買ったらすぐ置くプレイヤーなので手持ちは使わない)。"""
+    return sum(len(v) for v in s.units.values()) < BOARD_UNIT_CAP
 
 
 def price(s, stage):
@@ -510,7 +518,7 @@ def bottleneck(s):
 
 
 def try_buy(s, stage):
-    if len(s.units[stage]) >= slot_cap(s):
+    if not has_room(s):
         return False
     p = price(s, stage)
     if s.credits < p - 1e-9:
@@ -610,13 +618,13 @@ def try_tree(s, node):
 
 
 # ---- プレイヤーの真似 (貪欲) ----
-TREE_ORDER = ["sale", "buffer", "discount", "merge_tech", "extra_slot"]
+TREE_ORDER = ["sale", "buffer", "discount", "merge_tech"]  # 増設 (extra_slot) は台数の上限が無くなって効かないので買わない (#280。盤の拡張は #291)
 
 
 def player_step(s, use_tree):
     """いちばん遅い工程に手を入れる。返り値: 何をしたか (ログ用)。"""
     bn = bottleneck(s)
-    if len(s.units[bn]) < slot_cap(s):
+    if has_room(s):
         if try_buy(s, bn):
             return "buy", bn
         return "wait_money", bn
@@ -639,7 +647,7 @@ def player_step_smart(s, use_tree):
     st = s.lay["by_id"][bn]
     cap = capacity(s, bn)
     options = []
-    if len(s.units[bn]) < slot_cap(s):
+    if has_room(s):
         gain = st["rate"] * (1.0 + SPEED_PER * s.lv(st["speed"]))
         options.append((price(s, bn) / gain, "buy"))
     elif lowest_pair(s, bn) > 0:
@@ -695,7 +703,7 @@ def direct_price(s, stage):
 
 
 def try_buy_direct(s, stage):
-    if len(s.units[stage]) >= slot_cap(s):
+    if not has_room(s):
         return False
     p = direct_price(s, stage)
     if s.credits < p - 1e-9:
@@ -803,7 +811,7 @@ def shop_visit(s, rng, visit, skills=True, items=True):
     while True:
         bn = bottleneck(s)
         flow_bn = products_per_sec(s, bn)
-        opts = [c for c in cards if c[2] is not None and len(s.units[c[0]]) < slot_cap(s) and s.credits >= c[2] - 1e-9
+        opts = [c for c in cards if c[2] is not None and has_room(s) and s.credits >= c[2] - 1e-9
                 and (c[0] == bn or products_per_sec(s, c[0]) < 1.5 * flow_bn)]
         if not opts:
             buy_skills(s, picks)
@@ -923,7 +931,11 @@ PLANETS = [("iron", 9.0), ("glacia", 9.0), ("volcan", 9.0), ("tempest", 9.0), ("
 
 # ---- C# との照合 ----
 def parity_scenarios():
-    """決まった手順で進めた結果。LineParityTests が同じ手順を C# で再生して比べる。"""
+    """決まった手順で進めた結果。LineParityTests が同じ手順を C# で再生して比べる。
+    盤の広さの制限 (#280) は外して比べる: ここは「台数の近似」で、C# の実際の置き方は形のはまり具合で決まるため。
+    形がはまるかは Tests の LineBoardTests が確かめる (C# 側の照合は盤を大きくして再生する)。"""
+    global BOARD_UNIT_CAP
+    BOARD_UNIT_CAP = 10 ** 6
     out = []
 
     def run(name, credits, actions, dt, steps, layout="iron", planet=0):

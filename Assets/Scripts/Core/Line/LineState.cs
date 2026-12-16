@@ -29,7 +29,16 @@ namespace WakuseiKojocho.Core.Line
         public int Planet;
         /// <summary>この惑星の工場の表 (セーブしない。惑星番号から決まる。試算・テストでは見本の表も使える)。</summary>
         [NonSerialized] public LineLayout Layout = LineLayouts.Iron;
-        /// <summary>工程ごとの設備 (段位のリスト。段位1が買ったまま、マージで1つ上がる)。</summary>
+        /// <summary>設備を置く盤 (Issue #280。置いてある設備の位置と向き・使えないマス。Units の台はすべてここに置いてある)。セーブはまだしない (#289)。</summary>
+        [NonSerialized] public LineBoard Board = new LineBoard();
+        /// <summary>手持ち: 買ったあとの置き待ちの設備 (盤に置くまで動かない。Units には入らない。Issue #280)。外した設備もここへ戻る。セーブはまだしない (#289)。</summary>
+        [NonSerialized] public List<LineEquipment> Hand = new List<LineEquipment>();
+        /// <summary>
+        /// 買う・もらう設備の形を決め打ちにする (試験・照合用。null なら <see cref="LineBoardOps.ShapeFor"/> の擬似乱数)。
+        /// マージは同じ形どうしだけなので、形がばらばらだと試験の手順どおりにマージできない。セーブしない。
+        /// </summary>
+        [NonSerialized] public LineShape? ShapeOverride;
+        /// <summary>工程ごとの設備 (段位のリスト。段位1が買ったまま、マージで1つ上がる)。盤に置いてある台だけ (手持ちは Hand)。</summary>
         public Dictionary<string, List<int>> Units = new Dictionary<string, List<int>>();
         /// <summary>工程ごとに買った台数 (値段の伸びに使う。マージで減らない)。</summary>
         public Dictionary<string, int> Bought = new Dictionary<string, int>();
@@ -194,7 +203,7 @@ namespace WakuseiKojocho.Core.Line
         public bool TowerDone;
         public double TowerStart, TowerGoal;
         public int TowerTier;
-        /// <summary>宇宙ゴミで埋まっている枠 (工程ごと)。</summary>
+        /// <summary>宇宙ゴミの数 (工程ごと。盤の使えないマス = LineBoardOps.DebrisTag と数を合わせる。Issue #280)。</summary>
         public Dictionary<string, int> Debris = new Dictionary<string, int>();
         /// <summary>闇市で買った品 (この惑星だけ)。置いた工程と、払った Cr の合計。</summary>
         public List<string> Black = new List<string>();
@@ -213,6 +222,7 @@ namespace WakuseiKojocho.Core.Line
             s.Layout = layout ?? LineLayouts.ForPlanet(s.Planet);
             s.EnsureShape();
             foreach (var def in s.Layout.Stages) s.Units[def.Id].Add(1);
+            LineBoardOps.Reconcile(s); // 最初の4台を盤に置く
             s.Credits = LineDefs.StartCredits; // 最初の案内で待たずに2台買える (Issue #72)
             LineUfo.Plan(s);
             LineEvents.Plan(s);
@@ -288,6 +298,9 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in FrontierTree) c.FrontierTree[kv.Key] = kv.Value;
             foreach (var kv in Status)
                 c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked, EtaFlow = kv.Value.EtaFlow };
+            c.ShapeOverride = ShapeOverride;
+            c.Board = Board.Clone();
+            c.Hand.AddRange(Hand);
             c.EnsureShape();
             return c;
         }

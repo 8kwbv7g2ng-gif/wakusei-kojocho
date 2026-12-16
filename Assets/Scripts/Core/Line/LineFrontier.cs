@@ -418,7 +418,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
-        /// 惑星に着いたとき (脱出のあと、着いたときの形を覚える前) に呼ぶ: 熟練工・名工・着陸の手際の設備を置く (空きがあれば1台ずつ)。
+        /// 惑星に着いたとき (脱出のあと、着いたときの形を覚える前) に呼ぶ: 熟練工・名工・着陸の手際の設備を置く (盤に置ける場所があれば1台ずつ。無ければ手持ち)。
         /// 酸素切れのやり直しでは、着いたときの形 (これを置いた後) に戻すので呼ばない。
         /// </summary>
         public static void Land(LineState n)
@@ -428,10 +428,9 @@ namespace WakuseiKojocho.Core.Line
             foreach (var def in n.Layout.Stages)
             {
                 int tier = LandingTier(n, def.Kind);
-                if (tier <= 0 || !LineShop.HasFreeSlot(n, def.Id)) continue;
-                n.Units[def.Id].Add(LineUnit.Make(tier, 0));
-                LineUnit.SortDesc(n.Units[def.Id]);
-                n.BestTier = Math.Max(n.BestTier, tier);
+                if (tier <= 0) continue;
+                // 盤に置ける場所があれば置き、無ければ手持ちへ (#280。変更前: 工程に空き枠があるときだけ置いた)
+                LineBoardOps.Grant(n, def.Id, LineBoardOps.ShapeFor(n, 5003, (int)def.Kind), LineUnit.Make(tier, 0));
             }
         }
 

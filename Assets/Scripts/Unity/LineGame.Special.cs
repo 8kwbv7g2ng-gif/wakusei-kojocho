@@ -633,7 +633,7 @@ namespace WakuseiKojocho.UnitySide
             "gravity" => $"全工程の速さ −{(1 - LineSpecial.GravitySpeedOf(_s)) * 100:0}%",
             "quake" => $"設備が故障しやすい (直ってから次まで {LineSpecial.QuakeFaultGap:0} 秒)",
             "freeze" => "マージできない (生産はそのまま)",
-            "debris" => $"空き枠がゴミで埋まっている ({LineSpecial.DebrisLeft(_s)} 枠)",
+            "debris" => $"盤のマスがゴミで使えない ({LineSpecial.DebrisLeft(_s)} マス)",
             _ => LineSpecial.SummaryOf(_s, d),
         };
 
@@ -815,7 +815,7 @@ namespace WakuseiKojocho.UnitySide
                 string label;
                 if (can) label = $"{Num(price)} Cr で買う";
                 else if (sold && (d?.Id == "blackmarket" || d?.Id == "shady" || rare)) label = "購入済み";
-                else if (rare && !LineShop.HasFreeSlot(_s, g.Stage)) label = "空き枠がない";
+                else if (rare && !LineBoardOps.CanStore(_s, LineBoardOps.GoodShape(_s, g.Id))) label = "置く場所がない";
                 else label = $"{Num(price)} Cr  <size=80%><color=#FF8F84>あと {Num(Math.Max(0, price - _s.Credits))}</color></size>";
                 S.SetLabel(v.Buy, label);
                 S.SetEnabled(v.Buy, can);

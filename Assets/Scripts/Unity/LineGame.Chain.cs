@@ -611,7 +611,7 @@ namespace WakuseiKojocho.UnitySide
                 v.Tiles.Add(tile);
             }
             int cells = sr.Tiers.Count;
-            if (sr.Units < sr.SlotCap)
+            if (sr.CanStore)
             {
                 // 空き枠は1つだけ見せる (タップで Lv1 を直接買う。Lv2 から上はショップ。いくつ空いているかは見出しの「2/3台」)
                 var img = S.Image(v.Content, "Empty-" + v.Id, S.Dashed(), S.EmptyDash);
@@ -1015,6 +1015,7 @@ namespace WakuseiKojocho.UnitySide
             int tier = pv.Upgrade ? LineShop.TryUpgrade(_s, stage, from) : LineShop.TryMerge(_s, stage, from);
             if (tier > 0)
             {
+                PlaceHandForNow(); // 同上 (LineGame.Board.cs)
                 if (_audio != null) _audio.PlayMerge(Mathf.Min(tier, LineDefs.MergeMaxTier));
                 Say(pv.Upgrade ? $"{StageName(stage)}: {mats} を素材にして Lv{tier} に強化した" : $"{StageName(stage)}: 2台をマージして Lv{tier} にした");
                 Save();
@@ -1060,7 +1061,7 @@ namespace WakuseiKojocho.UnitySide
             foreach (var sr in r.Stages)
             {
                 var v = _blocks[sr.Id];
-                string sig = string.Join(",", sr.UnitValues) + "|" + sr.SlotCap + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id)
+                string sig = string.Join(",", sr.UnitValues) + "|" + sr.CanStore + "|" + LineBoardOps.HandCount(_s, sr.Id) + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id)
                              + "|" + LineEvents.WeatherMultiplier(_s, sr.Id) + "|" + LineEvents.FaultMultiplier(_s, sr.Id)
                              + "|" + LineScreen.UnitPerMin(_s, sr.Id, 1).ToString("G4"); // フルライン・プロトコルの倍率 (Issue #129 / #132)
                 if (sig != v.Signature)
@@ -1112,7 +1113,9 @@ namespace WakuseiKojocho.UnitySide
         private void RefreshBlock(BlockView v, LineReport r, LineStageReport sr)
         {
             var st = LineScreen.FlowState(r, sr);
-            v.Count.text = $"{sr.Units}/{sr.SlotCap}台";
+            // 台数の上限は無くなった (#280。変更前: 「n/上限台」)。手持ちに置き待ちがあれば添える
+            int inHand = LineBoardOps.HandCount(_s, sr.Id);
+            v.Count.text = inHand > 0 ? $"{sr.Units}台 (手持ち{inHand})" : $"{sr.Units}台";
             bool bn = st == LineFlowState.Bottleneck;
             v.Fill.color = bn ? ColFillSlow : ColFill;
             v.Edge.color = bn ? S.Orange : st == LineFlowState.Waiting ? S.WaitFill : S.Line;

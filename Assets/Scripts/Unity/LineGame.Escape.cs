@@ -258,7 +258,7 @@ namespace WakuseiKojocho.UnitySide
             var n = _escaped;
             if (n == null) return;
             _introTitle.text = LineEscape.IntroTitle(n.Planet);
-            _introBody.text = LineEscape.IntroBody(n.Planet, LineFrontier.HullMultiplier(n), LineTree.SlotBonus(n));
+            _introBody.text = LineEscape.IntroBody(n.Planet, LineFrontier.HullMultiplier(n));
             string stored = LineEscape.StoredNote(n); // この工場に無い工程の設備はしまっておく (Issue #171)
             if (stored.Length > 0) _introBody.text += $"\n<size=80%><color=#46D6C8>{stored}</color></size>";
             _introFrontier.text = $"開拓データ {n.Frontier:0}（脱出 {n.Escapes} 回目）　クレジットは {n.Credits:0} Cr から";

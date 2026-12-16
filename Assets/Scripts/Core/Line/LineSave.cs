@@ -31,6 +31,20 @@ namespace WakuseiKojocho.Core.Line
         public double amount;
     }
 
+    /// <summary>版10から (Issue #280): 盤に置いてある設備1台 (種類 LineKind・形 LineShape の整数・設備の値 LineUnit・左上のマス・向き)。</summary>
+    [Serializable]
+    public sealed class LinePieceEntry
+    {
+        public int kind, shape, unit, x, y, rot;
+    }
+
+    /// <summary>版10から (Issue #280): 手持ち (置き待ち) の設備1台。</summary>
+    [Serializable]
+    public sealed class LineHandEntry
+    {
+        public int kind, shape, unit;
+    }
+
     /// <summary>ショップのカード1枚 (版6から。Issue #89)。</summary>
     [Serializable]
     public sealed class LineOfferEntry
@@ -90,6 +104,10 @@ namespace WakuseiKojocho.Core.Line
         public List<LineTreeEntry> tree = new List<LineTreeEntry>();
         /// <summary>版4から (開拓ツリー。Issue #77): ノードの Id と段。版3以前は空。</summary>
         public List<LineTreeEntry> frontierTree = new List<LineTreeEntry>();
+        /// <summary>版10から (Issue #280): 盤の大きさ (0 なら盤なし = 版9まで)・置いてある設備・手持ち。</summary>
+        public int boardCols, boardRows;
+        public List<LinePieceEntry> pieces = new List<LinePieceEntry>();
+        public List<LineHandEntry> hand = new List<LineHandEntry>();
         /// <summary>版7から: 着いたときの工場。</summary>
         public LineLandingData landing = new LineLandingData();
         /// <summary>版8から (Issue #88): 埋まった図鑑の枠。</summary>
@@ -172,11 +190,38 @@ namespace WakuseiKojocho.Core.Line
         /// (ふつうの設備は段位のまま)。ショップのカードに種類・ノード・レア度。版7までのセーブは、交易UFOが来るかをその場で決める。
         /// 留守のノード (自律制御・留守番) は無くした (Issue #91): 残っていたら、その段の値段の合計を開拓データで返す。
         /// 版9: ショップのカードに品物 (kind 2・item) を足した (Issue #187)。版8までのセーブはそのまま読める (品物のカードは無い)。
+        /// 版10: 盤 (大きさ・置いてある設備の形・位置・向き) と手持ちを足した (Issue #280)。版9までのセーブは盤が無いので、読み込むとき工程ごとの台を
+        /// 空いている一番前へ自動で並べる (形は買った台数などから決める。LineBoardOps.Reconcile)。手持ちは空。
         /// </summary>
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
         public const int MaxUnitsPerStage = 32;
         public const int MaxTier = LineDefs.MaxTier; // Lv30 (読み込むときにこれより上は切り詰める)
+
+        /// <summary>版10の盤と手持ちを読む。範囲外・重なり・知らない種類や形の項目は捨てる (置けなかった台は Reconcile が置き直す)。</summary>
+        private static void ReadBoard(LineSaveData d, LineState s)
+        {
+            if (d.version < 10 || d.boardCols <= 0 || d.boardRows <= 0) return;
+            s.Board = new LineBoard(Math.Min(d.boardCols, 32), Math.Min(d.boardRows, 32));
+            if (d.pieces != null)
+                foreach (var e in d.pieces)
+                    if (e != null && TryEquipment(e.kind, e.shape, e.unit, out var eq))
+                        s.Board.Place(eq, e.x, e.y, e.rot);
+            if (d.hand != null)
+                foreach (var e in d.hand)
+                    if (e != null && s.Hand.Count < MaxHand && TryEquipment(e.kind, e.shape, e.unit, out var eq)) s.Hand.Add(eq);
+        }
+
+        /// <summary>手持ちとして読む数の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
+        public const int MaxHand = 32;
+
+        private static bool TryEquipment(int kind, int shape, int unit, out LineEquipment eq)
+        {
+            eq = default;
+            if (kind < 0 || kind >= LineKinds.All.Length || !Enum.IsDefined(typeof(LineShape), shape) || unit < 1) return false;
+            eq = LineEquipment.FromUnit((LineKind)kind, (LineShape)shape, LineUnit.Make(Math.Min(LineUnit.Tier(unit), MaxTier), LineUnit.Rarity(unit)));
+            return true;
+        }
 
         /// <summary>保存する形にする。savedUnix は保存する時刻 (Unix 秒。セーブの一覧の日時)。</summary>
         public static LineSaveData ToData(LineState s, long savedUnix = 0)
@@ -254,6 +299,12 @@ namespace WakuseiKojocho.Core.Line
             d.blackPaid = s.BlackPaid;
             // 版7: 前の惑星から持ってきた、今の工場に無い工程・物・ノードも残す
             WriteFactory(s.Units, s.Bought, s.Buffer, s.Tree, d.stages, d.buffer, d.tree);
+            // 版10: 盤と手持ち (Issue #280)。使えないマス (宇宙ゴミ) はイベントの状態から読み込み後に合わせるので書かない
+            d.boardCols = s.Board.Cols; d.boardRows = s.Board.Rows;
+            foreach (var p in s.Board.Pieces)
+                d.pieces.Add(new LinePieceEntry { kind = (int)p.Equipment.Kind, shape = (int)p.Equipment.Shape, unit = p.Equipment.Unit, x = p.X, y = p.Y, rot = p.Rotation });
+            foreach (var eq in s.Hand)
+                d.hand.Add(new LineHandEntry { kind = (int)eq.Kind, shape = (int)eq.Shape, unit = eq.Unit });
             if (s.Landing != null)
             {
                 d.landing.has = true;
@@ -399,6 +450,8 @@ namespace WakuseiKojocho.Core.Line
                         Rarity = Math.Max(0, Math.Min(LineUnit.MaxRarity, e.rarity)), Price = Finite(e.price), Sold = e.sold
                     });
                 }
+            ReadBoard(d, s); // 版10: 盤と手持ち。版9までは盤が無いので、Reconcile が Units から自動で並べる
+            LineBoardOps.Reconcile(s);
             return s;
         }
 
@@ -568,6 +621,7 @@ namespace WakuseiKojocho.Core.Line
             s.Units["Process"] = new List<int> { 2, 1, 1 };
             s.Units["Assemble"] = new List<int> { 2, 1 };
             s.Bought["Mine"] = 1; s.Bought["Smelt"] = 2; s.Bought["Process"] = 3; s.Bought["Assemble"] = 2;
+            LineBoardOps.Reconcile(s);
             s.Credits = 420;
             s.Shipped = 96;
             s.Earned = Math.Min(96 * s.Layout.ProductPrice, s.ShipNeed * 0.4); // 目標が Cr になってから、そのままでは完成してしまっていた
@@ -584,6 +638,7 @@ namespace WakuseiKojocho.Core.Line
                 s.Units[def.Id] = new List<int> { 2, 1 };
                 s.Bought[def.Id] = 2;
             }
+            LineBoardOps.Reconcile(s);
             s.Credits = 420;
             s.Earned = Math.Floor(s.Layout.ShipRequirement * 0.3);
             s.Shipped = Math.Floor(s.Earned / s.Layout.ProductPrice);

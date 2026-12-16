@@ -48,7 +48,7 @@ namespace WakuseiKojocho.Core.Line
     ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分)
     /// - 設備のカードは低い確率でレア設備になる (<see cref="RareWeights"/>。Issue #88)。値段は速さの倍率 (×1.5 / ×2 / ×3) だけ高い
     /// - スキルのカードの値段はスキルツリーの次の段の値段
-    /// - 買える分だけ何枚でも買える。置き場 (台数の上限) が満杯の工程のカードは買えない
+    /// - 買える分だけ何枚でも買える。その形の置ける場所が盤に無く、手持ちも満杯なら、そのカードは買えない (Full)
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
     /// - どのショップにも (最初のショップにも。変更前は2回目から)、別枠で品物のカードが <see cref="ItemCards"/> 枚つく (Issue #187)。消費アイテム (交易UFOの品) か
@@ -209,11 +209,11 @@ namespace WakuseiKojocho.Core.Line
                 var n = LineTree.Find(s.Layout, o.Node);
                 if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
             }
-            else if (LineShop.Count(s, o.Stage) >= LineShop.SlotCap(s, o.Stage)) return LineOfferState.Full;
+            else if (!LineBoardOps.CanStore(s, LineBoardOps.OfferShape(s, o))) return LineOfferState.Full; // 置ける場所も手持ちの空きも無い (#280。変更前: 工程の台数が上限)
             return s.Credits >= PriceFor(s, o) - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
         }
 
-        /// <summary>i 枚目のカードを買う。設備はその工程の空き枠に入り、スキルは1段上がる。レア設備は図鑑に載る。</summary>
+        /// <summary>i 枚目のカードを買う。設備は手持ちに入り (盤に置くのは LineBoardOps)、スキルは1段上がる。レア設備は図鑑に載る。</summary>
         public static bool TryBuy(LineState s, int index)
         {
             if (!IsOpen(s) || index < 0 || index >= s.Offers.Count) return false;
@@ -227,10 +227,8 @@ namespace WakuseiKojocho.Core.Line
                 int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま
                 if (PrepHit(s, index)) tier++; // 仕込み (開拓ツリー): ときどき1つ上の Lv で届く
                 LastBuyTier = tier;
-                s.Units[o.Stage].Add(LineUnit.Make(tier, o.Rarity));
-                LineUnit.SortDesc(s.Units[o.Stage]);
+                LineBoardOps.AddToHand(s, o.Stage, LineBoardOps.OfferShape(s, o), LineUnit.Make(tier, o.Rarity)); // 買うと手持ちへ (#280)
                 s.Bought[o.Stage] = (s.Bought.TryGetValue(o.Stage, out var b0) ? b0 : 0) + UnitsOf(o.Tier);
-                s.BestTier = Math.Max(s.BestTier, tier);
                 LineCodex.Register(s, o.Stage, o.Rarity);
             }
             o.Sold = true;

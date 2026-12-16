@@ -47,14 +47,17 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Theory]
-        [InlineData(0, 3)]
-        [InlineData(1, 4)]
-        [InlineData(2, 5)]
-        [InlineData(3, 6)]
-        public void SlotCapGrowsOnePerPlanet(int planet, int cap)
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void NewPlanetHasTheSameBoardWithOneUnitPerStage(int planet)
         {
             var s = LineState.NewGame(planet);
-            Assert.Equal(cap, LineShop.SlotCap(s));
+            // 台数の上限は盤の広さに置き換わった (#280): どの惑星でも同じ盤 (6×7)。各工程の1台は盤に置いてある
+            Assert.Equal(LineBoard.DefaultCols, s.Board.Cols);
+            Assert.Equal(LineBoard.DefaultRows, s.Board.Rows);
+            Assert.Equal(s.Layout.Stages.Count, s.Board.Pieces.Count);
             // 新しい惑星は各工程に段位1が1台ずつ・始めのお金から
             Assert.All(s.Layout.Stages, d => Assert.Equal(new List<int> { 1 }, s.Units[d.Id]));
             Assert.Equal(LineDefs.StartCredits, s.Credits);

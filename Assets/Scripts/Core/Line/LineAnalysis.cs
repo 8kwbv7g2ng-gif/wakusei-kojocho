@@ -26,15 +26,16 @@ namespace WakuseiKojocho.Core.Line
         public bool IsBottleneck;
         /// <summary>この工程が一番遅くなくなる所まで速くすると、チェーン全体が何倍になるか (ボトルネックでなければ 1)。</summary>
         public double GainIfFixed = 1.0;
+        /// <summary>この工程の盤に置いてある台数 (手持ちは入らない)。</summary>
         public int Units;
-        public int SlotCap;
         public List<int> Tiers;
         /// <summary>設備の値 (段位 + 100×レア度。LineUnit。Tiers と同じ並び)。</summary>
         public List<int> UnitValues;
         public double Price;
         public bool CanBuy;
         public bool CanMerge;
-        public bool HasFreeSlot;
+        /// <summary>次に買う1台を受け取れるか (盤に置ける場所か手持ちの空きがある。変更前: 工程の空き枠 HasFreeSlot)。</summary>
+        public bool CanStore;
     }
 
     /// <summary>チェーン全体の表示用データ。</summary>
@@ -102,11 +103,11 @@ namespace WakuseiKojocho.Core.Line
                     Starved = st.Starved, Blocked = st.Blocked,
                     IsBottleneck = def.Id == r.Bottleneck,
                     GainIfFixed = def.Id == r.Bottleneck ? GainIfFixed(s, def.Id) : 1.0,
-                    Units = LineShop.Count(s, def.Id), SlotCap = LineShop.SlotCap(s, def.Id),
+                    Units = LineShop.Count(s, def.Id),
                     Tiers = LineShop.Tiers(s, def.Id),
                     UnitValues = LineShop.UnitsOf(s, def.Id),
                     Price = LineShop.Price(s, def.Id), CanBuy = LineShop.CanBuy(s, def.Id),
-                    CanMerge = LineShop.CanMerge(s, def.Id), HasFreeSlot = LineShop.HasFreeSlot(s, def.Id)
+                    CanMerge = LineShop.CanMerge(s, def.Id), CanStore = LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, def.Id))
                 };
                 foreach (var (item, _) in def.Inputs) sr.InputPiles.Add((item, s.Stock(item)));
                 r.Stages.Add(sr);

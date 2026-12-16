@@ -133,7 +133,7 @@ namespace WakuseiKojocho.Core.Line
             D("quake", "地震", 111, false, LineSpecialKind.Timed, 0, 60, "揺れのあと 60 秒、設備が故障しやすい"),
             D("blackhole", "ブラックホール", 112, false, LineSpecialKind.Game, 5, 0, "設備が引き寄せられている。守れなかったら吸い込まれる"),
             D("freeze", "凍結", 113, false, LineSpecialKind.Timed, 0, 30, "設備が凍った。30 秒のあいだマージできない (生産はそのまま)"),
-            D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "空き枠がゴミで埋まる。片付けると Cr になる (残りは 30 秒で流れていく)"),
+            D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "盤のマスがゴミで使えなくなる。片付けると Cr になる (残りは 30 秒で流れていく)"),
             D("shady", "怪しい宇宙人", 115, false, LineSpecialKind.Shop, 25, 0, "強いけど副作用のある消費アイテムを売っている"),
             D("shadyfleet", "怪しい商船団", 116, false, LineSpecialKind.Shop, 30, 0, "よく効く効果アイテム。ただし副作用つき"),
             D("blackmarket", "闇市", 117, false, LineSpecialKind.Shop, 24, 0, "困りもの (デメリット付き) の設備。そろえると逆手でプラスに"),
@@ -396,13 +396,15 @@ namespace WakuseiKojocho.Core.Line
                 case "debris":
                     s.Debris.Clear();
                     s.SpecialTotal = 0;
-                    int left = 5;
-                    foreach (var st in s.Layout.Stages)
+                    // ゴミは盤の空きマスを使えなくする (#280。変更前: 工程ごとの空き枠を最大5つ埋めた)。数は空きマスの数まで、工程にはならべて割り当てる
+                    int left = Math.Min(5, s.Board.EmptyCount()), si = 0;
+                    var stages = s.Layout.Stages;
+                    for (; left > 0 && stages.Count > 0; left--, si++)
                     {
-                        int free = LineShop.SlotCap(s, st.Id) - LineShop.Count(s, st.Id);
-                        int n = Math.Min(free, left);
-                        if (n > 0) { s.Debris[st.Id] = n; left -= n; }
+                        string sid = stages[si % stages.Count].Id;
+                        s.Debris[sid] = (s.Debris.TryGetValue(sid, out var dn) ? dn : 0) + 1;
                     }
+                    LineBoardOps.SyncDebris(s);
                     break;
                 case "quake":
                     if (!LineEvents.HasFault(s)) StartFaultNow(s, 11);
@@ -420,6 +422,7 @@ namespace WakuseiKojocho.Core.Line
             if (s.SpecialId == "debris") s.Debris.Clear();
             s.SpecialPhase = LineSpecialPhase.None;
             s.SpecialLeft = 0;
+            LineBoardOps.SyncDebris(s); // ゴミで使えなかったマスを戻す
             if (s.SpecialNextAt > 0) s.SpecialNextAt = Math.Floor(s.OxygenLeft) - Cooldown; // 終わってからしばらくは来ない
         }
 
@@ -557,6 +560,7 @@ namespace WakuseiKojocho.Core.Line
             if (stage == null) return 0;
             int left = s.Debris[stage] - 1;
             if (left > 0) s.Debris[stage] = left; else s.Debris.Remove(stage);
+            LineBoardOps.SyncDebris(s); // 盤のマスが 1 つ使えるようになる
             double cr = DebrisCredits(s);
             s.Credits += cr;
             s.SpecialTotal += cr;
@@ -677,15 +681,14 @@ namespace WakuseiKojocho.Core.Line
         private static string OpenChest(LineState s, Random rng)
         {
             var got = new List<string>();
-            // 宝箱の鍵: レア設備 (律速の工程の空き枠へ。空きが無ければ入っていない)
+            // 宝箱の鍵: レア設備 (律速の工程。盤に置ける場所があれば置き、無ければ手持ちへ)
             if (rng.NextDouble() < ChestRareChance(s))
             {
                 string stage = ChestStage(s);
                 if (stage != null)
                 {
                     int rar = rng.NextDouble() < 0.2 ? 2 : 1;
-                    s.Units[stage].Add(LineUnit.Make(1, rar));
-                    LineUnit.SortDesc(s.Units[stage]);
+                    LineBoardOps.Grant(s, stage, LineBoardOps.ShapeFor(s, 3, s.Merges), LineUnit.Make(1, rar)); // 置ける場所があれば盤へ、無ければ手持ちへ (#280)
                     LineCodex.Register(s, stage, rar);
                     got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")})");
                 }
@@ -698,15 +701,12 @@ namespace WakuseiKojocho.Core.Line
             return string.Join("　", got);
         }
 
-        /// <summary>宝箱のレア設備を置く工程 (律速に空きがあればそこ、無ければ空きのある最初の工程)。</summary>
+        /// <summary>宝箱のレア設備の工程 (律速の工程。置き場が無ければ手持ちに入る)。</summary>
         private static string ChestStage(LineState s)
         {
             if (s?.Layout == null) return null;
-            bool Free(string id) => id != null && LineShop.SlotCap(s, id) - LineShop.Count(s, id) > 0;
             string b = LineAnalysis.Bottleneck(s);
-            if (Free(b)) return b;
-            foreach (var st in s.Layout.Stages) if (Free(st.Id)) return st.Id;
-            return null;
+            return b != null && s.Layout.HasStage(b) ? b : s.Layout.Stages.Count > 0 ? s.Layout.Stages[0].Id : null;
         }
 
         /// <summary>信号の解読の結果 (成功で次のショップのカード +2。失敗しても損はない)。</summary>
@@ -986,7 +986,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanBuy(LineState s, LineSpecialGood g)
         {
             if (!IsOpen(s) || g == null || s.Credits < PriceOf(s, g) - 1e-9) return false;
-            if (g.Stage != null) return !s.SpecialSold.Contains(g.Id) && LineShop.HasFreeSlot(s, g.Stage);
+            if (g.Stage != null) return !s.SpecialSold.Contains(g.Id) && LineBoardOps.CanStore(s, LineBoardOps.GoodShape(s, g.Id));
             if (s.SpecialId == "blackmarket" || s.SpecialId == "shady") return !s.SpecialSold.Contains(g.Id);
             return true; // 商船団の品は重ねて買える (時間がのびる)
         }
@@ -1011,8 +1011,7 @@ namespace WakuseiKojocho.Core.Line
                     if (g.Id == "bm_vault") s.Credits += Math.Round(s.ShipNeed * 0.15 / 10) * 10;
                     break;
                 case "rareshop":
-                    s.Units[g.Stage].Add(LineUnit.Make(1, g.Rarity));
-                    LineUnit.SortDesc(s.Units[g.Stage]);
+                    LineBoardOps.AddToHand(s, g.Stage, LineBoardOps.GoodShape(s, g.Id), LineUnit.Make(1, g.Rarity)); // 買うと手持ちへ (#280)
                     LineCodex.Register(s, g.Stage, g.Rarity);
                     break;
             }
@@ -1150,14 +1149,8 @@ namespace WakuseiKojocho.Core.Line
 
         // ================= その他 =================
 
-        /// <summary>空き枠の合計。</summary>
-        public static int FreeSlots(LineState s)
-        {
-            int n = 0;
-            if (s?.Layout == null) return 0;
-            foreach (var st in s.Layout.Stages) n += Math.Max(0, LineShop.SlotCap(s, st.Id) - LineShop.Count(s, st.Id));
-            return n;
-        }
+        /// <summary>盤の空きマスの数 (変更前: 工程ごとの空き枠の合計)。</summary>
+        public static int FreeSlots(LineState s) => s == null ? 0 : s.Board.EmptyCount();
 
         /// <summary>脱出で次の惑星へ持っていくもの (オーロラ・次のショップの増減・惑星の歌)。酸素切れのやり直し (ゲームオーバー) ではオーロラは消える。</summary>
         public static void Carry(LineState from, LineState to, bool gameOver)

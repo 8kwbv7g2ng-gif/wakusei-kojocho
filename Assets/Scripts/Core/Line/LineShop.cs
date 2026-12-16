@@ -9,18 +9,13 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class LineShop
     {
-        /// <summary>
-        /// 1工程に置ける台数の上限: 惑星0で3台、惑星が1つ進むごとに +1 (ツリー「増設」でさらに +1)。
-        /// 着陸プロトコルの増設許可で +、一点集中で採掘のほかの工程 −1 (stage を渡したとき。最低1台)。
-        /// </summary>
-        public static int SlotCap(LineState s, string stage = null)
-            => Math.Max(1, LineDefs.BaseSlotCap + Math.Max(0, s.Planet) + LineTree.SlotBonus(s) + LineProtocols.SlotBonus(s, stage)
-                           + (stage == null ? 0 : LineFrontier.StageSlotBonus(s, stage)) // 開拓ツリー「採掘の増設」など
-                           - LineSpecial.DebrisIn(s, stage)); // 宇宙ゴミ (特殊イベント #114)
+        // 台数の上限 (SlotCap・HasFreeSlot) は Issue #280 で無くした: 工程ごとの台数は決まっておらず、置けるかは盤の空きと形で決まる
+        // (LineBoard.Placements / LineBoardOps.CanStore)。「増設」系のスキル・プロトコル (LineTree.SlotBonus など) の効きは
+        // 盤の拡張として #291 で作り直す (それまでは盤の大きさに効かない)。
+        // (変更前: 惑星0で3台、惑星が1つ進むごとに +1。ツリー「増設」+1、着陸プロトコルの増設許可 +、一点集中で採掘のほかの工程 −1、宇宙ゴミで −)
 
+        /// <summary>その工程の盤に置いてある台数 (上限の判定には使わない。手持ちは入らない)。</summary>
         public static int Count(LineState s, string stage) => s.Units.TryGetValue(stage ?? "", out var u) ? u.Count : 0;
-
-        public static bool HasFreeSlot(LineState s, string stage) => Count(s, stage) < SlotCap(s, stage);
 
         /// <summary>この工程の次の1台の値段 (Cr、1の位で丸め)。</summary>
         public static double Price(LineState s, string stage)
@@ -35,7 +30,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         public static bool CanBuy(LineState s, string stage)
-            => s != null && s.Layout.HasStage(stage) && HasFreeSlot(s, stage) && s.Credits >= Price(s, stage) - 1e-9;
+            => s != null && s.Layout.HasStage(stage) && LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, stage)) && s.Credits >= Price(s, stage) - 1e-9;
 
         // ---- 段位1の直接購入 (ショップを待つ間の放置を減らす) ----
         // Lv2 から上はショップのカードだけ。直接買う Lv1 は、ショップの Lv1 のカードの DirectPremium 倍の値段で、
@@ -50,66 +45,48 @@ namespace WakuseiKojocho.Core.Line
         public static double DirectPrice(LineState s, string stage) => Math.Round(Price(s, stage) * DirectPremium);
 
         public static bool CanBuyDirect(LineState s, string stage)
-            => s != null && s.Layout.HasStage(stage) && HasFreeSlot(s, stage) && s.Credits >= DirectPrice(s, stage) - 1e-9;
+            => s != null && s.Layout.HasStage(stage) && LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, stage)) && s.Credits >= DirectPrice(s, stage) - 1e-9;
 
-        /// <summary>Lv1 を直接1台買って置く (空きが無い・お金が足りないなら false)。次の値段は <see cref="DirectUnits"/> 台分上がる。</summary>
+        /// <summary>Lv1 を直接1台買って手持ちに入れる (置き場も手持ちの空きも無い・お金が足りないなら false)。次の値段は <see cref="DirectUnits"/> 台分上がる。置くのは LineBoardOps。</summary>
         public static bool TryBuyDirect(LineState s, string stage)
         {
             if (!CanBuyDirect(s, stage)) return false;
             s.Credits -= DirectPrice(s, stage);
+            var shape = LineBoardOps.NextBuyShape(s, stage); // 買った台数を増やす前の値で決める (CanBuyDirect が見た形と同じ)
             s.Bought[stage] = (s.Bought.TryGetValue(stage, out var b) ? b : 0) + DirectUnits;
-            s.Units[stage].Add(LineUnit.Make(1, 0));
-            LineUnit.SortDesc(s.Units[stage]);
+            LineBoardOps.AddToHand(s, stage, shape, LineUnit.Make(1, 0));
             return true;
         }
 
-        /// <summary>段位1の設備を1台買って置く (ショップの Lv1 のカードと同じ値段。照合・試験用。画面からは <see cref="TryBuyDirect"/>)。空きが無い・お金が足りないなら false。</summary>
+        /// <summary>段位1の設備を1台買って手持ちに入れる (ショップの Lv1 のカードと同じ値段。照合・試験用。画面からは <see cref="TryBuyDirect"/>)。置き場も手持ちの空きも無い・お金が足りないなら false。</summary>
         public static bool TryBuy(LineState s, string stage)
         {
             if (!CanBuy(s, stage)) return false;
             s.Credits -= Price(s, stage);
+            var shape = LineBoardOps.NextBuyShape(s, stage);
             s.Bought[stage] = (s.Bought.TryGetValue(stage, out var b) ? b : 0) + 1;
-            s.Units[stage].Add(1);
+            LineBoardOps.AddToHand(s, stage, shape, 1);
             return true;
         }
 
-        /// <summary>マージできる一番低い段位 (同じ段位が2台以上。Lv5 より下だけ)。無ければ 0。</summary>
+        /// <summary>マージできる一番低い段位 (同じ形・同じ段位が2台以上。Lv5 より下だけ。Issue #280)。無ければ 0。</summary>
         public static int LowestMergeableTier(LineState s, string stage)
-        {
-            if (!s.Units.TryGetValue(stage ?? "", out var units)) return 0;
-            var counts = new SortedDictionary<int, int>();
-            foreach (int u in units) { int t = LineUnit.Tier(u); counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1; }
-            foreach (var kv in counts) if (kv.Value >= 2 && kv.Key < LineDefs.MergeMaxTier) return kv.Key;
-            return 0;
-        }
+            => LineBoardOps.TryFindMergePair(s, stage, 0, false, out var hi, out _) ? hi.Equipment.Tier : 0;
 
         /// <summary>
-        /// 自動マージ (Issue #198) でマージする段位: ふつうの設備 (レア度 0) だけで同じ段位が2台以上ある一番低い段位。無ければ 0。
+        /// 自動マージ (Issue #198) でマージする段位: ふつうの設備 (レア度 0) だけで、同じ形・同じ段位が2台以上ある一番低い段位。無ければ 0。
         /// なぜ: レア設備は自動で消えると困るので、ふつうは手動に任せる (レアも含めるのは着陸プロトコル P09)。
         /// </summary>
         public static int LowestPlainMergeableTier(LineState s, string stage)
-        {
-            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return 0;
-            var counts = new SortedDictionary<int, int>();
-            foreach (int u in units)
-            {
-                if (LineUnit.Rarity(u) > 0) continue;
-                int t = LineUnit.Tier(u);
-                counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1;
-            }
-            foreach (var kv in counts) if (kv.Value >= 2 && kv.Key < LineDefs.MergeMaxTier) return kv.Key;
-            return 0;
-        }
+            => LineBoardOps.TryFindMergePair(s, stage, 0, true, out var hi, out _) ? hi.Equipment.Tier : 0;
 
         public static bool CanMerge(LineState s, string stage, int tier = 0)
         {
-            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
+            if (s == null || !s.Units.ContainsKey(stage ?? "")) return false;
             if (LineSpecial.MergeBlocked(s)) return false; // 凍結 (特殊イベント #113)
             if (tier <= 0) return LowestMergeableTier(s, stage) > 0;
             if (tier >= LineDefs.MergeMaxTier) return false; // Lv5 から先は強化 (TryUpgrade)
-            int n = 0;
-            foreach (int u in units) if (LineUnit.Tier(u) == tier) n++;
-            return n >= 2;
+            return LineBoardOps.TryFindMergePair(s, stage, tier, false, out _, out _);
         }
 
         /// <summary>
@@ -117,22 +94,13 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static int TryMerge(LineState s, string stage, int tier = 0, bool plainOnly = false)
         {
-            if (tier <= 0) tier = LowestMergeableTier(s, stage);
+            if (tier <= 0) tier = plainOnly ? LowestPlainMergeableTier(s, stage) : LowestMergeableTier(s, stage);
             if (tier <= 0 || !CanMerge(s, stage, tier)) return 0;
+            // 同じ形の2台だけマージできる (Issue #280)。レア度の高いほうの台が残り (位置・向き・形もそのまま)、低いほうが消える
+            if (!LineBoardOps.TryFindMergePair(s, stage, tier, plainOnly, out var hiPiece, out var loPiece)) return 0;
             var units = s.Units[stage];
-            // 一番レアな1台と一番ふつうの1台を合わせる (レアを無駄にしない)。できた1台には高いほうのレア度が残る
-            int hi = -1, lo = -1;
-            foreach (int u in units)
-            {
-                if (LineUnit.Tier(u) != tier || (plainOnly && LineUnit.Rarity(u) > 0)) continue;
-                if (hi < 0 || LineUnit.Rarity(u) > LineUnit.Rarity(hi)) hi = u;
-            }
+            int hi = hiPiece.Equipment.Unit, lo = loPiece.Equipment.Unit;
             units.Remove(hi);
-            foreach (int u in units)
-            {
-                if (LineUnit.Tier(u) != tier || (plainOnly && LineUnit.Rarity(u) > 0)) continue;
-                if (lo < 0 || LineUnit.Rarity(u) < LineUnit.Rarity(lo)) lo = u;
-            }
             units.Remove(lo);
             int up = tier + 1;
             // 大当たりマージ (着陸プロトコル)・段飛ばしの勘と合成の極意 (開拓ツリー): 決まった確率で2段上がる
@@ -143,6 +111,7 @@ namespace WakuseiKojocho.Core.Line
             int made = LineUnit.Make(up, LineUnit.Rarity(hi));
             units.Add(made);
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
+            LineBoardOps.AfterMerge(s, stage, hiPiece, loPiece, made); // 盤: 残る台 (レア度の高いほう) の中身を新しい値にし、もう1台を外す (#280)
             LineFacilityBoost.OnMerge(s, stage, hi, lo, made); // 施設ブーストはできた 1 台に移る
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
@@ -230,6 +199,7 @@ namespace WakuseiKojocho.Core.Line
             int made = LineUnit.Make(up, LineUnit.Rarity(target));
             units.Add(made);
             LineUnit.SortDesc(units);
+            LineBoardOps.AfterUpgrade(s, stage, target, materials, made); // 盤: 強化した台の中身を差し替え、素材の台を外す (#280)
             LineFacilityBoost.OnMerge(s, stage, target, target, made); // 施設ブーストは強化した 1 台について行く
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);
