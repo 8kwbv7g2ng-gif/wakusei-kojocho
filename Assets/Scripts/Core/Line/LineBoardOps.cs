@@ -22,19 +22,7 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>種 (ラン・惑星・番号) から形を1つ選ぶ (重みつき。LineShapes.Pick)。同じ値なら同じ形。</summary>
         public static LineShape ShapeFor(LineState s, int a, int b = 0)
-        {
-            if (s?.ShapeOverride != null) return s.ShapeOverride.Value;
-            unchecked
-            {
-                int h = 40503;
-                h = h * 31 + (s?.RunSeed ?? 0);
-                h = h * 31 + (s?.Planet ?? 0);
-                h = h * 31 + a;
-                h = h * 31 + b;
-                h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12; h *= 0x297a2d39; h ^= h >> 15;
-                return LineShapes.Pick((h & 0x7fffffff) / (double)0x80000000);
-            }
-        }
+            => LineGen.ShapeAt(s, a, b); // 生成の入口は LineGen (Issue #279)
 
         /// <summary>直接購入・照合用の購入で届く形: 工程ごとに買った台数で決まる (次に買う1台)。</summary>
         public static LineShape NextBuyShape(LineState s, string stage)
@@ -293,6 +281,17 @@ namespace WakuseiKojocho.Core.Line
             if (stage == null || !s.Units.TryGetValue(stage, out var list) || !list.Remove(piece.Equipment.Unit)) return false;
             s.Board.Remove(pieceId);
             s.Credits += SellValue(s, piece.Equipment);
+            return true;
+        }
+
+        /// <summary>
+        /// 手持ちの設備を捨てる (払い戻しは無い。Issue #279)。ショップを開いている間も捨てられる (ショップの開閉は見ない)。
+        /// なぜ: 手持ち (上限 <see cref="LineDefs.HandCap"/>) が置けない設備で埋まっても、買い物の途中で空けられるようにするため。
+        /// </summary>
+        public static bool TryDiscardHand(LineState s, int handIndex)
+        {
+            if (s == null || handIndex < 0 || handIndex >= s.Hand.Count) return false;
+            s.Hand.RemoveAt(handIndex);
             return true;
         }
 

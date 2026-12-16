@@ -137,23 +137,14 @@ namespace WakuseiKojocho.Core.Line
         public static double SpeedMultiplier(LineShape s) => (double)CellCount(s) / SpeedBaseCells;
 
         /// <summary>
-        /// ショップに出る形の重み (仮置き。小さい形ほど出やすい。合計 <see cref="TotalWeight"/>):
+        /// ショップに出る形の重み (表は LineDefs.ShapeWeights。仮置き。小さい形ほど出やすい。合計 <see cref="TotalWeight"/>):
         /// ドミノ20／直線3・L字3 各12／直線4・L字・J字・Z字・S字 各6〜7／T字7・正方形8。
         /// </summary>
-        public static int Weight(LineShape s) => s switch
+        public static int Weight(LineShape s)
         {
-            LineShape.Domino => 20,
-            LineShape.I3 => 12,
-            LineShape.L3 => 12,
-            LineShape.I4 => 7,
-            LineShape.L4 => 6,
-            LineShape.J4 => 6,
-            LineShape.T4 => 7,
-            LineShape.O4 => 8,
-            LineShape.S4 => 6,
-            LineShape.Z4 => 6,
-            _ => 0,
-        };
+            foreach (var (shape, w) in LineDefs.ShapeWeights) if (shape == s) return w;
+            return 0;
+        }
 
         public static int TotalWeight => All.Sum(Weight);
 

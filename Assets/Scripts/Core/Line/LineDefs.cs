@@ -64,5 +64,24 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static int UpgradeMaterials(int toTier)
             => toTier <= MergeMaxTier || toTier > MaxTier ? 0 : toTier <= 10 ? 1 : toTier <= 20 ? 2 : 3;
+
+        /// <summary>
+        /// 設備の形の出現テーブル (形, 重み)。Issue #279。ショップ・直接購入・宝箱・レア設備ショップ・着陸時のすべてがこの表で引く (LineGen)。
+        /// 仮置き (PR #299 の値のまま。#295 で試算し直す): ドミノ20／直線3・L字3 各12／直線4・T字 各7／L字・J字・S字・Z字 各6／正方形8、合計90。
+        /// 形はレア度・段位・工程と無関係に引く (高 Lv ほど大きい形、などはしない)。値を変えたら Tools/line_sim.py の SHAPE_WEIGHTS も合わせる。
+        /// </summary>
+        public static readonly (LineShape Shape, int Weight)[] ShapeWeights =
+        {
+            (LineShape.Domino, 20),
+            (LineShape.I3, 12),
+            (LineShape.L3, 12),
+            (LineShape.I4, 7),
+            (LineShape.L4, 6),
+            (LineShape.J4, 6),
+            (LineShape.T4, 7),
+            (LineShape.O4, 8),
+            (LineShape.S4, 6),
+            (LineShape.Z4, 6),
+        };
     }
 }

@@ -33,6 +33,7 @@ namespace WakuseiKojocho.UnitySide
                 case "rotate": ok = LineBoardOps.TryRotate(_s, N(2), N(3, 1)); break;
                 case "remove": ok = LineBoardOps.TryRemove(_s, N(2)); break; // 手持ちへ (ストック)
                 case "sell": ok = LineBoardOps.TrySell(_s, N(2)); break; // 盤の設備を売る
+                case "discardhand": ok = LineBoardOps.TryDiscardHand(_s, N(2)); break; // 手持ちの設備を捨てる (払い戻しなし)
                 case "sellhand": ok = LineBoardOps.TrySellHand(_s, N(2)); break; // 手持ちの設備を売る
             }
             var sb = new StringBuilder();
