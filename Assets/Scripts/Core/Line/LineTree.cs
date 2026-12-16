@@ -38,7 +38,7 @@ namespace WakuseiKojocho.Core.Line
         public const double DiscountPerLevel = 0.10;  // 調達の交渉: 1段ごとに設備の値段 −10%
         public const double SalePerLevel = 0.20;      // 出荷の値上げ: 1段ごとに売値 +20%
         public const double MergeTechBonus = 0.25;    // 合成の技術: マージの倍率 +0.25 (2.5 → 2.75)
-        public const int ExtraSlots = 1;              // 増設: 1工程の台数の上限 +1
+        public const int ExtraSlots = 1;              // 増設: 盤の行か列 +1 (Issue #291。変更前: 1工程の台数の上限 +1)
 
         public const string SpeedMine = "speed_mine";
         public const string SpeedSmelt = "speed_smelt";
@@ -99,7 +99,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 Id = ExtraSlotNode, Name = "増設", Group = LineTreeGroup.Workshop, MaxLevel = 1,
                 Costs = new[] { 6000.0 }, Col = c + 1, Row = 2, Requires = new[] { (MergeTechNode, 1) },
-                EffectText = lv => $"1工程に置ける台数 +{ExtraSlots} (マージで届く段位も +{ExtraSlots})"
+                EffectText = lv => $"盤の行か列を +{ExtraSlots} (6×7 → 7×7)" // (変更前: 1工程に置ける台数 +1 とマージで届く段位 +1。台数の上限は無い)
             });
             return list;
         }
@@ -151,6 +151,7 @@ namespace WakuseiKojocho.Core.Line
             var n = Find(s.Layout, id);
             s.Credits -= NextCost(s, n);
             s.Tree[id] = Level(s, id) + 1;
+            LineBoardOps.SyncSize(s); // 「増設」は盤を広げる (Issue #291)
             return true;
         }
 
@@ -188,7 +189,8 @@ namespace WakuseiKojocho.Core.Line
                                                          * LineProtocols.PriceMultiplier(s); // 設備の値引き (着陸プロトコル。Issue #132 / #180)
         public static double SaleMultiplier(LineState s) => (1.0 + SalePerLevel * Level(s, SaleNode)) * LineFrontier.SaleMultiplier(s);
         public static double MergeMultiplier(LineState s) => LineDefs.MergeMultiplier + (Level(s, MergeTechNode) > 0 ? MergeTechBonus : 0);
-        public static int SlotBonus(LineState s) => Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0;
+        /// <summary>盤に足す行・列の数 (増設。Issue #291)。</summary>
+        public static int BoardExpansion(LineState s) => Level(s, ExtraSlotNode) > 0 ? ExtraSlots : 0;
 
         public static string GroupName(LineTreeGroup g) => g switch
         {

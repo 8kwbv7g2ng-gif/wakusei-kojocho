@@ -203,10 +203,10 @@ namespace WakuseiKojocho.Core.Line
             new LineFrontierNode { Id = "ln_assemble", Name = "組立の増速", Group = LineFrontierGroup.Line, X = 1, Y = 3, Requires = "ln_mine", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "speed", Summary = "組立が速くなる", EffectLabel = "組立の速さ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "ln_buffer", Name = "置き場の拡張", Group = LineFrontierGroup.Line, X = 0, Y = 4, Requires = "ln_smelt", Distance = 3, MaxLevel = 3, Costs = new[] { 4.0, 6, 8 }, Icon = "box", Summary = "工程の間の置き場に多く置ける", EffectLabel = "置き場の上限", EffectValue = Pct(0.1, "+") },
             new LineFrontierNode { Id = "ln_bottleneck", Name = "律速の手当て", Group = LineFrontierGroup.Line, X = 1, Y = 4, Requires = "ln_assemble", Distance = 4, MaxLevel = 3, Costs = new[] { 6.0, 9, 12 }, Icon = "speed", Summary = "いちばん遅い工程が速くなる", EffectLabel = "いちばん遅い工程", EffectValue = Pct(0.04, "+") },
-            new LineFrontierNode { Id = "ln_slot_mine", Name = "採掘の増設", Group = LineFrontierGroup.Line, X = 0, Y = 5, Requires = "ln_buffer", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "slot", Summary = "採掘に置ける台数が増える", EffectLabel = "採掘に置ける台数", EffectValue = Add(1, " 台", "+") },
-            new LineFrontierNode { Id = "ln_slot_smelt", Name = "精錬の増設", Group = LineFrontierGroup.Line, X = 1, Y = 5, Requires = "ln_buffer", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "slot", Summary = "精錬に置ける台数が増える", EffectLabel = "精錬に置ける台数", EffectValue = Add(1, " 台", "+") },
-            new LineFrontierNode { Id = "ln_slot_process", Name = "加工の増設", Group = LineFrontierGroup.Line, X = -1, Y = 5, Requires = "ln_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "加工に置ける台数が増える", EffectLabel = "加工に置ける台数", EffectValue = Add(1, " 台", "+") },
-            new LineFrontierNode { Id = "ln_slot_assemble", Name = "組立の増設", Group = LineFrontierGroup.Line, X = -2, Y = 5, Requires = "ln_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "組立に置ける台数が増える", EffectLabel = "組立に置ける台数", EffectValue = Add(1, " 台", "+") },
+            new LineFrontierNode { Id = "ln_slot_mine", Name = "盤の拡張 1", Group = LineFrontierGroup.Line, X = 0, Y = 5, Requires = "ln_buffer", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "slot", Summary = "盤の行か列が1つ増える", EffectLabel = "盤に足す行か列", EffectValue = Add(1, " つ", "+") },
+            new LineFrontierNode { Id = "ln_slot_smelt", Name = "盤の拡張 2", Group = LineFrontierGroup.Line, X = 1, Y = 5, Requires = "ln_buffer", Distance = 4, MaxLevel = 1, Costs = new[] { 6.0 }, Icon = "slot", Summary = "盤の行か列が1つ増える", EffectLabel = "盤に足す行か列", EffectValue = Add(1, " つ", "+") },
+            new LineFrontierNode { Id = "ln_slot_process", Name = "盤の拡張 3", Group = LineFrontierGroup.Line, X = -1, Y = 5, Requires = "ln_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "盤の行か列が1つ増える", EffectLabel = "盤に足す行か列", EffectValue = Add(1, " つ", "+") },
+            new LineFrontierNode { Id = "ln_slot_assemble", Name = "盤の拡張 4", Group = LineFrontierGroup.Line, X = -2, Y = 5, Requires = "ln_process", Distance = 5, MaxLevel = 1, Costs = new[] { 8.0 }, Icon = "slot", Summary = "盤の行か列が1つ増える", EffectLabel = "盤に足す行か列", EffectValue = Add(1, " つ", "+") },
             new LineFrontierNode { Id = "ln_high", Name = "高 Lv の手当て", Group = LineFrontierGroup.Line, X = 0, Y = 6, Requires = "ln_slot_mine", Distance = 5, MaxLevel = 2, Costs = new[] { 8.0, 12 }, Icon = "speed", Summary = "Lv10 以上の設備が速くなる", EffectLabel = "Lv10 以上の設備の速さ", EffectValue = Pct(0.05, "+") },
             new LineFrontierNode { Id = "ln_speed2", Name = "ライン高速化 II", Group = LineFrontierGroup.Line, X = 0, Y = 7, Requires = "ln_high", Distance = 6, MaxLevel = 5, Costs = new[] { 12.0, 18, 24, 30, 36 }, Icon = "speed", Summary = "全部の工程がさらに速くなる", EffectLabel = "全工程の速さ", EffectValue = Pct(0.03, "+") },
             new LineFrontierNode { Id = "ln_perfect", Name = "完全なライン", Group = LineFrontierGroup.Line, X = 1, Y = 6, Requires = "ln_bottleneck", Distance = 7, MaxLevel = 1, Costs = new[] { 20.0 }, Icon = "speed", Big = true, Summary = "いちばん遅い工程がずっと速くなる", EffectLabel = "いちばん遅い工程", EffectValue = On("+20%") },
@@ -364,6 +364,7 @@ namespace WakuseiKojocho.Core.Line
             var n = Find(id);
             s.Frontier -= NextCost(s, n);
             s.FrontierTree[id] = Level(s, id) + 1;
+            LineBoardOps.SyncSize(s); // 盤の拡張 1〜4 は盤を広げる (Issue #291)
             return true;
         }
 
@@ -485,13 +486,12 @@ namespace WakuseiKojocho.Core.Line
             return k == null ? m : m * (1.0 + StageSpeedPerLevel * Level(s, "ln_" + k));
         }
 
-        /// <summary>その工程に置ける台数の上乗せ (採掘の増設 など)。</summary>
-        public static int StageSlotBonus(LineState s, string stage)
-        {
-            var def = s?.Layout?.Get(stage);
-            string k = def == null ? null : LineKinds.Key(def.Kind);
-            return k == null ? 0 : Level(s, "ln_slot_" + k);
-        }
+        /// <summary>
+        /// 盤に足す行・列の数 (盤の拡張 1〜4 の合計)。Issue #291。ノードの ID・位置・個数は変えず、名前と効きだけ変えた
+        /// (変更前: 工程別の「採掘の増設」など。その工程に置ける台数 +1)。
+        /// </summary>
+        public static int BoardExpansion(LineState s)
+            => Level(s, "ln_slot_mine") + Level(s, "ln_slot_smelt") + Level(s, "ln_slot_process") + Level(s, "ln_slot_assemble");
 
         /// <summary>置き場の上限の倍率 (置き場の拡張)。</summary>
         public static double BufferMultiplier(LineState s) => 1.0 + BufferPerLevel * Level(s, Buffer);

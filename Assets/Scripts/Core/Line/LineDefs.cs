@@ -35,6 +35,11 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public const int HandCap = 3;
         /// <summary>
+        /// 盤の最大の大きさ (仮。Issue #291。拡張は 開拓ツリー4＋スキル1＋プロトコル最大3＝8 回までなので、足りる大きさにしてある)。
+        /// 盤の基本は <see cref="LineBoard.DefaultCols"/>×<see cref="LineBoard.DefaultRows"/> (6×7)。数は #295 で試算し直す。
+        /// </summary>
+        public const int BoardMaxCols = 10, BoardMaxRows = 11;
+        /// <summary>
         /// 形ごとの値段の係数 (仮。Issue #287): 基本の値段 × マス数に応じた係数。ドミノ ×1.0／3マス ×1.5／4マス ×2.0。
         /// なぜ: 形ごとの基礎の速さ (<see cref="LineShapes.SpeedMultiplier"/>。マス数÷2) と同じ比にして、速い形ほど高くする。
         /// 値を変えたら Tools/line_sim.py の shape_price_factor も合わせる。

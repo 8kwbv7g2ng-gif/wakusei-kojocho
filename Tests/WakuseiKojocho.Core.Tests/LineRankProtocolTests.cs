@@ -221,11 +221,11 @@ namespace WakuseiKojocho.Core.Tests
         {
             Assert.True(LineTree.BufferCap(With(LineProtocols.DirectBelt)) >= LineTree.NoBufferCap);
             var plain = LineState.NewGame(0);
-            // 増設・一点集中の台数の効きは、台数の上限が無くなった (#280) ので今は盤に効かない (拡張は #291)。値の定義だけ確かめる
-            Assert.Equal(2, LineProtocols.SlotBonus(With(LineProtocols.ExtraSlot, 2), "Smelt"));
-            var focus = With(LineProtocols.FocusMine);
-            Assert.Equal(LineProtocols.SlotBonus(plain, "Mine"), LineProtocols.SlotBonus(focus, "Mine"));
-            Assert.Equal(LineProtocols.SlotBonus(plain, "Smelt") - 1, LineProtocols.SlotBonus(focus, "Smelt"));
+            // 増設許可は盤の行・列を足し、一点集中は外周を塞ぐ (#291。詳しくは LineBoardExpansionTests)
+            Assert.Equal(2, LineProtocols.BoardExpansion(With(LineProtocols.ExtraSlot, 2)));
+            Assert.Equal(0, LineProtocols.BoardExpansion(plain));
+            Assert.True(LineProtocols.FocusRing(With(LineProtocols.FocusMine)));
+            Assert.False(LineProtocols.FocusRing(plain));
             Assert.Equal(System.Math.Round(LineShop.Price(plain, "Smelt") * 0.7), LineShop.Price(With(LineProtocols.HalfPrice), "Smelt"), 0);
 
             var wide = With(LineProtocols.WideShop);

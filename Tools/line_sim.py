@@ -40,12 +40,16 @@ START_BOUGHT_PER_PLANET = 1  # Issue #226: 惑星に着いたとき、どの工�
 BUFFER_CAP = 60.0
 # 盤 (Issue #280。C# の LineBoard / LineBoardOps): 工程ごとの台数の上限 (SlotCap) は無くなり、置けるかは盤の空きと形で決まる。
 # ここでは形のはまり具合を無視し、盤の広さ ÷ 設備1台の平均マス数 を「盤に置ける台数」とする近似にする
-# (C# は形の重み SHAPE_WEIGHTS で選んだ形を実際に置く。照合 --parity の台数では差が出ない)。盤の拡張 (#291)・数値の試算し直し (#295) は別。
+# (C# は形の重み SHAPE_WEIGHTS で選んだ形を実際に置く。照合 --parity の台数では差が出ない)。数値の試算し直し (#295) は別。
+# 盤の拡張 (#291。C# の LineBoardOps.ExpansionCount・SizeFor): 増設許可 (P05) + スキル「増設」 + 開拓ツリー「盤の拡張」(ln_slot_*) の回数だけ、
+# 奇数回目は列・偶数回目は行を足す (上限 BOARD_MAX_COLS × BOARD_MAX_ROWS)。一点集中 (P27) は外周 1 周が使えなくなる (空きマス = (列-2) × (行-2))。
 # (変更前: 1工程に BASE_SLOT_CAP = 3 + 惑星番号 (+増設) 台まで)
 BOARD_COLS, BOARD_ROWS = 6, 7
 SHAPE_WEIGHTS = [(2, 20), (3, 12), (3, 12), (4, 7), (4, 6), (4, 6), (4, 7), (4, 8), (4, 6), (4, 6)]  # (マス数, 重み)。LineShapes.Weight
 AVG_UNIT_CELLS = sum(c * w for c, w in SHAPE_WEIGHTS) / sum(w for _, w in SHAPE_WEIGHTS)
-BOARD_UNIT_CAP = int(BOARD_COLS * BOARD_ROWS / AVG_UNIT_CELLS)
+BOARD_MAX_COLS, BOARD_MAX_ROWS = 10, 11  # C# の LineDefs.BoardMaxCols / BoardMaxRows
+BOARD_UNIT_CAP = None  # None のとき盤の広さから決める (board_unit_cap)。照合 (parity) は盤の制限を外す
+FR_SLOT_NODES = ("ln_slot_mine", "ln_slot_smelt", "ln_slot_process", "ln_slot_assemble")
 
 
 # ---- LineLayouts (惑星ごとの工場の表。C# の LineLayouts と同じ) ----
@@ -260,7 +264,7 @@ PROTOCOLS = {
     "P24": (3, [1]),                 # 幸運の星図
     "P25": (2, [1]),                 # イベント増幅
     "P26": (2, [1.5, 1.7, 1.9]),     # 背水の陣: 全工程の速さ (代償: 酸素の減り +30%)
-    "P27": (1, [2, 2.5, 3]),           # 一点集中: 採掘の速さ (売値 ×FOCUS_SALE。代償: ほかの工程の台数 −1)
+    "P27": (1, [2, 2.5, 3]),           # 一点集中: 採掘の速さ (売値 ×FOCUS_SALE。代償: 盤の外周 1 周が使えない)
     "P28": (1, [5, 7, 9]),           # 高利貸し: 着いたときにもらう売上の分数 (代償: 売値 ×0.8)
     "P29": (3, [1.5, 1.7, 1.9]),     # ガラスの大砲: 全工程の速さ (代償: 故障しやすさ ×3)
     "P30": (2, [1.5, 1.7, 1.9]),     # 黒字の賭け: 売値 (代償: カード −1 枚)
@@ -326,7 +330,26 @@ def proto_price(s):
 
 
 def proto_slots(s):
+    """盤に足す行・列の数 (C# の LineProtocols.BoardExpansion。変更前: 全工程に置ける台数 +)。"""
     return int(proto_value(s, "P05")) if proto_level(s, "P05") else 0
+
+
+def expansion_count(s):
+    """盤の拡張の回数 (C# の LineBoardOps.ExpansionCount): 増設許可 + スキル「増設」 + 開拓ツリー「盤の拡張」。"""
+    return proto_slots(s) + (EXTRA_SLOTS if s.lv("extra_slot") else 0) + sum(s.fr(n) for n in FR_SLOT_NODES)
+
+
+def board_size(units):
+    """拡張 units 回ぶんの盤の大きさ (C# の LineBoardOps.SizeFor)。"""
+    u = max(0, units)
+    return min(BOARD_MAX_COLS, BOARD_COLS + (u + 1) // 2), min(BOARD_MAX_ROWS, BOARD_ROWS + u // 2)
+
+
+def board_unit_cap(s):
+    """盤に置ける台数の近似 (盤の広さ ÷ 平均マス数。一点集中なら外周を除く)。"""
+    cols, rows = board_size(expansion_count(s))
+    cells = (max(0, cols - 2) * max(0, rows - 2)) if proto_level(s, "P27") else cols * rows
+    return int(cells / AVG_UNIT_CELLS)
 
 
 def proto_need(s):
@@ -515,7 +538,8 @@ def sale_price(s):
 
 def has_room(s):
     """盤に置ける場所があるか (C# の LineBoardOps.CanStore の近似。買ったらすぐ置くプレイヤーなので手持ちは使わない)。"""
-    return sum(len(v) for v in s.units.values()) < BOARD_UNIT_CAP
+    cap = BOARD_UNIT_CAP if BOARD_UNIT_CAP is not None else board_unit_cap(s)
+    return sum(len(v) for v in s.units.values()) < cap
 
 
 def price(s, stage):
@@ -684,7 +708,7 @@ def try_tree(s, node):
 
 
 # ---- プレイヤーの真似 (貪欲) ----
-TREE_ORDER = ["sale", "buffer", "discount", "merge_tech"]  # 増設 (extra_slot) は台数の上限が無くなって効かないので買わない (#280。盤の拡張は #291)
+TREE_ORDER = ["sale", "buffer", "discount", "merge_tech"]  # 増設 (extra_slot) は盤の拡張 (#291) だが、買わない手順のまま (試算は #295)
 
 
 def player_step(s, use_tree):
