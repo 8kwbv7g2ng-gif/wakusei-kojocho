@@ -137,6 +137,37 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void Hand_CanBeDiscarded_EvenWhileTheShopIsOpen()
+        {
+            var s = Mid(0);
+            s.Hand.Add(new LineHandItem("Mine", new LineEquipment(LineKind.Mine, LineShape.S4)));
+            s.Hand.Add(new LineHandItem("Smelt", new LineEquipment(LineKind.Smelt, LineShape.O4)));
+            LineStore.Open(s);
+            Assert.True(LineStore.IsOpen(s));
+            double credits = s.Credits;
+            Assert.False(LineGen.DiscardFromHand(s, 2));
+            Assert.False(LineGen.DiscardFromHand(s, -1));
+            Assert.True(LineGen.DiscardFromHand(s, 0));
+            Assert.Single(s.Hand);
+            Assert.Equal(LineShape.O4, s.Hand[0].Equipment.Shape); // 残るのは捨てなかったほう
+            Assert.Equal(credits, s.Credits); // 払い戻しは無い
+            Assert.True(LineStore.IsOpen(s)); // ショップは開いたまま
+        }
+
+        [Fact]
+        public void ShopCardOfAFullStage_StaysUnbuyable()
+        {
+            var s = Mid(0);
+            LineStore.Open(s);
+            var o = s.Offers.First(x => x.IsUnit);
+            s.Units[o.Stage] = new List<int>();
+            while (LineShop.HasFreeSlot(s, o.Stage)) s.Units[o.Stage].Add(1);
+            Assert.Equal(LineOfferState.Full, LineStore.StateOf(s, o));
+            Assert.False(LineStore.TryBuy(s, s.Offers.IndexOf(o)));
+            Assert.Empty(s.Hand);
+        }
+
+        [Fact]
         public void CloneCopiesTheHand()
         {
             var s = Mid(0);

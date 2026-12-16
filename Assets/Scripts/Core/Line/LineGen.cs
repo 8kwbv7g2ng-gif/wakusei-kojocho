@@ -87,6 +87,17 @@ namespace WakuseiKojocho.Core.Line
             s.BestTier = Math.Max(s.BestTier, h.Equipment.Tier);
             return true;
         }
+
+        /// <summary>
+        /// 手持ちの index 番目を捨てる (払い戻しは無い)。ショップを開いている間も捨てられる (Issue #279 の追加。ショップの開閉は見ない)。
+        /// なぜ: 手持ちが置けない設備で埋まっても、ショップ中に整理できるようにするため。
+        /// </summary>
+        public static bool DiscardFromHand(LineState s, int index)
+        {
+            if (s == null || index < 0 || index >= s.Hand.Count) return false;
+            s.Hand.RemoveAt(index);
+            return true;
+        }
     }
 
     /// <summary>手持ち (置き待ち) の設備1台: 置く工程と、形・段位・レア度。</summary>
