@@ -357,26 +357,78 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Merge_PutsTheResultWhereTheHigherUnitWas_AndFreesTheOtherCells()
+        public void Merge_NeedsTheSameShape_AndKeepsTheHigherRarityPieceWhereItWas()
         {
             var s = LineState.NewGame();
-            s.Credits = 1000;
+            s.Credits = 1e6;
+            s.ShapeOverride = LineShape.T4;
             LineShop.TryBuy(s, "Mine");
             LineBoardOps.AutoPlaceHand(s);
-            var minePieces = s.Board.Pieces.Where(p => p.Equipment.Kind == LineKind.Mine).ToList();
-            Assert.Equal(2, minePieces.Count);
+            var starter = s.Board.Pieces.First(p => p.Equipment.Kind == LineKind.Mine && p.Equipment.Shape == LineShape.Domino);
+            var t = s.Board.Pieces.First(p => p.Equipment.Shape == LineShape.T4);
+            // 形が違う (ドミノとT字) Lv1 どうしはマージできない
+            Assert.False(LineShop.CanMerge(s, "Mine"));
+            Assert.Equal(0, LineShop.TryMerge(s, "Mine"));
+            // 同じ形 (T字) をもう1台。レアのほうが残り、位置はそのまま
+            s.ShapeOverride = LineShape.T4;
+            s.Hand.Add(new LineEquipment(LineKind.Mine, LineShape.T4, 1, 2));
+            s.Units["Mine"].Add(LineUnit.Make(1, 2));
+            LineBoardOps.Reconcile(s); // Units に増えた台はドミノで置かれる → 手で T字にそろえる
+            s.Hand.Clear();
+            foreach (var p in s.Board.Pieces.Where(p => p.Equipment.Rarity == 2).ToList()) s.Board.Remove(p.Id);
+            Assert.True(s.Board.FirstPlacement(LineShape.T4, out var at));
+            int rareId = s.Board.Place(new LineEquipment(LineKind.Mine, LineShape.T4, 1, 2), at.X, at.Y, at.Rotation);
+            Assert.True(rareId > 0);
+            var rarePos = (s.Board.Find(rareId).X, s.Board.Find(rareId).Y);
             int occupied = s.Board.OccupiedCount();
-            var hi = minePieces.OrderByDescending(p => p.Equipment.Unit).First(); // 同じ段位なら先に盤にあった台 (どちらも Lv1)
-            var shapes = minePieces.Select(p => p.Equipment.Shape).ToList();
             Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
-            var after = s.Board.Pieces.Where(p => p.Equipment.Kind == LineKind.Mine).ToList();
-            Assert.Single(after);
-            Assert.Equal(2, after[0].Equipment.Tier);
-            Assert.Equal(LineBoardOps.PlacedCount(s, "Mine"), after.Count);
-            Assert.True(s.Board.OccupiedCount() < occupied); // 2台 → 1台でマスが空く
+            Assert.Null(s.Board.Find(t.Id)); // 低いほう (ふつう) が消える
+            var kept = s.Board.Find(rareId);
+            Assert.NotNull(kept);
+            Assert.Equal(2, kept.Equipment.Tier);
+            Assert.Equal(2, kept.Equipment.Rarity);
+            Assert.Equal(rarePos, (kept.X, kept.Y));
+            Assert.Equal(occupied - 4, s.Board.OccupiedCount());
+            Assert.NotNull(s.Board.Find(starter.Id)); // ドミノは関係しない
             Assert.Equal(0, LineBoardOps.Unplaced(s));
-            Assert.Contains(after[0].Equipment.Shape, shapes); // できた台は元の2台のどちらかの形 (高いほうの台の位置・向き・形。仮)
-            Assert.True(hi.Id > 0);
+        }
+
+        [Fact]
+        public void Merge_SameShapeRotatedDifferentlyIsStillTheSameShape()
+        {
+            var s = LineState.NewGame();
+            s.Units["Mine"].Add(1);
+            LineBoardOps.Reconcile(s); // 2台のドミノ
+            var pieces = s.Board.Pieces.Where(p => p.Equipment.Kind == LineKind.Mine).ToList();
+            Assert.True(s.Board.Rotate(pieces[1].Id)); // 縦向きにする
+            Assert.NotEqual(pieces[0].Rotation, pieces[1].Rotation);
+            Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
+        }
+
+        // ---- 売る・ストックする ----
+
+        [Fact]
+        public void RemovedPiece_CanBeKeptInTheHand_OrSoldForCredits()
+        {
+            var s = LineState.NewGame();
+            s.Credits = 100;
+            var p = s.Board.Pieces.First(x => x.Equipment.Kind == LineKind.Smelt);
+            double value = LineBoardOps.SellValue(s, p.Equipment);
+            Assert.True(value > 0);
+            Assert.True(value <= LineShop.Price(s, "Smelt")); // 買った値段より高くならない
+            Assert.True(LineBoardOps.TrySell(s, p.Id));
+            Assert.Equal(100 + value, s.Credits);
+            Assert.Empty(s.Units["Smelt"]);
+            Assert.Null(s.Board.Find(p.Id));
+            Assert.Empty(s.Hand);
+            // 手持ちの設備も売れる (手持ちが満杯でも売れば空く)
+            LineShop.TryBuy(s, "Mine");
+            double c = s.Credits;
+            Assert.True(LineBoardOps.TrySellHand(s, 0));
+            Assert.True(s.Credits > c);
+            Assert.Empty(s.Hand);
+            Assert.False(LineBoardOps.TrySellHand(s, 0));
+            Assert.False(LineBoardOps.TrySell(s, 9999));
         }
 
         [Fact]
@@ -463,17 +515,53 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Save_WritesTheHandAsUnits_SoABoughtUnitIsNotLostBeforeTheBoardIsSaved()
+        public void Save_KeepsTheBoardLayoutAndTheHand()
         {
             var s = LineState.NewGame();
-            s.Credits = 1000;
-            LineShop.TryBuy(s, "Assemble");
-            Assert.Single(s.Hand);
-            var back = LineSave.FromData(LineSave.ToData(s));
-            Assert.Equal(2, back.Units["Assemble"].Count);
+            s.Credits = 1e6;
+            for (int i = 0; i < 3; i++) { LineShop.TryBuy(s, "Process"); LineBoardOps.AutoPlaceHand(s); }
+            LineShop.TryBuy(s, "Assemble"); // 手持ちのまま
+            var rot = s.Board.Pieces.Last();
+            LineBoardOps.TryRotate(s, rot.Id);
+            s.Board.Block(5, 6, 9);
+            var data = LineSave.ToData(s);
+            Assert.Equal(10, data.version);
+            Assert.Equal(s.Board.Pieces.Count, data.pieces.Count);
+            var back = LineSave.FromData(JsonUtilityLike(data));
+            Assert.Equal(s.Board.Pieces.Select(p => (p.Equipment, p.X, p.Y, p.Rotation)), back.Board.Pieces.Select(p => (p.Equipment, p.X, p.Y, p.Rotation)));
+            Assert.Equal(s.Hand, back.Hand);
+            Assert.Equal(s.Board.Cols, back.Board.Cols);
             Assert.Equal(0, LineBoardOps.Unplaced(back));
-            Assert.Equal(back.Units.Values.Sum(l => l.Count), back.Board.Pieces.Count);
-            Assert.Equal(LineSave.CurrentVersion, LineSave.ToData(s).version); // 版はこの Issue では上げない (#289)
+            Assert.Equal(s.Units["Process"], back.Units["Process"]);
+        }
+
+        // 保存の形 (LineSaveData) を JSON に書いて読み直す (JsonUtility と同じく public フィールドだけ)
+        private static LineSaveData JsonUtilityLike(LineSaveData d)
+            => System.Text.Json.JsonSerializer.Deserialize<LineSaveData>(
+                System.Text.Json.JsonSerializer.Serialize(d, new System.Text.Json.JsonSerializerOptions { IncludeFields = true }),
+                new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+
+        [Fact]
+        public void Save_OldVersion9HasNoBoard_SoUnitsAreLaidOutAutomatically_AndBadEntriesAreDropped()
+        {
+            var s = LineState.NewGame();
+            s.Units["Mine"].AddRange(new[] { 2, 1 });
+            var d = LineSave.ToData(s);
+            d.version = 9;
+            d.boardCols = d.boardRows = 0;
+            d.pieces.Clear(); d.hand.Clear();
+            var old = LineSave.FromData(d);
+            Assert.Equal(3, old.Board.Pieces.Count(p => p.Equipment.Kind == LineKind.Mine));
+            Assert.Equal(0, LineBoardOps.Unplaced(old));
+            Assert.Empty(old.Hand);
+            // 壊れた項目 (知らない形・盤の外・重なり) は捨てる。台は Units から置き直される
+            var bad = LineSave.ToData(s);
+            bad.pieces.Add(new LinePieceEntry { kind = 0, shape = 99, unit = 1, x = 0, y = 0, rot = 0 });
+            bad.pieces.Add(new LinePieceEntry { kind = 0, shape = 1, unit = 1, x = 50, y = 50, rot = 0 });
+            bad.hand.Add(new LineHandEntry { kind = 77, shape = 1, unit = 1 });
+            var back = LineSave.FromData(bad);
+            Assert.Empty(back.Hand);
+            Assert.Equal(0, LineBoardOps.Unplaced(back));
         }
 
         // ---- 買えるかの判定が盤の形を見る ----

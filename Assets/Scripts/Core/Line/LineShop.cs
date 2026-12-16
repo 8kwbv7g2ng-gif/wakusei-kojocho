@@ -69,43 +69,24 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        /// <summary>マージできる一番低い段位 (同じ段位が2台以上。Lv5 より下だけ)。無ければ 0。</summary>
+        /// <summary>マージできる一番低い段位 (同じ形・同じ段位が2台以上。Lv5 より下だけ。Issue #280)。無ければ 0。</summary>
         public static int LowestMergeableTier(LineState s, string stage)
-        {
-            if (!s.Units.TryGetValue(stage ?? "", out var units)) return 0;
-            var counts = new SortedDictionary<int, int>();
-            foreach (int u in units) { int t = LineUnit.Tier(u); counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1; }
-            foreach (var kv in counts) if (kv.Value >= 2 && kv.Key < LineDefs.MergeMaxTier) return kv.Key;
-            return 0;
-        }
+            => LineBoardOps.TryFindMergePair(s, stage, 0, false, out var hi, out _) ? hi.Equipment.Tier : 0;
 
         /// <summary>
-        /// 自動マージ (Issue #198) でマージする段位: ふつうの設備 (レア度 0) だけで同じ段位が2台以上ある一番低い段位。無ければ 0。
+        /// 自動マージ (Issue #198) でマージする段位: ふつうの設備 (レア度 0) だけで、同じ形・同じ段位が2台以上ある一番低い段位。無ければ 0。
         /// なぜ: レア設備は自動で消えると困るので、ふつうは手動に任せる (レアも含めるのは着陸プロトコル P09)。
         /// </summary>
         public static int LowestPlainMergeableTier(LineState s, string stage)
-        {
-            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return 0;
-            var counts = new SortedDictionary<int, int>();
-            foreach (int u in units)
-            {
-                if (LineUnit.Rarity(u) > 0) continue;
-                int t = LineUnit.Tier(u);
-                counts[t] = (counts.TryGetValue(t, out var c) ? c : 0) + 1;
-            }
-            foreach (var kv in counts) if (kv.Value >= 2 && kv.Key < LineDefs.MergeMaxTier) return kv.Key;
-            return 0;
-        }
+            => LineBoardOps.TryFindMergePair(s, stage, 0, true, out var hi, out _) ? hi.Equipment.Tier : 0;
 
         public static bool CanMerge(LineState s, string stage, int tier = 0)
         {
-            if (s == null || !s.Units.TryGetValue(stage ?? "", out var units)) return false;
+            if (s == null || !s.Units.ContainsKey(stage ?? "")) return false;
             if (LineSpecial.MergeBlocked(s)) return false; // 凍結 (特殊イベント #113)
             if (tier <= 0) return LowestMergeableTier(s, stage) > 0;
             if (tier >= LineDefs.MergeMaxTier) return false; // Lv5 から先は強化 (TryUpgrade)
-            int n = 0;
-            foreach (int u in units) if (LineUnit.Tier(u) == tier) n++;
-            return n >= 2;
+            return LineBoardOps.TryFindMergePair(s, stage, tier, false, out _, out _);
         }
 
         /// <summary>
@@ -113,22 +94,13 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static int TryMerge(LineState s, string stage, int tier = 0, bool plainOnly = false)
         {
-            if (tier <= 0) tier = LowestMergeableTier(s, stage);
+            if (tier <= 0) tier = plainOnly ? LowestPlainMergeableTier(s, stage) : LowestMergeableTier(s, stage);
             if (tier <= 0 || !CanMerge(s, stage, tier)) return 0;
+            // 同じ形の2台だけマージできる (Issue #280)。レア度の高いほうの台が残り (位置・向き・形もそのまま)、低いほうが消える
+            if (!LineBoardOps.TryFindMergePair(s, stage, tier, plainOnly, out var hiPiece, out var loPiece)) return 0;
             var units = s.Units[stage];
-            // 一番レアな1台と一番ふつうの1台を合わせる (レアを無駄にしない)。できた1台には高いほうのレア度が残る
-            int hi = -1, lo = -1;
-            foreach (int u in units)
-            {
-                if (LineUnit.Tier(u) != tier || (plainOnly && LineUnit.Rarity(u) > 0)) continue;
-                if (hi < 0 || LineUnit.Rarity(u) > LineUnit.Rarity(hi)) hi = u;
-            }
+            int hi = hiPiece.Equipment.Unit, lo = loPiece.Equipment.Unit;
             units.Remove(hi);
-            foreach (int u in units)
-            {
-                if (LineUnit.Tier(u) != tier || (plainOnly && LineUnit.Rarity(u) > 0)) continue;
-                if (lo < 0 || LineUnit.Rarity(u) < LineUnit.Rarity(lo)) lo = u;
-            }
             units.Remove(lo);
             int up = tier + 1;
             // 大当たりマージ (着陸プロトコル)・段飛ばしの勘と合成の極意 (開拓ツリー): 決まった確率で2段上がる
@@ -139,7 +111,7 @@ namespace WakuseiKojocho.Core.Line
             int made = LineUnit.Make(up, LineUnit.Rarity(hi));
             units.Add(made);
             LineUnit.SortDesc(units); // 高い段位から並べる (表示の順)
-            LineBoardOps.AfterMerge(s, stage, hi, lo, made); // 盤: できた 1 台は高いほうの台の位置・向きへ (#280。仮)
+            LineBoardOps.AfterMerge(s, stage, hiPiece, loPiece, made); // 盤: 残る台 (レア度の高いほう) の中身を新しい値にし、もう1台を外す (#280)
             LineFacilityBoost.OnMerge(s, stage, hi, lo, made); // 施設ブーストはできた 1 台に移る
             s.Merges++;
             s.BestTier = Math.Max(s.BestTier, up);

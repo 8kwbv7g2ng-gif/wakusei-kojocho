@@ -46,6 +46,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = sc.GetProperty("credits").GetDouble();
             // 盤の広さの制限は外して比べる (line_sim.py は台数の近似。形のはまり具合は LineBoardTests が確かめる)
             s.Board = new LineBoard(30, 30);
+            s.ShapeOverride = LineShape.Domino; // line_sim.py はマージの形を見ない (同じ形にそろえて比べる。形が合う条件は LineBoardTests)
             LineBoardOps.Reconcile(s);
             double dt = sc.GetProperty("dt").GetDouble();
             int steps = sc.GetProperty("steps").GetInt32();

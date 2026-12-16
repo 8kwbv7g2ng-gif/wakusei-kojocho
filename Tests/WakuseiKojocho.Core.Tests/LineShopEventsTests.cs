@@ -380,7 +380,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Earned = 10; s.Landing = LineCarry.From(s);
 
             var back = LineSave.FromData(LineSave.ToData(s));
-            Assert.Equal(9, LineSave.CurrentVersion);
+            Assert.Equal(10, LineSave.CurrentVersion);
             Assert.Equal(s.Units["Process"], back.Units["Process"]);
             Assert.Equal(s.Codex, back.Codex);
             Assert.Equal(3, LineItems.Count(back, LineItems.BottleneckUp));

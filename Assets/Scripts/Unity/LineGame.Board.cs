@@ -18,7 +18,7 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>
         /// 確かめ用: board:show (盤の絵と手持ちを出す) / board:auto (手持ちを自動で置く) /
-        /// board:place:手持ちの番号:x:y:向き / board:move:設備の番号:x:y / board:rotate:設備の番号[:回数。負で反時計回り] / board:remove:設備の番号 (手持ちへ戻す)。
+        /// board:place:手持ちの番号:x:y:向き / board:move:設備の番号:x:y / board:rotate:設備の番号[:回数。負で反時計回り] / board:remove:設備の番号 (手持ちへ戻す) / board:sell:設備の番号 / board:sellhand:手持ちの番号。
         /// </summary>
         private void ProbeBoard(string[] p)
         {
@@ -31,7 +31,9 @@ namespace WakuseiKojocho.UnitySide
                 case "place": ok = LineBoardOps.TryPlaceFromHand(_s, N(2), N(3), N(4), N(5)); break;
                 case "move": ok = LineBoardOps.TryMove(_s, N(2), N(3), N(4)); break;
                 case "rotate": ok = LineBoardOps.TryRotate(_s, N(2), N(3, 1)); break;
-                case "remove": ok = LineBoardOps.TryRemove(_s, N(2)); break;
+                case "remove": ok = LineBoardOps.TryRemove(_s, N(2)); break; // 手持ちへ (ストック)
+                case "sell": ok = LineBoardOps.TrySell(_s, N(2)); break; // 盤の設備を売る
+                case "sellhand": ok = LineBoardOps.TrySellHand(_s, N(2)); break; // 手持ちの設備を売る
             }
             var sb = new StringBuilder();
             sb.Append(a == "show" || ok ? "盤" : "できない").Append($" 手持ち {_s.Hand.Count}/{LineDefs.HandCap}");

@@ -137,6 +137,7 @@ namespace WakuseiKojocho.Core.Tests
         public void Merge_TurnsTwoOfATierIntoOneOfTheNext_FreesASlot_AndIsFaster()
         {
             var s = LineState.NewGame();
+            s.ShapeOverride = LineShape.Domino; // マージは同じ形どうしだけ (#280)
             s.Credits = 1000;
             LineShop.TryBuy(s, "Smelt");
             LineBoardOps.AutoPlaceHand(s);

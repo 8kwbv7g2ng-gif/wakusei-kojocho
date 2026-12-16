@@ -33,6 +33,11 @@ namespace WakuseiKojocho.Core.Line
         [NonSerialized] public LineBoard Board = new LineBoard();
         /// <summary>手持ち: 買ったあとの置き待ちの設備 (盤に置くまで動かない。Units には入らない。Issue #280)。外した設備もここへ戻る。セーブはまだしない (#289)。</summary>
         [NonSerialized] public List<LineEquipment> Hand = new List<LineEquipment>();
+        /// <summary>
+        /// 買う・もらう設備の形を決め打ちにする (試験・照合用。null なら <see cref="LineBoardOps.ShapeFor"/> の擬似乱数)。
+        /// マージは同じ形どうしだけなので、形がばらばらだと試験の手順どおりにマージできない。セーブしない。
+        /// </summary>
+        [NonSerialized] public LineShape? ShapeOverride;
         /// <summary>工程ごとの設備 (段位のリスト。段位1が買ったまま、マージで1つ上がる)。盤に置いてある台だけ (手持ちは Hand)。</summary>
         public Dictionary<string, List<int>> Units = new Dictionary<string, List<int>>();
         /// <summary>工程ごとに買った台数 (値段の伸びに使う。マージで減らない)。</summary>
@@ -293,6 +298,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in FrontierTree) c.FrontierTree[kv.Key] = kv.Value;
             foreach (var kv in Status)
                 c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked, EtaFlow = kv.Value.EtaFlow };
+            c.ShapeOverride = ShapeOverride;
             c.Board = Board.Clone();
             c.Hand.AddRange(Hand);
             c.EnsureShape();

@@ -30,6 +30,8 @@ namespace WakuseiKojocho.Core.Line
         /// (変更前: 1工程に置ける台数の上限 BaseSlotCap = 3 (+惑星番号)。台数の上限は盤の広さに置き換えた)
         /// </summary>
         public const int HandCap = 3;
+        /// <summary>設備を売るときの売値の割合 (仮。Issue #280。売るかストック (手持ち) に入れるかは選べる。割合は未定)。</summary>
+        public const double SellRate = 0.5;
         /// <summary>
         /// 始めたときのお金 (Cr)。最初の案内 (Issue #72) の手順1〜2で、一番安い工程 (惑星0 の採掘: 15 と 20 Cr) を
         /// 待たずに2台買える額。

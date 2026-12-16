@@ -23,6 +23,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>種 (ラン・惑星・番号) から形を1つ選ぶ (重みつき。LineShapes.Pick)。同じ値なら同じ形。</summary>
         public static LineShape ShapeFor(LineState s, int a, int b = 0)
         {
+            if (s?.ShapeOverride != null) return s.ShapeOverride.Value;
             unchecked
             {
                 int h = 40503;
@@ -206,7 +207,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanRemove(LineState s, int pieceId) => s != null && HandHasRoom(s) && s.Board.Find(pieceId) != null;
 
         /// <summary>
-        /// 設備を盤から外して手持ちに戻す (売却はしない。仮。2026-12-16 時点の未定: 売る値段・手持ちが満杯のときの扱い)。
+        /// 設備を盤から外して手持ちに戻す (売るかストックするかは選べる。売るのは <see cref="TrySell"/>)。
         /// 外すと、その台の分だけ工程が遅くなる (Units から抜ける)。手持ちが満杯なら外せない。
         /// </summary>
         public static bool TryRemove(LineState s, int pieceId)
@@ -225,24 +226,83 @@ namespace WakuseiKojocho.Core.Line
         // ---- マージ・強化のあと ----
 
         /// <summary>
-        /// マージのあとの盤: 2台 (hi と lo。ともに Units の値) を外し、できた 1 台を「高いほうの台」の位置・向き・形に置く
-        /// (仮。マージ後の位置と向きは #283 で決める)。高いほうの台の形がそのまま入るので、必ず置ける。
-        /// LineShop.TryMerge が Units を変えたあとに呼ぶ。盤にその台が無ければ <see cref="Reconcile"/> に任せる。
+        /// マージできる2台 (同じ工程・<b>同じ形</b>・同じ段位。回しただけで同じ形になる向き違いはよい)。tier が 0 以下なら、組のある一番低い段位。
+        /// 段位は <see cref="LineDefs.MergeMaxTier"/> 未満だけ。plainOnly ならレア設備を入れない。
+        /// 組が複数あるときは 形の並び (LineShapes.All) の先のもの。1組の中では、レア度の一番高い台 (hi。残る台) と一番低い台 (lo。消える台)。
+        /// 盤に置いてある台だけが対象 (置いていない台・手持ちは組めない)。状態は変えない (盤を Units に合わせるだけ)。
         /// </summary>
-        public static void AfterMerge(LineState s, string stage, int hi, int lo, int made)
+        public static bool TryFindMergePair(LineState s, string stage, int tier, bool plainOnly, out LinePiece hi, out LinePiece lo)
         {
-            if (s == null || !TryKindOf(s, stage, out var kind)) return;
-            var a = FindPiece(s.Board, kind, hi, 0);
-            var b = a == null ? null : FindPiece(s.Board, kind, lo, a.Id);
-            if (a != null && b != null)
-            {
-                var shape = a.Equipment.Shape;
-                int x = a.X, y = a.Y, rot = a.Rotation;
-                s.Board.Remove(a.Id);
-                s.Board.Remove(b.Id);
-                s.Board.Place(LineEquipment.FromUnit(kind, shape, made), x, y, rot);
-            }
+            hi = lo = null;
+            if (s == null || !TryKindOf(s, stage, out var kind)) return false;
             Reconcile(s);
+            for (int t = tier > 0 ? tier : 1; t < LineDefs.MergeMaxTier && (tier <= 0 || t == tier); t++)
+                foreach (var shape in LineShapes.All)
+                {
+                    LinePiece h = null, l = null;
+                    int n = 0;
+                    foreach (var p in s.Board.Pieces)
+                    {
+                        var e = p.Equipment;
+                        if (e.Kind != kind || e.Shape != shape || e.Tier != t || (plainOnly && e.Rarity > 0)) continue;
+                        n++;
+                        if (h == null || e.Rarity > h.Equipment.Rarity) h = p;
+                    }
+                    if (n < 2) continue;
+                    foreach (var p in s.Board.Pieces)
+                    {
+                        var e = p.Equipment;
+                        if (p == h || e.Kind != kind || e.Shape != shape || e.Tier != t || (plainOnly && e.Rarity > 0)) continue;
+                        if (l == null || e.Rarity < l.Equipment.Rarity) l = p;
+                    }
+                    hi = h; lo = l;
+                    return true;
+                }
+            return false;
+        }
+
+        /// <summary>マージのあとの盤: 消える台 (lo) を外し、残る台 (hi) の中身を新しい値にする (位置・向き・形はそのまま。同じ形どうしなので必ず置ける)。</summary>
+        public static void AfterMerge(LineState s, string stage, LinePiece hi, LinePiece lo, int made)
+        {
+            if (s == null || hi == null || lo == null || !TryKindOf(s, stage, out var kind)) return;
+            s.Board.Remove(lo.Id);
+            s.Board.Replace(hi.Id, LineEquipment.FromUnit(kind, hi.Equipment.Shape, made));
+            Reconcile(s);
+        }
+
+        // ---- 売る ----
+
+        /// <summary>設備1台の売値 (Cr)。工程の基本の値段 × 段位ごとの台数 (Lv5 まで) × レアの倍率 × <see cref="LineDefs.SellRate"/>。買った値段より高くならないよう、値上がり前の基本の値段で数える。</summary>
+        public static double SellValue(LineState s, LineEquipment eq)
+        {
+            string stage = StageIdOf(s, eq.Kind);
+            var def = stage == null ? null : s.Layout.Get(stage);
+            if (def == null) return 0;
+            double v = def.BasePrice * LineStore.UnitsOf(Math.Min(eq.Tier, LineDefs.MergeMaxTier)) * LineUnit.RareMultiplier(eq.Rarity) * LineDefs.SellRate;
+            return Math.Max(1, Math.Round(v));
+        }
+
+        /// <summary>盤の上の設備を売る (盤から外し、工程の台も減らし、売値を Cr に足す)。売れたら true。</summary>
+        public static bool TrySell(LineState s, int pieceId)
+        {
+            if (s == null) return false;
+            Reconcile(s);
+            var piece = s.Board.Find(pieceId);
+            if (piece == null) return false;
+            string stage = StageIdOf(s, piece.Equipment.Kind);
+            if (stage == null || !s.Units.TryGetValue(stage, out var list) || !list.Remove(piece.Equipment.Unit)) return false;
+            s.Board.Remove(pieceId);
+            s.Credits += SellValue(s, piece.Equipment);
+            return true;
+        }
+
+        /// <summary>手持ちの設備を売る。</summary>
+        public static bool TrySellHand(LineState s, int handIndex)
+        {
+            if (s == null || handIndex < 0 || handIndex >= s.Hand.Count) return false;
+            s.Credits += SellValue(s, s.Hand[handIndex]);
+            s.Hand.RemoveAt(handIndex);
+            return true;
         }
 
         /// <summary>強化のあとの盤: 強化した台 (target) の中身を新しい値に差し替え、素材の台を外す。</summary>
@@ -283,7 +343,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>
         /// 盤を LineState.Units に合わせる (何度呼んでもよい)。
         /// 値が Units に無くなった台は、同じ工程に増えた値があればその値に差し替え (形・位置はそのまま)、無ければ盤から外す。
-        /// Units に増えた台は、自動で決めた形 (<see cref="ShapeFor"/>) を空いている一番前に置く (置けなければ盤の外のまま)。
+        /// Units に増えた台は、ドミノの形で空いている一番前に置く (置けなければ盤の外のまま)。
         /// 宇宙ゴミの使えないマスも合わせる。Units と手持ちは減らさない。
         /// </summary>
         public static void Reconcile(LineState s)
@@ -313,7 +373,8 @@ namespace WakuseiKojocho.Core.Line
                 }
                 foreach (int u in pool)
                 {
-                    var shape = ShapeFor(s, board.NextId, (int)def.Kind);
+                    // 盤に無かった台 (最初の台・旧セーブ・Units を直接書いた試験) の形はドミノ (仮)。どれも同じ形なのでマージできる
+                    var shape = s.ShapeOverride ?? LineShape.Domino;
                     if (board.FirstPlacement(shape, out var at)) board.Place(LineEquipment.FromUnit(def.Kind, shape, u), at.X, at.Y, at.Rotation);
                 }
             }
