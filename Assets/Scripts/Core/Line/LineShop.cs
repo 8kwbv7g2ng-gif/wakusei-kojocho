@@ -10,8 +10,8 @@ namespace WakuseiKojocho.Core.Line
     public static class LineShop
     {
         // 台数の上限 (SlotCap・HasFreeSlot) は Issue #280 で無くした: 工程ごとの台数は決まっておらず、置けるかは盤の空きと形で決まる
-        // (LineBoard.Placements / LineBoardOps.CanStore)。「増設」系のスキル・プロトコル (LineTree.SlotBonus など) の効きは
-        // 盤の拡張として #291 で作り直す (それまでは盤の大きさに効かない)。
+        // (LineBoard.Placements / LineBoardOps.CanStore)。「増設」系のスキル・プロトコル・開拓ツリーは
+        // 盤の拡張 (行か列を足す。LineBoardOps.ExpansionCount・SyncSize。Issue #291) に読み替えた。
         // (変更前: 惑星0で3台、惑星が1つ進むごとに +1。ツリー「増設」+1、着陸プロトコルの増設許可 +、一点集中で採掘のほかの工程 −1、宇宙ゴミで −)
 
         /// <summary>その工程の盤に置いてある台数 (上限の判定には使わない。手持ちは入らない)。</summary>

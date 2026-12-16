@@ -225,7 +225,7 @@ namespace WakuseiKojocho.Core.Line
             if (StateOf(s, o) != LineOfferState.CanBuy) return false;
             s.Credits -= PriceFor(s, o);
             if (o.IsItem) GiveItem(s, o.Item);
-            else if (o.IsSkill) s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1;
+            else if (o.IsSkill) { s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1; LineBoardOps.SyncSize(s); } // 「増設」は盤を広げる (Issue #291)
             else
             {
                 int tier = TierOnBuy(s, o); // 値段の伸びはカードの段位のまま

@@ -67,7 +67,7 @@ namespace WakuseiKojocho.Core.Line
             D(BottleneckFix, "律速の自動補正", 3, LineProtocolGroup.Line, "×1.3", E("いちばん遅い工程は、いつも速さ ×1.3", "いちばん遅い工程は、いつも速さ ×1.45", "いちばん遅い工程は、いつも速さ ×1.6"), E("×1.3", "×1.45", "×1.6")),
             D(DoubleMine, "二重採掘", 1, LineProtocolGroup.Line, "×1.5", E("採掘で出る数 ×1.5", "採掘で出る数 ×2", "採掘で出る数 ×2.5"), E("×1.5", "×2", "×2.5")),
             D(DirectBelt, "直結コンベア", 2, LineProtocolGroup.Line, "∞", E("工程の間の置き場の上限なし。満杯で止まらない")),
-            D(ExtraSlot, "増設許可", 2, LineProtocolGroup.Line, "+1", E("全工程に置ける台数 +1", "全工程に置ける台数 +2", "全工程に置ける台数 +3"), E("+1", "+2", "+3")),
+            D(ExtraSlot, "増設許可", 2, LineProtocolGroup.Line, "+1", E("盤の行か列を +1 (6×7 → 7×7)", "盤の行か列を合わせて +2", "盤の行か列を合わせて +3"), E("+1", "+2", "+3")),
             D(StartBoost, "始動ブースト", 1, LineProtocolGroup.Line, "×2", E("各惑星の最初の 2 分、全工程の速さ ×2", "各惑星の最初の 3 分、全工程の速さ ×2", "各惑星の最初の 4 分、全工程の速さ ×2"), E("2分", "3分", "4分")),
             D(FullSync, "フルライン同調", 1, LineProtocolGroup.Line, "5秒", E("フルラインになるまで 10 秒 → 5 秒、ごほうび +10% → +30%", "フルラインになるまで 4 秒、ごほうび +40%", "フルラインになるまで 3 秒、ごほうび +50%"), E("5秒・+30%", "4秒・+40%", "3秒・+50%")),
             D(RankWind, "段位の追い風", 1, LineProtocolGroup.Line, "×1.5", E("速さの段位が上がるたび、30 秒間 全工程 ×1.5", "速さの段位が上がるたび、45 秒間 全工程 ×1.5", "速さの段位が上がるたび、60 秒間 全工程 ×1.5"), E("30秒", "45秒", "60秒")),
@@ -89,7 +89,7 @@ namespace WakuseiKojocho.Core.Line
             D(LuckyStars, "幸運の星図", 3, LineProtocolGroup.Event, "◎", E("悪い天気と設備の障害が来なくなり、交易UFOが必ず来る")),
             D(EventAmp, "イベント増幅", 2, LineProtocolGroup.Event, "×2", E("よい特殊イベントの効き目 ×2")),
             D(LastStand, "背水の陣", 2, LineProtocolGroup.Cost, "×1.5", E("全工程の速さ ×1.5", "全工程の速さ ×1.7", "全工程の速さ ×1.9"), E("×1.5", "×1.7", "×1.9"), "酸素の減り +30%"),
-            D(FocusMine, "一点集中", 1, LineProtocolGroup.Cost, "×2", E("採掘の速さ ×2、出荷の売値 ×1.2", "採掘の速さ ×2.5、出荷の売値 ×1.2", "採掘の速さ ×3、出荷の売値 ×1.2"), E("×2", "×2.5", "×3"), "ほかの工程に置ける台数 −1"),
+            D(FocusMine, "一点集中", 1, LineProtocolGroup.Cost, "×2", E("採掘の速さ ×2、出荷の売値 ×1.2", "採掘の速さ ×2.5、出荷の売値 ×1.2", "採掘の速さ ×3、出荷の売値 ×1.2"), E("×2", "×2.5", "×3"), "盤の外周 1 周が使えなくなる"),
             D(Loan, "高利貸し", 1, LineProtocolGroup.Cost, "Cr", E("各惑星に着いたとき、5 分ぶんの売上の Cr をもらう", "各惑星に着いたとき、7 分ぶんの売上の Cr をもらう", "各惑星に着いたとき、9 分ぶんの売上の Cr をもらう"), E("5分", "7分", "9分"), "出荷の売値 −20%"),
             D(GlassCannon, "ガラスの大砲", 3, LineProtocolGroup.Cost, "×1.5", E("全工程の速さ ×1.5", "全工程の速さ ×1.7", "全工程の速さ ×1.9"), E("×1.5", "×1.7", "×1.9"), "故障しやすさ ×3"),
             D(Gamble, "黒字の賭け", 2, LineProtocolGroup.Cost, "×1.5", E("出荷の売値 ×1.5", "出荷の売値 ×1.7", "出荷の売値 ×1.9"), E("×1.5", "×1.7", "×1.9"), "スキルショップのカード −1 枚"),
@@ -190,6 +190,7 @@ namespace WakuseiKojocho.Core.Line
             if (!s.ProtocolOrder.Contains(d.Id)) s.ProtocolOrder.Add(d.Id);
             s.ProtocolOffer.Clear();
             Land(s);
+            LineBoardOps.SyncSize(s); // 増設許可・一点集中は盤の大きさ・外周に効く (Issue #291)
             return true;
         }
 
@@ -311,14 +312,12 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>設備の値段 (設備の値引き。変更前は「半額の設備」0.5 / 0.4 / 0.3 で、買える量が 2〜3 倍になっていた)。</summary>
         public static double PriceMultiplier(LineState s) => Has(s, HalfPrice) ? V(s, HalfPrice, 0.7, 0.6, 0.5) : 1.0;
 
-        /// <summary>置ける台数の増減 (増設許可 +、一点集中は採掘のほかの工程 −1)。stage が null なら全工程に効く分だけ。</summary>
-        public static int SlotBonus(LineState s, string stage)
-        {
-            if (s == null || s.Protocols.Count == 0) return 0;
-            int n = (int)V(s, ExtraSlot, 1, 2, 3);
-            if (stage != null && Has(s, FocusMine) && !IsMine(s, stage)) n -= 1;
-            return n;
-        }
+        /// <summary>盤に足す行・列の数 (増設許可。1 / 2 / 3。Issue #291。変更前: 全工程に置ける台数 +1 / +2 / +3)。</summary>
+        public static int BoardExpansion(LineState s)
+            => s == null || s.Protocols.Count == 0 ? 0 : (int)V(s, ExtraSlot, 1, 2, 3);
+
+        /// <summary>一点集中の代償: 盤の外周 1 周を使えなくするか (Issue #291。変更前: 採掘のほかの工程に置ける台数 −1)。</summary>
+        public static bool FocusRing(LineState s) => s != null && s.Protocols.Count > 0 && Has(s, FocusMine);
 
         /// <summary>置き場の上限を無くすか (直結コンベア)。</summary>
         public static bool UnlimitedBuffer(LineState s) => Has(s, DirectBelt);

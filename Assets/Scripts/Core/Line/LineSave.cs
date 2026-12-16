@@ -487,8 +487,16 @@ namespace WakuseiKojocho.Core.Line
                         Rarity = Math.Max(0, Math.Min(LineUnit.MaxRarity, e.rarity)), Price = Finite(e.price), Sold = e.sold
                     });
                 }
-            if (legacy || d.boardCols <= 0 || d.boardRows <= 0) LineLegacy.PlaceAll(s); // 盤が無い (版9まで): 工程の順に並べ、置けない台は手持ちへ (Issue #289)
-            else ReadBoard(d, s); // 版10: 盤と手持ち
+            if (legacy || d.boardCols <= 0 || d.boardRows <= 0)
+            {
+                LineBoardOps.SyncSize(s); // 盤が無い (版9まで): 拡張に合わせた大きさにしてから、工程の順に並べ、置けない台は手持ちへ (Issue #289)
+                LineLegacy.PlaceAll(s);
+            }
+            else
+            {
+                ReadBoard(d, s); // 版10: 盤と手持ち
+                LineBoardOps.SyncSize(s); // 拡張を持っているのに盤が小さいセーブ (拡張が効かなかった頃の版10) は広げる (Issue #291。版は上げない)
+            }
             LineBoardOps.Reconcile(s);
             ReadBoost(d, s);
             return s;

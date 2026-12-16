@@ -85,6 +85,7 @@ namespace WakuseiKojocho.Core.Line
             LineSpecial.Carry(s, n, false); // オーロラ・次のショップの増減・惑星の歌 (特殊イベント)
             LineProtocols.Deal(n);
             LineFrontier.Arrive(n); // 船の下準備・出だしの勢い (開拓ツリー)
+            LineBoardOps.SyncSize(n); // 引き継いだプロトコル・開拓ツリーの分、盤を広げる (Issue #291。惑星が進むだけでは広げない)
             foreach (var a in LineAchievements.EscapeUnlocks(s)) LineAchievements.Grant(n, a);
             return n;
         }
@@ -93,16 +94,19 @@ namespace WakuseiKojocho.Core.Line
         public static string IntroTitle(int planet)
             => $"惑星{Math.Max(0, planet)} {LineLayouts.PlanetName(planet)}";
 
-        /// <summary>次の惑星の紹介の本文 (工場・流れ・船の目標・置ける台数)。</summary>
+        /// <summary>次の惑星の紹介の本文 (工場・流れ・船の目標・盤の大きさ)。</summary>
         public static string IntroBody(int planet) => IntroBody(planet, 1.0);
 
         /// <summary>次の惑星の紹介の本文。開拓ツリーの「船体設計の最適化」などの倍率を入れて数を出す。</summary>
-        public static string IntroBody(int planet, double hullMultiplier)
+        public static string IntroBody(int planet, double hullMultiplier) => IntroBody(planet, hullMultiplier, LineBoard.DefaultCols, LineBoard.DefaultRows);
+
+        /// <summary>次の惑星の紹介の本文。cols×rows は着いたときの盤の大きさ (拡張で広がった分。Issue #291)。</summary>
+        public static string IntroBody(int planet, double hullMultiplier, int cols, int rows)
         {
             var l = LineLayouts.ForPlanet(planet);
             double need = LineFrontier.ShipNeedAt(l, planet, hullMultiplier);
             string chain = ChainOf(planet);
-            return $"{l.Name}。{chain}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。設備は {LineBoard.DefaultCols}×{LineBoard.DefaultRows} マスの盤に置く"; // (変更前: 1工程に置ける台数は 3+惑星番号 台);
+            return $"{l.Name}。{chain}\n船の目標は {l.ItemName(l.Product)}を出荷して {need:N0} Cr。設備は {cols}×{rows} マスの盤に置く"; // (変更前: 1工程に置ける台数は 3+惑星番号 台。惑星が進んでも盤は広げない)
         }
 
         /// <summary>

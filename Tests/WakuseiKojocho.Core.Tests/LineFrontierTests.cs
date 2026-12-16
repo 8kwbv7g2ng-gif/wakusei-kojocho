@@ -157,9 +157,9 @@ namespace WakuseiKojocho.Core.Tests
             BuyPath(s, "ln_slot_mine"); // ライン高速化 → 精錬の増速 → 置き場の拡張 → 採掘の増設
             Assert.Equal(1, LineFrontier.Level(s, LineFrontier.Buffer));
             Assert.Equal(mine0 * 1.03 * 1.05, LineSim.Capacity(s, "Mine"), 6); // ライン高速化 + 採掘の増速
-            // 「採掘の増設」の効き (1工程の台数 +1) は台数の上限が無くなった (#280) ので今は無い。盤の拡張として #291 で作り直す
-            Assert.Equal(1, LineFrontier.StageSlotBonus(s, "Mine"));
-            Assert.Equal(0, LineFrontier.StageSlotBonus(s, "Smelt"));
+            // 「盤の拡張 1」(旧「採掘の増設」。ID は同じ) は盤の行か列を 1 つ足す (#291)
+            Assert.Equal(1, LineFrontier.BoardExpansion(s));
+            Assert.Equal(LineBoard.DefaultCols + 1, s.Board.Cols);
             Assert.Equal(buf0 * 1.1, LineTree.BufferCap(s), 6);
             Assert.True(LineSim.Capacity(s, "Smelt") > smelt0);
         }
