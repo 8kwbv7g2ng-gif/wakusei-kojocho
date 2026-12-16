@@ -21,8 +21,8 @@ namespace WakuseiKojocho.Core.Line
         // ---- 形・設備の決め方 (乱数の状態はセーブしない。持っている値から決まる) ----
 
         /// <summary>種 (ラン・惑星・番号) から形を1つ選ぶ (重みつき。LineShapes.Pick)。同じ値なら同じ形。</summary>
-        public static LineShape ShapeFor(LineState s, int a, int b = 0)
-            => LineGen.ShapeAt(s, a, b); // 生成の入口は LineGen (Issue #279)
+        public static LineShape ShapeFor(LineState s, int a, int b = 0, int rarity = 0)
+            => LineGen.ShapeAt(s, a, b, rarity); // 生成の入口は LineGen (Issue #279)
 
         /// <summary>直接購入・照合用の購入で届く形: 工程ごとに買った台数で決まる (次に買う1台)。</summary>
         public static LineShape NextBuyShape(LineState s, string stage)
@@ -30,7 +30,8 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>ショップの i 枚目のカードの形 (ショップの回数・入れ替えの回数・カードの番号で決まる。セーブしなくても開き直して同じ)。</summary>
         public static LineShape OfferShape(LineState s, int index)
-            => ShapeFor(s, (s?.ShopVisits ?? 0) * 1009 + (s?.Rerolls ?? 0) * 31 + 7, index);
+            => ShapeFor(s, (s?.ShopVisits ?? 0) * 1009 + (s?.Rerolls ?? 0) * 31 + 7, index,
+                s != null && index >= 0 && index < s.Offers.Count && s.Offers[index].IsUnit ? s.Offers[index].Rarity : 0); // カードのレア度で重みが変わる (#286)
 
         public static LineShape OfferShape(LineState s, LineOffer o)
         {
@@ -39,7 +40,8 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>特殊イベントの店 (レア設備ショップ) の品の形。</summary>
-        public static LineShape GoodShape(LineState s, string goodId) => ShapeFor(s, StageSalt(goodId), 4099);
+        public static LineShape GoodShape(LineState s, string goodId)
+            => ShapeFor(s, StageSalt(goodId), 4099, LineSpecial.FindGood(s, goodId)?.Rarity ?? 0); // 品のレア度で重みが変わる (#286)
 
         private static int StageSalt(string text)
         {

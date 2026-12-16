@@ -148,15 +148,32 @@ namespace WakuseiKojocho.Core.Line
 
         public static int TotalWeight => All.Sum(Weight);
 
-        /// <summary>0〜1 未満の乱数 u から形を選ぶ (重みつき)。</summary>
-        public static LineShape Pick(double u)
+        /// <summary>レア度つきの重み (Issue #286。基本の重み × <see cref="LineDefs.RareShapeFactors"/>)。レア度 0 は <see cref="Weight(LineShape)"/> と同じ。</summary>
+        public static int Weight(LineShape s, int rarity)
         {
-            double t = Math.Min(Math.Max(u, 0), 0.999999999) * TotalWeight, acc = 0;
+            int r = Math.Max(0, Math.Min(LineUnit.MaxRarity, rarity));
+            int cells = Math.Max(2, Math.Min(4, CellCount(s)));
+            return Weight(s) * LineDefs.RareShapeFactors[r][cells - 2];
+        }
+
+        public static int TotalWeightOf(int rarity)
+        {
+            int n = 0;
+            foreach (var s in All) n += Weight(s, rarity);
+            return n;
+        }
+
+        /// <summary>0〜1 未満の乱数 u から形を選ぶ (重みつき。レア度が高いほど、レアの重みに偏る #286)。</summary>
+        public static LineShape Pick(double u, int rarity = 0)
+        {
+            double total = TotalWeightOf(rarity);
+            double t = Math.Min(Math.Max(u, 0), 0.999999999) * total, acc = 0;
             foreach (var s in All)
             {
-                acc += Weight(s);
+                acc += Weight(s, rarity);
                 if (t < acc) return s;
             }
+            for (int i = All.Length - 1; i >= 0; i--) if (Weight(All[i], rarity) > 0) return All[i];
             return All[All.Length - 1];
         }
 

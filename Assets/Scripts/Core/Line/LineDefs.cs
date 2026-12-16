@@ -87,5 +87,18 @@ namespace WakuseiKojocho.Core.Line
             (LineShape.S4, 6),
             (LineShape.Z4, 6),
         };
+
+        /// <summary>
+        /// レア度ごとの形の重みの掛け率 (Issue #286・仮置き。#295 で試算し直す)。[レア度 0〜3][マス数 2〜4 → 0〜2]。
+        /// ふつう・エピックは掛けない (形はレア度と独立)。レア (1) は小さい形 (2〜3マス) を 2 倍出やすくし、伝説 (3) は 4 マスの形だけ。
+        /// 値を変えたら Tools/line_sim.py の RARE_SHAPE_FACTORS も合わせる。
+        /// </summary>
+        public static readonly int[][] RareShapeFactors =
+        {
+            new[] { 1, 1, 1 }, // ふつう
+            new[] { 2, 2, 1 }, // レア: 小さい形に偏る
+            new[] { 1, 1, 1 }, // エピック: 掛けない
+            new[] { 0, 0, 1 }, // 伝説: 4マス固定
+        };
     }
 }

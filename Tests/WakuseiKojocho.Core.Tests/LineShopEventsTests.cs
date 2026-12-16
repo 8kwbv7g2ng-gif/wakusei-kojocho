@@ -62,7 +62,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineCodex.Has(s, FacilityKind.Smelter, 2));
             Assert.False(LineCodex.IsNew(s, "Smelt", 2));
             Assert.Equal(1, LineCodex.Count(s));
-            Assert.Equal(15, LineCodex.Total);
+            Assert.Equal(12, LineCodex.Total); // 4種類×3 (変更前 15。#286)
             Assert.Equal(1, s.Bought["Smelt"]); // レアでも Lv1 は1台分
         }
 

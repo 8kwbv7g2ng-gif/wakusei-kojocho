@@ -42,15 +42,15 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void ShapeIsIndependentOfTierRarityAndKindsAreDrawnSeparately()
+        public void ShapeIsIndependentOfTierAndEpic_KindsAreDrawnSeparately()
         {
             var s = Mid();
             for (int seed = 0; seed < 100; seed++)
             {
                 var plain = LineGen.Roll(s, seed, LineKind.Smelt);
-                var fancy = LineGen.Roll(s, seed, LineKind.Smelt, 3, 3);
+                var fancy = LineGen.Roll(s, seed, LineKind.Smelt, 3, 2); // 段位もエピックも形の重みは変えない (レアと伝説だけ #286)
                 Assert.Equal(plain.Shape, fancy.Shape);
-                Assert.Equal(3, fancy.Tier); Assert.Equal(3, fancy.Rarity);
+                Assert.Equal(3, fancy.Tier); Assert.Equal(2, fancy.Rarity);
             }
             Assert.Contains(Enumerable.Range(0, 100), seed => LineKinds.All.Select(k => LineGen.Roll(s, seed, k).Shape).Distinct().Count() > 1);
         }
@@ -67,6 +67,60 @@ namespace WakuseiKojocho.Core.Tests
                 double expected = n * LineShapes.Weight(shape) / (double)LineShapes.TotalWeight, sd = Math.Sqrt(expected);
                 Assert.True(Math.Abs(count[shape] - expected) < 6 * sd, $"{shape}: 期待 {expected:0} / 実際 {count[shape]}");
             }
+        }
+
+        [Fact]
+        public void RareFavorsSmallShapes_EpicIsUnchanged_LegendIsFourCellsOnly()
+        {
+            var s = Mid();
+            const int n = 60000;
+            double SmallShare(int rarity)
+            {
+                int small = 0;
+                for (int seed = 0; seed < n; seed++) if (LineShapes.CellCount(LineGen.Roll(s, seed * 7 + 1, LineKinds.All[seed % 4], 1, rarity).Shape) <= 3) small++;
+                return small / (double)n;
+            }
+            double plain = SmallShare(0), rare = SmallShare(1), epic = SmallShare(2), legend = SmallShare(3);
+            Assert.InRange(plain, 0.45, 0.53); // 44/90
+            Assert.InRange(rare, 0.62, 0.70); // 88/134
+            Assert.Equal(plain, epic);
+            Assert.Equal(0, legend);
+            for (int seed = 0; seed < 500; seed++) Assert.Equal(4, LineShapes.CellCount(LineGen.Roll(s, seed, LineKind.Mine, 1, 3).Shape));
+            Assert.Equal(46, LineShapes.TotalWeightOf(3)); // 4マスの形だけ
+            Assert.Equal(LineShapes.TotalWeight, LineShapes.TotalWeightOf(0));
+        }
+
+        [Fact]
+        public void RarePathsUseTheRarityWeights_OffersGoodsAndChest()
+        {
+            var s = Mid(); s.RunSeed = 3;
+            for (int i = 0; i < 60; i++)
+            {
+                LineStore.Close(s); LineStore.Open(s);
+                foreach (var o in s.Offers.Where(x => x.IsUnit && x.Rarity == 3))
+                    Assert.Equal(4, LineShapes.CellCount(LineBoardOps.OfferShape(s, o)));
+            }
+            // レア設備ショップ: 伝説の品は 4 マスの形、レア・エピックは決定的 (同じ状態なら同じ形)
+            LineSpecial.Start(s, "rareshop"); LineSpecial.Accept(s);
+            var legend = s.RareGoods.First(g => g.Rarity == 3);
+            Assert.Equal(4, LineShapes.CellCount(LineBoardOps.GoodShape(s, legend.Id)));
+            foreach (var g in s.RareGoods) Assert.Equal(LineBoardOps.GoodShape(s, g.Id), LineBoardOps.GoodShape(s, g.Id));
+            // 宝箱のレア設備: 手に入れた台の形が、レア度つきの重みの形になる (エピックまで)
+            Assert.Equal(LineGen.ShapeAt(s, 3, 5, 1), LineBoardOps.ShapeFor(s, 3, 5, 1));
+        }
+
+        [Fact]
+        public void Codex_FourKindsTimesThree_AndOldPortKeysAreDroppedOnLoad()
+        {
+            Assert.Equal(12, LineCodex.Total);
+            Assert.DoesNotContain(FacilityKind.Port, LineCodex.Kinds);
+            Assert.True(LineCodex.IsKnownKey("Miner:1"));
+            Assert.False(LineCodex.IsKnownKey("Port:1")); // 旧セーブの出荷ポート枠は埋まらない枠なので捨てる
+            var s = Mid();
+            s.Codex.Add("Port:2"); s.Codex.Add("Miner:3");
+            var back = LineSave.FromData(LineSave.ToData(s));
+            Assert.Contains("Miner:3", back.Codex);
+            Assert.DoesNotContain("Port:2", back.Codex);
         }
 
         [Fact]

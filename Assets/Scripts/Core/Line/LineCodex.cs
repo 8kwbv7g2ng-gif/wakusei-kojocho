@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace WakuseiKojocho.Core.Line
 {
     /// <summary>
-    /// レア設備の図鑑 (Issue #88。モック Tools/design-mock-rare)。設備の種類 5つ × レア度 3段階 = 15枠。
+    /// レア設備の図鑑 (Issue #88。モック Tools/design-mock-rare)。設備の種類 4つ × レア度 3段階 = 12枠 (Issue #286: 出荷ポートは新核では盤面外の常設なので枠から外した)。形ごとの図鑑にはしない。
     /// レア設備を手に入れると、その種類 (LineScreen.Machine) とレア度の枠が埋まる。
     /// 図鑑は脱出・酸素切れのやり直しでも消えない (開拓データと同じく、スロットのデータに残る)。
     /// </summary>
@@ -13,7 +13,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>図鑑の行の順 (設備の種類)。</summary>
         public static readonly IReadOnlyList<FacilityKind> Kinds = new[]
         {
-            FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler, FacilityKind.Port,
+            FacilityKind.Miner, FacilityKind.Smelter, FacilityKind.Processor, FacilityKind.Assembler, // 旧: + FacilityKind.Port (15枠)
         };
 
         public static int Total => Kinds.Count * LineUnit.MaxRarity;
@@ -54,7 +54,7 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        /// <summary>セーブから読んだ枠のうち、知っている形のものだけ残す。</summary>
+        /// <summary>セーブから読んだ枠のうち、知っている形のものだけ残す。旧セーブの <c>Port:1〜3</c> は埋まらない枠なので捨てる (読み込みは壊れない。#286)。</summary>
         public static bool IsKnownKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;

@@ -688,7 +688,7 @@ namespace WakuseiKojocho.Core.Line
                 if (stage != null)
                 {
                     int rar = rng.NextDouble() < 0.2 ? 2 : 1;
-                    var to = LineBoardOps.GrantTo(s, stage, LineBoardOps.ShapeFor(s, 3, s.Merges), LineUnit.Make(1, rar)); // 置ける場所があれば盤へ、無ければ手持ちへ、手持ちも満杯なら Cr に換える (#280・#292)
+                    var to = LineBoardOps.GrantTo(s, stage, LineBoardOps.ShapeFor(s, 3, s.Merges, rar), LineUnit.Make(1, rar)); // 置ける場所があれば盤へ、無ければ手持ちへ、手持ちも満杯なら Cr に換える (#280・#292)
                     LineCodex.Register(s, stage, rar);
                     string where = to == LineBoardOps.GrantResult.Hand ? "・手持ちへ" : to == LineBoardOps.GrantResult.Credits ? "・置き場が無いので Cr に換えた" : "";
                     got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")}{where})");

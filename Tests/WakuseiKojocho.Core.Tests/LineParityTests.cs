@@ -100,7 +100,12 @@ namespace WakuseiKojocho.Core.Tests
                 Assert.Equal(w.GetProperty("weight").GetInt32(), LineShapes.Weight((LineShape)w.GetProperty("shape").GetInt32()));
             Assert.Equal(LineShapes.All.Length, sh.GetProperty("weights").GetArrayLength());
             foreach (var p in sh.GetProperty("picks").EnumerateArray())
-                Assert.Equal(p.GetProperty("shape").GetInt32(), (int)LineShapes.Pick(p.GetProperty("u").GetDouble()));
+            {
+                double u = p.GetProperty("u").GetDouble();
+                Assert.Equal(p.GetProperty("shape").GetInt32(), (int)LineShapes.Pick(u));
+                var rare = p.GetProperty("rare"); // レア度 1〜3 の偏り (Issue #286)
+                for (int r = 1; r <= 3; r++) Assert.Equal(rare[r - 1].GetInt32(), (int)LineShapes.Pick(u, r));
+            }
         }
 
         private static void Near(double expected, double actual, string what)
