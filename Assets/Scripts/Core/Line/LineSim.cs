@@ -23,15 +23,15 @@ namespace WakuseiKojocho.Core.Line
         /// momentary = false なら、しばらくだけの増減 (効果アイテム・天気・障害・フルライン・始動ブースト・段位の追い風) を入れない
         /// (速さの段位 LineRank はこちらで比べる)。律速の自動補正 (プロトコル) は、いちばん遅い工程に掛かる。
         /// </summary>
-        public static double Capacity(LineState s, string stage, bool momentary = true)
+        public static double Capacity(LineState s, string stage, bool momentary = true, LineAdjacencyMode bonus = LineAdjacencyMode.Actual)
         {
-            double c = BaseCapacity(s, stage, momentary);
-            if (c > 0 && HasBottleneckBoost(s) && stage == SlowestBase(s, momentary))
+            double c = BaseCapacity(s, stage, momentary, bonus);
+            if (c > 0 && HasBottleneckBoost(s) && stage == SlowestBase(s, momentary, bonus))
                 c *= BottleneckBoost(s);
             return c;
         }
 
-        private static double BaseCapacity(LineState s, string stage, bool momentary)
+        private static double BaseCapacity(LineState s, string stage, bool momentary, LineAdjacencyMode bonus = LineAdjacencyMode.Actual)
         {
             var def = s.Layout.Get(stage);
             if (def == null) return 0;
@@ -47,7 +47,9 @@ namespace WakuseiKojocho.Core.Line
                 for (int i = 0; i < entries.Count; i++)
                 {
                     var (u, adj) = entries[i];
-                    double f = LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult) * adj; // 開拓ツリー (合成の技術など)
+                    // 隣接ボーナスを「もし」で見る分析 (Issue #288): もう 1 台接したら / 最大まで接したら。通常 (Actual) の速さは変わらない
+                    double a = bonus == LineAdjacencyMode.Actual ? adj : LineAdjacency.WhatIfMultiplier(adj, bonus);
+                    double f = LineUnit.SpeedMultiplier(u, mult) * LineFrontier.UnitFactor(s, u, mult) * a; // 開拓ツリー (合成の技術など)
                     if (boostId != 0 && i < ids.Count && ids[i] == boostId) f *= LineFacilityBoost.Multiplier;
                     sum += f;
                 }
@@ -73,30 +75,33 @@ namespace WakuseiKojocho.Core.Line
         private static bool HasBottleneckBoost(LineState s) => BottleneckBoost(s) > 1.0 + 1e-12;
 
         /// <summary>律速の自動補正より前の速さで、いちばん遅い工程 (並んだら上流)。</summary>
-        private static string SlowestBase(LineState s, bool momentary)
+        private static string SlowestBase(LineState s, bool momentary, LineAdjacencyMode bonus = LineAdjacencyMode.Actual)
         {
             string best = null;
             double min = double.MaxValue;
             foreach (var def in s.Layout.Stages)
             {
-                double v = BaseCapacity(s, def.Id, momentary) / def.CyclesPerProduct;
+                // つながっていない工程 (設備はあるが 1 台も稼働しない) は速さ 0 だが、補正を掛けても動かない。
+                // 補正は「動いている工程のうち一番遅いところ」に回す (Issue #288。変更前は 0 の工程が選ばれて補正が空振りした)
+                if (LineAdjacency.IsDisconnected(s, def.Id)) continue;
+                double v = BaseCapacity(s, def.Id, momentary, bonus) / def.CyclesPerProduct;
                 if (v < min - 1e-12) { min = v; best = def.Id; }
             }
             return best;
         }
 
         /// <summary>この工程が出荷品何個/秒ぶんの速さか (工程どうしを比べる物差し)。</summary>
-        public static double ProductsPerSecond(LineState s, string stage, bool momentary = true)
+        public static double ProductsPerSecond(LineState s, string stage, bool momentary = true, LineAdjacencyMode bonus = LineAdjacencyMode.Actual)
         {
             var def = s.Layout.Get(stage);
-            return def == null ? 0 : Capacity(s, stage, momentary) / def.CyclesPerProduct;
+            return def == null ? 0 : Capacity(s, stage, momentary, bonus) / def.CyclesPerProduct;
         }
 
         /// <summary>チェーン全体の最大の速さ (出荷品/秒) = 一番遅い工程の速さ。</summary>
-        public static double LineProductsPerSecond(LineState s, bool momentary = true)
+        public static double LineProductsPerSecond(LineState s, bool momentary = true, LineAdjacencyMode bonus = LineAdjacencyMode.Actual)
         {
             double min = double.MaxValue;
-            foreach (var def in s.Layout.Stages) min = Math.Min(min, ProductsPerSecond(s, def.Id, momentary));
+            foreach (var def in s.Layout.Stages) min = Math.Min(min, ProductsPerSecond(s, def.Id, momentary, bonus));
             return min == double.MaxValue ? 0 : min;
         }
 

@@ -370,6 +370,10 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(wantActive, LineAdjacency.Of(s).ActivePieceIds.OrderBy(i => i).ToList());
             foreach (var kv in exp.GetProperty("capacity").EnumerateObject())
                 Assert.Equal(kv.Value.GetDouble(), Cap(s, kv.Name), 9);
+            // 律速と「つながっていない工程」 (Issue #288)
+            Assert.Equal(exp.GetProperty("bottleneck").GetString(), LineAnalysis.Bottleneck(s));
+            var wantDisconnected = exp.GetProperty("disconnected").EnumerateArray().Select(e => e.GetString()).ToList();
+            Assert.Equal(wantDisconnected, LineAnalysis.Report(s).DisconnectedStages);
         }
     }
 }

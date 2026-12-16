@@ -36,6 +36,17 @@ namespace WakuseiKojocho.Core.Line
         public IReadOnlyList<(int from, int to)> Links => LinkList;
     }
 
+    /// <summary>隣接ボーナスを「もし」で見る分析 (Issue #288)。Actual 以外は表示の提案用で、実際の生産には使わない。</summary>
+    public enum LineAdjacencyMode
+    {
+        /// <summary>いまの盤のとおり。</summary>
+        Actual,
+        /// <summary>稼働している各設備が、同じ工程の設備にもう 1 台ずつ接したら (+10% ずつ。最大まで)。</summary>
+        OneMore,
+        /// <summary>稼働している各設備が、最大のボーナス (+30%) まで接したら。</summary>
+        Max,
+    }
+
     /// <summary>
     /// 工程の隣接判定 (Issue #281・docs/shared-decisions.md「パズル配置式」): つながっていない工程は稼働しない。
     ///
@@ -75,7 +86,7 @@ namespace WakuseiKojocho.Core.Line
         /// 盤と工場の表だけから、稼働する設備の番号を求める (純粋な計算。キャッシュも盤の補正もしない)。
         /// 前から届く (採掘が起点) 設備と、後ろへ届く (組立が終点) 設備の、両方に入っているもの。
         /// </summary>
-        public static HashSet<int> Compute(LineLayout layout, LineBoard board, List<(int a, int b)> links = null)
+        public static HashSet<int> Compute(LineLayout layout, LineBoard board, List<(int a, int b)> links = null, HashSet<int> reachedFromStart = null)
         {
             var active = new HashSet<int>();
             if (layout == null || board == null) return active;
@@ -114,6 +125,7 @@ namespace WakuseiKojocho.Core.Line
                         if (down.TryGetValue(p.Id, out var downs) && downs.Exists(x => bwd.Contains(x.Id))) bwd.Add(p.Id);
             }
             foreach (int id in fwd) if (bwd.Contains(id)) active.Add(id);
+            reachedFromStart?.UnionWith(fwd);
             if (links != null)
                 foreach (var kv in down)
                     foreach (var b in kv.Value)
@@ -236,6 +248,42 @@ namespace WakuseiKojocho.Core.Line
             return list;
         }
 
+        /// <summary>
+        /// つながっていない工程か: 設備は置いてあるのに 1 台も稼働しない、しかも全部の工程に設備がある (= 速さ 0 の原因が配置にある)。
+        /// 設備が 0 台の工程がどこかにあるときは、足りないのは設備 (「買う」で直す) なので「つながっていない」とは言わない。Issue #288。
+        /// </summary>
+        public static bool IsDisconnected(LineState s, string stage)
+        {
+            if (s == null || stage == null || !s.Units.TryGetValue(stage, out var u) || u.Count == 0 || ActiveCount(s, stage) > 0) return false;
+            foreach (var def in s.Layout.Stages)
+                if (!s.Units.TryGetValue(def.Id, out var l) || l.Count == 0) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// 鎖が切れている所: 採掘からたどって最初に届かない工程 (その工程が前の工程につながっていない)。
+        /// つながっていない工程がなければ null。盤の置き直しの手がかり用 (Issue #288)。
+        /// </summary>
+        public static string FirstBreak(LineState s)
+        {
+            if (s == null || s.AssumeConnected) return null;
+            s.EnsureShape();
+            var reached = new HashSet<int>();
+            Compute(s.Layout, s.Board, null, reached);
+            foreach (var def in s.Layout.Stages)
+            {
+                bool any = false, hit = false;
+                foreach (var p in s.Board.Pieces)
+                    if (p.Equipment.Kind == def.Kind) { any = true; if (reached.Contains(p.Id)) hit = true; }
+                if (!hit) return any ? def.Id : null;
+            }
+            return null;
+        }
+
+        /// <summary>工程の置いてあるのにつながっていない台数 (盤に置けていない台も含む)。</summary>
+        public static int InactiveCount(LineState s, string stage)
+            => s != null && stage != null && s.Units.TryGetValue(stage, out var u) ? Math.Max(0, u.Count - ActiveCount(s, stage)) : 0;
+
         /// <summary>工程の稼働している台数。</summary>
         public static int ActiveCount(LineState s, string stage)
         {
@@ -271,6 +319,27 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>設備の速さに掛ける倍率 (1 + ボーナス)。他の倍率とは乗算で合成する (加算にするかは #295)。</summary>
         public static double BonusMultiplier(int neighbors) => 1.0 + Bonus(neighbors);
+
+        /// <summary>いまの倍率 mult (1 + ボーナス) の設備が、もう 1 台接したら / 最大まで接したらの倍率 (Issue #288)。</summary>
+        public static double WhatIfMultiplier(double mult, LineAdjacencyMode mode)
+        {
+            switch (mode)
+            {
+                case LineAdjacencyMode.OneMore: return 1.0 + Math.Min(Math.Max(mult - 1.0, 0) + LineDefs.AdjacencyBonusPerNeighbor, LineDefs.AdjacencyBonusMax);
+                case LineAdjacencyMode.Max: return 1.0 + LineDefs.AdjacencyBonusMax;
+                default: return mult;
+            }
+        }
+
+        /// <summary>工程の稼働している設備の隣接ボーナスの平均 (0.15 = +15%)。稼働している台がなければ 0。</summary>
+        public static double MeanBonus(LineState s, string stage)
+        {
+            var e = ActiveEntries(s, stage);
+            if (e.Count == 0) return 0;
+            double sum = 0;
+            foreach (var (_, mult) in e) sum += mult - 1.0;
+            return sum / e.Count;
+        }
 
         /// <summary>
         /// 辺で接している「同じ工程の別の設備」の数。別々の設備の数で数える (長い設備が相手と 3 辺で接しても 1 台。辺の数だと大きい形が有利すぎるため)。
