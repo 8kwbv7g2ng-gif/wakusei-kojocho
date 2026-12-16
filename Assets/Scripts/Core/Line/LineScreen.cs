@@ -123,13 +123,29 @@ namespace WakuseiKojocho.Core.Line
         public static LineMergePreview PreviewMerge(LineState s, string stage, int tier)
         {
             if (!LineShop.CanMerge(s, stage, tier)) return null;
+            return MergePreviewOn(s, stage, tier, tier + 1, a => LineShop.TryMerge(a, stage, tier));
+        }
+
+        /// <summary>
+        /// 盤の上で選んだ指定の2台 (Issue #290) をマージしたらどうなるか。マージできなければ null。状態は変えない。
+        /// 結果の段位 (ToTier) は案C (<see cref="LineShop.MergeResultTier"/>。大当たりの上振れは含めない見込み)。
+        /// </summary>
+        public static LineMergePreview PreviewMergePieces(LineState s, int pieceA, int pieceB)
+        {
+            if (!LineBoardOps.TryResolveMergePair(s, pieceA, pieceB, out string stage, out var hi, out var lo)) return null;
+            int to = LineShop.MergeResultTier(hi.Equipment.Tier, lo.Equipment.Tier);
+            return MergePreviewOn(s, stage, hi.Equipment.Tier, to, a => LineShop.TryMergePieces(a, pieceA, pieceB));
+        }
+
+        private static LineMergePreview MergePreviewOn(LineState s, string stage, int tier, int toTier, Func<LineState, int> merge)
+        {
             var def = s.Layout.Get(stage);
             var after = s.Clone();
-            LineShop.TryMerge(after, stage, tier);
+            merge(after);
             var nb = LineAnalysis.Bottleneck(after);
             var p = new LineMergePreview
             {
-                Stage = stage, FromTier = tier, ToTier = tier + 1,
+                Stage = stage, FromTier = tier, ToTier = toTier,
                 StageBefore = LineSim.Capacity(s, stage) * 60 * def.OutputCount,
                 StageAfter = LineSim.Capacity(after, stage) * 60 * def.OutputCount,
                 LineBefore = LineSim.LineProductsPerSecond(s) * 60,

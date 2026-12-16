@@ -266,7 +266,7 @@ namespace WakuseiKojocho.UnitySide
             int tier = LineShop.TryMerge(_s, id);
             if (tier > 0)
             {
-                PlaceHandForNow(); // マージでマスが空いたら、手持ちを置く (LineGame.Board.cs)
+                AfterGain(); // マージでマスが空いたら、手持ちを選んで置き場所を見せる (LineGame.BoardPick.cs)
                 Sound(Sfx.Boost);
                 Haptics.Buzz(); // 設定「振動」
                 Say($"{StageName(id)}: 2台をマージして段位{tier}にした (速さ x{LineTree.MergeMultiplier(_s):0.##})");
@@ -556,8 +556,8 @@ namespace WakuseiKojocho.UnitySide
                 // 画面の操作と同じ道で (演出つき。Issue #85): ui:buy:<工程> / ui:merge:<工程> / sides:on|off
                 case "ui":
                     if (p.Length > 2 && p[1] == "buy") OnBuy(p[2]);
-                    // ui:tap:<工程>:<番号> … 設備のタイルをタップ (Lv5 以上なら強化の見込み) / ui:upgrade:<工程> … 強化 (演出つき)
-                    else if (p.Length > 3 && p[1] == "tap" && int.TryParse(p[3], out var ti)) OnTile(p[2], ti);
+                    // ui:tap:<工程>:<番号> … 盤の設備を選ぶ (番号は工程の設備の並びの位置) / ui:upgrade:<工程> … 強化 (演出つき)
+                    else if (p.Length > 3 && p[1] == "tap" && int.TryParse(p[3], out var ti)) SelectPiece(LineFacilityBoost.PieceIdAt(_s, p[2], ti));
                     else if (p.Length > 2 && p[1] == "upgrade")
                     {
                         _preview = LineScreen.PreviewUpgrade(_s, p[2], LineShop.HighestUpgradableTier(_s, p[2]));
@@ -698,6 +698,17 @@ namespace WakuseiKojocho.UnitySide
               .Append(_audio != null ? string.Join(",", _audio.CountdownLog) : "").Append("\"}");
             sb.Append(",\"tutReplay\":").Append(_tutReplay ? "true" : "false");
             sb.Append(",\"selected\":").Append(_sel.Count);
+            // 盤 (Issue #290): 広さ・マスの大きさ (基準の座標と、画面のピクセル。タップできる大きさを確かめる)・設備の数・手持ち・選んでいる設備
+            if (_s != null)
+            {
+                float scale = _canvasRoot != null && _canvasRoot.GetComponent<Canvas>() != null ? _canvasRoot.GetComponent<Canvas>().scaleFactor : 1f;
+                int firstPiece = _s.Board.Pieces.Count > 0 ? _s.Board.Pieces[0].Id : 0;
+                sb.Append(",\"board\":{\"cols\":").Append(_viewCols).Append(",\"rows\":").Append(_viewRows)
+                  .Append(",\"cell\":").Append(F(_cell)).Append(",\"cellScreen\":").Append(F(_cell * scale))
+                  .Append(",\"pieces\":").Append(_s.Board.Pieces.Count).Append(",\"hand\":").Append(_s.Hand.Count)
+                  .Append(",\"firstPiece\":").Append(firstPiece)
+                  .Append(",\"pick\":\"").Append(_pickKind).Append("\"}");
+            }
             sb.Append(",\"units\":{");
             bool first = true;
             if (_s != null)

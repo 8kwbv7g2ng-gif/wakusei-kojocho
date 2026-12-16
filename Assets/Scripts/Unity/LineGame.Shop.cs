@@ -510,7 +510,7 @@ namespace WakuseiKojocho.UnitySide
             var skillBefore = SkillSnapshot();
             if (LineStore.TryBuy(_s, index))
             {
-                PlaceHandForNow(); // 盤の画面は #290。それまでは買ったら置ける所へ自動で置く (LineGame.Board.cs)
+                AfterGain(); // 買った設備は手持ちに入る。選んで置き場所を見せる (案内のあいだは自動で置く。LineGame.BoardPick.cs)
                 Sound(Sfx.Purchase);
                 bool prep = o.IsUnit && LineStore.LastBuyTier > placed; // 仕込み (開拓ツリー): 1段上で届いた
                 if (prep) placed = LineStore.LastBuyTier;
@@ -598,7 +598,7 @@ namespace WakuseiKojocho.UnitySide
             double lineBefore = LineAnalysis.Report(_s).LineProductsPerMin;
             if (LineShop.TryBuyDirect(_s, id))
             {
-                PlaceHandForNow(); // 同上 (LineGame.Board.cs)
+                AfterGain(); // 同上 (LineGame.BoardPick.cs)
                 Sound(Sfx.Purchase);
                 Say($"{StageName(id)}に Lv1 の設備を1台置いた ({Num(price)} Cr)。ショップのカードなら1/{LineShop.DirectPremium:0}の値段");
                 Save();

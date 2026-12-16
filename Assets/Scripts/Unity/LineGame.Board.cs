@@ -6,18 +6,19 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// 配置システムの入力 (Issue #280)。盤・手持ち・置ける場所の判定はすべて Core (LineBoard / LineBoardOps) にあり、ここは呼ぶだけ。
-    /// 盤の見た目 (ゴースト表示・ドラッグ・ボタン) は #290。それまでの仮の入口は2つ:
-    /// - <see cref="PlaceHandForNow"/>: 買ったり、マージでマスが空いたりしたら、手持ちを「置ける一番前の場所」へ自動で置く
-    ///   (盤の画面が無い間に、買った設備が手持ちで止まって動かないのを防ぐ。置ける場所が無ければ手持ちのまま)
+    /// 盤の見た目と置く操作 (ゴースト・回す・手持ち) は #290 (LineGame.BoardView.cs・LineGame.BoardPick.cs)。ここに残るのは:
+    /// - <see cref="PlaceHandForNow"/>: 手持ちを「置ける一番前の場所」へ自動で置く。いまは最初の案内のあいだだけ使う
+    ///   (案内の作り直し #294 までは、買った設備がすぐ動かないと案内が進まないため。ふだんは遊ぶ人が自分で置く)
     /// - <see cref="ProbeBoard"/>: 確かめ用の命令で、置く・動かす・回す・外すを直接呼ぶ
     /// </summary>
     public sealed partial class LineGame
     {
-        /// <summary>手持ちを、置ける場所へ自動で置く (仮。#290 で盤の画面ができたら、遊ぶ人が自分で置く)。置けた数。</summary>
+        /// <summary>手持ちを、置ける場所へ自動で置く (最初の案内のあいだだけ。#294 で案内を作り直したら不要になる)。置けた数。</summary>
         private int PlaceHandForNow() => LineBoardOps.AutoPlaceHand(_s);
 
         /// <summary>
         /// 確かめ用: board:show (盤の絵と手持ちを出す) / board:auto (手持ちを自動で置く) /
+        /// board:pick:手持ちの番号 (選ぶ) / board:piece:設備の番号 (盤の設備を選ぶ) / board:rot[:回数] (選んだ設備を回す) / board:ghost:x:y (ゴーストを動かす) / board:ok (置く) / board:clear (選びを外す) /
         /// board:place:手持ちの番号:x:y:向き / board:move:設備の番号:x:y / board:rotate:設備の番号[:回数。負で反時計回り] / board:remove:設備の番号 (手持ちへ戻す) / board:sell:設備の番号 / board:sellhand:手持ちの番号。
         /// </summary>
         private void ProbeBoard(string[] p)
@@ -27,6 +28,15 @@ namespace WakuseiKojocho.UnitySide
             bool ok = true;
             switch (a)
             {
+                case "pick": PickHand(N(2)); return;
+                case "piece": SelectPiece(N(2)); return;
+                case "rot": RotatePick(N(2, 1)); return;
+                case "ghost":
+                    if (_pickKind != PickKind.None) { _ghostX = N(2); _ghostY = N(3); }
+                    Refresh();
+                    return;
+                case "ok": ConfirmPick(); return;
+                case "clear": ClearSelection(); return;
                 case "auto": PlaceHandForNow(); break;
                 case "place": ok = LineBoardOps.TryPlaceFromHand(_s, N(2), N(3), N(4), N(5)); break;
                 case "move": ok = LineBoardOps.TryMove(_s, N(2), N(3), N(4)); break;

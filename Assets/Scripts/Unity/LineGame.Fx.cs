@@ -154,7 +154,6 @@ namespace WakuseiKojocho.UnitySide
         {
             var tile = NewestTile(stage, tier, false);
             if (tile == null || !TileRect(tile.Rect, out var c, out var size)) return;
-            if (_blocks.TryGetValue(stage, out var v) && v.Scroll.vertical) ScrollTo(v, v.Tiles.IndexOf(tile));
             var look = S.Level(tier);
 
             // 弾む (既存のタイルを動かして戻す)
@@ -219,7 +218,7 @@ namespace WakuseiKojocho.UnitySide
             FloatText($"Lv{tier}！", c + new Vector2(0, size.y * 0.25f), 46, tier <= 1 ? S.Text : look.Frame, 1.6f, 90);
             double gain = pv.StageAfter - pv.StageBefore;
             if (gain > 0.05) HeaderGain(stage, $"+{Num(gain)}/分"); // 枠の見出しの速さの横に (モックの merge)
-            if (pv.Gain > 0.005) PlayFlowFx(); // ベルトが速く流れて「▶▶」
+            if (pv.Gain > 0.005) PlayFlowFx(); // つながりの印が速く点滅
 
             // お知らせ (チェーンの下)
             bool solved = bnBefore == stage && pv.NextBottleneck != stage && pv.Gain > 0.005;
@@ -237,7 +236,6 @@ namespace WakuseiKojocho.UnitySide
         {
             var tile = NewestTile(stage, tier, true);
             if (tile == null) return;
-            if (_blocks.TryGetValue(stage, out var v) && v.Scroll.vertical) ScrollTo(v, v.Tiles.IndexOf(tile));
             if (!TileRect(tile.Rect, out var c, out var size)) return;
             var tr = tile.Rect;
             var home = tr.anchoredPosition;
@@ -358,7 +356,7 @@ namespace WakuseiKojocho.UnitySide
             ShowChainBanner($"スキル {level}段", nodeName, null, rate, first, S.Teal, 3f);
         }
 
-        // ================= 見出しの速さ・ベルト =================
+        // ================= 見出しの速さ・つながりの印 =================
 
         /// <summary>工程の枠の見出しの速さを少しのあいだ水色にして、横に「+X」を浮かべる。</summary>
         private void HeaderGain(string stage, string text)
@@ -368,39 +366,11 @@ namespace WakuseiKojocho.UnitySide
             v.Rate.color = S.Teal;
             if (!TileRect(v.Rate.rectTransform, out var c, out var size)) return;
             float w = Mathf.Max(120, size.x * 0.5f);
-            FloatText(text, c + new Vector2(size.x * 0.5f - w * 0.5f, size.y * 0.1f), v.Compact ? 20 : 28, S.Teal, 2f, 26, 0.2f);
+            FloatText(text, c + new Vector2(size.x * 0.5f - w * 0.5f, size.y * 0.1f), 28, S.Teal, 2f, 26, 0.2f);
         }
 
-        /// <summary>ライン全体が速くなったとき: ベルトの品物を速く流し、上に「▶▶」を流す。</summary>
-        private void PlayFlowFx()
-        {
-            float until = Time.unscaledTime + 1.8f;
-            foreach (var b in _belts)
-            {
-                b.FastUntil = until;
-                if (!b.Rect.gameObject.activeInHierarchy || b.Rect.rect.width < 40) continue;
-                if (!TileRect(b.Rect, out var c, out var size)) continue;
-                var at = c + new Vector2(0, size.y * 0.5f + 16);
-                var row = FxRect("Flow", at, new Vector2(40, 20));
-                var g = row.gameObject.AddComponent<CanvasGroup>();
-                g.blocksRaycasts = false;
-                for (int k = 0; k < 2; k++)
-                {
-                    var tri = S.Image(row, "Tri", S.RightTriangle(), S.Teal, false);
-                    var trt = tri.rectTransform;
-                    trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f);
-                    trt.sizeDelta = new Vector2(18, 18);
-                    trt.anchoredPosition = new Vector2(-9 + 16 * k, 0);
-                }
-                float span = Mathf.Max(0, size.x * 0.5f - 24);
-                AddFx(row, 1.8f, u =>
-                {
-                    float blink = Reduced ? 1 : (Mathf.Repeat(u * 6f, 1f) < 0.65f ? 1f : 0.45f);
-                    g.alpha = InHoldOut(u, 0.08f, 0.75f) * blink;
-                    row.anchoredPosition = at + new Vector2(Reduced ? 0 : Mathf.Lerp(-span, span, Mathf.Repeat(u * 2f, 1f)) * 0.4f, 0);
-                });
-            }
-        }
+        /// <summary>ライン全体が速くなったとき: 盤のつながりの印 (前の工程と接している辺の菱形) を、しばらく速く点滅させる (LineGame.BoardView.cs)。</summary>
+        private void PlayFlowFx() => _linkFastUntil = Time.unscaledTime + 1.8f;
 
         /// <summary>
         /// チェーンの下に出る横長のお知らせ (マージ・購入・スキル。モック design-mock-chain の merge / upgrade)。

@@ -73,13 +73,12 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>工程の枠の下の「待ちなし」(フルラインを数えている間とフルラインの間)。</summary>
         private void BuildCalmTag(BlockView v, float pillH)
         {
-            v.Calm = L(v.Fill.transform, "Calm-" + v.Id, "待ちなし", v.Compact ? 15 : 18, S.Teal, TextAlignmentOptions.Center);
+            // 工程の帯 (Issue #290) では、名前の行の右 (台数の左) に出す。速さ・状態の札・下の札とかぶらない (変更前: 枠の下の札の上)
+            v.Calm = L(v.Fill.transform, "Calm-" + v.Id, "待ちなし", 18, S.Teal, TextAlignmentOptions.Right);
             var rt = v.Calm.rectTransform;
-            rt.anchorMin = new Vector2(0, 0);
-            rt.anchorMax = new Vector2(1, 0);
-            rt.pivot = new Vector2(0.5f, 0);
-            rt.offsetMin = new Vector2(8, pillH + 14);
-            rt.offsetMax = new Vector2(-8, pillH + 14 + (v.Compact ? 22 : 26));
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 1);
+            rt.anchoredPosition = new Vector2(-160, -10);
+            rt.sizeDelta = new Vector2(130, 26);
             var sh = v.Calm.gameObject.AddComponent<Shadow>();
             sh.effectColor = new Color(0, 0, 0, 0.9f);
             sh.effectDistance = new Vector2(2, -2);

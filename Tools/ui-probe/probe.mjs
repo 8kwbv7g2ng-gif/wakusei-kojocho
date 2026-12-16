@@ -608,6 +608,23 @@ async function core2Check(page, view, out) {
   let f = await full(page);
   const rect = await canvasRect(page);
   out.layout['core2-line'] = measureLayout(f, rect);
+  // 盤 (Issue #290): マスの大きさ (CSS px) が指で押せる大きさか。6×7 の既定の盤で 32 px 以上 (上限 10×11 のときは確かめない)
+  {
+    const st = await probeState(page);
+    if (st.board) {
+      const cellCss = +((st.board.cellScreen * rect.width) / f.screen[0]).toFixed(1);
+      r.board = { ...st.board, cellCss };
+      r.taps.push({ stage: '盤', label: `マスの大きさ ${cellCss}px (${st.board.cols}×${st.board.rows})`, ok: cellCss >= 32 || st.board.cols * st.board.rows > 100, before: st.board.pieces, after: st.board.hand });
+      // 盤の設備を1台選んだところ (ゴースト・操作の帯・置ける場所の色が崩れないか)
+      if (st.board.firstPiece > 0) {
+        await cmd(page, 'board:piece:' + st.board.firstPiece, 4);
+        await frames(page, 2);
+        await shot(page, view, 'core2-board-pick');
+        out.layout['core2-board-pick'] = measureLayout(await full(page), rect);
+        await cmd(page, 'board:clear', 3);
+      }
+    }
+  }
   // ボタンを押して確かめる (押した所と反応した工程が合っているか)
   const press = async (stage, label, check) => {
     const f2 = await full(page);
