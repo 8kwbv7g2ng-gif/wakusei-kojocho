@@ -318,8 +318,8 @@ function bgmStartEngine(intro){
 }
 // 前兆・来た・待っているを頭から選び直したときだけ曲を頭から。通しの流れの中（cont）では曲をつないだまま、層の音量だけ変える
 function bgmGo(id,cont){
- if(!bgmOnFlag||!bgm)return;
- if(!cont&&(id==='omen'||id==='arrive'||id==='wait'))bgmStartEngine(id==='omen'?1:0);
+ if(!bgmOnFlag)return;
+ if(!bgm||(!cont&&(id==='omen'||id==='arrive'||id==='wait')))bgmStartEngine(id==='omen'?1:0);
  else bgm.setScene(bgmMap(id),AC.currentTime+.02);
 }
 function bgmSting(){if(bgm)bgm.sting(AC.currentTime+.02)}
@@ -610,7 +610,7 @@ $('shopClose').onclick=function(){flow=null;go('leave',0)};
 function bgmToggle(){var me=$('bBgm');
  try{if(!bgmOnFlag){AC=AC||new (window.AudioContext||window.webkitAudioContext)();
   if(!bgmMaster){var cp=AC.createDynamicsCompressor();cp.connect(AC.destination);bgmMaster=AC.createGain();bgmMaster.gain.value=.8;bgmMaster.connect(cp)}
-  AC.resume();bgmOnFlag=true;me.textContent='BGM: 入';me.classList.add('on');$('bBgm2').textContent='場面といっしょに鳴らす：入';$('bBgm2').classList.add('on');$('sndst').textContent='音の状態：'+AC.state+'（場面を押すと鳴ります）';
+  AC.resume();bgmOnFlag=true;me.textContent='BGM: 入';me.classList.add('on');$('bBgm2').textContent='場面といっしょに鳴らす：入';$('bBgm2').classList.add('on');$('sndst').textContent='音の状態：'+AC.state+'（鳴っています）';
   if(sc==='omen'||sc==='arrive'||sc==='wait')go(sc,0);else bgmStartEngine(0);
  }else{bgmOnFlag=false;clearInterval(bgmTimer);if(bgm)bgm.dispose(AC.currentTime);bgm=null;me.textContent='BGM: 切';me.classList.remove('on');$('bBgm2').textContent='場面といっしょに鳴らす：切';$('bBgm2').classList.remove('on');$('sndst').textContent='止めました'}}catch(e){$('sndst').textContent='この画面では音を出せません：上の再生ボタンを使ってください'}
 }
