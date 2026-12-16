@@ -10,6 +10,8 @@ namespace WakuseiKojocho.Core.Line
         Running,
         /// <summary>律速 (オレンジ)。いちばん遅く、直す場所。</summary>
         Bottleneck,
+        /// <summary>つながっていない (Issue #288。仮)。設備はあるのに前後の工程に接していない。律速の札より先に出す。</summary>
+        Disconnected,
         /// <summary>出口待ち (灰。Issue #165 までは赤い「▼ 減速中」)。後ろの置き場が満杯で止まりがち (律速より前で山積みになっている)。</summary>
         Slowed,
         /// <summary>材料待ち (灰)。前から材料が来ないので、能力を出し切れていない (律速より後ろ)。</summary>
@@ -92,6 +94,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>工程の状態札。律速は改善率が小さいとき (詰まりなし) は稼働中と見せる。</summary>
         public static LineFlowState FlowState(LineReport r, LineStageReport sr)
         {
+            if (sr.Disconnected) return LineFlowState.Disconnected;
             bool jam = HasJam(r);
             if (sr.IsBottleneck && jam) return LineFlowState.Bottleneck;
             if (sr.Blocked > 0.5) return LineFlowState.Slowed;

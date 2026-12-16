@@ -1131,6 +1131,10 @@ namespace WakuseiKojocho.UnitySide
                 case LineFlowState.Bottleneck:
                     v.Chip.text = sr.GainIfFixed > 1.005 ? $"▼ 律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "▼ 律速";
                     v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
+                case LineFlowState.Disconnected:
+                    // 設備はあるのに前後の工程につながっていない (配置の問題。速さは 0)。律速の札より先に出す。モックが無いので仮 (Issue #288)。
+                    // 赤は警告だけの色。枠の太さは変えず、札だけで見せる
+                    v.Chip.text = "未接続"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.SlowRed; break;
                 case LineFlowState.Slowed:
                     // 後ろの置き場が満杯で出せずに待っているだけ (故障や災害ではない)。赤だと悪いことが起きているように見えるので、
                     // 「材料待ち」と対になる「出口待ち」として灰で見せる (Issue #165)
