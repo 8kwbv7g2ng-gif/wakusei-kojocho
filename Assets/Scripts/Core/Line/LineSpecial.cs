@@ -1023,7 +1023,7 @@ namespace WakuseiKojocho.Core.Line
         public static double PriceOf(LineState s, LineSpecialGood g)
         {
             if (s == null || g == null) return double.PositiveInfinity;
-            if (g.Stage != null) return Math.Round(LineStore.PriceOf(s, g.Stage, 1, g.Rarity) * 1.5 / Amp(s) / 10) * 10; // イベント増幅で半額
+            if (g.Stage != null) return Math.Round(LineStore.PriceOf(s, g.Stage, 1, g.Rarity, LineBoardOps.GoodShape(s, g.Id)) * 1.5 / Amp(s) / 10) * 10; // 形の係数つき (#287)。イベント増幅で半額
             return Math.Max(10, Math.Round(s.ShipNeed * g.PriceRate / 10) * 10);
         }
 

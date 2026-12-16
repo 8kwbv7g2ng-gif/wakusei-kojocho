@@ -175,10 +175,10 @@ namespace WakuseiKojocho.Core.Tests
             // 手持ちを満杯にして盤も埋める → 買えない。捨てると買える
             while (s.Hand.Count < LineDefs.HandCap) s.Hand.Add(new LineEquipment(LineKind.Mine, LineShape.O4));
             bool boardFull = !LineBoardOps.CanPlaceAnywhere(s, LineShape.I4);
-            if (boardFull) Assert.Equal(LineOfferState.Full, LineStore.StateOf(s, s.Offers[i]));
+            if (boardFull) Assert.Equal(LineOfferState.NoRoom, LineStore.StateOf(s, s.Offers[i]));
             Assert.True(LineBoardOps.TryDiscardHand(s, 0));
             Assert.True(LineBoardOps.HandHasRoom(s));
-            Assert.NotEqual(LineOfferState.Full, LineStore.StateOf(s, s.Offers[i]));
+            Assert.NotEqual(LineOfferState.NoRoom, LineStore.StateOf(s, s.Offers[i]));
         }
     }
 }

@@ -17,7 +17,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>その工程の盤に置いてある台数 (上限の判定には使わない。手持ちは入らない)。</summary>
         public static int Count(LineState s, string stage) => s.Units.TryGetValue(stage ?? "", out var u) ? u.Count : 0;
 
-        /// <summary>この工程の次の1台の値段 (Cr、1の位で丸め)。</summary>
+        /// <summary>この工程の次の1台の基準の値段 (Cr、1の位で丸め。ドミノ = 形の係数 1.0 の値段。形の係数は LineStore.PriceOf・DirectPrice で掛ける)。</summary>
         public static double Price(LineState s, string stage)
             => PriceAt(s, stage, s.Bought.TryGetValue(stage ?? "", out var b) ? b : 0);
 
@@ -41,8 +41,12 @@ namespace WakuseiKojocho.Core.Line
         public const double DirectPremium = 3.0;
         public const int DirectUnits = 2;
 
-        /// <summary>この工程の Lv1 を直接1台買う値段 (ショップの Lv1 のカードの <see cref="DirectPremium"/> 倍。Cr 単位で丸め)。</summary>
-        public static double DirectPrice(LineState s, string stage) => Math.Round(Price(s, stage) * DirectPremium);
+        /// <summary>
+        /// この工程の Lv1 を直接1台買う値段 (ショップの Lv1 のカードの <see cref="DirectPremium"/> 倍。Cr 単位で丸め)。
+        /// 買う形 (<see cref="LineBoardOps.NextBuyShape"/>) の係数 (<see cref="LineDefs.ShapePriceFactor"/>) を掛ける (Issue #287。ドミノなら変わらない)。
+        /// </summary>
+        public static double DirectPrice(LineState s, string stage)
+            => Math.Round(Price(s, stage) * LineDefs.ShapePriceFactor(LineBoardOps.NextBuyShape(s, stage)) * DirectPremium);
 
         public static bool CanBuyDirect(LineState s, string stage)
             => s != null && s.Layout.HasStage(stage) && LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, stage)) && s.Credits >= DirectPrice(s, stage) - 1e-9;
@@ -58,7 +62,7 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        /// <summary>段位1の設備を1台買って手持ちに入れる (ショップの Lv1 のカードと同じ値段。照合・試験用。画面からは <see cref="TryBuyDirect"/>)。置き場も手持ちの空きも無い・お金が足りないなら false。</summary>
+        /// <summary>段位1の設備を1台買って手持ちに入れる (基準の値段。形の係数は掛けない。照合・試験用。画面からは <see cref="TryBuyDirect"/>)。置き場も手持ちの空きも無い・お金が足りないなら false。</summary>
         public static bool TryBuy(LineState s, string stage)
         {
             if (!CanBuy(s, stage)) return false;

@@ -34,6 +34,12 @@ namespace WakuseiKojocho.Core.Line
         /// (変更前: 1工程に置ける台数の上限 BaseSlotCap = 3 (+惑星番号)。台数の上限は盤の広さに置き換えた)
         /// </summary>
         public const int HandCap = 3;
+        /// <summary>
+        /// 形ごとの値段の係数 (仮。Issue #287): 基本の値段 × マス数に応じた係数。ドミノ ×1.0／3マス ×1.5／4マス ×2.0。
+        /// なぜ: 形ごとの基礎の速さ (<see cref="LineShapes.SpeedMultiplier"/>。マス数÷2) と同じ比にして、速い形ほど高くする。
+        /// 値を変えたら Tools/line_sim.py の shape_price_factor も合わせる。
+        /// </summary>
+        public static double ShapePriceFactor(LineShape shape) => LineShapes.SpeedMultiplier(shape);
         /// <summary>設備を売るときの売値の割合 (仮。Issue #280。売るかストック (手持ち) に入れるかは選べる。割合は未定)。</summary>
         public const double SellRate = 0.5;
         /// <summary>

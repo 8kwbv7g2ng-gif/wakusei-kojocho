@@ -282,6 +282,22 @@ namespace WakuseiKojocho.Core.Line
             return hi != null;
         }
 
+        /// <summary>
+        /// 盤の上に、この種類・この形 (回しただけの向き違いはよい) の、マージの相手になれる台 (Lv5 未満) があるか (Issue #287。カードの「マージできる」印)。
+        /// 状態は変えない (盤を Units に合わせるだけ)。
+        /// </summary>
+        public static bool HasMergePartner(LineState s, LineKind kind, LineShape shape)
+        {
+            if (s == null) return false;
+            Reconcile(s);
+            foreach (var p in s.Board.Pieces)
+            {
+                var e = p.Equipment;
+                if (e.Kind == kind && e.Shape == shape && e.Tier < LineDefs.MergeMaxTier) return true;
+            }
+            return false;
+        }
+
         /// <summary>a が b より先に「残る台」になるか (段位が高い→レア度が高い。同じなら false = Id の小さいほうが残る)。</summary>
         private static bool KeepsFirst(LinePiece a, LinePiece b)
         {

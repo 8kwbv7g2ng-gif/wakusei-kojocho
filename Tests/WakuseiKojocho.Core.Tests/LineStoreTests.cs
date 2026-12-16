@@ -141,12 +141,12 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 10;
             Assert.Equal(LineOfferState.Poor, LineStore.StateOf(s, s.Offers[0]));
             s.Credits = 1000;
-            // 盤に置ける場所が無く (使えないマスで埋める)、手持ちも満杯なら Full (#280。変更前: 工程の台数が上限)
+            // 盤に置ける場所が無く (使えないマスで埋める)、手持ちも満杯なら NoRoom (#280。変更前: 工程の台数が上限)
             Assert.Equal(LineOfferState.CanBuy, LineStore.StateOf(s, s.Offers[0]));
             for (int i = 0; i < s.Board.CellTotal; i++) s.Board.Block(i % s.Board.Cols, i / s.Board.Cols, 9);
             Assert.Equal(LineOfferState.CanBuy, LineStore.StateOf(s, s.Offers[0])); // 手持ちが空いていれば買える (ストック)
             while (s.Hand.Count < LineDefs.HandCap) s.Hand.Add(new LineEquipment(LineKind.Mine, LineShape.Domino));
-            Assert.Equal(LineOfferState.Full, LineStore.StateOf(s, s.Offers[0]));
+            Assert.Equal(LineOfferState.NoRoom, LineStore.StateOf(s, s.Offers[0]));
             Assert.False(LineStore.TryBuy(s, 0));
             Assert.Equal(1000, s.Credits);
         }
@@ -212,6 +212,89 @@ namespace WakuseiKojocho.Core.Tests
             Assert.False(LineStore.IsOpen(n));
             Assert.Equal(60, LineStore.SecondsLeft(n));
             Assert.Equal(0, n.ShopVisits);
+        }
+
+        // ---- 形つきの値段・マージできる印 (Issue #287。形の係数は仮: ドミノ ×1.0／3マス ×1.5／4マス ×2.0) ----
+
+        [Theory]
+        [InlineData(LineShape.Domino, 1.0)]
+        [InlineData(LineShape.I3, 1.5)]
+        [InlineData(LineShape.L3, 1.5)]
+        [InlineData(LineShape.I4, 2.0)]
+        [InlineData(LineShape.T4, 2.0)]
+        [InlineData(LineShape.O4, 2.0)]
+        public void ShapePrice_ScalesWithCellCount_ForEveryTierAndRarity(LineShape shape, double factor)
+        {
+            var s = LineState.NewGame();
+            Assert.Equal(factor, LineDefs.ShapePriceFactor(shape));
+            for (int tier = 1; tier <= 3; tier++)
+                for (int rarity = 0; rarity <= 3; rarity++)
+                {
+                    double domino = LineStore.PriceOf(s, "Smelt", tier, rarity);
+                    Assert.Equal(System.Math.Round(domino * factor, 0), LineStore.PriceOf(s, "Smelt", tier, rarity, shape), 0);
+                }
+            // 形を省くとドミノ。段位の台数分 (Lv2 = 2台分) は形の係数の前に足す
+            Assert.Equal(LineStore.PriceOf(s, "Smelt", 2), LineStore.PriceOf(s, "Smelt", 2, 0, LineShape.Domino));
+            Assert.Equal(System.Math.Round(LineStore.PriceOf(s, "Smelt", 2) * factor), LineStore.PriceOf(s, "Smelt", 2, 0, shape));
+        }
+
+        [Fact]
+        public void DealtUnitCards_CarryTheirShapesPrice_AndDirectBuyToo()
+        {
+            var s = LineDemo.MidGame(1);
+            s.Credits = 1e9;
+            for (int k = 0; k < 20; k++)
+            {
+                LineStore.Close(s); LineStore.Open(s);
+                foreach (var o in s.Offers.Where(x => x.IsUnit))
+                    Assert.Equal(LineStore.PriceOf(s, o.Stage, o.Tier, o.Rarity, LineStore.ShapeOf(s, o)), o.Price);
+            }
+            var d = LineState.NewGame();
+            d.ShapeOverride = LineShape.I4;
+            Assert.Equal(System.Math.Round(LineShop.Price(d, "Smelt") * 2.0 * LineShop.DirectPremium), LineShop.DirectPrice(d, "Smelt"));
+            d.ShapeOverride = LineShape.I3;
+            Assert.Equal(System.Math.Round(LineShop.Price(d, "Smelt") * 1.5 * LineShop.DirectPremium), LineShop.DirectPrice(d, "Smelt"));
+        }
+
+        [Fact]
+        public void MergeMark_NeedsASameKindSameShapePieceOnTheBoard_AnyTier()
+        {
+            var s = LineState.NewGame();
+            s.ShapeOverride = LineShape.O4;
+            LineStore.Open(s);
+            var o = new LineOffer { Stage = "Smelt", Tier = 1, Price = 10 };
+            s.Offers.Add(o);
+            Assert.False(LineStore.CanMergeOnBoard(s, o)); // 盤に無い
+            Assert.Equal(LineBoardOps.GrantResult.Placed, LineBoardOps.GrantTo(s, "Smelt", LineShape.O4, LineUnit.Make(3, 0)));
+            Assert.True(LineStore.CanMergeOnBoard(s, o)); // Lv3 でも (レベル不問)
+            Assert.False(LineStore.CanMergeOnBoard(s, new LineOffer { Stage = "Mine", Tier = 1 })); // 種類が違う
+            s.ShapeOverride = LineShape.I3;
+            Assert.False(LineStore.CanMergeOnBoard(s, o)); // 形が違う (o の形は並びの番号で決まるが、override で I3)
+            s.ShapeOverride = LineShape.O4;
+            o.Sold = true;
+            Assert.False(LineStore.CanMergeOnBoard(s, o)); // 買ったカードには出さない
+        }
+
+        [Fact]
+        public void MergeMark_IgnoresHandAndLv5Pieces_AndRotatedSameShapeCounts()
+        {
+            var s = LineState.NewGame();
+            LineStore.Open(s);
+            s.ShapeOverride = LineShape.L4;
+            var o = new LineOffer { Stage = "Smelt", Tier = 1, Price = 10 };
+            s.Offers.Add(o);
+            LineBoardOps.AddToHand(s, "Smelt", LineShape.L4, 1);
+            Assert.False(LineStore.CanMergeOnBoard(s, o)); // 手持ちは数えない
+            Assert.True(LineBoardOps.TryAutoPlaceFromHand(s, 0));
+            Assert.True(LineStore.CanMergeOnBoard(s, o));
+            var piece = s.Board.Pieces.First(p => p.Equipment.Shape == LineShape.L4);
+            Assert.True(LineBoardOps.TryRotate(s, piece.Id)); // 回しても同じ形
+            Assert.True(LineStore.CanMergeOnBoard(s, o));
+            // Lv5 の台は相手にならない (強化は別の操作)
+            var lv5 = LineState.NewGame();
+            lv5.ShapeOverride = LineShape.L4;
+            LineBoardOps.GrantTo(lv5, "Smelt", LineShape.L4, LineUnit.Make(LineDefs.MergeMaxTier, 0));
+            Assert.False(LineStore.CanMergeOnBoard(lv5, o));
         }
     }
 }
