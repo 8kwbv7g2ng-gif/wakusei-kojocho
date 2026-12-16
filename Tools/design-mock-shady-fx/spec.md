@@ -2,7 +2,7 @@
 
 #194 の共通演出（赤の閃光・角ブラケット・走査線）の**上に重ねる、このイベントだけの絵**です。工場・酸素・店の中身のルールは変えません。
 
-モック：`Tools/design-mock-shady-fx/index.html`（単一ファイル。上の帯のボタンで場面を切り替え。**音は設定の「BGM: 切」を押すと鳴る**（ブラウザの決まり）。`#omen` `#arrive` `#wait` `#shop` `#leave` `#useOil` `#useO2` `#useCoin` `#oilOn` `#oilStop` で場面を直接開ける。`?t=秒` でその時刻に止める）
+モック：`Tools/design-mock-shady-fx/index.html`（単一ファイル。上の帯のボタンで場面を切り替え。**右下の「♪ BGM」の枠で音を出す**（再生ボタンで通し試聴、「場面といっしょに鳴らす」で場面に合わせて鳴る。ブラウザの決まりで押すまで鳴らない）。`#omen` `#arrive` `#wait` `#shop` `#leave` `#useOil` `#useO2` `#useCoin` `#oilOn` `#oilStop` で場面を直接開ける。`?t=秒` でその時刻に止める）
 数値はすべて仮です。
 
 ### 見た目の考え方
