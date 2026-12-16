@@ -105,13 +105,25 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
+        /// <summary>
+        /// 律速の強化で上げる1台: 上げられる設備のうち一番低いもの (同じ Lv ならふつうのほう。無ければ -1)。
+        /// 上げられない設備 = 職人の上限 (はじめは Lv5) に届いているもの、およびレア設備の強化 (R41) が無いのに Lv5 以上のレア設備 (Issue #285。強化 TryUpgrade と同じ門)。
+        /// なぜ: 一番低い1台だけを見ると、その台が上限なら他に上げられる台があっても使えず、R41 の門を避ける抜け道にもなるため、上げられる台だけから選ぶ。
+        /// </summary>
         private static int LowestUnitIndex(LineState s, string stage)
         {
             if (stage == null || !s.Units.TryGetValue(stage, out var units) || units.Count == 0) return -1;
-            int best = 0;
-            for (int i = 1; i < units.Count; i++)
-                if (LineUnit.CompareDesc(units[i], units[best]) > 0) best = i; // 段位が低いほう (同じならふつうのほう)
-            return LineUnit.Tier(units[best]) >= LineFrontier.TierCap(s) ? -1 : best; // 一番低いのが職人の上限 (はじめは Lv5) なら上げられない
+            int cap = LineFrontier.TierCap(s);
+            bool rareOk = LineFrontier.CanUpgradeRare(s);
+            int best = -1;
+            for (int i = 0; i < units.Count; i++)
+            {
+                int u = units[i];
+                if (LineUnit.Tier(u) >= cap) continue;
+                if (!rareOk && LineUnit.Rarity(u) > 0 && LineUnit.Tier(u) >= LineDefs.MergeMaxTier) continue; // マージで届く Lv5 までならレアも上げてよい
+                if (best < 0 || LineUnit.CompareDesc(u, units[best]) > 0) best = i; // 段位が低いほう (同じならふつうのほう)
+            }
+            return best;
         }
 
         // ---- 効き目 (LineSim が使う) ----

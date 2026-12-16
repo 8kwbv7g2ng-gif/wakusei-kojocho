@@ -862,8 +862,13 @@ def use_item(s, item):
     elif item == "bottleneck_up":
         bn = bottleneck(s)
         units = s.units[bn]
-        i = min(range(len(units)), key=lambda k: u_tier(units[k]))
-        if u_tier(units[i]) < tier_cap(s):
+        # 上げられる台 (職人の上限の内。R41 なしのレアは Lv5 まで) のうち一番低いもの。同じ Lv ならふつうのほう (C# LineItems.LowestUnitIndex。Issue #285)
+        rare_ok = s.fr("rr_upgrade") > 0
+        ok = [k for k in range(len(units))
+              if u_tier(units[k]) < tier_cap(s)
+              and (rare_ok or u_rare(units[k]) == 0 or u_tier(units[k]) < MERGE_MAX_TIER)]
+        if ok:
+            i = min(ok, key=lambda k: (u_tier(units[k]), u_rare(units[k])))
             units[i] = u_tier(units[i]) + 1 + RARE_STEP * u_rare(units[i])
             sort_units(units)
 
