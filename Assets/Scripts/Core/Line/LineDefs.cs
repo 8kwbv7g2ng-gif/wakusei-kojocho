@@ -12,6 +12,10 @@ namespace WakuseiKojocho.Core.Line
     {
         /// <summary>マージで1段上がるごとの速さの倍率 (Lv5 まで)。2台 (1+1) を1台 (2.5) にするので、合計は 1.25 倍になり枠が1つ空く。</summary>
         public const double MergeMultiplier = 2.5;
+        /// <summary>隣接ボーナス (Issue #282): 辺で接している同じ工程の設備 1 台ごとに足される速さの割合 (+10%)。</summary>
+        public const double AdjacencyBonusPerNeighbor = 0.10;
+        /// <summary>隣接ボーナスの上限 (+30%。3 台の接触で頭打ち)。</summary>
+        public const double AdjacencyBonusMax = 0.30;
         /// <summary>
         /// 設備を買うたびに、その工程の次の値段が何倍になるか (変更前 1.35)。
         /// Issue #186: 買った台数は惑星をまたいで数えるので、2周目には組立の Lv1 が 1 万 Cr を超え、Lv3 のカードは目標に近い値段になっていた。

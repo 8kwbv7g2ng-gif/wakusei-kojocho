@@ -33,6 +33,8 @@ namespace WakuseiKojocho.Core.Line
         public List<int> UnitValues;
         /// <summary>設備ごとに稼働しているか (UnitValues と同じ並び。つながっていなければ false。Issue #281)。</summary>
         public List<bool> UnitActive;
+        /// <summary>設備ごとの隣接ボーナスの倍率 (UnitValues と同じ並び。1.0 ならボーナスなし。Issue #282)。</summary>
+        public List<double> UnitBonus;
         /// <summary>稼働している台数 (盤に置いてあってもつながっていない台は入らない)。</summary>
         public int ActiveUnits;
         public double Price;
@@ -112,6 +114,7 @@ namespace WakuseiKojocho.Core.Line
                     Tiers = LineShop.Tiers(s, def.Id),
                     UnitValues = unitValues,
                     UnitActive = LineAdjacency.ActiveFlags(s, def.Id, unitValues),
+                    UnitBonus = LineAdjacency.ActiveBonusMultipliers(s, def.Id, unitValues),
                     ActiveUnits = LineAdjacency.ActiveCount(s, def.Id),
                     Price = LineShop.Price(s, def.Id), CanBuy = LineShop.CanBuy(s, def.Id),
                     CanMerge = LineShop.CanMerge(s, def.Id), CanStore = LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, def.Id))

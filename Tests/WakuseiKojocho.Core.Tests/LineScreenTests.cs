@@ -167,6 +167,7 @@ namespace WakuseiKojocho.Core.Tests
             var s = LineState.NewGame(0);
             foreach (var def in s.Layout.Stages) s.Units[def.Id] = new System.Collections.Generic.List<int> { 3 };
             s.Units["Assemble"] = new System.Collections.Generic.List<int> { 1 };
+            s.AssumeConnected = true; // 台数の計算だけを見る (置き場所しだいで変わる隣接ボーナスは LineAdjacencyBonusTests。Issue #282)
             Assert.Equal("Assemble", LineAnalysis.Bottleneck(s));
             double before = LineSim.LineProductsPerSecond(s) * 60;
             double after = LineScreen.LineAfterBuy(s, "Assemble");
