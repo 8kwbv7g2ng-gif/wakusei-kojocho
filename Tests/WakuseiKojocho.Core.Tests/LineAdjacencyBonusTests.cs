@@ -164,7 +164,7 @@ namespace WakuseiKojocho.Core.Tests
             items.Add(new Piece("Mine", LineShape.Domino, 2, 2, 1, 1));
             var (s, _) = Build(items);
             double m = LineTree.MergeMultiplier(s);
-            s.BoostStage = "Mine"; s.BoostUnit = 2; s.BoostLeft = 30;
+            s.BoostStage = "Mine"; s.BoostPieceId = s.Board.Pieces.First(p => p.Equipment.Kind == LineKind.Mine && p.Equipment.Unit == 2).Id; s.BoostLeft = 30;
             double want = s.Layout.Get("Mine").BaseRate * (Mult(s, m, 1) * 1.1 + Mult(s, m, 2) * 1.1 * LineFacilityBoost.Multiplier);
             Assert.Equal(want, LineSim.Capacity(s, "Mine"), 9);
         }

@@ -213,7 +213,7 @@ namespace WakuseiKojocho.Core.Tests
         public void BoostMultiplier_AppliesOnlyToTheRunningCopy()
         {
             var s = Build(Plus(("Smelt", 1, 0, 4, 0)));
-            s.BoostStage = "Smelt"; s.BoostUnit = 1; s.BoostLeft = 10;
+            s.BoostStage = "Smelt"; s.BoostPieceId = s.Board.PieceAt(2, 0).Id; s.BoostLeft = 10; // つながっている Lv1 の台
             Assert.Equal(0.25 * LineFacilityBoost.Multiplier, Cap(s, "Smelt"), 9); // 稼働している 1 台に ×3 (孤立した同じ値の 1 台は数えない)
         }
 

@@ -23,6 +23,8 @@ namespace WakuseiKojocho.Core.Line
         internal readonly Dictionary<int, int> NeighborCounts = new Dictionary<int, int>();
         // 工程 → 稼働している設備の (値, 隣接ボーナスの倍率)。盤の並び順 (Issue #282)
         internal readonly Dictionary<string, List<(int unit, double mult)>> EntriesByStage = new Dictionary<string, List<(int, double)>>();
+        // EntriesByStage と同じ並びの、設備の Id (盤に置けていない台は 0。施設ブーストが Id で台を指すのに使う。Issue #292)
+        internal readonly Dictionary<string, List<int>> EntryIdsByStage = new Dictionary<string, List<int>>();
 
         /// <summary>作り直した回数 (試験用。変更がないあいだは増えない)。</summary>
         public int Rebuilds;
@@ -140,18 +142,25 @@ namespace WakuseiKojocho.Core.Line
                 Board = s.Board, BoardVersion = s.Board.Version, Layout = s.Layout, UnitsSignature = sig, AssumedConnected = s.AssumeConnected,
                 Rebuilds = (c?.Rebuilds ?? 0) + 1,
             };
-            foreach (var def in s.Layout.Stages) { m.ActiveByStage[def.Id] = new Dictionary<int, int>(); m.EntriesByStage[def.Id] = new List<(int, double)>(); }
+            foreach (var def in s.Layout.Stages) { m.ActiveByStage[def.Id] = new Dictionary<int, int>(); m.EntriesByStage[def.Id] = new List<(int, double)>(); m.EntryIdsByStage[def.Id] = new List<int>(); }
             if (s.AssumeConnected)
             {
                 // 位置を見ない: Units にあるものを全部数える
                 foreach (var p in s.Board.Pieces) m.Active.Add(p.Id);
                 foreach (var def in s.Layout.Stages)
+                {
+                    var used = new HashSet<int>();
                     foreach (int u in s.Units[def.Id])
                     {
                         var counts = m.ActiveByStage[def.Id];
                         counts[u] = (counts.TryGetValue(u, out var k) ? k : 0) + 1;
                         m.EntriesByStage[def.Id].Add((u, 1.0)); // 位置を見ないので隣接ボーナスは付けない
+                        int id = 0; // 同じ値の盤の設備を前から順に当てる (なければ 0)
+                        foreach (var p in s.Board.Pieces)
+                            if (p.Equipment.Kind == def.Kind && p.Equipment.Unit == u && used.Add(p.Id)) { id = p.Id; break; }
+                        m.EntryIdsByStage[def.Id].Add(id);
                     }
+                }
             }
             else
             {
@@ -165,6 +174,7 @@ namespace WakuseiKojocho.Core.Line
                     int n = CountSameKindNeighbors(p, s.Board, m.Active);
                     m.NeighborCounts[p.Id] = n;
                     m.EntriesByStage[s.Layout.Stages[i].Id].Add((p.Equipment.Unit, BonusMultiplier(n)));
+                    m.EntryIdsByStage[s.Layout.Stages[i].Id].Add(p.Id);
                 }
             }
             s.AdjacencyCache = m;
@@ -284,6 +294,10 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static IReadOnlyList<(int unit, double mult)> ActiveEntries(LineState s, string stage)
             => s != null && stage != null && Of(s).EntriesByStage.TryGetValue(stage, out var l) ? l : (IReadOnlyList<(int, double)>)Array.Empty<(int, double)>();
+
+        /// <summary><see cref="ActiveEntries"/> と同じ並びの設備の Id (盤に置けていない台は 0)。</summary>
+        public static IReadOnlyList<int> ActiveEntryIds(LineState s, string stage)
+            => s != null && stage != null && Of(s).EntryIdsByStage.TryGetValue(stage, out var l) ? l : (IReadOnlyList<int>)Array.Empty<int>();
 
         /// <summary>
         /// 値 unit の設備 1 台の隣接ボーナスの倍率 (1 台あたりの表示用)。稼働している同じ値の設備のうち盤の並びで最初の台のもの

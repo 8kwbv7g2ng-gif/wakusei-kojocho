@@ -688,9 +688,10 @@ namespace WakuseiKojocho.Core.Line
                 if (stage != null)
                 {
                     int rar = rng.NextDouble() < 0.2 ? 2 : 1;
-                    LineBoardOps.Grant(s, stage, LineBoardOps.ShapeFor(s, 3, s.Merges), LineUnit.Make(1, rar)); // 置ける場所があれば盤へ、無ければ手持ちへ (#280)
+                    var to = LineBoardOps.GrantTo(s, stage, LineBoardOps.ShapeFor(s, 3, s.Merges), LineUnit.Make(1, rar)); // 置ける場所があれば盤へ、無ければ手持ちへ、手持ちも満杯なら Cr に換える (#280・#292)
                     LineCodex.Register(s, stage, rar);
-                    got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")})");
+                    string where = to == LineBoardOps.GrantResult.Hand ? "・手持ちへ" : to == LineBoardOps.GrantResult.Credits ? "・置き場が無いので Cr に換えた" : "";
+                    got.Add($"レア設備: {s.Layout.Get(stage)?.Name ?? stage} ({(rar == 2 ? "エピック" : "レア")}{where})");
                 }
             }
             s.Boosts["chest"] = Left(s, "chest") + 60;
@@ -803,55 +804,98 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
-        /// ブラックホールに吸われる 1 台を決める (Issue #272)。stage・tier は #253 のミニゲームで吸われた台の工程と Lv。
-        /// - その工程に設備があれば、Lv が一番近い台 (同じだけ離れていたら低い Lv、同じ Lv ならレア度の低い台) を選ぶ。tier が 0 以下ならその工程の一番低い台
-        /// - stage が無い・その工程に設備が無いときは、前ぶれの目印 (<see cref="BlackholeTarget"/>) の一番低い台にする
-        ///   (吸われた台を知らせないとき・読み直しなど。変更前はいつもこちらだった)
-        /// 吸われる台が無ければ false。
+        /// ブラックホールに吸われる設備 1 台 (盤の設備) を決める (Issue #272・#292)。優先順:
+        /// 1. pieceId: ミニゲームで吸われた台の Id (盤にあればそれ。変更前は工程と Lv で探していたので、同じ Lv の台は見分けがつかなかった)
+        /// 2. stage・tier: 吸われた台の工程と Lv だけ分かるとき。その工程で Lv が一番近い台 (同じだけ離れていたら低い Lv、同じ Lv ならレア度の低い台)。tier が 0 以下ならその工程の一番低い台
+        /// 3. どちらも分からない (吸われた台を知らせないとき・読み直しなど): 盤の核 (中心) に一番近い台 (変更前は前ぶれの目印 <see cref="BlackholeTarget"/> の工程の一番低い台)
+        /// 核からの近さは、設備の占めるマスのうち中心に一番近いマスで測る。同じなら Lv の低い台・レア度の低い台・Id の小さい台。
+        /// 吸われる台が無ければ null。盤は変えない。
         /// </summary>
-        public static bool BlackholeVictim(LineState s, string stage, int tier, out string victimStage, out int unit)
+        public static LinePiece BlackholeVictimPiece(LineState s, int pieceId = 0, string stage = null, int tier = 0)
         {
-            victimStage = null;
-            unit = -1;
-            if (s?.Layout == null) return false;
-            if (string.IsNullOrEmpty(stage) || s.Layout.Get(stage) == null || LineShop.Count(s, stage) <= 0)
+            if (s?.Layout == null) return null;
+            LineBoardOps.Reconcile(s);
+            var board = s.Board;
+            var byId = pieceId > 0 ? board.Find(pieceId) : null;
+            if (byId != null) return byId;
+            var def = string.IsNullOrEmpty(stage) ? null : s.Layout.Get(stage);
+            if (def != null)
             {
-                stage = BlackholeTarget(s);
-                tier = 0;
-            }
-            if (stage == null || !s.Units.TryGetValue(stage, out var units) || units.Count == 0) return false;
-            var sorted = new List<int>(units);
-            LineUnit.SortDesc(sorted); // 高い順。同じ Lv はレアな順なので、後ろほど「低い・ふつう」
-            int best = sorted[sorted.Count - 1];
-            if (tier > 0)
-            {
+                LinePiece best = null;
                 int bestGap = int.MaxValue;
-                for (int i = sorted.Count - 1; i >= 0; i--)
+                foreach (var p in board.Pieces)
                 {
-                    int gap = Math.Abs(LineUnit.Tier(sorted[i]) - tier);
-                    if (gap < bestGap) { bestGap = gap; best = sorted[i]; } // 後ろから見るので、同じ差なら低い Lv・低いレア度が残る
+                    if (p.Equipment.Kind != def.Kind) continue;
+                    int gap = tier > 0 ? Math.Abs(p.Equipment.Tier - tier) : 0;
+                    if (best == null || gap < bestGap || (gap == bestGap && LowerThan(p, best))) { best = p; bestGap = gap; }
                 }
+                if (best != null) return best;
             }
-            victimStage = stage;
-            unit = best;
-            return true;
+            LinePiece core = null;
+            double coreDist = double.MaxValue;
+            foreach (var p in board.Pieces)
+            {
+                double d = CoreDistance(board, p);
+                if (core == null || d < coreDist - 1e-9 || (Math.Abs(d - coreDist) <= 1e-9 && LowerThan(p, core))) { core = p; coreDist = d; }
+            }
+            return core;
+        }
+
+        // 同じ近さのときの順: Lv の低い台 → レア度の低い台 → Id の小さい台
+        private static bool LowerThan(LinePiece a, LinePiece b)
+        {
+            if (a.Equipment.Tier != b.Equipment.Tier) return a.Equipment.Tier < b.Equipment.Tier;
+            if (a.Equipment.Rarity != b.Equipment.Rarity) return a.Equipment.Rarity < b.Equipment.Rarity;
+            return a.Id < b.Id;
+        }
+
+        /// <summary>盤の核 (中心) から、設備の占めるマスのうち一番近いマスまでの距離 (マス単位)。</summary>
+        public static double CoreDistance(LineBoard board, LinePiece piece)
+        {
+            double cx = (board.Cols - 1) / 2.0, cy = (board.Rows - 1) / 2.0, best = double.MaxValue;
+            foreach (var c in piece.Cells())
+            {
+                double d = Math.Sqrt((c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy));
+                if (d < best) best = d;
+            }
+            return best;
         }
 
         /// <summary>
-        /// 守った結果 (Issue #272)。失敗するとミニゲームで吸われた 1 台 (lostStage・lostTier。<see cref="BlackholeVictim"/>) をうしなう。
-        /// 吸われた台を知らせないときは、台数が一番多い工程の一番低い Lv の台。
-        /// うしなった設備の値 (無ければ -1)。画面が結果の演出に使えるよう、SpecialScore にもうしなった値 (うしなわなければ 0) を残す。
+        /// <see cref="BlackholeVictimPiece"/> が選ぶ台の工程と値 (画面の演出用。無ければ false)。
         /// </summary>
-        public static int BlackholeResult(LineState s, bool ok, string lostStage = null, int lostTier = 0)
+        public static bool BlackholeVictim(LineState s, int pieceId, string stage, int tier, out string victimStage, out int unit)
+        {
+            victimStage = null;
+            unit = -1;
+            var piece = BlackholeVictimPiece(s, pieceId, stage, tier);
+            if (piece == null) return false;
+            foreach (var st in s.Layout.Stages)
+                if (st.Kind == piece.Equipment.Kind) { victimStage = st.Id; break; }
+            unit = piece.Equipment.Unit;
+            return victimStage != null;
+        }
+
+        /// <summary>工程と Lv だけ分かるとき (Id を知らせないとき) の <see cref="BlackholeVictim(LineState,int,string,int,out string,out int)"/>。</summary>
+        public static bool BlackholeVictim(LineState s, string stage, int tier, out string victimStage, out int unit)
+            => BlackholeVictim(s, 0, stage, tier, out victimStage, out unit);
+
+        /// <summary>
+        /// 守った結果 (Issue #272)。失敗するとミニゲームで吸われた 1 台 (Id は lostPieceId。分からなければ lostStage・lostTier。<see cref="BlackholeVictimPiece"/>) をうしなう。
+        /// 吸われた台を知らせないときは、盤の核に一番近い台。
+        /// うしなった設備の値 (無ければ -1)。画面が結果の演出に使えるよう、SpecialScore にもうしなった値 (うしなわなければ 0) を残す。
+        /// うしなう設備が施設ブーストの対象なら、ブーストも終わる (盤から無くなるため。<see cref="LineFacilityBoost.Tick"/>)。
+        /// </summary>
+        public static int BlackholeResult(LineState s, bool ok, string lostStage = null, int lostTier = 0, int lostPieceId = 0)
         {
             if (s == null || s.SpecialId != "blackhole") return -1;
             int lost = -1;
-            if (!ok && BlackholeVictim(s, lostStage, lostTier, out var stage, out int unit))
+            var victim = ok ? null : BlackholeVictimPiece(s, lostPieceId, lostStage, lostTier);
+            if (victim != null && LineBoardOps.Destroy(s, victim.Id, out string stage, out int unit))
             {
-                s.Units[stage].Remove(unit);
                 lost = unit;
                 var name = s.Layout.Get(stage)?.Name ?? stage;
-                s.LastResult = $"吸い込まれた…… {name}の Lv{LineUnit.Tier(lost)} をうしなった (枠が 1 つ空いた)";
+                s.LastResult = $"吸い込まれた…… {name}の Lv{LineUnit.Tier(lost)} をうしなった (盤のマスが空いた)";
             }
             else s.LastResult = "逃げ切った！ ブラックホールは消えていった";
             s.SpecialScore = Math.Max(0, lost);

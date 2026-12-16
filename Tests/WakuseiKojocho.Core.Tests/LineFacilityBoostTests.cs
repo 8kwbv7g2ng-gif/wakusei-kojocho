@@ -179,7 +179,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(up >= 2);
             Assert.True(LineFacilityBoost.Active(s));
             Assert.Equal(0, LineFacilityBoost.ActiveIndex(s, st));
-            Assert.Equal(s.Units[st][0], s.BoostUnit);
+            Assert.Equal(s.Units[st][0], s.Board.Find(s.BoostPieceId).Equipment.Unit);
         }
 
         [Fact]
@@ -193,7 +193,7 @@ namespace WakuseiKojocho.Core.Tests
             var b = LineSave.FromData(LineSave.ToData(s));
             Assert.True(LineFacilityBoost.Active(b));
             Assert.Equal(st, b.BoostStage);
-            Assert.Equal(s.BoostUnit, b.BoostUnit);
+            Assert.Equal(s.Board.Find(s.BoostPieceId).Equipment.Unit, b.Board.Find(b.BoostPieceId).Equipment.Unit);
             Assert.Equal(20, b.BoostLeft, 3);
             Assert.True(LineFacilityBoost.UsedThisRound(b));
             Assert.Equal(s.BoostLastGame, b.BoostLastGame);
@@ -210,6 +210,98 @@ namespace WakuseiKojocho.Core.Tests
             var row = LineEffects.Active(s).Single(r => r.Key == "facboost");
             Assert.Equal("×3", row.Badge);
             Assert.Equal(LineFacilityBoost.Seconds, row.Total, 6);
+        }
+
+        // ---- 設備のId (Issue #292) ----
+
+        // 採掘の同じ Lv1 の台を 2 台、盤の離れた場所に置いた状態 (どちらも稼働させるため AssumeConnected)
+        private static (LineState s, int a, int b) TwoMiners()
+        {
+            var s = Mid();
+            s.AssumeConnected = true;
+            s.Board.Clear();
+            foreach (var d in s.Layout.Stages) s.Units[d.Id].Clear();
+            var eq = LineEquipment.FromUnit(LineKind.Mine, LineShape.Domino, 1);
+            int a = s.Board.Place(eq, 0, 0, 0), b = s.Board.Place(eq, 0, 3, 0);
+            s.Units["Mine"].AddRange(new[] { 1, 1 });
+            s.Hand.Clear();
+            s.OxygenLeft = 100;
+            return (s, a, b);
+        }
+
+        [Fact]
+        public void Pick_ByPieceId_OnlyThatPieceIsBoosted()
+        {
+            var (s, a, b) = TwoMiners();
+            double baseCap = LineSim.Capacity(s, "Mine");
+            Assert.NotNull(LineFacilityBoost.Begin(s, b));
+            Assert.True(LineFacilityBoost.Finish(s, true));
+            Assert.Equal(b, s.BoostPieceId);
+            // 同じ Lv の 2 台でも、×3 になるのは選んだ 1 台だけ
+            Assert.Equal(baseCap / 2 * (1 + LineFacilityBoost.Multiplier), LineSim.Capacity(s, "Mine"), 9);
+            Assert.NotEqual(a, s.BoostPieceId);
+        }
+
+        [Fact]
+        public void Boost_FollowsThePieceWhenMovedOrRotated()
+        {
+            var (s, a, b) = TwoMiners();
+            LineFacilityBoost.Begin(s, b);
+            LineFacilityBoost.Finish(s, true);
+            double cap = LineSim.Capacity(s, "Mine");
+            Assert.True(LineBoardOps.TryMove(s, b, 3, 5));
+            Assert.True(LineBoardOps.TryRotate(s, b));
+            Assert.True(LineFacilityBoost.Active(s));
+            Assert.Equal(b, s.BoostPieceId);
+            Assert.Equal(cap, LineSim.Capacity(s, "Mine"), 9);
+        }
+
+        [Fact]
+        public void Boost_HandsOverToTheSurvivor_WhenTheBoostedPieceIsMerged()
+        {
+            var (s, a, b) = TwoMiners();
+            // 残る台は Id の小さいほう (レア度が同じなら先に見つけたほう)。ブーストはもう 1 台 (消える台) にかけておく
+            LineBoardOps.TryFindMergePair(s, "Mine", 1, false, out var hi, out var lo);
+            LineFacilityBoost.Begin(s, lo.Id);
+            LineFacilityBoost.Finish(s, true);
+            Assert.True(LineShop.TryMerge(s, "Mine", 1) >= 2);
+            Assert.True(LineFacilityBoost.Active(s));
+            Assert.Equal(hi.Id, s.BoostPieceId);
+            Assert.NotNull(s.Board.Find(s.BoostPieceId));
+        }
+
+        [Fact]
+        public void Boost_Ends_WhenThePieceIsSoldOrRemoved()
+        {
+            var (s, a, b) = TwoMiners();
+            LineFacilityBoost.Begin(s, a);
+            LineFacilityBoost.Finish(s, true);
+            Assert.True(LineBoardOps.TrySell(s, a));
+            LineFacilityBoost.Tick(s, 0.1);
+            Assert.False(LineFacilityBoost.Active(s));
+        }
+
+        [Fact]
+        public void Boost_PieceAt_IsStableForTheSameValuePair()
+        {
+            var (s, a, b) = TwoMiners();
+            Assert.Equal(a, LineFacilityBoost.PieceIdAt(s, "Mine", 0));
+            Assert.Equal(b, LineFacilityBoost.PieceIdAt(s, "Mine", 1));
+            Assert.Equal(0, LineFacilityBoost.PieceIdAt(s, "Mine", 2));
+            Assert.Equal(0, LineFacilityBoost.PieceIdAt(s, "no_such", 0));
+        }
+
+        [Fact]
+        public void SaveRoundTrip_KeepsTheBoostedPiece_EvenAfterIdsAreReassigned()
+        {
+            var (s, a, b) = TwoMiners();
+            LineFacilityBoost.Begin(s, a);
+            LineFacilityBoost.Finish(s, true);
+            var l = LineSave.FromData(LineSave.ToData(s));
+            Assert.True(LineFacilityBoost.Active(l));
+            var piece = l.Board.Find(l.BoostPieceId);
+            Assert.NotNull(piece); // 読み込みで Id は付け直されても、対象は盤の設備に戻る
+            Assert.Equal(LineKind.Mine, piece.Equipment.Kind);
         }
     }
 }

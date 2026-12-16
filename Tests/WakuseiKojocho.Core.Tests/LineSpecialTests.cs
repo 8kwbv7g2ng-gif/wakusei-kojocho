@@ -564,22 +564,72 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Blackhole_FailTakesTheLowestUnitOfTheFullestStage()
+        public void Blackhole_FailWithoutInfo_TakesThePieceNearestTheCore()
         {
+            // Issue #292: 吸われた台を知らせないときは、盤の核 (中心) に一番近い設備をうしなう (変更前: 目印の工程の一番低い台)
             var s = Opened("blackhole");
-            string st = LineSpecial.BlackholeTarget(s);
-            Assert.NotNull(st);
-            int n = LineShop.Count(s, st);
-            int lowest = s.Units[st].Min(u => LineUnit.Tier(u));
+            var victim = LineSpecial.BlackholeVictimPiece(s);
+            Assert.NotNull(victim);
+            double d = LineSpecial.CoreDistance(s.Board, victim);
+            foreach (var p in s.Board.Pieces) Assert.True(LineSpecial.CoreDistance(s.Board, p) >= d - 1e-9);
+            int pieces = s.Board.Pieces.Count, units = s.Units.Values.Sum(l => l.Count);
             int lost = LineSpecial.BlackholeResult(s, false);
-            Assert.Equal(n - 1, LineShop.Count(s, st));
-            Assert.Equal(lowest, LineUnit.Tier(lost));
+            Assert.Equal(victim.Equipment.Unit, lost);
+            Assert.Null(s.Board.Find(victim.Id));
+            Assert.Equal(pieces - 1, s.Board.Pieces.Count);
+            Assert.Equal(units - 1, s.Units.Values.Sum(l => l.Count));
 
             var ok = Opened("blackhole");
-            st = LineSpecial.BlackholeTarget(ok);
-            n = LineShop.Count(ok, st);
+            pieces = ok.Board.Pieces.Count;
             Assert.Equal(-1, LineSpecial.BlackholeResult(ok, true));
-            Assert.Equal(n, LineShop.Count(ok, st));
+            Assert.Equal(pieces, ok.Board.Pieces.Count);
+        }
+
+        [Fact]
+        public void Blackhole_CoreTieBreak_LowerLvThenLowerRarityThenLowerId()
+        {
+            var s = Mid();
+            s.Board.Clear();
+            foreach (var st in s.Layout.Stages) s.Units[st.Id].Clear();
+            // 盤の中心 (6×7 の核は (2.5, 3)) をはさんで同じ距離の 2 台 (どちらも一番近いマスまで 1.5): Lv の低いほうが吸われる
+            var a = LineEquipment.FromUnit(LineKind.Mine, LineShape.Domino, 3);
+            var b = LineEquipment.FromUnit(LineKind.Mine, LineShape.Domino, 2);
+            int ia = s.Board.Place(a, 0, 3, 0), ib = s.Board.Place(b, 4, 3, 0);
+            s.Units["Mine"].AddRange(new[] { 3, 2 });
+            Assert.Equal(ib, LineSpecial.BlackholeVictimPiece(s).Id);
+            // 同じ Lv なら Id の小さいほう
+            s.Board.Replace(ib, LineEquipment.FromUnit(LineKind.Mine, LineShape.Domino, 3));
+            s.Units["Mine"].Clear(); s.Units["Mine"].AddRange(new[] { 3, 3 });
+            Assert.Equal(ia, LineSpecial.BlackholeVictimPiece(s).Id);
+        }
+
+        [Fact]
+        public void Blackhole_FailTakesThePieceById_EvenWhenTheSameLvExistsTwice()
+        {
+            // Issue #292: 吸われた設備を Id で指す。同じ工程・同じ Lv の台が複数あっても、吸われた 1 台だけをうしなう
+            var s = Opened("blackhole");
+            s.Board.Clear();
+            foreach (var st in s.Layout.Stages) s.Units[st.Id].Clear();
+            int near = s.Board.Place(LineEquipment.FromUnit(LineKind.Mine, LineShape.Domino, 2), 2, 3, 0);
+            int far = s.Board.Place(LineEquipment.FromUnit(LineKind.Mine, LineShape.Domino, 2), 0, 0, 0);
+            s.Units["Mine"].AddRange(new[] { 2, 2 });
+            Assert.Equal(2, LineSpecial.BlackholeResult(s, false, "Mine", 2, far));
+            Assert.NotNull(s.Board.Find(near));
+            Assert.Null(s.Board.Find(far));
+            Assert.Single(s.Units["Mine"]);
+        }
+
+        [Fact]
+        public void Blackhole_VictimWhoIsBoosted_EndsTheBoost()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "blackhole");
+            var piece = s.Board.Pieces.First(p => LineAdjacency.IsActive(s, p));
+            string stage = s.Layout.Stages.First(d => d.Kind == piece.Equipment.Kind).Id;
+            s.BoostStage = stage; s.BoostPieceId = piece.Id; s.BoostLeft = 20;
+            LineSpecial.Accept(s);
+            LineSpecial.BlackholeResult(s, false, null, 0, piece.Id);
+            Assert.False(LineFacilityBoost.Active(s));
         }
 
         [Fact]
@@ -594,13 +644,13 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(2, lost); // 同じ Lv2 ならレア度の低い台
             Assert.Equal(new[] { LineUnit.Make(2, 1), 3, 1 }, s.Units[other].OrderByDescending(u => u).ToArray()); // 残りはレアの Lv2・Lv3・Lv1
             var name = s.Layout.Get(other).Name;
-            Assert.Equal($"吸い込まれた…… {name}の Lv2 をうしなった (枠が 1 つ空いた)", s.LastResult);
+            Assert.Equal($"吸い込まれた…… {name}の Lv2 をうしなった (盤のマスが空いた)", s.LastResult);
             Assert.Equal(2, s.SpecialScore, 6);
             Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
         }
 
         [Fact]
-        public void Blackhole_VictimPicksTheNearestLv_AndFallsBackToTheTarget()
+        public void Blackhole_VictimPicksTheNearestLv_AndFallsBackToTheCore()
         {
             var s = Opened("blackhole");
             string target = LineSpecial.BlackholeTarget(s);
@@ -613,16 +663,32 @@ namespace WakuseiKojocho.Core.Tests
             // Lv0 以下 → その工程の一番低い台
             Assert.True(LineSpecial.BlackholeVictim(s, other, 0, out st, out u));
             Assert.Equal(3, u);
-            // 工程が無い・空 → 前ぶれの目印の一番低い台 (変更前と同じ)
-            int lowest = s.Units[target].Min(x => LineUnit.Tier(x));
+            // 工程が無い・空 → 盤の核に一番近い台 (Issue #292。変更前は前ぶれの目印の一番低い台)
+            var core = LineSpecial.BlackholeVictimPiece(s);
             Assert.True(LineSpecial.BlackholeVictim(s, null, 0, out st, out u));
-            Assert.Equal(target, st);
-            Assert.Equal(lowest, LineUnit.Tier(u));
-            s.Units[other].Clear();
-            Assert.True(LineSpecial.BlackholeVictim(s, other, 3, out st, out _));
-            Assert.Equal(target, st);
-            Assert.True(LineSpecial.BlackholeVictim(s, "no-such-stage", 3, out st, out _));
-            Assert.Equal(target, st);
+            Assert.Equal(core.Equipment.Unit, u);
+            Assert.Equal(core.Equipment.Kind, s.Layout.Get(st).Kind);
+            Assert.True(LineSpecial.BlackholeVictim(s, "no-such-stage", 3, out st, out u));
+            Assert.Equal(core.Equipment.Unit, u);
+        }
+
+        [Fact]
+        public void Chest_RareEquipment_GoesToTheHand_ThenBecomesCreditsWhenTheHandIsFull()
+        {
+            // Issue #292: 置き場所が無いとき → 手持ちへ → 手持ちも満杯なら売値ぶんの Cr に換える
+            var s = Mid();
+            string stage = s.Layout.Stages[0].Id;
+            var shape = LineShape.Domino;
+            // 盤を埋める (置き場所を無くす)
+            for (int y = 0; y < s.Board.Rows; y++) for (int x = 0; x < s.Board.Cols; x++) s.Board.Block(x, y, 9);
+            Assert.Equal(LineBoardOps.GrantResult.Hand, LineBoardOps.GrantTo(s, stage, shape, LineUnit.Make(1, 1)));
+            Assert.Single(s.Hand);
+            while (s.Hand.Count < LineDefs.HandCap) s.Hand.Add(LineEquipment.FromUnit(LineKind.Mine, shape, 1));
+            double cr = s.Credits;
+            var eq = LineEquipment.FromUnit(s.Layout.Get(stage).Kind, shape, LineUnit.Make(1, 1));
+            Assert.Equal(LineBoardOps.GrantResult.Credits, LineBoardOps.GrantTo(s, stage, shape, LineUnit.Make(1, 1)));
+            Assert.Equal(LineDefs.HandCap, s.Hand.Count); // 上限を超えて持たない
+            Assert.Equal(cr + LineBoardOps.SellValue(s, eq), s.Credits, 6);
         }
 
         [Fact]
