@@ -231,6 +231,7 @@ namespace WakuseiKojocho.Core.Tests
         public void MergeRefundAndChainAndSkip()
         {
             var s = Escaped(0, 0);
+            s.AssumeConnected = true; // 台数と速さの計算だけを見る (Issue #281)
             s.Units["Smelt"].Add(1);
             s.FrontierTree[LineFrontier.MergeRefund] = 3;
             s.FrontierTree[LineFrontier.Chain] = 2;

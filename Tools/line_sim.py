@@ -415,11 +415,52 @@ def sort_units(lst):
     lst.sort(key=lambda u: (u_tier(u), u_rare(u)), reverse=True)
 
 
+# ---- 工程の隣接判定 (Issue #281。C# の LineAdjacency) ----
+# つながっていない設備は稼働しない (生産 0)。隣り合う = セルが辺で接する (上下左右。斜めは不可)。工程の順 (採掘→精錬→加工→組立) で
+# 前の工程の設備に接していて、かつ後ろの工程の設備にも接している (採掘から組立まで途切れずにたどれる) 設備だけが稼働する。
+# 工程を飛ばした接触・同じ工程どうしの接触は数えない。
+# 試算 (play / parity_scenarios) の遊び手は「最適に置く」前提で台数だけを数えるので、盤の位置は持たない (s.pieces = None → 全部稼働。
+# C# の LineState.AssumeConnected)。位置を持たせた状態 (s.pieces = 設備の並び) では、下の active_ids で絞る (adjacency_cases の照合)。
+
+
+def domino_cells(x, y, rot):
+    """ドミノのセル (C# の LineShapes.Cells。向き 0 = 横、1 = 縦)。"""
+    return [(x, y), (x + 1, y)] if rot % 2 == 0 else [(x, y), (x, y + 1)]
+
+
+def touches(ca, cb):
+    return any(abs(ax - bx) + abs(ay - by) == 1 for (ax, ay) in ca for (bx, by) in cb)
+
+
+def active_ids(pieces, n_stages):
+    """pieces = [dict(id, stage (工程の位置 0..), cells)]。稼働している設備の id の集合 (C# の LineAdjacency.Compute)。"""
+    fwd = {p["id"] for p in pieces if p["stage"] == 0}
+    for i in range(1, n_stages):
+        for p in pieces:
+            if p["stage"] == i and any(touches(q["cells"], p["cells"]) and q["id"] in fwd for q in pieces if q["stage"] == i - 1):
+                fwd.add(p["id"])
+    bwd = {p["id"] for p in pieces if p["stage"] == n_stages - 1}
+    for i in range(n_stages - 2, -1, -1):
+        for p in pieces:
+            if p["stage"] == i and any(touches(q["cells"], p["cells"]) and q["id"] in bwd for q in pieces if q["stage"] == i + 1):
+                bwd.add(p["id"])
+    return fwd & bwd
+
+
+def active_units(s, stage):
+    pieces = getattr(s, "pieces", None)
+    if pieces is None:
+        return s.units[stage]
+    idx = [st["id"] for st in s.lay["stages"]].index(stage)
+    act = active_ids(pieces, len(s.lay["stages"]))
+    return [p["unit"] for p in pieces if p["stage"] == idx and p["id"] in act]
+
+
 def base_capacity(s, stage):
     st = s.lay["by_id"][stage]
     m = merge_mult(s)
     total = 0.0
-    for u in s.units[stage]:
+    for u in active_units(s, stage):
         total += tier_mult(u_tier(u), m) * RARE_MULT[u_rare(u)]
     c = st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * (s.fr("ln_speed") + s.fr("ln_speed2")))
     if s.protocols:
@@ -1031,7 +1072,37 @@ def parity_scenarios():
     ], 1.0, 1200, layout="elysion", planet=4)
     # 形の出現テーブルと、u から形を選ぶ結果 (LineParityTests.ShapeTableMatchesLineSim)
     picks = [dict(u=u, shape=shape_pick(u)) for u in [i / 90.0 + 0.001 for i in range(90)] + [0.0, 0.5, 0.9999999]]
-    return dict(scenarios=out, shapes=dict(weights=[dict(shape=a, weight=b) for a, b in SHAPE_WEIGHTS], picks=picks))
+    return dict(scenarios=out, adjacency=adjacency_cases(), shapes=dict(weights=[dict(shape=a, weight=b) for a, b in SHAPE_WEIGHTS], picks=picks))
+
+
+def adjacency_cases():
+    """盤の置き方ごとの、稼働する設備と工程の速さ (LineAdjacencyTests.CoreMatchesLineSim が C# で同じ盤を作って比べる)。
+    設備は (工程の名前, 値, x, y, 向き) のドミノ。工場は鉄 (採掘・精錬・加工・組立の順)。"""
+    stages = ["Mine", "Smelt", "Process", "Assemble"]
+    cases = [
+        ("line", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 6, 0, 0)]),
+        ("ell", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 3, 1, 0), ("Assemble", 1, 3, 2, 1)]),
+        ("apart", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 8, 4, 0)]),
+        ("diagonal", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 1, 0), ("Process", 1, 4, 1, 0), ("Assemble", 1, 6, 1, 0)]),
+        ("isolated", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 6, 0, 0),
+                      ("Smelt", 2, 0, 4, 0)]),
+        ("skip", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 4, 4, 0), ("Process", 1, 2, 0, 0), ("Assemble", 1, 2, 1, 0)]),
+        ("same_stage_only", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 6, 0, 0),
+                             ("Mine", 3, 0, 5, 0), ("Mine", 2, 2, 5, 0)]),
+        ("fan", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Smelt", 2, 0, 1, 0), ("Process", 1, 2, 1, 0), ("Assemble", 1, 4, 1, 0)]),
+        ("broken_chain", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 6, 0, 0), ("Assemble", 1, 8, 0, 0)]),
+    ]
+    out = []
+    for name, items in cases:
+        s = State(0, "iron")
+        s.pieces = []
+        for i, (st, unit, x, y, rot) in enumerate(items):
+            s.pieces.append(dict(id=i + 1, stage=stages.index(st), unit=unit, cells=domino_cells(x, y, rot)))
+        s.units = {k: [p["unit"] for p in s.pieces if stages[p["stage"]] == k] for k in stages}
+        act = sorted(active_ids(s.pieces, len(stages)))
+        out.append(dict(name=name, pieces=[dict(stage=st, unit=u, x=x, y=y, rot=r) for (st, u, x, y, r) in items],
+                        expected=dict(active=act, capacity={k: base_capacity(s, k) for k in stages})))
+    return out
 
 
 # ---- 脱出の開拓データ (C# の LineEscape.ClearPoints と同じ式。Issue #121 のモックの案) ----

@@ -36,6 +36,7 @@ namespace WakuseiKojocho.Core.Tests
         public void SpeedEffectShowsPercentAndLiveRate()
         {
             var s = LineState.NewGame(0);
+            s.AssumeConnected = true; // 台数の計算だけを見る (Issue #281)
             s.Units["Smelt"] = new System.Collections.Generic.List<int> { 2, 1 };
             s.Tree["speed_smelt"] = 1;
             var rows = LineTreeScreen.Effect(s, Node(s, "speed_smelt"));

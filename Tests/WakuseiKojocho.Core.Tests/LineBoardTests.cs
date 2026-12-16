@@ -286,17 +286,17 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             s.Credits = 1000;
-            double before = LineSim.Capacity(s, "Smelt");
-            Assert.True(LineShop.TryBuy(s, "Smelt"));
+            double before = LineSim.Capacity(s, "Assemble");
+            Assert.True(LineShop.TryBuy(s, "Assemble"));
             Assert.Single(s.Hand);
-            Assert.Equal(LineKind.Smelt, s.Hand[0].Kind);
-            Assert.Equal(before, LineSim.Capacity(s, "Smelt"), 9); // 置くまで動かない
+            Assert.Equal(LineKind.Assemble, s.Hand[0].Kind);
+            Assert.Equal(before, LineSim.Capacity(s, "Assemble"), 9); // 置くまで動かない
             var shape = s.Hand[0].Shape;
-            Assert.True(s.Board.FirstPlacement(shape, out var at));
+            Assert.True(LineAdjacency.FirstPlacementFor(s, shape, LineKind.Assemble, out var at)); // 組立機は加工機に接する場所へ (Issue #281)
             Assert.False(LineBoardOps.TryPlaceFromHand(s, 0, -1, 0, 0)); // 盤の外には置けない
             Assert.True(LineBoardOps.TryPlaceFromHand(s, 0, at.X, at.Y, at.Rotation));
             Assert.Empty(s.Hand);
-            Assert.True(LineSim.Capacity(s, "Smelt") > before);
+            Assert.True(LineSim.Capacity(s, "Assemble") > before);
             var piece = s.Board.PieceAt(at.X, at.Y);
             Assert.NotNull(piece);
             // 外すと手持ちに戻り、売らない (Cr は変わらない)。工程の台数も減る
@@ -305,7 +305,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(credits, s.Credits);
             Assert.Single(s.Hand);
             Assert.Equal(shape, s.Hand[0].Shape);
-            Assert.Equal(before, LineSim.Capacity(s, "Smelt"), 9);
+            Assert.Equal(before, LineSim.Capacity(s, "Assemble"), 9);
             Assert.Equal(0, LineBoardOps.Unplaced(s));
         }
 
@@ -348,10 +348,11 @@ namespace WakuseiKojocho.Core.Tests
             for (int i = 0; i < 50; i++) LineSim.Tick(s, 0.5);
             double shipped = s.Shipped, played = s.PlaySeconds;
             var p = s.Board.Pieces[0];
-            LineBoardOps.TryRotate(s, p.Id);
+            LineBoardOps.TryRotate(s, p.Id); // 採掘機を回すと精錬炉から離れる (つながりが切れて止まる。Issue #281)
             LineBoardOps.TryMove(s, p.Id, p.X, p.Y);
             LineSim.Tick(s, 0.5);
             Assert.Equal(played + 0.5, s.PlaySeconds, 9); // 操作で時間は止まらない
+            LineBoardOps.TryRotate(s, p.Id, -1); // 元の向きに戻すとまた動く
             for (int i = 0; i < 400; i++) LineSim.Tick(s, 0.5);
             Assert.True(s.Shipped > shipped);
         }

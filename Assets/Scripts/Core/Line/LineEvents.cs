@@ -149,7 +149,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>天気がこの工程を遅くしているか。</summary>
-        public static bool WeatherHits(LineState s, string stage) => WeatherMultiplier(s, stage) < 1.0 - 1e-9;
+        public static bool WeatherHits(LineState s, string stage) => WeatherMultiplier(s, stage) < 1.0 - 1e-9 && LineAdjacency.ActiveCount(s, stage) > 0; // 止まっている工程は遅くならない (Issue #281)
 
         // ================= 障害 =================
 
@@ -251,7 +251,7 @@ namespace WakuseiKojocho.Core.Line
                 var rng = new Random(Seed(s, 7919 * 3, s.FaultCount));
                 var stages = new List<string>();
                 foreach (var def in s.Layout.Stages)
-                    if (s.Units.TryGetValue(def.Id, out var u) && u.Count > 0) stages.Add(def.Id);
+                    if (LineAdjacency.ActiveCount(s, def.Id) > 0) stages.Add(def.Id); // つながっていない工程は障害の対象にしない (Issue #281)
                 if (stages.Count > 0)
                 {
                     var kinds = new[] { LineFaultKind.Jam, LineFaultKind.Overheat, LineFaultKind.Short };

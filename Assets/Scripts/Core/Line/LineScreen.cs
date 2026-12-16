@@ -214,7 +214,7 @@ namespace WakuseiKojocho.Core.Line
         public static double CycleSeconds(LineState s, string stage, int unit)
         {
             var def = s.Layout.Get(stage);
-            if (def == null || def.BaseRate <= 0) return double.PositiveInfinity;
+            if (def == null || def.BaseRate <= 0 || !LineAdjacency.UnitRuns(s, stage, unit)) return double.PositiveInfinity; // つながっていない設備は回らない (Issue #281)
             double r = def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage)
                        * LineItems.SpeedMultiplier(s) * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage);
             return r > 0 ? 1.0 / r : double.PositiveInfinity;
@@ -228,11 +228,11 @@ namespace WakuseiKojocho.Core.Line
             return Math.Max(0, Math.Min(1, st.Flow / cap));
         }
 
-        /// <summary>設備1台 (unit は段位、またはレア度つきの値。LineUnit) が1分に作る数。</summary>
+        /// <summary>設備1台 (unit は段位、またはレア度つきの値。LineUnit) が1分に作る数。持っている設備でつながっていなければ 0 (LineAdjacency.UnitRuns)。</summary>
         public static double UnitPerMin(LineState s, string stage, int unit)
         {
             var def = s.Layout.Get(stage);
-            if (def == null) return 0;
+            if (def == null || !LineAdjacency.UnitRuns(s, stage, unit)) return 0; // LineSim.Capacity と同じ判定 (Issue #281)
             return def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s))
                    * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s)
                    * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage)

@@ -179,9 +179,12 @@ namespace WakuseiKojocho.Core.Line
         public static bool CanStart(LineState s)
             => s != null && !UsedThisRound(s) && !s.ShipComplete && s.OxygenLeft > 0 && !LineStore.IsOpen(s);
 
-        /// <summary>この設備を選べるか。</summary>
+        /// <summary>この設備を選べるか。つながっていない (稼働していない) 設備は選べない: ブーストは稼働している設備にしか効かない (Issue #281)。</summary>
         public static bool CanPick(LineState s, string stage, int index)
-            => CanStart(s) && stage != null && s.Units.TryGetValue(stage, out var units) && index >= 0 && index < units.Count;
+        {
+            if (!CanStart(s) || stage == null || !s.Units.TryGetValue(stage, out var units) || index < 0 || index >= units.Count) return false;
+            return LineAdjacency.ActiveFlags(s, stage)[index];
+        }
 
         /// <summary>挑戦を始める (ミニゲームを始めたところで、このラウンドのチャンスを使う)。出たミニゲームを返す (選べなければ null)。</summary>
         public static string Begin(LineState s, string stage, int index)
@@ -203,7 +206,7 @@ namespace WakuseiKojocho.Core.Line
             int unit = s.BoostPickUnit;
             s.BoostPickStage = null;
             s.BoostPickUnit = 0;
-            if (!cleared || !s.Units.TryGetValue(stage, out var units) || !units.Contains(unit)) return false;
+            if (!cleared || !s.Units.TryGetValue(stage, out var units) || !units.Contains(unit) || !LineAdjacency.HasActiveUnit(s, stage, unit)) return false; // ミニゲーム中に外された・つながりが切れた設備には効かない (Issue #281)
             s.BoostStage = stage;
             s.BoostUnit = unit;
             s.BoostLeft = Seconds;

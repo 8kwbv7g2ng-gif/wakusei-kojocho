@@ -71,6 +71,10 @@ namespace WakuseiKojocho.Core.Line
         private readonly int[] _blockTag;
         private readonly List<LinePiece> _pieces = new List<LinePiece>();
         private int _nextId = 1;
+        private int _version;
+
+        /// <summary>盤が変わるたびに増える番号 (置く・動かす・回す・外す・中身の差し替え・使えないマス・全消し)。つながりの判定 (LineAdjacency) のキャッシュの見張りに使う。</summary>
+        public int Version => _version;
 
         public LineBoard(int cols = DefaultCols, int rows = DefaultRows)
         {
@@ -130,6 +134,7 @@ namespace WakuseiKojocho.Core.Line
             if (!InBounds(x, y) || _cell[y * Cols + x] != 0) return false;
             _cell[y * Cols + x] = -1;
             _blockTag[y * Cols + x] = Math.Max(1, tag);
+            _version++;
             return true;
         }
 
@@ -138,6 +143,7 @@ namespace WakuseiKojocho.Core.Line
             if (!InBounds(x, y) || _cell[y * Cols + x] >= 0) return false;
             _cell[y * Cols + x] = 0;
             _blockTag[y * Cols + x] = 0;
+            _version++;
             return true;
         }
 
@@ -234,6 +240,7 @@ namespace WakuseiKojocho.Core.Line
             var piece = new LinePiece { Id = _nextId++, Equipment = equipment, X = x, Y = y, Rotation = rot };
             Occupy(piece, piece.Id);
             _pieces.Add(piece);
+            _version++;
             return piece.Id;
         }
 
@@ -245,6 +252,7 @@ namespace WakuseiKojocho.Core.Line
             Occupy(p, 0);
             p.X = x; p.Y = y;
             Occupy(p, id);
+            _version++;
             return true;
         }
 
@@ -258,6 +266,7 @@ namespace WakuseiKojocho.Core.Line
             Occupy(p, 0);
             p.X = x; p.Y = y; p.Rotation = rot;
             Occupy(p, id);
+            _version++;
             return true;
         }
 
@@ -299,6 +308,7 @@ namespace WakuseiKojocho.Core.Line
             if (p == null) { removed = default; return false; }
             Occupy(p, 0);
             _pieces.Remove(p);
+            _version++;
             removed = p.Equipment;
             return true;
         }
@@ -311,6 +321,7 @@ namespace WakuseiKojocho.Core.Line
             var p = Find(id);
             if (p == null || p.Equipment.Shape != equipment.Shape) return false;
             p.Equipment = equipment;
+            _version++;
             return true;
         }
 
@@ -326,6 +337,7 @@ namespace WakuseiKojocho.Core.Line
             Array.Clear(_cell, 0, _cell.Length);
             Array.Clear(_blockTag, 0, _blockTag.Length);
             _pieces.Clear();
+            _version++;
         }
 
         /// <summary>盤の写し (設備・使えないマス・番号の続き)。元の盤は変わらない。惑星をまたぐ持ち越し (LineCarry) と LineState.Clone が使う。</summary>

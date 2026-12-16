@@ -621,6 +621,7 @@ namespace WakuseiKojocho.Core.Line
             s.Units["Process"] = new List<int> { 2, 1, 1 };
             s.Units["Assemble"] = new List<int> { 2, 1 };
             s.Bought["Mine"] = 1; s.Bought["Smelt"] = 2; s.Bought["Process"] = 3; s.Bought["Assemble"] = 2;
+            s.AssumeConnected = true; // 撮影用の台数あわせ: 盤の位置は見ず全部動かす (Issue #281)
             LineBoardOps.Reconcile(s);
             s.Credits = 420;
             s.Shipped = 96;
@@ -638,6 +639,7 @@ namespace WakuseiKojocho.Core.Line
                 s.Units[def.Id] = new List<int> { 2, 1 };
                 s.Bought[def.Id] = 2;
             }
+            s.AssumeConnected = true; // 撮影用の台数あわせ: 盤の位置は見ず全部動かす (Issue #281)
             LineBoardOps.Reconcile(s);
             s.Credits = 420;
             s.Earned = Math.Floor(s.Layout.ShipRequirement * 0.3);

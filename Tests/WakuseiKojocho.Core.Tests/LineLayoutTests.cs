@@ -77,6 +77,7 @@ namespace WakuseiKojocho.Core.Tests
         public void OutputCountAddsThatManyToTheBuffer()
         {
             var s = LineState.NewGame(0, LineLayouts.Sample);
+            s.AssumeConnected = true; // 1 つの工程だけを見る試験: 位置は関係ない (Issue #281)
             s.Buffer["Iron"] = 10;
             // ボルトだけを見る: 1秒で 0.1回 → 0.2本
             foreach (var def in LineLayouts.Sample.Stages) if (def.Id != "Process") s.Units[def.Id].Clear();
@@ -90,6 +91,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             // 出荷は盤面外の常設: 組立が作った出荷品はそのまま売れて、置き場には残らない
             var s = LineState.NewGame(0, LineLayouts.Sample);
+            s.AssumeConnected = true; // 1 つの工程だけを見る試験: 位置は関係ない (Issue #281)
             s.Buffer["Bolt"] = 10;
             foreach (var def in LineLayouts.Sample.Stages) if (def.Id != "Assemble") s.Units[def.Id].Clear();
             double earned = LineSim.Tick(s, 1.0); // 組立 0.05回/秒 → 1個 0.05

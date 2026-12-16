@@ -31,6 +31,10 @@ namespace WakuseiKojocho.Core.Line
         public List<int> Tiers;
         /// <summary>設備の値 (段位 + 100×レア度。LineUnit。Tiers と同じ並び)。</summary>
         public List<int> UnitValues;
+        /// <summary>設備ごとに稼働しているか (UnitValues と同じ並び。つながっていなければ false。Issue #281)。</summary>
+        public List<bool> UnitActive;
+        /// <summary>稼働している台数 (盤に置いてあってもつながっていない台は入らない)。</summary>
+        public int ActiveUnits;
         public double Price;
         public bool CanBuy;
         public bool CanMerge;
@@ -93,6 +97,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var def in s.Layout.Stages)
             {
                 var st = s.Status[def.Id];
+                var unitValues = LineShop.UnitsOf(s, def.Id);
                 var sr = new LineStageReport
                 {
                     Id = def.Id, Name = def.Name,
@@ -105,7 +110,9 @@ namespace WakuseiKojocho.Core.Line
                     GainIfFixed = def.Id == r.Bottleneck ? GainIfFixed(s, def.Id) : 1.0,
                     Units = LineShop.Count(s, def.Id),
                     Tiers = LineShop.Tiers(s, def.Id),
-                    UnitValues = LineShop.UnitsOf(s, def.Id),
+                    UnitValues = unitValues,
+                    UnitActive = LineAdjacency.ActiveFlags(s, def.Id, unitValues),
+                    ActiveUnits = LineAdjacency.ActiveCount(s, def.Id),
                     Price = LineShop.Price(s, def.Id), CanBuy = LineShop.CanBuy(s, def.Id),
                     CanMerge = LineShop.CanMerge(s, def.Id), CanStore = LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, def.Id))
                 };
@@ -138,6 +145,7 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>工程の状態のひとこと (仮の画面とプローブ用)。</summary>
         public static string StatusText(LineStageReport r)
         {
+            if (r.Units > 0 && r.ActiveUnits == 0) return "つながっていない"; // 前後の工程の設備に接していない (Issue #281)
             if (r.IsBottleneck) return r.GainIfFixed > 1.005 ? $"詰まり (解消で +{(r.GainIfFixed - 1) * 100:0}%)" : "詰まり";
             if (r.Blocked > 0.5) return "置き場が満杯";
             if (r.Starved > 0.5) return $"素材待ち {r.Starved * 100:0}%";
