@@ -399,8 +399,9 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>
-        /// 自動マージ (Issue #198): 全部の工程で、同じ Lv の2台がそろっていたらマージする。最初は切で、ボタンで入にできる (AutoMergeOn。変更前は入が既定で AutoMergeOff)。
-        /// レア設備は手動に任せ、レア以外だけマージする。
+        /// 自動マージ (Issue #198・#284): 全部の工程で、同じ形の2台 (Lv が違ってもよい) がそろっていたらマージする。最初は切で、ボタンで入にできる (AutoMergeOn。変更前は入が既定で AutoMergeOff)。
+        /// レア設備は手動に任せ、レア以外だけマージする。どの2台かは <see cref="LineBoardOps.TryFindMergePair"/> の優先順位 (低い Lv の組から。段位の高いほうの位置に残る) で決まり、同じ盤なら同じ結果。
+        /// 1工程につき1回の Tick で 16 回まで (無限ループを避ける)。凍結中は止まる。
         /// マージした回数を返す。
         /// </summary>
         public static int AutoMergeAll(LineState s)
@@ -411,9 +412,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var def in s.Layout.Stages)
                 for (int guard = 0; guard < 16; guard++)
                 {
-                    int tier = plainOnly ? LineShop.LowestPlainMergeableTier(s, def.Id) : LineShop.LowestMergeableTier(s, def.Id);
-                    if (tier <= 0 || !LineShop.CanMerge(s, def.Id, tier)) break; // 凍結中は CanMerge が false
-                    if (LineShop.TryMerge(s, def.Id, tier, plainOnly) <= 0) break;
+                    if (LineShop.TryMerge(s, def.Id, 0, plainOnly) <= 0) break; // 凍結中・組が無いときは 0
                     merged++;
                 }
             return merged;
