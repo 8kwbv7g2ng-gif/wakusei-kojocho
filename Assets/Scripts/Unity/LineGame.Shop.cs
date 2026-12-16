@@ -23,6 +23,8 @@ namespace WakuseiKojocho.UnitySide
     public sealed partial class LineGame
     {
         private const float ShopW = 1720, ShopH = 800, ShopCardW = 258, ShopCardH = 520, ShopCardGap = 16;
+        /// <summary>カードの形のプレビューの板の一辺 (4マスの直線が入る大きさ。Issue #287)。</summary>
+        private const float ShapePlate = 66, ShapeCell = 12, ShapeGap = 2;
 
         private sealed class ShopCardView
         {
@@ -32,6 +34,11 @@ namespace WakuseiKojocho.UnitySide
             public Button Buy;
             public TextMeshProUGUI Rare;
             public string IconKey;
+            /// <summary>形のプレビュー (小さな格子。Issue #287。見た目は仮: モックに無い)。形・レア度が変わったときだけ作り直す。</summary>
+            public RectTransform ShapeBox;
+            public string ShapeKey;
+            /// <summary>「マージ可」の札 (盤に同じ形・同じ種類の設備がある。Issue #287。見た目は仮)。</summary>
+            public Image MergeBadge;
         }
 
         private GameObject _shopPanel;
@@ -181,6 +188,23 @@ namespace WakuseiKojocho.UnitySide
             var wellEdge = S.Image(well.transform, "Edge", S.CutRing(1, 1), S.TealDeep);
             S.Stretch(wellEdge.rectTransform);
             v.Well = well.rectTransform;
+            // 形のプレビュー (Issue #287): アイコンの右下に、暗い板つきで重ねる (アイコンを作り直しても消えないよう、井戸の外 = カード直下に置く)
+            float wellX = (ShopCardW - 132) / 2f;
+            var plate = S.Image(c, "ShapePlate", S.Cut(6), S.Hex(0x0A1A22));
+            S.Place(plate.rectTransform, wellX + 132 - ShapePlate - 4, 52 + 132 - ShapePlate - 4, ShapePlate, ShapePlate);
+            var plateEdge = S.Image(plate.transform, "Edge", S.CutRing(6, 1), S.TealDeep);
+            S.Stretch(plateEdge.rectTransform);
+            v.ShapeBox = plate.rectTransform;
+            // 「マージ可」の札: アイコンの右上 (左上はレアの◆)
+            v.MergeBadge = S.Image(c, "MergeBadge", S.Cut(6), S.TealFill);
+            S.Place(v.MergeBadge.rectTransform, wellX + 132 - 88 - 4, 56, 88, 30);
+            var mergeEdge = S.Image(v.MergeBadge.transform, "Edge", S.CutRing(6, 1), S.Teal);
+            S.Stretch(mergeEdge.rectTransform);
+            var mergeText = L(v.MergeBadge.transform, "Text", "マージ可", 18, S.Teal, TextAlignmentOptions.Center);
+            S.Stretch(mergeText.rectTransform, 2, 0, 2, 0);
+            S.Fit(mergeText, 12);
+            v.MergeBadge.gameObject.SetActive(false);
+            plate.gameObject.SetActive(false);
             v.Name = L(c, "Name", "", 28, S.Text, TextAlignmentOptions.Center);
             S.Place(v.Name.rectTransform, 20, 196, w, 40);
             S.Fit(v.Name, 16);
@@ -294,7 +318,7 @@ namespace WakuseiKojocho.UnitySide
                 bool rare = o.IsUnit && o.Rarity > 0;
                 Color edge = st == LineOfferState.CanBuy ? S.Orange
                     : st == LineOfferState.Sold ? S.Teal
-                    : st == LineOfferState.Full || st == LineOfferState.Locked ? S.Hex(0x2E5E66)
+                    : st == LineOfferState.NoRoom || st == LineOfferState.Locked ? S.Hex(0x2E5E66)
                     : rare ? S.Gold : S.Line;
                 v.Edge.color = edge;
                 v.Edge.sprite = S.CutRing(14, st == LineOfferState.CanBuy || rare ? 3 : 2);
@@ -304,7 +328,7 @@ namespace WakuseiKojocho.UnitySide
                 {
                     LineOfferState.CanBuy => price <= 0 ? "無料で買う" : $"{Num(price)} Cr で買う",
                     LineOfferState.Sold => "購入済み",
-                    LineOfferState.Full => "枠が満杯", // 「置き場」は工程の間の在庫 (置き場の拡張) と紛らわしいので言い換える (Issue #170)
+                    LineOfferState.NoRoom => "置く場所がない", // 盤にその形を置く場所も手持ちの空きも無い (Issue #287。変更前: 「枠が満杯」＝台数の上限)。「置き場」は工程の間の在庫と紛らわしいので使わない (Issue #170)
                     LineOfferState.Locked => "買えない",
                     _ => $"{Num(price)} Cr  <size=80%><color=#FF8F84>あと {Num(price - _s.Credits)}</color></size>",
                 };
@@ -334,6 +358,10 @@ namespace WakuseiKojocho.UnitySide
                 v.IconKey = key;
             }
             v.Rare.text = o.Rarity > 0 ? LineUnit.Diamonds(o.Rarity) : "";
+            var shape = LineStore.ShapeOf(_s, o);
+            ShowShapePreview(v, shape, o.Rarity > 0 ? S.Gold : S.Teal);
+            bool merge = LineStore.CanMergeOnBoard(_s, o); // 盤に同じ形・同じ種類の設備がある (レベル不問。Issue #287)
+            v.MergeBadge.gameObject.SetActive(merge);
             // いまの律速の工程に効くカードには印を付ける (Issue #164。どのカードを買えばラインが速くなるか)
             string fix = report != null && report.Bottleneck == o.Stage && LineScreen.HasJam(report)
                 ? "  <color=#FF8A3D>▲律速に効く</color>" : "";
@@ -345,14 +373,16 @@ namespace WakuseiKojocho.UnitySide
             v.Name.text = $"{LineScreen.UnitCardName(_s.Layout, o.Stage)} Lv{tier} を1台";
             // 台数の上限は無くなった (#280): 置けるかは盤の空きと手持ちで決まる。(変更前: 「n/上限台」)
             int units = sr?.Units ?? 0;
-            v.Tag.text = st == LineOfferState.Full
-                ? $"<color=#FF8F84>{stage} {units}台 置き場なし</color>"
-                : $"{stage} {units}台";
-            v.Sub.text = st == LineOfferState.Full ? $"<color=#FF8A3D>盤にも手持ちにも置けない。マージでマスを空けると買える</color>" // 目立たせる (Issue #169)
+            int cells = LineShapes.CellCount(shape);
+            v.Tag.text = st == LineOfferState.NoRoom
+                ? $"<color=#FF8F84>{stage} {units}台 {cells}マス 置けない</color>"
+                : $"{stage} {units}台　{cells}マス";
+            v.Sub.text = st == LineOfferState.NoRoom ? $"<color=#FF8A3D>盤にも手持ちにも置けない。マージでマスを空けると買える</color>" // 目立たせる (Issue #169)
                 : o.Rarity > 0 ? $"<color=#FFD36B>速さ ×{LineUnit.RareMultiplier(o.Rarity):0.#}</color> (ふつうの{machine}の)"
                 : tier > o.Tier ? $"<color=#46D6C8>生まれつき Lv{tier}</color> (値段は Lv{o.Tier} のまま)"
                 : o.Tier >= 2 ? $"Lv1 の{LineDefs.TierMultiplier(o.Tier, LineTree.MergeMultiplier(_s)):0.##}台分の速さ (値段は{LineStore.UnitsOf(o.Tier)}台分)" : "";
-            v.Desc.text = $"買うと手持ちに入る (手持ち {_s.Hand.Count}/{LineDefs.HandCap})。盤に置くと動く";
+            v.Desc.text = merge ? "盤に同じ形がある。置いて重ねるとマージできる"
+                : $"買うと手持ちに入る (手持ち {_s.Hand.Count}/{LineDefs.HandCap})。盤に置くと動く";
             double now = sr?.CapacityPerMin ?? 0;
             double after = now + LineScreen.UnitPerMin(_s, o.Stage, LineUnit.Make(tier, o.Rarity));
             v.Rate.text = $"<color=#9BB6B4><size=85%>{Num(now)}</size> →</color> {Num(after)}<size=50%><color=#9BB6B4> /分</color></size>";
@@ -372,6 +402,7 @@ namespace WakuseiKojocho.UnitySide
                 v.IconKey = key;
             }
             v.Rare.text = "";
+            HideUnitExtras(v);
             v.Group.text = $"<color=#46D6C8>{LineTree.GroupName(n.Group)}</color>";
             v.Name.text = n.Name;
             int lv = LineTree.Level(_s, n.Id);
@@ -407,6 +438,7 @@ namespace WakuseiKojocho.UnitySide
                 v.IconKey = key;
             }
             v.Rare.text = "";
+            HideUnitExtras(v);
             v.Group.text = effect ? "<color=#46D6C8>効果アイテム</color>" : "<color=#46D6C8>消費アイテム</color>";
             v.Name.text = good?.Name ?? def?.Name ?? o.Item;
             v.Tag.text = effect ? "買うとすぐ効く" : $"持っている {LineItems.Count(_s, o.Item)}個";
@@ -424,6 +456,38 @@ namespace WakuseiKojocho.UnitySide
             "cv_guard" => "shield",
             _ => ItemIcon(id),
         };
+
+        /// <summary>設備のカード以外 (スキル・品物) では、形のプレビューと「マージ可」の札を隠す。</summary>
+        private static void HideUnitExtras(ShopCardView v)
+        {
+            if (v.ShapeBox != null) v.ShapeBox.gameObject.SetActive(false);
+            if (v.MergeBadge != null) v.MergeBadge.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// カードの形のプレビュー (小さな格子で形を描く。向き 0。Issue #287。見た目は仮: モックに無い)。
+        /// 形・色が変わったときだけ作り直す (お金が変わるたびの更新で作り直さない)。
+        /// </summary>
+        private static void ShowShapePreview(ShopCardView v, LineShape shape, Color color)
+        {
+            if (v.ShapeBox == null) return;
+            v.ShapeBox.gameObject.SetActive(true);
+            string key = $"{(int)shape}:{(color == S.Gold ? "g" : "t")}";
+            if (v.ShapeKey == key) return;
+            v.ShapeKey = key;
+            for (int k = v.ShapeBox.childCount - 1; k >= 0; k--)
+                if (v.ShapeBox.GetChild(k).name != "Edge") Destroy(v.ShapeBox.GetChild(k).gameObject);
+            var cells = LineShapes.Cells(shape, 0);
+            int maxX = 0, maxY = 0;
+            foreach (var cell in cells) { maxX = Mathf.Max(maxX, cell.X); maxY = Mathf.Max(maxY, cell.Y); }
+            float unit = ShapeCell + ShapeGap;
+            float x0 = (ShapePlate - ((maxX + 1) * unit - ShapeGap)) / 2f, y0 = (ShapePlate - ((maxY + 1) * unit - ShapeGap)) / 2f;
+            foreach (var cell in cells)
+            {
+                var img = S.Image(v.ShapeBox, "Cell", null, color, false);
+                S.Place(img.rectTransform, x0 + cell.X * unit, y0 + cell.Y * unit, ShapeCell, ShapeCell);
+            }
+        }
 
         private static void ClearWell(ShopCardView v)
         {
@@ -483,8 +547,8 @@ namespace WakuseiKojocho.UnitySide
                 return;
             }
             Sound(Sfx.Fail);
-            Say(st == LineOfferState.Full
-                ? $"{StageName(stage)}の設備を置く場所がない (盤も手持ちも満杯)。同じ Lv の2台をマージするとマスが空く"
+            Say(st == LineOfferState.NoRoom
+                ? $"{StageName(stage)}の設備を置く場所がない (盤も手持ちも満杯)。同じ形の2台をマージするとマスが空く"
                 : st == LineOfferState.Sold ? "そのカードはもう買った"
                 : st == LineOfferState.Locked ? "そのスキルは今は買えない"
                 : $"お金が足りない (あと {Num(LineStore.PriceFor(_s, o) - _s.Credits)} Cr)");
@@ -572,7 +636,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 var o = _s.Offers[ri];
                 o.Rarity = Mathf.Clamp(rr, 0, LineUnit.MaxRarity);
-                o.Price = LineStore.PriceOf(_s, o.Stage, o.Tier, o.Rarity);
+                o.Price = LineStore.PriceOf(_s, o.Stage, o.Tier, o.Rarity, LineStore.ShapeOf(_s, o)); // 形はレア度で偏る (#286) ので、レア度を決めたあとで値段を付ける (#287)
                 RefreshShop();
             }
             else if (a == "buy" && p.Length > 2 && int.TryParse(p[2], out int i)) OnShopBuy(i);
@@ -594,6 +658,8 @@ namespace WakuseiKojocho.UnitySide
                 sb.Append("{\"kind\":\"").Append(o.IsItem ? "item" : o.IsSkill ? "skill" : "unit").Append("\",\"node\":\"").Append(o.Node ?? "")
                   .Append("\",\"item\":\"").Append(o.Item ?? "")
                   .Append("\",\"rarity\":").Append(o.Rarity)
+                  .Append(",\"shape\":\"").Append(o.IsUnit ? LineShapes.Name(LineStore.ShapeOf(_s, o)) : "")
+                  .Append("\",\"merge\":").Append(LineStore.CanMergeOnBoard(_s, o) ? "true" : "false")
                   .Append(",\"stage\":\"").Append(o.Stage ?? "").Append("\",\"tier\":").Append(o.Tier)
                   .Append(",\"price\":").Append(o.Price.ToString("0.###", CultureInfo.InvariantCulture))
                   .Append(",\"state\":\"").Append(LineStore.StateOf(_s, o)).Append("\"}");

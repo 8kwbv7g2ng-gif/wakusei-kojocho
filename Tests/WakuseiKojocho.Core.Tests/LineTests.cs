@@ -81,6 +81,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = LineState.NewGame();
             s.Credits = 100000;
+            s.ShapeOverride = LineShape.Domino; // 形の係数 ×1.0 (形つきの値段は LineStoreTests の Shape*)
             Assert.Equal(90, LineShop.DirectPrice(s, "Smelt")); // ショップの Lv1 (30 Cr) の3倍
             double lv2Card = LineStore.PriceOf(s, "Smelt", 2);
             Assert.True(LineShop.TryBuyDirect(s, "Smelt"));

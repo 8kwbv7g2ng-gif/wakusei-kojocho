@@ -746,12 +746,18 @@ SHOP_TIER_WEIGHTS = [(1, 0.78), (2, 0.18), (3, 0.04)]
 
 # 設備の形の出現テーブル (C# の LineDefs.ShapeWeights / LineShapes.Pick。Issue #279)。形の Id は LineShape の整数 (仮の採番)。
 # 重みは仮置き (PR #299 の値のまま。#295 で試算し直す): ドミノ20／直線3・L字3 各12／直線4・T字 各7／L字・J字・S字・Z字 各6／正方形8、合計90。
-# 形はレア度・段位・工程と無関係に引く。形が決まっても数字 (速さ・値段) は変わらない (形ごとの速さは #287) ので、試算の結果は変わらない。
+# 形はレア度・段位・工程と無関係に引く。値段は形の係数 (shape_price_factor。Issue #287) で変わる。形ごとの速さはまだ試算に効かない。
 SHAPE_WEIGHTS = [(1, 20), (2, 12), (3, 12), (4, 7), (5, 6), (6, 6), (7, 7), (8, 8), (9, 6), (10, 6)]
 SHAPE_TOTAL = sum(w for _, w in SHAPE_WEIGHTS)
 SHAPE_CELLS = {1: 2, 2: 3, 3: 3, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4, 10: 4}  # 形の Id → マス数 (C# の LineShapes.CellCount)
 # レア度ごとの重みの掛け率 [レア度][マス数-2] (C# の LineDefs.RareShapeFactors。Issue #286・仮置き: レアは小さい形に偏り、伝説は4マスだけ)
 RARE_SHAPE_FACTORS = [[1, 1, 1], [2, 2, 1], [1, 1, 1], [0, 0, 1]]
+
+
+# 形ごとの値段の係数 (C# の LineDefs.ShapePriceFactor。Issue #287・仮置き): マス数÷2 = ドミノ ×1.0／3マス ×1.5／4マス ×2.0。
+# 形ごとの基礎の速さ (C# の LineShapes.SpeedMultiplier) と同じ比。値を変えたら C# も合わせる。
+def shape_price_factor(sid):
+    return SHAPE_CELLS[sid] / 2.0
 
 
 def shape_weight(sid, w, rarity):
@@ -770,10 +776,10 @@ def shape_pick(u, rarity=0):
     return [sid for sid, w in ws if w > 0][-1]
 
 
-def shop_shape(visit, index, stage):
+def shop_shape(visit, index, stage, rarity=0):
     """カード1枚の形。ショップの乱数 (rng) とは別の種で引くので、設備・スキルの引きの並びは変わらない。
     C# の LineGen と同じ決め方 (種から決まる・工程ごとに独立) だが、乱数そのものは C# と別 (傾向だけ見る)。"""
-    return shape_pick(random.Random(f"{visit}:{index}:{stage}").random())
+    return shape_pick(random.Random(f"{visit}:{index}:{stage}").random(), rarity)
 
 
 def shop_tier(rng):
@@ -796,8 +802,19 @@ DIRECT_PREMIUM = 3.0
 DIRECT_UNITS = 2  # 直接1台買うと、次の値段はショップで2台買った分 (Lv2 のカードと同じ) 上がる
 
 
+FIXED_SHAPE = None  # 照合 (--parity) のあいだはドミノに固定する (C# の LineParityTests も ShapeOverride = Domino で比べる)
+
+
+def direct_shape(s, stage):
+    """直接購入で届く形 (C# の LineBoardOps.NextBuyShape: 工程ごとに買った台数で決まる。乱数そのものは C# と別)。"""
+    if FIXED_SHAPE is not None:
+        return FIXED_SHAPE
+    return shape_pick(random.Random(f"direct:{s.bought[stage]}:{stage}").random())
+
+
 def direct_price(s, stage):
-    return csround(price(s, stage) * DIRECT_PREMIUM)
+    """C# の LineShop.DirectPrice: ショップの Lv1 のカード × 形の係数 (#287) × DIRECT_PREMIUM。"""
+    return csround(price(s, stage) * shape_price_factor(direct_shape(s, stage)) * DIRECT_PREMIUM)
 
 
 def try_buy_direct(s, stage):
@@ -908,8 +925,10 @@ def shop_visit(s, rng, visit, skills=True, items=True):
         rare = shop_rare(rng)
         cards.append([stg, tier + RARE_STEP * rare])
     for i, c in enumerate(cards):
-        c.append(shop_price(s, c[0], u_tier(c[1])) * RARE_MULT[u_rare(c[1])])
-        c.append(shop_shape(visit, i, c[0]))  # 形 (c[3]。Issue #279)
+        shape = shop_shape(visit, i, c[0], u_rare(c[1]))  # 形 (c[3]。Issue #279。レア度で偏る #286)
+        # 値段 = Lv1 の何台分か × レアの倍率 × 形の係数 (Issue #287。C# の LineStore.PriceOf。Cr 単位で丸め)
+        c.append(csround(shop_price(s, c[0], u_tier(c[1])) * RARE_MULT[u_rare(c[1])] * shape_price_factor(shape)))
+        c.append(shape)
     item = deal_item(rng) if items else None  # 品物のカード (最初のショップにも出る。Issue #187)
     bought = 0
     while True:
@@ -1248,6 +1267,7 @@ def campaign_report(seeds=12, planets=10, think=10.0, protocols=True):
 
 
 def main():
+    global FIXED_SHAPE
     ap = argparse.ArgumentParser()
     ap.add_argument("--think", type=float, default=10.0)
     ap.add_argument("--parity", action="store_true")
@@ -1264,6 +1284,7 @@ def main():
     ap.add_argument("--shop", action="store_true", help="設備は1分ごとのショップでだけ買う (Issue #89): 惑星0〜3 を直接購入と比べる")
     a = ap.parse_args()
     if a.parity:
+        FIXED_SHAPE = 1  # ドミノ
         json.dump(parity_scenarios(), sys.stdout, ensure_ascii=False, indent=1)
         print()
         return

@@ -34,8 +34,11 @@ namespace WakuseiKojocho.Core.Line
         public LineOffer Copy() => new LineOffer { Kind = Kind, Stage = Stage, Tier = Tier, Rarity = Rarity, Node = Node, Item = Item, Price = Price, Sold = Sold };
     }
 
-    /// <summary>カードを買えない理由 (画面の表示)。Locked はスキルの前提が足りない・上げきった。</summary>
-    public enum LineOfferState { CanBuy, Poor, Full, Sold, Locked }
+    /// <summary>
+    /// カードを買えない理由 (画面の表示)。Locked はスキルの前提が足りない・上げきった。
+    /// NoRoom は設備の形を置く場所が盤に無く、手持ちも満杯 (Issue #287。変更前の名前は Full ＝ 台数の上限)。
+    /// </summary>
+    public enum LineOfferState { CanBuy, Poor, NoRoom, Sold, Locked }
 
     /// <summary>
     /// ラウンドごとのスキルショップ (Issue #84 / #89。モック Tools/design-mock-skillshop)。Lv2 から上の設備・レア設備はここでだけ手に入る
@@ -45,10 +48,11 @@ namespace WakuseiKojocho.Core.Line
     /// - カードは <see cref="Cards"/> 枚。スキルのカードが <see cref="SkillCards"/> 枚まで (今買えるノードから。Issue #84)、残りは設備1台
     ///   (工程はなるべく重ならない)。スキルは常時のアップグレードをやめ、ここでだけ買う。惑星に着いて最初のショップは設備だけ
     /// - 設備の段位は高いほど出にくい (<see cref="TierWeights"/>: Lv1 78% / Lv2 18% / Lv3 4%)。
-    ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分)
+    ///   値段は直接購入の値段 (LineShop.Price) の式で、Lv1 の何台分かだけ続けて買った合計 (Lv2 = 2台分、Lv3 = 4台分) × 形の係数 (LineDefs.ShapePriceFactor。仮。Issue #287)
+    /// - 盤にすでに同じ形・同じ種類の設備があるカードには「マージできる」印を出す (<see cref="CanMergeOnBoard(LineState, LineOffer)"/>)
     /// - 設備のカードは低い確率でレア設備になる (<see cref="RareWeights"/>。Issue #88)。値段は速さの倍率 (×1.5 / ×2 / ×3) だけ高い
     /// - スキルのカードの値段はスキルツリーの次の段の値段
-    /// - 買える分だけ何枚でも買える。その形の置ける場所が盤に無く、手持ちも満杯なら、そのカードは買えない (Full)
+    /// - 買える分だけ何枚でも買える。その形の置ける場所が盤に無く、手持ちも満杯なら、そのカードは買えない (NoRoom)
     /// - 「入れ替え」(<see cref="RerollCost"/> Cr。1回ごとに倍) で、買っていないカードを引き直す
     /// - 閉じると残りのカードは消える
     /// - どのショップにも (最初のショップにも。変更前は2回目から)、別枠で品物のカードが <see cref="ItemCards"/> 枚つく (Issue #187)。消費アイテム (交易UFOの品) か
@@ -209,7 +213,7 @@ namespace WakuseiKojocho.Core.Line
                 var n = LineTree.Find(s.Layout, o.Node);
                 if (n == null || LineTree.StateOf(s, n) != LineTreeNodeState.Available) return LineOfferState.Locked;
             }
-            else if (!LineBoardOps.CanStore(s, LineBoardOps.OfferShape(s, o))) return LineOfferState.Full; // 置ける場所も手持ちの空きも無い (#280。変更前: 工程の台数が上限)
+            else if (!LineBoardOps.CanStore(s, LineBoardOps.OfferShape(s, o))) return LineOfferState.NoRoom; // その形を置ける場所も手持ちの空きも無い (#280・#287。変更前: 工程の台数が上限 = Full)
             return s.Credits >= PriceFor(s, o) - 1e-9 ? LineOfferState.CanBuy : LineOfferState.Poor;
         }
 
@@ -250,15 +254,50 @@ namespace WakuseiKojocho.Core.Line
         public static int UnitsOf(int tier) => 1 << (Math.Max(1, tier) - 1);
 
         /// <summary>
-        /// 設備のカードの値段: 直接購入の値段 (LineShop.Price) で、Lv1 を <see cref="UnitsOf"/> 台続けて買った合計。
-        /// レア設備は速さの倍率だけ高い (Cr 単位で丸め)。
+        /// 設備のカードの値段: 直接購入の値段 (LineShop.Price) で、Lv1 を <see cref="UnitsOf"/> 台続けて買った合計
+        /// × 形の係数 (<see cref="LineDefs.ShapePriceFactor"/>。大きい形ほど高い。仮。Issue #287)。
+        /// レア設備は速さの倍率だけ高い (Cr 単位で丸め)。形を省くとドミノ (係数 1.0)。
+        /// 値の伸び (買った台数での ×1.25) は形に関わらず工程ごとに数える (買った台数は段位の台数分 = <see cref="UnitsOf"/> で増える)。
         /// </summary>
-        public static double PriceOf(LineState s, string stage, int tier, int rarity = 0)
+        public static double PriceOf(LineState s, string stage, int tier, int rarity = 0, LineShape shape = LineShape.Domino)
         {
             int b0 = s.Bought.TryGetValue(stage ?? "", out var b) ? b : 0;
             double p = 0;
             for (int k = 0; k < UnitsOf(tier); k++) p += LineShop.PriceAt(s, stage, b0 + k);
-            return rarity > 0 ? Math.Round(p * LineUnit.RareMultiplier(rarity)) : p;
+            double factor = LineDefs.ShapePriceFactor(shape);
+            if (rarity > 0) return Math.Round(p * LineUnit.RareMultiplier(rarity) * factor);
+            return factor == 1.0 ? p : Math.Round(p * factor);
+        }
+
+        /// <summary>設備のカードの形 (盤に置く形。カードの番号・ショップの回数から決まる)。</summary>
+        public static LineShape ShapeOf(LineState s, LineOffer o) => LineBoardOps.OfferShape(s, o);
+
+        /// <summary>
+        /// 設備のカードの値段を、形つきで決め直す (形はカードの並びの番号から決まるので、並びが決まってから呼ぶ)。
+        /// 買ったカード (Sold) は変えない。
+        /// </summary>
+        private static void PriceUnitOffers(LineState s)
+        {
+            foreach (var o in s.Offers)
+                if (o.IsUnit && !o.Sold) o.Price = PriceOf(s, o.Stage, o.Tier, o.Rarity, ShapeOf(s, o));
+        }
+
+        /// <summary>
+        /// 設備のカードに「マージできる」印を出すか (Issue #287): 盤にすでに、同じ形 (回しただけの向き違いはよい)・同じ種類 (工程) の設備があるか。
+        /// レベル・レア度は問わない。ただし Lv5 の台はマージの相手にならない (強化は別の操作) ので数えない。凍結中は false。
+        /// 盤に置いてある台だけ (手持ちは数えない。マージは盤の上の台どうし)。設備のカード以外は false。
+        /// </summary>
+        public static bool CanMergeOnBoard(LineState s, LineOffer o)
+        {
+            if (s == null || o == null || !o.IsUnit || o.Sold) return false;
+            return CanMergeOnBoard(s, o.Stage, ShapeOf(s, o));
+        }
+
+        /// <summary>同上を工程と形から (レア設備ショップの品など、カード (LineOffer) でない商品用)。</summary>
+        public static bool CanMergeOnBoard(LineState s, string stage, LineShape shape)
+        {
+            if (s == null || LineSpecial.MergeBlocked(s)) return false;
+            return LineBoardOps.TryKindOf(s, stage, out var kind) && LineBoardOps.HasMergePartner(s, kind, shape);
         }
 
         /// <summary>0..1 の値から段位を決める (TierWeights の順に区切る)。</summary>
@@ -365,6 +404,7 @@ namespace WakuseiKojocho.Core.Line
                 s.Offers.Add(MakeUnit(s, stage, tier, rarity));
             }
             s.Offers.AddRange(newSkills); // 設備のカードの後ろに並べる
+            PriceUnitOffers(s); // 形は並びの番号から決まるので、並びが決まってから形つきの値段にする (#287)
         }
 
         /// <summary>

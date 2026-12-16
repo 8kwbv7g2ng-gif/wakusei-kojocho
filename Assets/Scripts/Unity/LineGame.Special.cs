@@ -774,7 +774,7 @@ namespace WakuseiKojocho.UnitySide
             _spShopSay.text = held ? "使うとすぐ効く。副作用 (赤) もいっしょに来る" : d?.Id switch
             {
                 "convoy" => "「よい品をそろえてますよ」　重ねて買うと時間がのびる",
-                "rareshop" => "レア設備だけの専門店。ショップの 1.5 倍の値段。買った設備はその工程の空き枠へ",
+                "rareshop" => "レア設備だけの専門店。ショップの 1.5 倍の値段（形が大きいほど高い）。買った設備は手持ちへ入る",
                 "shady" => "「ヒヒ… よく効くよ。ちょっとクセがあるけどね」　買った品は持っておいて、あとで使える",
                 "shadyfleet" => "よく効くけど副作用つき。重ねて買うと効く時間だけのびる (副作用は 1 回分)",
                 "blackmarket" => $"困りもの付きの設備。この惑星のあいだ効く ({(_s.BlackStage == null ? "律速の工程に置く" : StageName(_s.BlackStage) + "に置く")})。同じ困りごとを 2 つそろえると逆手でプラスに",
@@ -793,7 +793,8 @@ namespace WakuseiKojocho.UnitySide
                 bool rare = g.Stage != null;
                 v.Name.text = rare ? $"<color=#FFD36B>{LineUnit.Diamonds(g.Rarity)}</color> {LineUnit.RarityName(g.Rarity)} {g.Name}" : g.Name;
                 // 形の表示は文字だけの仮 (#265 の専用演出・モックで見た目を決める。レア度で形が偏る #286)
-                if (rare) { var gs = LineBoardOps.GoodShape(_s, g.Id); v.Plus.text = $"{g.Name} の Lv1 設備 1 台\n形 {LineShapes.Name(gs)}（{LineShapes.CellCount(gs)}マス）／速さ ×{LineUnit.RareMultiplier(g.Rarity):0.#}"; }
+                if (rare) { var gs = LineBoardOps.GoodShape(_s, g.Id); v.Plus.text = $"{g.Name} の Lv1 設備 1 台\n形 {LineShapes.Name(gs)}（{LineShapes.CellCount(gs)}マス）／速さ ×{LineUnit.RareMultiplier(g.Rarity):0.#}"
+                    + (LineStore.CanMergeOnBoard(_s, g.Stage, gs) ? "\n<color=#46D6C8>→ 盤に同じ形がある。マージできる</color>" : ""); } // 値段は形の係数つき (#287)
                 else v.Plus.text = g.Plus;
                 v.Minus.text = g.Minus == null ? "" : (g.MinusWhen != null ? $"<size=80%>【{g.MinusWhen}】</size>\n" : "▼ ") + g.Minus;
                 v.Extra.text = g.Tag == null ? "" : $"困りごと「{g.Tag}」 {LineSpecial.TagCount(_s, g.Tag)}/2\n<size=90%>逆手: {LineSpecial.ReversalText(g.Tag, 2)}</size>";
