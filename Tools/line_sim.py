@@ -447,21 +447,37 @@ def active_ids(pieces, n_stages):
     return fwd & bwd
 
 
-def active_units(s, stage):
+ADJ_PER_NEIGHBOR, ADJ_MAX = 0.10, 0.30  # C# の LineDefs.AdjacencyBonusPerNeighbor / AdjacencyBonusMax (Issue #282)
+
+
+def adj_multiplier(neighbors):
+    """隣接ボーナスの倍率 1 + min(接している台数 × 10%, 30%) (C# の LineAdjacency.BonusMultiplier)。"""
+    return 1.0 + min(max(neighbors, 0) * ADJ_PER_NEIGHBOR, ADJ_MAX)
+
+
+def active_entries(s, stage):
+    """稼働している設備の (値, 隣接ボーナスの倍率)。位置を持たない状態 (s.pieces = None) はボーナスなし (C# の AssumeConnected)。
+    隣接ボーナスは辺で接している「同じ工程の別の設備」の数 (別々の設備で数える。つながっていない設備は数えない)。"""
     pieces = getattr(s, "pieces", None)
     if pieces is None:
-        return s.units[stage]
+        return [(u, 1.0) for u in s.units[stage]]
     idx = [st["id"] for st in s.lay["stages"]].index(stage)
     act = active_ids(pieces, len(s.lay["stages"]))
-    return [p["unit"] for p in pieces if p["stage"] == idx and p["id"] in act]
+    out = []
+    for p in pieces:
+        if p["stage"] != idx or p["id"] not in act:
+            continue
+        n = sum(1 for q in pieces if q is not p and q["stage"] == idx and q["id"] in act and touches(p["cells"], q["cells"]))
+        out.append((p["unit"], adj_multiplier(n)))
+    return out
 
 
 def base_capacity(s, stage):
     st = s.lay["by_id"][stage]
     m = merge_mult(s)
     total = 0.0
-    for u in active_units(s, stage):
-        total += tier_mult(u_tier(u), m) * RARE_MULT[u_rare(u)]
+    for u, adj in active_entries(s, stage):
+        total += tier_mult(u_tier(u), m) * RARE_MULT[u_rare(u)] * adj
     c = st["rate"] * total * (1.0 + SPEED_PER * s.lv(st["speed"])) * (1.0 + FR_SPEED * (s.fr("ln_speed") + s.fr("ln_speed2")))
     if s.protocols:
         c *= proto_speed(s) * proto_stage(s, stage) * proto_momentary(s)
@@ -1090,6 +1106,10 @@ def adjacency_cases():
         ("same_stage_only", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 6, 0, 0),
                              ("Mine", 3, 0, 5, 0), ("Mine", 2, 2, 5, 0)]),
         ("fan", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Smelt", 2, 0, 1, 0), ("Process", 1, 2, 1, 0), ("Assemble", 1, 4, 1, 0)]),
+        # 隣接ボーナス (Issue #282): 縦の精錬が 2 台の採掘に接する → 採掘どうしが接して +10% ずつ
+        ("adj_pair", [("Mine", 1, 0, 0, 0), ("Mine", 1, 0, 1, 0), ("Smelt", 1, 2, 0, 1), ("Process", 1, 3, 0, 0), ("Assemble", 1, 5, 0, 0)]),
+        # つながっていない採掘 (下の台) は、ボーナスを受けも与えもしない
+        ("adj_inactive_neighbor", [("Mine", 1, 0, 0, 0), ("Mine", 2, 0, 1, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 6, 0, 0)]),
         ("broken_chain", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 6, 0, 0), ("Assemble", 1, 8, 0, 0)]),
     ]
     out = []

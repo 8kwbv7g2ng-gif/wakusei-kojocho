@@ -215,7 +215,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var def = s.Layout.Get(stage);
             if (def == null || def.BaseRate <= 0 || !LineAdjacency.UnitRuns(s, stage, unit)) return double.PositiveInfinity; // つながっていない設備は回らない (Issue #281)
-            double r = def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s)) * LineTree.StageSpeedMultiplier(s, stage)
+            double r = def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s)) * LineAdjacency.BonusMultiplierOf(s, stage, unit) * LineTree.StageSpeedMultiplier(s, stage)
                        * LineItems.SpeedMultiplier(s) * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage);
             return r > 0 ? 1.0 / r : double.PositiveInfinity;
         }
@@ -233,7 +233,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var def = s.Layout.Get(stage);
             if (def == null || !LineAdjacency.UnitRuns(s, stage, unit)) return 0; // LineSim.Capacity と同じ判定 (Issue #281)
-            return def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s))
+            return def.BaseRate * LineUnit.SpeedMultiplier(unit, LineTree.MergeMultiplier(s)) * LineAdjacency.BonusMultiplierOf(s, stage, unit) // 隣接ボーナス (Issue #282)
                    * LineTree.StageSpeedMultiplier(s, stage) * LineItems.SpeedMultiplier(s)
                    * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage)
                    * LineProtocols.SpeedMultiplier(s) * LineProtocols.StageMultiplier(s, stage) * LineProtocols.MomentaryMultiplier(s) // 着陸プロトコル (Issue #132)

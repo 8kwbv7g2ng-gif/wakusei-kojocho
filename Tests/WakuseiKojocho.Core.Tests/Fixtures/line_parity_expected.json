@@ -1265,6 +1265,115 @@
    }
   },
   {
+   "name": "adj_pair",
+   "pieces": [
+    {
+     "stage": "Mine",
+     "unit": 1,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Mine",
+     "unit": 1,
+     "x": 0,
+     "y": 1,
+     "rot": 0
+    },
+    {
+     "stage": "Smelt",
+     "unit": 1,
+     "x": 2,
+     "y": 0,
+     "rot": 1
+    },
+    {
+     "stage": "Process",
+     "unit": 1,
+     "x": 3,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Assemble",
+     "unit": 1,
+     "x": 5,
+     "y": 0,
+     "rot": 0
+    }
+   ],
+   "expected": {
+    "active": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "capacity": {
+     "Mine": 2.2,
+     "Smelt": 0.25,
+     "Process": 0.125,
+     "Assemble": 0.0625
+    }
+   }
+  },
+  {
+   "name": "adj_inactive_neighbor",
+   "pieces": [
+    {
+     "stage": "Mine",
+     "unit": 1,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Mine",
+     "unit": 2,
+     "x": 0,
+     "y": 1,
+     "rot": 0
+    },
+    {
+     "stage": "Smelt",
+     "unit": 1,
+     "x": 2,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Process",
+     "unit": 1,
+     "x": 4,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Assemble",
+     "unit": 1,
+     "x": 6,
+     "y": 0,
+     "rot": 0
+    }
+   ],
+   "expected": {
+    "active": [
+     1,
+     3,
+     4,
+     5
+    ],
+    "capacity": {
+     "Mine": 1.0,
+     "Smelt": 0.25,
+     "Process": 0.125,
+     "Assemble": 0.0625
+    }
+   }
+  },
+  {
    "name": "broken_chain",
    "pieces": [
     {
