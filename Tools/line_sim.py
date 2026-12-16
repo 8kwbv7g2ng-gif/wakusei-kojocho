@@ -495,6 +495,13 @@ def active_entries(s, stage):
     return out
 
 
+def is_disconnected(s, stage):
+    """設備はあるのに 1 台も稼働しない (配置が原因で速さ 0)。どこかの工程が 0 台なら含めない (C# の LineAdjacency.IsDisconnected。Issue #288)。"""
+    if len(s.units[stage]) == 0 or len(active_entries(s, stage)) > 0:
+        return False
+    return all(len(s.units[st["id"]]) > 0 for st in s.lay["stages"])  # どこかの工程が空なら足りないのは設備 (配置の問題ではない)
+
+
 def base_capacity(s, stage):
     st = s.lay["by_id"][stage]
     m = merge_mult(s)
@@ -518,6 +525,8 @@ def capacity(s, stage):
 def slowest_base(s):
     best, mn = None, float("inf")
     for st in s.lay["stages"]:
+        if is_disconnected(s, st["id"]):
+            continue  # つながっていない工程は補正の対象にしない (C# の SlowestBase。Issue #288)
         v = base_capacity(s, st["id"]) / st["cycles"]
         if v < mn - 1e-12:
             mn, best = v, st["id"]
@@ -594,6 +603,11 @@ def tick(s, dt):
 def bottleneck(s):
     best, mn = s.lay["stages"][0]["id"], float("inf")
     for st in s.lay["stages"]:
+        if len(s.units[st["id"]]) == 0:
+            return st["id"]  # 設備が 0 台の工程があればそこが律速 (C# の LineAnalysis.Bottleneck。Issue #288)
+    for st in s.lay["stages"]:
+        if is_disconnected(s, st["id"]):
+            continue  # つながっていない工程は「遅い」律速ではなく配置の問題 (C# の LineAnalysis.Bottleneck。Issue #288)
         v = products_per_sec(s, st["id"])
         if v < mn - 1e-12:
             mn, best = v, st["id"]
@@ -1173,6 +1187,10 @@ def adjacency_cases():
         ("adj_pair", [("Mine", 1, 0, 0, 0), ("Mine", 1, 0, 1, 0), ("Smelt", 1, 2, 0, 1), ("Process", 1, 3, 0, 0), ("Assemble", 1, 5, 0, 0)]),
         # つながっていない採掘 (下の台) は、ボーナスを受けも与えもしない
         ("adj_inactive_neighbor", [("Mine", 1, 0, 0, 0), ("Mine", 2, 0, 1, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 4, 0, 0), ("Assemble", 1, 6, 0, 0)]),
+        # 加工 (Process) だけが離れている → 加工が「つながっていない」(Issue #288)。上流は動くが速さは出荷されない
+        ("bn_disconnected_mid", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 8, 4, 0), ("Assemble", 1, 6, 0, 0)]),
+        # 採掘 2 台が接して +10% ずつ。ボーナスなしなら採掘 (1台) より遅い精錬が、ボーナス込みで順位が入れ替わるかは数で見る
+        ("bn_bonus_rank", [("Mine", 1, 0, 0, 0), ("Mine", 1, 0, 1, 0), ("Smelt", 1, 2, 0, 1), ("Process", 1, 3, 0, 0), ("Assemble", 1, 5, 0, 0)]),
         ("broken_chain", [("Mine", 1, 0, 0, 0), ("Smelt", 1, 2, 0, 0), ("Process", 1, 6, 0, 0), ("Assemble", 1, 8, 0, 0)]),
     ]
     out = []
@@ -1184,7 +1202,8 @@ def adjacency_cases():
         s.units = {k: [p["unit"] for p in s.pieces if stages[p["stage"]] == k] for k in stages}
         act = sorted(active_ids(s.pieces, len(stages)))
         out.append(dict(name=name, pieces=[dict(stage=st, unit=u, x=x, y=y, rot=r) for (st, u, x, y, r) in items],
-                        expected=dict(active=act, capacity={k: base_capacity(s, k) for k in stages})))
+                        expected=dict(active=act, capacity={k: base_capacity(s, k) for k in stages},
+                                      bottleneck=bottleneck(s), disconnected=[k for k in stages if is_disconnected(s, k)])))
     return out
 
 

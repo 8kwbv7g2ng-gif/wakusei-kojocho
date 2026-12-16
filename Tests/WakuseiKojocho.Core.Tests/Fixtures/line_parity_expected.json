@@ -918,7 +918,9 @@
      "Smelt": 0.25,
      "Process": 0.125,
      "Assemble": 0.0625
-    }
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -965,7 +967,9 @@
      "Smelt": 0.25,
      "Process": 0.125,
      "Assemble": 0.0625
-    }
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -1007,7 +1011,14 @@
      "Smelt": 0.0,
      "Process": 0.0,
      "Assemble": 0.0
-    }
+    },
+    "bottleneck": "Mine",
+    "disconnected": [
+     "Mine",
+     "Smelt",
+     "Process",
+     "Assemble"
+    ]
    }
   },
   {
@@ -1049,7 +1060,14 @@
      "Smelt": 0.0,
      "Process": 0.0,
      "Assemble": 0.0
-    }
+    },
+    "bottleneck": "Mine",
+    "disconnected": [
+     "Mine",
+     "Smelt",
+     "Process",
+     "Assemble"
+    ]
    }
   },
   {
@@ -1103,7 +1121,9 @@
      "Smelt": 0.25,
      "Process": 0.125,
      "Assemble": 0.0625
-    }
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -1145,7 +1165,14 @@
      "Smelt": 0.0,
      "Process": 0.0,
      "Assemble": 0.0
-    }
+    },
+    "bottleneck": "Mine",
+    "disconnected": [
+     "Mine",
+     "Smelt",
+     "Process",
+     "Assemble"
+    ]
    }
   },
   {
@@ -1206,7 +1233,9 @@
      "Smelt": 0.25,
      "Process": 0.125,
      "Assemble": 0.0625
-    }
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -1261,7 +1290,9 @@
      "Smelt": 0.875,
      "Process": 0.125,
      "Assemble": 0.0625
-    }
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -1316,7 +1347,9 @@
      "Smelt": 0.25,
      "Process": 0.125,
      "Assemble": 0.0625
-    }
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -1370,7 +1403,115 @@
      "Smelt": 0.25,
      "Process": 0.125,
      "Assemble": 0.0625
+    },
+    "bottleneck": "Process",
+    "disconnected": []
+   }
+  },
+  {
+   "name": "bn_disconnected_mid",
+   "pieces": [
+    {
+     "stage": "Mine",
+     "unit": 1,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Smelt",
+     "unit": 1,
+     "x": 2,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Process",
+     "unit": 1,
+     "x": 8,
+     "y": 4,
+     "rot": 0
+    },
+    {
+     "stage": "Assemble",
+     "unit": 1,
+     "x": 6,
+     "y": 0,
+     "rot": 0
     }
+   ],
+   "expected": {
+    "active": [],
+    "capacity": {
+     "Mine": 0.0,
+     "Smelt": 0.0,
+     "Process": 0.0,
+     "Assemble": 0.0
+    },
+    "bottleneck": "Mine",
+    "disconnected": [
+     "Mine",
+     "Smelt",
+     "Process",
+     "Assemble"
+    ]
+   }
+  },
+  {
+   "name": "bn_bonus_rank",
+   "pieces": [
+    {
+     "stage": "Mine",
+     "unit": 1,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Mine",
+     "unit": 1,
+     "x": 0,
+     "y": 1,
+     "rot": 0
+    },
+    {
+     "stage": "Smelt",
+     "unit": 1,
+     "x": 2,
+     "y": 0,
+     "rot": 1
+    },
+    {
+     "stage": "Process",
+     "unit": 1,
+     "x": 3,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "stage": "Assemble",
+     "unit": 1,
+     "x": 5,
+     "y": 0,
+     "rot": 0
+    }
+   ],
+   "expected": {
+    "active": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "capacity": {
+     "Mine": 2.2,
+     "Smelt": 0.25,
+     "Process": 0.125,
+     "Assemble": 0.0625
+    },
+    "bottleneck": "Process",
+    "disconnected": []
    }
   },
   {
@@ -1412,7 +1553,14 @@
      "Smelt": 0.0,
      "Process": 0.0,
      "Assemble": 0.0
-    }
+    },
+    "bottleneck": "Mine",
+    "disconnected": [
+     "Mine",
+     "Smelt",
+     "Process",
+     "Assemble"
+    ]
    }
   }
  ],
