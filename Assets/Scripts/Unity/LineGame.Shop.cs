@@ -230,7 +230,7 @@ namespace WakuseiKojocho.UnitySide
                     : left < 0 ? round + "<size=75%><color=#9BB6B4>最後のラウンド</color></size>"
                     : round + $"<size=75%><color={(soon ? "#FF8A3D" : "#9BB6B4")}>ショップ</color></size> {ShopClock(left)}";
             }
-            if (open)
+            if (ShopOpen) // 隠している間 (Issue #216) も文字は合わせておく。変数 open は UpdateShopPeekView の中だけにある
             {
                 _shopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>"; // O₂・❚❚ はフォントに無い
                 if (_shopStampIndex >= 0 && Time.unscaledTime >= _shopStampUntil)

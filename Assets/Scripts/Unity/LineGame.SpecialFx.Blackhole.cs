@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using WakuseiKojocho.Core; // BlackholeSound (Core 直下)
 using WakuseiKojocho.Core.Line;
 using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 
