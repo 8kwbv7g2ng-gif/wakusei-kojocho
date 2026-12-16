@@ -115,7 +115,7 @@ namespace WakuseiKojocho.Core.Line
             Reconcile(s);
             var eq = LineEquipment.FromUnit(kind, shape, unit);
             s.BestTier = Math.Max(s.BestTier, eq.Tier);
-            if (s.Board.FirstPlacement(shape, out var at))
+            if (LineAdjacency.FirstPlacementFor(s, shape, kind, out var at)) // つながる場所を先に (Issue #281)
             {
                 PlaceOnBoard(s, stage, eq, at);
                 return true;
@@ -147,12 +147,12 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        /// <summary>手持ちの i 番目を、置ける一番前の場所へ置く (ゴーストの一番目)。置ける場所が無ければ false。</summary>
+        /// <summary>手持ちの i 番目を、置く場所の第一候補へ置く (前の工程の設備に接する場所を先に。無ければ置ける一番前。Issue #281)。置ける場所が無ければ false。</summary>
         public static bool TryAutoPlaceFromHand(LineState s, int handIndex)
         {
             if (s == null || handIndex < 0 || handIndex >= s.Hand.Count) return false;
             Reconcile(s);
-            return s.Board.FirstPlacement(s.Hand[handIndex].Shape, out var at) && TryPlaceFromHand(s, handIndex, at.X, at.Y, at.Rotation);
+            return LineAdjacency.FirstPlacementFor(s, s.Hand[handIndex].Shape, s.Hand[handIndex].Kind, out var at) && TryPlaceFromHand(s, handIndex, at.X, at.Y, at.Rotation);
         }
 
         /// <summary>手持ちを置ける限り自動で置く。置けた数。試算・照合用 (遊ぶ人は自分で置く)。</summary>
@@ -374,7 +374,7 @@ namespace WakuseiKojocho.Core.Line
                 {
                     // 盤に無かった台 (最初の台・旧セーブ・Units を直接書いた試験) の形はドミノ (仮)。どれも同じ形なのでマージできる
                     var shape = s.ShapeOverride ?? LineShape.Domino;
-                    if (board.FirstPlacement(shape, out var at)) board.Place(LineEquipment.FromUnit(def.Kind, shape, u), at.X, at.Y, at.Rotation);
+                    if (LineAdjacency.FirstPlacementFor(s, shape, def.Kind, out var at)) board.Place(LineEquipment.FromUnit(def.Kind, shape, u), at.X, at.Y, at.Rotation);
                 }
             }
             SyncDebris(s);

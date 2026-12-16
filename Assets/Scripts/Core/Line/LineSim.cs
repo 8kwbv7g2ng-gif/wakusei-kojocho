@@ -37,7 +37,9 @@ namespace WakuseiKojocho.Core.Line
             if (def == null) return 0;
             double mult = LineTree.MergeMultiplier(s) + (momentary ? LineSpecial.MergeBonus(s) : 0); // 流星群・合成の触媒 (特殊イベント)
             double sum = 0;
-            if (s.Units.TryGetValue(stage, out var units))
+            // つながっていない設備は 0 (Issue #281。採掘から組立まで途切れずにつながっている設備だけが数に入る)
+            var units = LineAdjacency.ActiveUnits(s, stage);
+            if (units.Count > 0)
             {
                 bool boost = momentary && LineFacilityBoost.Active(s) && stage == s.BoostStage; // 施設ブースト: 1 台ぶんだけ ×3
                 foreach (int u in units)

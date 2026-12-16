@@ -72,6 +72,7 @@ namespace WakuseiKojocho.Core.Tests
         public void PreviewMergeShowsStageAndLineGainWithoutChangingState()
         {
             var s = LineState.NewGame();
+            s.AssumeConnected = true; // 台数の計算だけを見る (つながりは LineAdjacencyTests。Issue #281)
             s.Units["Smelt"] = new List<int> { 1, 1 };
             var before = s.Units["Smelt"].ToList();
             var p = LineScreen.PreviewMerge(s, "Smelt", 1);

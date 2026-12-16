@@ -46,6 +46,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = sc.GetProperty("credits").GetDouble();
             // 盤の広さの制限は外して比べる (line_sim.py は台数の近似。形のはまり具合は LineBoardTests が確かめる)
             s.Board = new LineBoard(30, 30);
+            s.AssumeConnected = true; // line_sim.py の遊び手は「最適に置く」前提で台数だけを数える (つながりの判定そのものは LineAdjacencyTests が確かめる。Issue #281)
             s.ShapeOverride = LineShape.Domino; // line_sim.py はマージの形を見ない (同じ形にそろえて比べる。形が合う条件は LineBoardTests)
             LineBoardOps.Reconcile(s);
             double dt = sc.GetProperty("dt").GetDouble();

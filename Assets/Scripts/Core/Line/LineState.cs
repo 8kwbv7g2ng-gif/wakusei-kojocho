@@ -31,6 +31,14 @@ namespace WakuseiKojocho.Core.Line
         [NonSerialized] public LineLayout Layout = LineLayouts.Iron;
         /// <summary>設備を置く盤 (Issue #280。置いてある設備の位置と向き・使えないマス。Units の台はすべてここに置いてある)。セーブはまだしない (#289)。</summary>
         [NonSerialized] public LineBoard Board = new LineBoard();
+        /// <summary>設備のつながりの判定の結果 (Issue #281。盤や Units が変わったときだけ LineAdjacency が作り直す。セーブしない)。</summary>
+        [NonSerialized] public LineAdjacencyMap AdjacencyCache;
+        /// <summary>
+        /// 試算・照合用: 盤の位置を見ず、Units にある設備は全部つながっている (稼働する) ものとして数える (Issue #281)。
+        /// Tools/line_sim.py の遊び手は「最適に置く」前提で台数だけを数えるので、その照合 (LineParityTests) と、位置と関係ない計算の試験が使う。
+        /// 遊ぶときは false のまま (セーブしない)。
+        /// </summary>
+        [NonSerialized] public bool AssumeConnected;
         /// <summary>手持ち: 買ったあとの置き待ちの設備 (盤に置くまで動かない。Units には入らない。Issue #280)。外した設備もここへ戻る。セーブはまだしない (#289)。</summary>
         [NonSerialized] public List<LineEquipment> Hand = new List<LineEquipment>();
         /// <summary>
@@ -299,6 +307,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in Status)
                 c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked, EtaFlow = kv.Value.EtaFlow };
             c.ShapeOverride = ShapeOverride;
+            c.AssumeConnected = AssumeConnected;
             c.Board = Board.Clone();
             c.Hand.AddRange(Hand);
             c.EnsureShape();
