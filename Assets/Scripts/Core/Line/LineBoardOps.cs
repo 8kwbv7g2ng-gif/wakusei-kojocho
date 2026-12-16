@@ -344,6 +344,30 @@ namespace WakuseiKojocho.Core.Line
             return false;
         }
 
+        /// <summary>
+        /// 盤の2台がマージできる組か調べ、できれば残る台 (hi) と消える台 (lo) を返す (Issue #290。画面で選んだ「この2台」用)。
+        /// 条件は <see cref="TryFindMergePair"/> と同じ (同じ工程・同じ形・どちらも Lv5 未満。凍結中は不可)。状態は変えない (盤を Units に合わせるだけ)。
+        /// </summary>
+        public static bool TryResolveMergePair(LineState s, int pieceA, int pieceB, out string stage, out LinePiece hi, out LinePiece lo)
+        {
+            stage = null; hi = lo = null;
+            if (s == null || pieceA == pieceB || LineSpecial.MergeBlocked(s)) return false;
+            Reconcile(s);
+            var a = s.Board.Find(pieceA);
+            var b = s.Board.Find(pieceB);
+            if (a == null || b == null) return false;
+            var ea = a.Equipment; var eb = b.Equipment;
+            if (ea.Kind != eb.Kind || ea.Shape != eb.Shape) return false;
+            if (ea.Tier >= LineDefs.MergeMaxTier || eb.Tier >= LineDefs.MergeMaxTier) return false;
+            stage = StageIdOf(s, ea.Kind);
+            if (stage == null || !s.Units.ContainsKey(stage)) return false;
+            // 同じ段位・同じレア度なら Id の小さいほうが残る (TryFindMergePair と同じ)
+            bool aFirst = KeepsFirst(a, b) || (!KeepsFirst(b, a) && a.Id < b.Id);
+            hi = aFirst ? a : b;
+            lo = aFirst ? b : a;
+            return true;
+        }
+
         /// <summary>a が b より先に「残る台」になるか (段位が高い→レア度が高い。同じなら false = Id の小さいほうが残る)。</summary>
         private static bool KeepsFirst(LinePiece a, LinePiece b)
         {

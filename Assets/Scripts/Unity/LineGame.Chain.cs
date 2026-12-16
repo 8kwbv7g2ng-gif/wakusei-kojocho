@@ -11,33 +11,31 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 工程チェーン画面 (Issue #52、Claude Design のモック Tools/design-mock-chain)。1920x1080 を基準に、6つの区画に分ける:
+    /// 工場の画面 (Issue #52・#290、Claude Design のモック Tools/design-mock-chain)。1920x1080 を基準に、6つの区画に分ける:
     ///
     /// - 上: ヘッダー (y16 h72)。右に所持金・「ラインを広く」・スキル・図鑑・設定
-    /// - 左の欄 (資源) は無くした (Issue #85)。置き場の在庫は枠の間のベルトの山で見せる
-    /// - 中: 工程チェーン。工程ごとの縦の枠 (y120 h836) に設備のタイル、枠の間にベルト。
-    ///   枠の見出しに 工程名・台数・大きな「NN /分」・状態の札、下に「マージできる」の札 (Issue #85)
-    /// - 右: ステータス (w300)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・アイテム・FEVER (まだ無い)。畳むと幅64の帯
-    /// - 下: ひとことと色の凡例 (y976 h80)。2台を選ぶと、ここがマージの確認 (y856 h200) に変わる
+    /// - 中の左: 盤 (6×7 から。LineGame.BoardView.cs)。設備はポリオミノの形で置く。置く操作のゴースト・隣接ボーナスの印・つながりの印を重ねる
+    /// - 中の右 (幅 520): 工程ごとの帯 (採掘 → 組立の4つ。速さ・状態の札・マージできる札・「Lv1 を買う」) と、その下の手持ち (LineGame.BoardPick.cs)
+    /// - 右: ステータス (w380)。ライン効率・律速の改善率と「設備を選ぶ」・船の完成度・アイテム・FEVER (まだ無い)。畳むと幅64の帯
+    /// - 下: ひとことと色の凡例 (y976 h80)。設備を選ぶと操作の帯 (置く・回す・手持ちへ・売る) に、2台を選ぶとマージの確認 (y856 h200) に変わる
     ///
-    /// 色は役割で分ける: オレンジ = 律速 (直す場所) と押すボタン、ティール = 情報・選択中、
-    /// 淡い赤 = 減速中、灰 = 材料待ち。強い赤 (#FF5D5D) は使わない (警告・削除だけの色)。
+    /// 盤の見た目はモックが無いので「仮」(#296 で Design に依頼)。色は役割で分ける: オレンジ = 律速 (直す場所) と押すボタン、ティール = 情報・選択中・置ける場所、
+    /// 淡い赤 = 置けない場所・つながっていない設備 (警告)、灰 = 材料待ち。強い赤 (#FF5D5D) は使わない (警告・削除だけの色)。
     /// 設備の枠と Lv の札はレベル色 (Lv1 鉄 → Lv2 青 → Lv3 紫 → Lv4 桃 → Lv5 以上 虹)。
     /// </summary>
     public sealed partial class LineGame
     {
         private const float HeaderY = 16, HeaderH = 72;
         private const float SideX = 24, SideW = 380, RailW = 64, ColumnTop = 104; // ステータスの欄は押しやすいよう 300 → 380
-        // 枠は上 y120 から、下の帯の上 (下から124) まで伸ばす (16:9 で高さ836。16:10 などの縦に長い画面ではもっと高い)
-        private const float BlockTop = 120, BlockBottom = 124, TileGap = 10;
-        private const float BottomH = 80, MergeH = 200;
-        private const float DimAlpha = 0.32f;
+        // 盤と帯の範囲は上 y120 から、下の帯の上 (下から124) まで (16:9 で高さ836。16:10 などの縦に長い画面ではもっと高い)
+        private const float BlockTop = 120, BlockBottom = 124;
+        private const float BottomH = 80, MergeH = 200, ActionH = 96;
         private const string SidesPref = "line.sides.collapsed";
+        // マージの確認パネルの小さい設備の絵 (MakeTile) の大きさ
+        private const float TileW = 180, TileH = 160;
 
-        // 枠とタイルの大きさは、列の数と右の欄を畳んでいるかで決まる (LayoutChain)
-        private float BlockW = 200, TileW = 180, TileH = 160, MiniW = 85, MiniH = 96;
         private bool _sidesCollapsed;
-        // 左の欄 (資源) は無くした (Issue #85 の追加決定)。チェーンは左端から、右はステータスの欄 (畳むと帯) の手前まで
+        // 左の欄 (資源) は無くした (Issue #85 の追加決定)。盤は左端から、右はステータスの欄 (畳むと帯) の手前まで
         private float ChainL => SideX + 8;
         private float ChainR => SideX + (_sidesCollapsed ? RailW : SideW) + 16;
         private RectTransform _statusPanel, _railR, _hintRt, _mergeRt;
@@ -49,7 +47,6 @@ namespace WakuseiKojocho.UnitySide
 
         private TextMeshProUGUI _hdrCredits;
         private readonly Dictionary<string, BlockView> _blocks = new Dictionary<string, BlockView>();
-        private readonly List<BeltView> _belts = new List<BeltView>();
         // _tagRow: 律速の枠の状態の札 (案内で光らせる。LineGame.Tutorial.cs)
         private RectTransform _chain, _chainArea, _tagRow;
 
@@ -65,13 +62,15 @@ namespace WakuseiKojocho.UnitySide
         private readonly TileView[] _mpTiles = new TileView[3];
         private readonly TextMeshProUGUI[] _mpNames = new TextMeshProUGUI[3];
 
-        // 選んだ設備 (同じ工程の中の並びの番号。高い段位から並ぶ)。2台そろうとマージの確認を出す
+        // 選んだ設備 (盤の設備の番号。LinePiece.Id)。1台 = 置く・動かす・回す、2台 = マージ (同じ工程・同じ形)。選んだ設備の工程が _selStage
         private string _selStage;
         private readonly List<int> _sel = new List<int>();
         private LineMergePreview _preview;
-        private int _bnColumn = -1;
+        // マージの確認が出ているとき、合わせる2台 (強化の確認のときは 0)
+        private int _mergeA, _mergeB;
         private bool _jam;
 
+        /// <summary>盤の設備1台の絵と、マージの確認パネルの小さい設備の絵。</summary>
         private sealed class TileView
         {
             public Button Button;
@@ -81,46 +80,28 @@ namespace WakuseiKojocho.UnitySide
             public TextMeshProUGUI BadgeText, Rate, SelText;
             public int Tier;
             public bool Rainbow;
-            // まとめて出る工程 (充電) の進み具合: 1回 (60秒で4個) のうちどこまで進んだか
-            public Image Gauge;
-            public TextMeshProUGUI GaugeText;
-            public float Phase, CycleSec;
+            /// <summary>工程の設備の並びの位置 (施設ブーストの番号。LineFacilityBoost.PieceIdAt)。盤の設備の絵だけ。</summary>
+            public int Index;
             // 施設ブースト (LineGame.Boost.cs): 右上の札・金の枠・「×3 0:24」
             public Button BoostBtn;
             public Image BoostRing, BoostTag;
             public TextMeshProUGUI BoostTagText;
         }
 
+        /// <summary>工程ごとの帯 (右の列)。Tiles は盤の設備の絵で、工程の設備の並びと同じ順 (演出・施設ブーストが位置で指す)。</summary>
         private sealed class BlockView
         {
             public string Id;
             public LineStageDef Def;
-            public RectTransform Root, Viewport, Content;
-            public ScrollRect Scroll;
+            public RectTransform Root;
             public Image Fill, Edge, ChipFill, ChipEdge, PillFill, PillEdge;
             public TextMeshProUGUI Name, Count, Chip, Rate, Pill;
+            public Button Buy;
             public readonly List<TileView> Tiles = new List<TileView>();
-            public Button Empty;
-            public CanvasGroup EmptyGroup;
-            public TextMeshProUGUI EmptyText;
-            public string Signature = "";
-            public bool Compact;
             public GameObject FaultTag; // 障害の札 (LineGame.Events.cs)
             public TextMeshProUGUI FaultText;
             public TextMeshProUGUI Calm; // 「待ちなし」(フルライン。LineGame.Rank.cs)
             public float RateFlashUntil; // マージ・スキルのあと、見出しの速さを水色にしておく (LineGame.Fx.cs)
-        }
-
-        private sealed class BeltView
-        {
-            public int Column;
-            public RectTransform Rect;
-            public readonly List<RectTransform> Items = new List<RectTransform>();
-            public RectTransform Pile;
-            public TextMeshProUGUI PileText;
-            public TextMeshProUGUI Rate; // ベルトの下の「N/分 ›」(前の工程が送っている数。モック design-mock-chain)
-            public float FastUntil; // マージ・購入・スキルのあと、しばらく速く流す (演出。LineGame.Fx.cs)
-            public float Phase; // 流れの進み (速さが変わっても品物が飛ばないように、時間ではなく足していく)
         }
 
         // ================= 作る =================
@@ -166,6 +147,7 @@ namespace WakuseiKojocho.UnitySide
             BuildRails();
             BuildBottom();
             BuildMergePanel();
+            BuildActionBar(); // 設備を選んだときの操作の帯 (LineGame.BoardPick.cs)
             BuildFxLayer(); // マージ・購入・スキルの演出 (Issue #85。LineGame.Fx.cs)
             LayoutChain();
             BuildTreePanel();
@@ -273,17 +255,20 @@ namespace WakuseiKojocho.UnitySide
 
         private Sprite ItemSprite(string item) => IconLibrary.LoadSprite(IconLibrary.IconFolder + "res_" + IconLibrary.ToSnake(item ?? ""));
 
-        // ---- 工程チェーン ----
+        // ---- 盤と工程の帯 ----
+
+        // 右の列 (工程の帯 + 手持ち) の幅と、手持ちの高さ
+        private const float BandW = 520, HandH = 196;
 
         private void BuildChain()
         {
-            // _chainArea が枠の並ぶ範囲 (左右は LayoutChain)。_chain はその中いっぱいで、演出の揺れだけ動かす
+            // _chainArea が盤と帯の並ぶ範囲 (左右は LayoutChain)。_chain はその中いっぱいで、演出の揺れだけ動かす
             _chainArea = S.Rect(_root, "ChainArea");
             _chainArea.anchorMin = new Vector2(0, 0);
             _chainArea.anchorMax = new Vector2(1, 1);
             _chainArea.offsetMin = new Vector2(ChainL, BlockBottom);
             _chainArea.offsetMax = new Vector2(-ChainR, -BlockTop);
-            // 枠の並ぶ帯の下敷き (枠より少し広く。揺れない)
+            // 盤と帯の下敷き (少し広く。揺れない)
             var lane = S.Image(_chainArea, "Lane", S.Cut(16), LaneFill);
             S.Stretch(lane.rectTransform);
             lane.rectTransform.offsetMin = new Vector2(-14, -14);
@@ -291,85 +276,272 @@ namespace WakuseiKojocho.UnitySide
             lane.raycastTarget = false;
             _chain = S.Rect(_chainArea, "Chain");
             S.Stretch(_chain);
-            int cols = Math.Max(1, _s.Layout.Columns);
 
-            // 枠の間のベルト (枠より先に作って、枠の後ろに置く)
-            for (int c = 0; c < cols - 1; c++)
-            {
-                float a0 = ColAnchor(c, cols), a1 = ColAnchor(c + 1, cols);
-                var b = new BeltView { Column = c };
-                var rt = S.Rect(_chain, "Belt-" + c);
-                rt.anchorMin = new Vector2(a0, 0.5f);
-                rt.anchorMax = new Vector2(a1, 0.5f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.offsetMin = new Vector2(0, -16);
-                rt.offsetMax = new Vector2(0, 16); // 横は LayoutChain (枠の幅で変わる)
-                var stripes = S.Image(rt, "Stripes", S.BeltStripes(), Color.white);
-                stripes.type = Image.Type.Tiled;
-                S.Stretch(stripes.rectTransform);
-                var edge = S.Image(rt, "Edge", null, S.Line);
-                edge.rectTransform.anchorMin = new Vector2(0, 1);
-                edge.rectTransform.anchorMax = new Vector2(1, 1);
-                edge.rectTransform.offsetMin = new Vector2(0, -2);
-                edge.rectTransform.offsetMax = Vector2.zero;
-                string item = FirstOutputOfColumn(c);
-                var sp = ItemSprite(item);
-                for (int k = 0; k < 3; k++)
-                {
-                    var it = sp != null ? S.Image(rt, "Item", sp, Color.white, false) : S.Image(rt, "Item", S.Cut(4), S.Sub);
-                    it.preserveAspect = true;
-                    var irt = it.rectTransform;
-                    irt.anchorMin = irt.anchorMax = new Vector2(0, 0.5f);
-                    irt.pivot = new Vector2(0.5f, 0.5f);
-                    irt.sizeDelta = new Vector2(24, 24);
-                    b.Items.Add(irt);
-                }
-                // 律速の前の山 (幅があるときだけ絵で積む。数は上の札にも出す)
-                b.Pile = S.Rect(rt, "Pile");
-                b.Pile.anchorMin = new Vector2(0, 1);
-                b.Pile.anchorMax = new Vector2(1, 1);
-                b.Pile.pivot = new Vector2(0.5f, 0);
-                b.Pile.offsetMin = new Vector2(0, 4);
-                b.Pile.offsetMax = new Vector2(0, 190);
-                for (int k = 0; k < 10; k++)
-                {
-                    int row = k < 4 ? 0 : k < 7 ? 1 : k < 9 ? 2 : 3;
-                    int inRow = k < 4 ? k : k < 7 ? k - 4 : k < 9 ? k - 7 : 0;
-                    int rowCount = 4 - row;
-                    var it = sp != null ? S.Image(b.Pile, "P", sp, Color.white, false) : S.Image(b.Pile, "P", S.Cut(4), S.Sub);
-                    it.preserveAspect = true;
-                    var irt = it.rectTransform;
-                    irt.anchorMin = irt.anchorMax = new Vector2(0.5f, 0);
-                    irt.sizeDelta = new Vector2(20, 20);
-                    irt.anchoredPosition = new Vector2((inRow - (rowCount - 1) / 2f) * 18, 10 + row * 17);
-                }
-                b.PileText = L(b.Pile, "Count", "", 22, S.Text, TextAlignmentOptions.Center);
-                var prt = b.PileText.rectTransform;
-                prt.anchorMin = new Vector2(0, 0);
-                prt.anchorMax = new Vector2(1, 0);
-                prt.pivot = new Vector2(0.5f, 0);
-                prt.offsetMin = new Vector2(-8, 82);
-                prt.offsetMax = new Vector2(8, 140);
-                b.PileText.textWrappingMode = TextWrappingModes.Normal;
-                S.Fit(b.PileText, 14);
-                b.Rate = L(rt, "Rate", "", 20, S.Sub, TextAlignmentOptions.Center);
-                var rrt = b.Rate.rectTransform;
-                rrt.anchorMin = new Vector2(0, 0);
-                rrt.anchorMax = new Vector2(1, 0);
-                rrt.pivot = new Vector2(0.5f, 1);
-                rrt.offsetMin = new Vector2(-6, -34);
-                rrt.offsetMax = new Vector2(6, -6);
-                b.Rate.raycastTarget = false;
-                S.Fit(b.Rate, 13);
-                b.Rect = rt;
-                _belts.Add(b);
-            }
+            BuildBoard(); // 盤 (LineGame.BoardView.cs)
 
-            foreach (var def in _s.Layout.Stages) BuildBlock(def, cols);
-
+            // 右の列: 上に工程の帯 (採掘 → 組立)、下に手持ち
+            var col = S.Rect(_chain, "Bands");
+            col.anchorMin = new Vector2(1, 0);
+            col.anchorMax = new Vector2(1, 1);
+            col.pivot = new Vector2(1, 0.5f);
+            col.anchoredPosition = Vector2.zero;
+            col.sizeDelta = new Vector2(BandW, 0);
+            var area = S.Rect(col, "Stages");
+            S.Stretch(area);
+            area.offsetMin = new Vector2(0, HandH + 12);
+            int n = _s.Layout.Stages.Count, i = 0;
+            foreach (var def in _s.Layout.Stages) BuildBlock(area, def, i++, n);
+            BuildHand(col); // 手持ち (LineGame.BoardPick.cs)
         }
 
-        private static float ColAnchor(int c, int cols) => cols <= 1 ? 0.5f : (float)c / (cols - 1);
+        /// <summary>
+        /// 右の欄の幅 (広い / 畳んだ帯) に合わせて、盤と帯の範囲・下の欄を置き直す。
+        /// 盤のマスの大きさは範囲から決まる (LineGame.BoardView.cs の LayoutBoard)。
+        /// </summary>
+        private void LayoutChain()
+        {
+            _chainArea.offsetMin = new Vector2(ChainL, BlockBottom);
+            _chainArea.offsetMax = new Vector2(-ChainR, -BlockTop);
+            foreach (var rt in new[] { _hintRt, _mergeRt, _actionRt })
+            {
+                if (rt == null) continue;
+                rt.offsetMin = new Vector2(ChainL, rt.offsetMin.y);
+                rt.offsetMax = new Vector2(-ChainR, rt.offsetMax.y);
+            }
+            if (_statusPanel != null) _statusPanel.gameObject.SetActive(!_sidesCollapsed);
+            if (_railR != null) _railR.gameObject.SetActive(_sidesCollapsed);
+            if (_sidesButton != null) S.SetLabel(_sidesButton, _sidesCollapsed ? "∧ 元に戻す" : "∨ ラインを広く");
+            _boardSig = ""; // 盤を描き直す
+        }
+
+        /// <summary>
+        /// 工程ごとの帯 (右の列。Issue #290 で、工程ごとの縦の枠から変えた)。見出しに 工程名・台数・「NN /分」・状態の札、下に「マージできる」の札と「Lv1 を買う」。
+        /// 設備そのものは盤に置く (帯には並べない)。モックが無いので帯の作りは仮。
+        /// </summary>
+        private void BuildBlock(Transform parent, LineStageDef def, int index, int count)
+        {
+            var v = new BlockView { Id = def.Id, Def = def };
+            const float gap = 12, pillH = 40;
+            var fill = S.Image(parent, "Stage-" + def.Id, S.Cut(12), ColFill);
+            var rt = fill.rectTransform;
+            rt.anchorMin = new Vector2(0, (float)(count - 1 - index) / count);
+            rt.anchorMax = new Vector2(1, (float)(count - index) / count);
+            rt.offsetMin = new Vector2(0, gap / 2);
+            rt.offsetMax = new Vector2(0, -gap / 2);
+            v.Root = rt;
+            v.Fill = fill;
+            v.Edge = S.Image(fill.transform, "Edge", S.CutRing(12, 2), S.Line);
+            S.Stretch(v.Edge.rectTransform);
+
+            v.Name = L(fill.transform, "Name", def.Name, 26, S.Text);
+            TopRow(v.Name.rectTransform, 6, 34, 12, 160);
+            S.Fit(v.Name, 13);
+            v.Count = L(fill.transform, "Count", "", 22, S.Sub, TextAlignmentOptions.Right);
+            TopRow(v.Count.rectTransform, 8, 30, 150, 12, true);
+            S.Fit(v.Count, 12);
+            v.Rate = L(fill.transform, "Rate", "", 36, S.Text);
+            TopRow(v.Rate.rectTransform, 40, 46, 12, 176);
+            S.Fit(v.Rate, 18);
+
+            var chipFill = S.Image(fill.transform, "StateChip", S.Cut(4), S.Cell);
+            var crt = chipFill.rectTransform;
+            crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
+            crt.anchoredPosition = new Vector2(-12, -46);
+            crt.sizeDelta = new Vector2(150, 34);
+            v.ChipFill = chipFill;
+            v.ChipEdge = S.Image(chipFill.transform, "Edge", S.CutRing(4, 2), S.Line);
+            S.Stretch(v.ChipEdge.rectTransform);
+            v.Chip = L(chipFill.transform, "Label", "", 19, S.Sub, TextAlignmentOptions.Center);
+            S.Stretch(v.Chip.rectTransform, 4, 0, 4, 0);
+            S.Fit(v.Chip, 11);
+
+            // 下の札 (左半分): 「マージできる」/「n台を選択中」
+            var pill = S.Image(fill.transform, "Pill", S.Cut(6), S.Cell);
+            var prt = pill.rectTransform;
+            prt.anchorMin = new Vector2(0, 0);
+            prt.anchorMax = new Vector2(0.5f, 0);
+            prt.pivot = new Vector2(0, 0);
+            prt.offsetMin = new Vector2(12, 8);
+            prt.offsetMax = new Vector2(-4, 8 + pillH);
+            v.PillFill = pill;
+            v.PillEdge = S.Image(pill.transform, "Edge", S.CutRing(6, 2), S.Line);
+            S.Stretch(v.PillEdge.rectTransform);
+            v.Pill = L(pill.transform, "Label", "", 20, S.Sub, TextAlignmentOptions.Center);
+            S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
+            S.Fit(v.Pill, 11);
+
+            // 下の右半分: Lv1 を直接買う (LineShop.TryBuyDirect。買うと手持ちに入る。Lv2 から上はショップ)
+            string id = def.Id;
+            v.Buy = S.Button(fill.transform, "Buy-" + id, "", S.ButtonKind.Chip, 22, () => OnBuy(id), _font);
+            var brt = (RectTransform)v.Buy.transform;
+            brt.anchorMin = new Vector2(0.5f, 0);
+            brt.anchorMax = new Vector2(1, 0);
+            brt.pivot = new Vector2(0.5f, 0);
+            brt.offsetMin = new Vector2(4, 8);
+            brt.offsetMax = new Vector2(-12, 8 + pillH);
+
+            BuildFaultTag(v, pillH); // 障害の札 (Issue #83。LineGame.Events.cs)
+            BuildCalmTag(v, pillH); // 「待ちなし」(Issue #129。LineGame.Rank.cs)
+            _blocks[def.Id] = v;
+        }
+
+        /// <summary>マージの確認パネルの小さい設備の絵 (盤の設備の絵は LineGame.BoardView.cs)。</summary>
+        private TileView MakeTile(Transform parent, string name, LineStageDef def, int tier, double perMin, int rarity = 0)
+        {
+            var look = S.Level(tier);
+            var t = new TileView { Tier = tier, Rainbow = look.Rainbow };
+            var hit = S.Image(parent, name, S.Cut(10), new Color(0, 0, 0, 0));
+            hit.raycastTarget = true;
+            t.Rect = hit.rectTransform;
+            t.Button = hit.gameObject.AddComponent<Button>();
+            t.Button.transition = Selectable.Transition.None;
+            t.Button.navigation = new Navigation { mode = Navigation.Mode.None };
+            t.Group = hit.gameObject.AddComponent<CanvasGroup>();
+            t.Glow = S.Image(hit.transform, "Glow", S.Glow(), new Color(look.Glow.r, look.Glow.g, look.Glow.b, look.GlowAlpha));
+            S.Stretch(t.Glow.rectTransform, -14, -14, -14, -14);
+            t.Fill = S.Image(hit.transform, "Fill", S.Cut(10), Color.Lerp(look.FillTop, look.FillBottom, 0.45f));
+            S.Stretch(t.Fill.rectTransform);
+            var shade = S.Image(t.Fill.transform, "Shade", S.VerticalGradient(new Color(1, 1, 1, 0.07f), new Color(0, 0, 0, 0.18f)), Color.white, false);
+            S.Stretch(shade.rectTransform, 6, 6, 6, 6);
+            t.Ring = S.Image(hit.transform, "Ring", S.CutRing(10, look.Rainbow ? 3 : 2), look.Frame);
+            S.Stretch(t.Ring.rectTransform);
+
+            var icon = MachineIcon(hit.transform, def, 92);
+            icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1);
+            icon.pivot = new Vector2(0.5f, 1);
+            icon.anchoredPosition = new Vector2(0, -6);
+            float isz = Mathf.Clamp(Mathf.Min(TileW - 48, TileH - 44), 80, 124);
+            icon.sizeDelta = new Vector2(isz, isz);
+
+            t.Badge = S.Image(hit.transform, "Badge", S.Cut(4), look.Frame);
+            var brt = t.Badge.rectTransform;
+            brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0);
+            brt.anchoredPosition = new Vector2(8, 8);
+            brt.sizeDelta = new Vector2(48, 26);
+            t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, 20, look.BadgeText, TextAlignmentOptions.Center);
+            S.Stretch(t.BadgeText.rectTransform);
+            S.Fit(t.BadgeText, 12);
+
+            if (rarity > 0)
+            {
+                // レア設備 (Issue #88): 金の枠と、左上に金の◆ (◆の数がレア度)
+                var gold = S.Image(hit.transform, "RareRing", S.CutRing(10, 2), S.Gold);
+                S.Stretch(gold.rectTransform, 3, 3, 3, 3);
+                gold.raycastTarget = false;
+                var dia = L(hit.transform, "Rare", LineUnit.Diamonds(rarity), 20, S.Gold, TextAlignmentOptions.Left);
+                var drt = dia.rectTransform;
+                drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(0, 1);
+                drt.anchoredPosition = new Vector2(8, -6);
+                drt.sizeDelta = new Vector2(80, 26);
+            }
+
+            t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", 26, S.Text, TextAlignmentOptions.Right);
+            var rrt = t.Rate.rectTransform;
+            rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(1, 0);
+            rrt.anchoredPosition = new Vector2(-8, 6);
+            rrt.sizeDelta = new Vector2(Mathf.Max(84, TileW - 70), 32);
+            S.Fit(t.Rate, 12);
+            if (look.Rainbow)
+            {
+                t.Ring.gameObject.AddComponent<RainbowTint>();
+                t.Badge.gameObject.AddComponent<RainbowTint>().Phase = 0.3f;
+            }
+            return t;
+        }
+
+        // ================= 表示の更新 =================
+
+        private void RefreshChain()
+        {
+            var r = LineAnalysis.Report(_s);
+            _jam = LineScreen.HasJam(r);
+            var bnDef = _s.Layout.Get(r.Bottleneck);
+            if (_preview != null) RefreshPreview(); // 盤が変わったら確認の見込みを取り直す (取り直せなければ閉じる)
+
+            _hdrCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
+
+            RefreshBoard(); // 盤の絵・ゴースト (LineGame.BoardView.cs。工程の設備の絵 Tiles もここで作る)
+            foreach (var sr in r.Stages) RefreshBlock(_blocks[sr.Id], r, sr);
+            _tagRow = _jam && bnDef != null && _blocks.TryGetValue(bnDef.Id, out var bnBlock) ? bnBlock.ChipFill.rectTransform : null;
+
+            RefreshHand(); // 手持ち (LineGame.BoardPick.cs)
+            RefreshStatus(r); // 右のステータス (LineGame.Status.cs)
+            RefreshRails(r, bnDef);
+            RefreshBottom();
+        }
+
+        private void RefreshBlock(BlockView v, LineReport r, LineStageReport sr)
+        {
+            var st = LineScreen.FlowState(r, sr);
+            // 台数の上限は無くなった (#280。変更前: 「n/上限台」)。手持ちの置き待ちは手持ちの欄で見せる
+            v.Count.text = $"{sr.Units}台";
+            bool bn = st == LineFlowState.Bottleneck;
+            v.Fill.color = bn ? ColFillSlow : ColFill;
+            v.Edge.color = bn ? S.Orange : st == LineFlowState.Waiting ? S.WaitFill : S.Line;
+            v.Edge.sprite = bn ? S.CutRing(12, 4) : S.CutRing(12, 2); // 律速の工程は太いオレンジの枠
+            v.Name.color = bn ? S.Orange : S.Text;
+
+            v.Rate.text = Num(sr.FlowPerMin) + "<size=40%><color=#9BB6B4> /分</color></size>";
+            v.Rate.color = Time.unscaledTime < v.RateFlashUntil ? S.Teal : bn ? S.Orange : S.Text;
+            switch (st)
+            {
+                case LineFlowState.Bottleneck:
+                    v.Chip.text = sr.GainIfFixed > 1.005 ? $"▼ 律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "▼ 律速";
+                    v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
+                case LineFlowState.Disconnected:
+                    // 設備はあるのに前後の工程につながっていない (配置の問題。速さは 0)。律速の札より先に出す。モックが無いので仮 (Issue #288)。
+                    // 赤は警告だけの色。枠の太さは変えず、札だけで見せる
+                    v.Chip.text = "未接続"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.SlowRed; break;
+                case LineFlowState.Slowed:
+                    // 後ろの置き場が満杯で出せずに待っているだけ (故障や災害ではない)。赤だと悪いことが起きているように見えるので、
+                    // 「材料待ち」と対になる「出口待ち」として灰で見せる (Issue #165)
+                    v.Chip.text = "出口待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.Sub; break;
+                case LineFlowState.Waiting:
+                    v.Chip.text = "材料待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.WaitFill; break;
+                default:
+                    v.Chip.text = "稼働中"; v.Chip.color = S.Teal; v.ChipFill.color = S.Cell; v.ChipEdge.color = S.TealDeep; break;
+            }
+
+            // 下の札: 選んでいる台数 / マージできる組の数 (同じ形・同じ種類の2台。Lv5 から先はマージではなく強化)
+            int pairs = MergePairCount(v.Def.Kind);
+            bool mine = _selStage == sr.Id && _sel.Count > 0;
+            bool upgradable = pairs == 0 && !mine && LineShop.HighestUpgradableTier(_s, sr.Id) > 0;
+            if (mine)
+            {
+                v.Pill.text = _preview != null && _preview.Upgrade ? "強化を選択中" : $"{_sel.Count}台を選択中";
+                v.Pill.color = S.Bg; v.PillFill.color = S.Teal; v.PillEdge.color = S.Teal;
+                v.PillFill.gameObject.SetActive(true);
+            }
+            else if (pairs > 0)
+            {
+                v.Pill.text = pairs > 1 ? $"{pairs}組 マージできる" : "マージできる";
+                v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
+                v.PillFill.gameObject.SetActive(true);
+            }
+            else if (upgradable)
+            {
+                v.Pill.text = "強化できる";
+                v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
+                v.PillFill.gameObject.SetActive(true);
+            }
+            else v.PillFill.gameObject.SetActive(false);
+
+            // 施設ブーストの札 (盤の設備の絵に付く。LineGame.Boost.cs)
+            bool selecting = _pickKind != PickKind.None || _preview != null;
+            foreach (var t in v.Tiles) RefreshBoostTile(t, sr.Id, t.Index, selecting);
+
+            RefreshEventTag(v); // 天気の ▼ と障害の「直す」(LineGame.Events.cs)
+
+            // 「Lv1 を買う」: 買うと手持ちに入る。障害の札が下の帯を使っているあいだは隠す
+            S.SetLabel(v.Buy, "＋ Lv1  " + Num(LineShop.DirectPrice(_s, sr.Id)) + " Cr");
+            S.SetEnabled(v.Buy, LineShop.CanBuyDirect(_s, sr.Id));
+            bool fault = v.FaultTag != null && v.FaultTag.activeSelf;
+            if (v.Buy.gameObject.activeSelf == fault) v.Buy.gameObject.SetActive(!fault);
+        }
+
+        // ================= 毎フレームの動き =================
+
+        private void AnimateChain() => AnimateBoard(); // つながりの印・マウスの追従・キー (LineGame.BoardView.cs)
 
         /// <summary>親の上から y・高さ h で、左右の余白 left/right の行 (right=true なら右寄せの小さな欄)。</summary>
         private static void TopRow(RectTransform rt, float y, float h, float left, float right, bool rightSide = false)
@@ -379,43 +551,6 @@ namespace WakuseiKojocho.UnitySide
             rt.pivot = new Vector2(rightSide ? 1 : 0, 1);
             rt.offsetMin = new Vector2(rightSide ? -left : left, -(y + h));
             rt.offsetMax = new Vector2(-right, -y);
-        }
-
-        /// <summary>
-        /// 右の欄の幅 (広い / 畳んだ帯) に合わせて、チェーンの範囲・枠とタイルの大きさ・ベルト・下の欄を置き直す。
-        /// 枠の幅は「1列ぶんの幅 − 56」を 150〜248 に収める (基準の 1920 幅で計算。横長の画面では間が広がる)。
-        /// </summary>
-        private void LayoutChain()
-        {
-            int cols = Math.Max(1, _s.Layout.Columns);
-            float chainW = 1920f - ChainL - ChainR;
-            BlockW = Mathf.Clamp(chainW / cols - 56, 150, 248);
-            TileW = BlockW - 20;
-            TileH = Mathf.Clamp(TileW * 0.8f, 132, 172);
-            MiniW = (TileW - TileGap) / 2f;
-            MiniH = 96;
-            _chainArea.offsetMin = new Vector2(ChainL, BlockBottom);
-            _chainArea.offsetMax = new Vector2(-ChainR, -BlockTop);
-            foreach (var v in _blocks.Values)
-            {
-                v.Root.sizeDelta = new Vector2(BlockW, v.Root.sizeDelta.y);
-                v.Signature = ""; // タイルを作り直す
-            }
-            foreach (var b in _belts)
-            {
-                float a0 = ColAnchor(b.Column, cols), a1 = ColAnchor(b.Column + 1, cols);
-                b.Rect.offsetMin = new Vector2(BlockW * (1 - a0) - 4, b.Rect.offsetMin.y);
-                b.Rect.offsetMax = new Vector2(-BlockW * a1 + 4, b.Rect.offsetMax.y);
-            }
-            foreach (var rt in new[] { _hintRt, _mergeRt })
-            {
-                if (rt == null) continue;
-                rt.offsetMin = new Vector2(ChainL, rt.offsetMin.y);
-                rt.offsetMax = new Vector2(-ChainR, rt.offsetMax.y);
-            }
-            if (_statusPanel != null) _statusPanel.gameObject.SetActive(!_sidesCollapsed);
-            if (_railR != null) _railR.gameObject.SetActive(_sidesCollapsed);
-            if (_sidesButton != null) S.SetLabel(_sidesButton, _sidesCollapsed ? "∧ 元に戻す" : "∨ ラインを広く");
         }
 
         private void ToggleSides() => SetSidesCollapsed(!_sidesCollapsed);
@@ -500,280 +635,6 @@ namespace WakuseiKojocho.UnitySide
             }
         }
 
-        private string FirstOutputOfColumn(int c)
-        {
-            foreach (var def in _s.Layout.Stages)
-                if (def.Column == c && def.Output != null) return def.Output;
-            return null;
-        }
-
-        private void BuildBlock(LineStageDef def, int cols)
-        {
-            var v = new BlockView { Id = def.Id, Def = def, Compact = def.LaneCount > 1 };
-            float a = ColAnchor(def.Column, cols);
-            // 1列に工程が n 個なら、高さを n 等分 (間に 12)
-            const float laneGap = 12;
-            int n = Math.Max(1, def.LaneCount);
-            var fill = S.Image(_chain, "Stage-" + def.Id, S.Cut(12), ColFill);
-            var rt = fill.rectTransform;
-            rt.anchorMin = new Vector2(a, (float)(n - 1 - def.Lane) / n);
-            rt.anchorMax = new Vector2(a, (float)(n - def.Lane) / n);
-            rt.pivot = new Vector2(a, 0.5f);
-            rt.anchoredPosition = new Vector2(0, n > 1 ? ((n - 1) / 2f - def.Lane) * laneGap / (n - 1) : 0);
-            rt.sizeDelta = new Vector2(BlockW, n > 1 ? -laneGap : 0);
-            v.Root = rt;
-            v.Fill = fill;
-            v.Edge = S.Image(fill.transform, "Edge", S.CutRing(12, 2), S.Line);
-            S.Stretch(v.Edge.rectTransform);
-
-            // 見出し: 工程名と台数 / 大きな「NN /分」/ 状態の札。半分の高さの枠は、速さと札を1行に
-            float headH = v.Compact ? 82 : 142, pillH = v.Compact ? 30 : 36;
-            v.Name = L(fill.transform, "Name", def.Name, v.Compact ? 22 : 26, S.Text);
-            TopRow(v.Name.rectTransform, 6, 34, 12, 84);
-            S.Fit(v.Name, 13);
-            v.Count = L(fill.transform, "Count", "", v.Compact ? 17 : 19, S.Sub, TextAlignmentOptions.Right);
-            TopRow(v.Count.rectTransform, 10, 28, 80, 12, true);
-            S.Fit(v.Count, 12);
-            v.Rate = L(fill.transform, "Rate", "", v.Compact ? 30 : 54, S.Text);
-            if (v.Compact) TopRow(v.Rate.rectTransform, 40, 36, 12, 12);
-            else TopRow(v.Rate.rectTransform, 38, 58, 12, 12);
-            S.Fit(v.Rate, 18);
-
-            var chipFill = S.Image(fill.transform, "StateChip", S.Cut(4), S.Cell);
-            var crt = chipFill.rectTransform;
-            crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(v.Compact ? 1 : 0, 1);
-            crt.anchoredPosition = v.Compact ? new Vector2(-10, -42) : new Vector2(12, -100);
-            crt.sizeDelta = new Vector2(v.Compact ? 96 : 150, v.Compact ? 30 : 34);
-            v.ChipFill = chipFill;
-            v.ChipEdge = S.Image(chipFill.transform, "Edge", S.CutRing(4, 2), S.Line);
-            S.Stretch(v.ChipEdge.rectTransform);
-            v.Chip = L(chipFill.transform, "Label", "", v.Compact ? 16 : 19, S.Sub, TextAlignmentOptions.Center);
-            S.Stretch(v.Chip.rectTransform, 4, 0, 4, 0);
-            S.Fit(v.Chip, 11);
-
-            var vp = S.Rect(fill.transform, "Viewport");
-            S.Stretch(vp, 10, headH, 10, pillH + 16);
-            vp.gameObject.AddComponent<RectMask2D>();
-            var hit = vp.gameObject.AddComponent<Image>(); // スクロールを指で掴めるように (見えない)
-            hit.color = new Color(0, 0, 0, 0);
-            v.Viewport = vp;
-            v.Content = S.Rect(vp, "Content");
-            v.Content.anchorMin = new Vector2(0, 1);
-            v.Content.anchorMax = new Vector2(1, 1);
-            v.Content.pivot = new Vector2(0.5f, 1);
-            v.Content.offsetMin = v.Content.offsetMax = Vector2.zero;
-            v.Scroll = fill.gameObject.AddComponent<ScrollRect>();
-            v.Scroll.viewport = vp;
-            v.Scroll.content = v.Content;
-            v.Scroll.horizontal = false;
-            v.Scroll.vertical = true;
-            v.Scroll.movementType = ScrollRect.MovementType.Clamped;
-            v.Scroll.scrollSensitivity = 30;
-            v.Scroll.inertia = true;
-
-            // 下の札: 「マージできる」/「n台を選択中」
-            var pill = S.Image(fill.transform, "Pill", S.Cut(6), S.Cell);
-            var prt = pill.rectTransform;
-            prt.anchorMin = new Vector2(0, 0);
-            prt.anchorMax = new Vector2(1, 0);
-            prt.pivot = new Vector2(0.5f, 0);
-            prt.offsetMin = new Vector2(12, 8);
-            prt.offsetMax = new Vector2(-12, 8 + pillH);
-            v.PillFill = pill;
-            v.PillEdge = S.Image(pill.transform, "Edge", S.CutRing(6, 2), S.Line);
-            S.Stretch(v.PillEdge.rectTransform);
-            v.Pill = L(pill.transform, "Label", "", v.Compact ? 16 : 20, S.Sub, TextAlignmentOptions.Center);
-            S.Stretch(v.Pill.rectTransform, 4, 0, 4, 0);
-            if (!v.Compact) S.Fit(v.Pill, 11); // 小さい札は縮めない (縮めると「ー」が欠けた)
-            BuildFaultTag(v, pillH); // 障害の札 (Issue #83。LineGame.Events.cs)
-            BuildCalmTag(v, pillH); // 「待ちなし」(Issue #129。LineGame.Rank.cs)
-            _blocks[def.Id] = v;
-        }
-
-        /// <summary>設備の並びか台数の上限が変わったら、タイルを作り直す。</summary>
-        private void RebuildTiles(BlockView v, LineStageReport sr)
-        {
-            foreach (var t in v.Tiles) Destroy(t.Rect.gameObject);
-            v.Tiles.Clear();
-            if (v.Empty != null) Destroy(v.Empty.gameObject);
-            v.Empty = null;
-            float tw = v.Compact ? MiniW : TileW, th = v.Compact ? MiniH : TileH;
-            int cols = v.Compact ? 2 : 1;
-            for (int i = 0; i < sr.Tiers.Count; i++)
-            {
-                int unit = i < sr.UnitValues.Count ? sr.UnitValues[i] : sr.Tiers[i];
-                var tile = MakeTile(v.Content, $"Tile-{v.Id}-{i}", v.Def, sr.Tiers[i], v.Compact, LineScreen.UnitPerMin(_s, v.Id, unit), LineUnit.Rarity(unit));
-                S.Place(tile.Rect, (i % cols) * (tw + TileGap), (i / cols) * (th + TileGap), tw, th);
-                string id = v.Id;
-                int idx = i;
-                tile.Button.onClick.AddListener(() => OnTile(id, idx));
-                AddBoostBits(tile, id, idx, v.Compact); // 施設ブースト (LineGame.Boost.cs)
-                v.Tiles.Add(tile);
-            }
-            int cells = sr.Tiers.Count;
-            if (sr.CanStore)
-            {
-                // 空き枠は1つだけ見せる (タップで Lv1 を直接買う。Lv2 から上はショップ。いくつ空いているかは見出しの「2/3台」)
-                var img = S.Image(v.Content, "Empty-" + v.Id, S.Dashed(), S.EmptyDash);
-                img.type = Image.Type.Tiled;
-                img.raycastTarget = true;
-                S.Place(img.rectTransform, (cells % cols) * (tw + TileGap), (cells / cols) * (th + TileGap), tw, th);
-                v.Empty = img.gameObject.AddComponent<Button>();
-                v.Empty.transition = Selectable.Transition.None;
-                v.Empty.navigation = new Navigation { mode = Navigation.Mode.None };
-                string id = v.Id;
-                v.Empty.onClick.AddListener(() => OnBuy(id));
-                v.EmptyGroup = img.gameObject.AddComponent<CanvasGroup>();
-                v.EmptyText = L(img.transform, "Label", "", v.Compact ? 17 : 26, S.Sub, TextAlignmentOptions.Center);
-                v.EmptyText.textWrappingMode = TextWrappingModes.NoWrap; // 折り返さずに縮める (Issue #173)
-                S.Stretch(v.EmptyText.rectTransform, 6, 6, 6, 6);
-                S.Fit(v.EmptyText, 11);
-                cells++;
-            }
-            int rows = (cells + cols - 1) / cols;
-            float contentH = Mathf.Max(0, rows * (th + TileGap) - TileGap);
-            v.Content.sizeDelta = new Vector2(0, contentH);
-            v.Scroll.enabled = true;
-            v.Scroll.vertical = contentH > v.Viewport.rect.height + 1f;
-            v.Content.anchoredPosition = Vector2.zero;
-        }
-
-        private TileView MakeTile(Transform parent, string name, LineStageDef def, int tier, bool compact, double perMin, int rarity = 0)
-        {
-            var look = S.Level(tier);
-            var t = new TileView { Tier = tier, Rainbow = look.Rainbow };
-            var hit = S.Image(parent, name, S.Cut(10), new Color(0, 0, 0, 0));
-            hit.raycastTarget = true;
-            t.Rect = hit.rectTransform;
-            t.Button = hit.gameObject.AddComponent<Button>();
-            t.Button.transition = Selectable.Transition.None;
-            t.Button.navigation = new Navigation { mode = Navigation.Mode.None };
-            t.Group = hit.gameObject.AddComponent<CanvasGroup>();
-            t.Glow = S.Image(hit.transform, "Glow", S.Glow(), new Color(look.Glow.r, look.Glow.g, look.Glow.b, look.GlowAlpha));
-            S.Stretch(t.Glow.rectTransform, -14, -14, -14, -14);
-            t.Fill = S.Image(hit.transform, "Fill", S.Cut(10), Color.Lerp(look.FillTop, look.FillBottom, 0.45f));
-            S.Stretch(t.Fill.rectTransform);
-            var shade = S.Image(t.Fill.transform, "Shade", S.VerticalGradient(new Color(1, 1, 1, 0.07f), new Color(0, 0, 0, 0.18f)), Color.white, false);
-            S.Stretch(shade.rectTransform, 6, 6, 6, 6);
-            t.Ring = S.Image(hit.transform, "Ring", S.CutRing(10, look.Rainbow ? 3 : 2), look.Frame);
-            S.Stretch(t.Ring.rectTransform);
-
-            var icon = MachineIcon(hit.transform, def, compact ? 44 : 92);
-            if (compact) S.Place(icon, 4, 3, Mathf.Min(56, MiniH - 34), Mathf.Min(56, MiniH - 34));
-            else
-            {
-                icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1);
-                icon.pivot = new Vector2(0.5f, 1);
-                icon.anchoredPosition = new Vector2(0, -6);
-                float isz = Mathf.Clamp(Mathf.Min(TileW - 48, TileH - 44), 80, 124);
-                icon.sizeDelta = new Vector2(isz, isz);
-            }
-
-            t.Badge = S.Image(hit.transform, "Badge", S.Cut(4), look.Frame);
-            var brt = t.Badge.rectTransform;
-            if (compact) { brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0); brt.anchoredPosition = new Vector2(4, 4); brt.sizeDelta = new Vector2(30, 20); }
-            else { brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 0); brt.anchoredPosition = new Vector2(8, 8); brt.sizeDelta = new Vector2(48, 26); }
-            t.BadgeText = L(t.Badge.transform, "Lv", "Lv" + tier, compact ? 14 : 20, look.BadgeText, TextAlignmentOptions.Center);
-            S.Stretch(t.BadgeText.rectTransform);
-            S.Fit(t.BadgeText, compact ? 10 : 12);
-
-            if (rarity > 0)
-            {
-                // レア設備 (Issue #88): 金の枠と、左上に金の◆ (◆の数がレア度)
-                var gold = S.Image(hit.transform, "RareRing", S.CutRing(10, 2), S.Gold);
-                S.Stretch(gold.rectTransform, 3, 3, 3, 3);
-                gold.raycastTarget = false;
-                var dia = L(hit.transform, "Rare", LineUnit.Diamonds(rarity), compact ? 14 : 20, S.Gold, TextAlignmentOptions.Left);
-                var drt = dia.rectTransform;
-                drt.anchorMin = drt.anchorMax = drt.pivot = new Vector2(0, 1);
-                drt.anchoredPosition = compact ? new Vector2(4, -2) : new Vector2(8, -6);
-                drt.sizeDelta = new Vector2(compact ? 50 : 80, compact ? 18 : 26);
-            }
-
-            t.Rate = L(hit.transform, "Rate", Num(perMin) + "<size=62%> /分</size>", compact ? 17 : 26, S.Text, TextAlignmentOptions.Right);
-            var rrt = t.Rate.rectTransform;
-            rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(1, 0);
-            rrt.anchoredPosition = compact ? new Vector2(-4, 3) : new Vector2(-8, 6);
-            rrt.sizeDelta = compact ? new Vector2(MiniW - 38, 22) : new Vector2(Mathf.Max(84, TileW - 70), 32);
-            S.Fit(t.Rate, compact ? 10 : 12);
-
-            t.SelBadge = S.Image(hit.transform, "SelBadge", S.Cut(4), S.Teal);
-            var srt = t.SelBadge.rectTransform;
-            srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 1);
-            srt.anchoredPosition = new Vector2(-6, -6);
-            srt.anchoredPosition = compact ? new Vector2(-3, -3) : new Vector2(-6, -6);
-            srt.sizeDelta = compact ? new Vector2(20, 22) : new Vector2(28, 30);
-            t.SelText = L(t.SelBadge.transform, "N", "1", 20, S.Bg, TextAlignmentOptions.Center);
-            S.Stretch(t.SelText.rectTransform);
-            t.SelBadge.gameObject.SetActive(false);
-            if (LineScreen.IsBatchStage(def)) AddBatchGauge(t, hit.transform, def, tier, compact);
-            if (look.Rainbow)
-            {
-                t.Ring.gameObject.AddComponent<RainbowTint>();
-                t.Badge.gameObject.AddComponent<RainbowTint>().Phase = 0.3f;
-            }
-            return t;
-        }
-
-        /// <summary>
-        /// まとめて出る工程 (充電: 1回60秒で4個) のタイルに、次の1回までのゲージと残り秒数を出す。
-        /// 設備ごとに進み、満ちると4個まとめて出る (流れの計算は均した速さのままで、見せ方だけ)。
-        /// </summary>
-        private void AddBatchGauge(TileView t, Transform tile, LineStageDef def, int tier, bool compact)
-        {
-            t.CycleSec = (float)LineScreen.CycleSeconds(_s, def.Id, tier);
-            t.Phase = Mathf.Repeat(_rng01 += 0.37f, 1f); // 同じ工程の設備が揃って光らないよう、ずらして始める
-            var well = S.Image(tile, "GaugeWell", null, new Color(0, 0, 0, 0.45f));
-            var wrt = well.rectTransform;
-            wrt.anchorMin = new Vector2(0, 0);
-            wrt.anchorMax = new Vector2(1, 0);
-            wrt.pivot = new Vector2(0.5f, 0);
-            float y = compact ? 26 : 38;
-            wrt.offsetMin = new Vector2(compact ? 4 : 8, y);
-            wrt.offsetMax = new Vector2(compact ? -4 : -8, y + (compact ? 5 : 8));
-            t.Gauge = S.Image(well.transform, "Fill", null, S.Teal);
-            var frt = t.Gauge.rectTransform;
-            frt.anchorMin = Vector2.zero;
-            frt.anchorMax = new Vector2(0, 1);
-            frt.pivot = new Vector2(0, 0.5f);
-            frt.offsetMin = frt.offsetMax = Vector2.zero;
-            if (compact) return; // 小さいタイルは秒数を出さない (ゲージだけ)
-            // 残り秒数は左上の隅 (アイコンは中央なので、隅はほぼ空いている)。何個まとめて出るかは工程名の「(4個ずつ)」
-            t.GaugeText = L(tile, "GaugeText", "", 17, S.Teal, TextAlignmentOptions.Left);
-            var grt = t.GaugeText.rectTransform;
-            grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(0, 1);
-            grt.anchoredPosition = new Vector2(6, -4);
-            grt.sizeDelta = new Vector2(56, 22);
-            var sh = t.GaugeText.gameObject.AddComponent<Shadow>();
-            sh.effectColor = new Color(0, 0, 0, 0.8f);
-            sh.effectDistance = new Vector2(1, -1);
-        }
-
-        private float _rng01;
-
-        /// <summary>充電のゲージを進める (毎フレーム)。材料待ち・置き場が満杯の分だけゆっくり進む。</summary>
-        private void AnimateBatchGauges(float dt)
-        {
-            foreach (var v in _blocks.Values)
-            {
-                if (!LineScreen.IsBatchStage(v.Def) || v.Tiles.Count == 0) continue;
-                float u = (float)LineScreen.Utilization(_s, v.Id);
-                foreach (var t in v.Tiles)
-                {
-                    if (t.Gauge == null || t.CycleSec <= 0 || float.IsInfinity(t.CycleSec)) continue;
-                    t.Phase += dt * u / t.CycleSec;
-                    bool done = t.Phase >= 1f;
-                    if (done) t.Phase -= Mathf.Floor(t.Phase);
-                    var frt = t.Gauge.rectTransform;
-                    frt.anchorMax = new Vector2(Mathf.Clamp01(t.Phase), 1);
-                    // 満ちる直前はオレンジ (もうすぐ4個まとめて出る)
-                    t.Gauge.color = t.Phase > 0.9f ? S.Orange : S.Teal;
-                    if (t.GaugeText == null) continue;
-                    t.GaugeText.text = u < 0.02f ? "<color=#9BB6B4>待ち</color>"
-                        : $"{Mathf.CeilToInt((1f - t.Phase) * t.CycleSec / Mathf.Max(0.02f, u))}秒";
-                }
-            }
-        }
 
         private RectTransform Bar(Transform parent, string name, float x, float y, float w, Color color)
         {
@@ -886,153 +747,7 @@ namespace WakuseiKojocho.UnitySide
             rt.offsetMax = new Vector2(0, -y);
         }
 
-        // ================= 選ぶ・マージ =================
-
-        private void OnTile(string stage, int idx)
-        {
-            var tiers = LineShop.Tiers(_s, stage);
-            if (idx < 0 || idx >= tiers.Count) return;
-            int tier = tiers[idx];
-            Sound(Sfx.Click);
-            if (tier >= LineDefs.MergeMaxTier)
-            {
-                OnHighTile(stage, idx, tier); // Lv5 から先は1台タップで強化 (Lv30 化)
-                return;
-            }
-            if (_selStage == stage && _sel.Contains(idx))
-            {
-                _sel.Remove(idx);
-                if (_sel.Count == 0) _selStage = null;
-            }
-            else if (_selStage == stage && _sel.Count == 1 && tiers[_sel[0]] == tier)
-            {
-                _sel.Add(idx);
-            }
-            else
-            {
-                _selStage = stage;
-                _sel.Clear();
-                _sel.Add(idx);
-                int same = 0;
-                foreach (int x in tiers) if (x == tier) same++;
-                string machine = LineScreen.MachineName(LineScreen.Machine(_s.Layout.Get(stage)));
-                Say(same >= 2 ? $"もう1台、同じ Lv{tier} の{machine}をタップ"
-                    : $"Lv{tier} の{machine}はこの1台だけ。マージには同じ Lv が2台要る");
-            }
-            UpdatePreview();
-            Refresh();
-        }
-
-        /// <summary>Lv5 以上の1台をタップ: 同じ工程のほかの設備を素材にして強化する見込みを出す (もう一度タップでやめる)。</summary>
-        private void OnHighTile(string stage, int idx, int tier)
-        {
-            if (_selStage == stage && _sel.Count == 1 && _sel[0] == idx)
-            {
-                ClearSelection();
-                return;
-            }
-            ClearSelectionQuiet();
-            string machine = LineScreen.MachineName(LineScreen.Machine(_s.Layout.Get(stage)));
-            if (tier >= LineDefs.MaxTier)
-            {
-                Say($"Lv{LineDefs.MaxTier} の{machine}は、これ以上強化できない (最高 Lv)");
-                Refresh();
-                return;
-            }
-            int cap = LineFrontier.TierCap(_s);
-            if (tier >= cap)
-            {
-                Say($"いまの最高 Lv は Lv{cap}。開拓ツリーの「職人の上限」で上げられる");
-                Refresh();
-                return;
-            }
-            var units = _s.Units.TryGetValue(stage, out var us) ? us : null;
-            if (units != null && idx < units.Count && LineUnit.Rarity(units[idx]) > 0 && !LineFrontier.CanUpgradeRare(_s))
-            {
-                Say("レア設備の強化は、開拓ツリーの「レア設備の強化」を取ると開く");
-                Refresh();
-                return;
-            }
-            int cost = LineShop.UpgradeCost(tier);
-            if (!LineShop.CanUpgrade(_s, stage, tier))
-            {
-                int have = LineShop.Count(_s, stage) - 1;
-                Say(LineSpecial.MergeBlocked(_s) ? "凍結中は強化もできない"
-                    : $"Lv{tier} → Lv{tier + 1} の強化には、同じ工程のほかの設備が {cost} 台要る (素材として消える。あと {Mathf.Max(1, cost - have)} 台)");
-                Refresh();
-                return;
-            }
-            _selStage = stage;
-            _sel.Add(idx);
-            UpdatePreview();
-            if (_preview != null)
-                Say($"Lv{tier} の{machine}を強化: {LineScreen.MaterialsText(_preview.Materials)} を素材にして Lv{tier + 1} へ");
-            Refresh();
-        }
-
-        private void UpdatePreview()
-        {
-            _preview = null;
-            if (_selStage != null && _sel.Count == 1)
-            {
-                var tiers = LineShop.Tiers(_s, _selStage);
-                if (_sel[0] < tiers.Count && tiers[_sel[0]] >= LineDefs.MergeMaxTier)
-                {
-                    _preview = LineScreen.PreviewUpgrade(_s, _selStage, tiers[_sel[0]]);
-                    if (_preview == null) ClearSelectionQuiet();
-                }
-            }
-            if (_selStage != null && _sel.Count == 2)
-            {
-                var tiers = LineShop.Tiers(_s, _selStage);
-                if (_sel[0] < tiers.Count) _preview = LineScreen.PreviewMerge(_s, _selStage, tiers[_sel[0]]);
-                if (_preview == null) ClearSelectionQuiet();
-            }
-        }
-
-        private void ClearSelectionQuiet()
-        {
-            _selStage = null;
-            _sel.Clear();
-            _preview = null;
-        }
-
-        private void ClearSelection()
-        {
-            ClearSelectionQuiet();
-            Refresh();
-        }
-
-        private void ConfirmMerge()
-        {
-            if (_preview == null) return;
-            var pv = _preview;
-            string stage = pv.Stage;
-            int from = pv.FromTier;
-            ClearSelectionQuiet();
-            string bnBefore = LineAnalysis.Bottleneck(_s);
-            string mats = pv.Upgrade ? LineScreen.MaterialsText(pv.Materials) : null;
-            int tier = pv.Upgrade ? LineShop.TryUpgrade(_s, stage, from) : LineShop.TryMerge(_s, stage, from);
-            if (tier > 0)
-            {
-                PlaceHandForNow(); // 同上 (LineGame.Board.cs)
-                if (_audio != null) _audio.PlayMerge(Mathf.Min(tier, LineDefs.MergeMaxTier));
-                Say(pv.Upgrade ? $"{StageName(stage)}: {mats} を素材にして Lv{tier} に強化した" : $"{StageName(stage)}: 2台をマージして Lv{tier} にした");
-                Save();
-            }
-            else Sound(Sfx.Fail);
-            Refresh();
-            if (tier > 0) PlayMergeFx(stage, tier, pv, bnBefore); // LineGame.Fx.cs
-        }
-
-        private void ScrollTo(BlockView v, int idx)
-        {
-            if (!v.Scroll.vertical) return;
-            float th = (v.Compact ? MiniH : TileH) + TileGap;
-            int row = v.Compact ? idx / 2 : idx;
-            float max = Mathf.Max(0, v.Content.sizeDelta.y - v.Viewport.rect.height);
-            v.Content.anchoredPosition = new Vector2(0, Mathf.Clamp(row * th, 0, max));
-        }
+        // ================= スキルを見る =================
 
         /// <summary>持っているスキルを見る (スキルショップの「持っているスキル」から。Issue #193)。ショップの上に重ねる。</summary>
         private void OpenTree()
@@ -1042,201 +757,32 @@ namespace WakuseiKojocho.UnitySide
             _treePanel.transform.SetAsLastSibling();
         }
 
-        // ================= 表示の更新 =================
+        // ================= 下の欄 =================
 
         /// <summary>画面の数はすべてここ (設定の「数値の表記」: 1.2万 / 12,000。Core の LineNumbers)。</summary>
         private static string Num(double v) => LineNumbers.Format(v);
 
-        private void RefreshChain()
-        {
-            var r = LineAnalysis.Report(_s);
-            _jam = LineScreen.HasJam(r);
-            var bnDef = _s.Layout.Get(r.Bottleneck);
-            _bnColumn = _jam && bnDef != null ? bnDef.Column : -1;
-            if (_selStage != null && _preview == null && _sel.Count >= 1) UpdatePreview();
-
-            _hdrCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
-
-            // ---- 工程の枠 ----
-            foreach (var sr in r.Stages)
-            {
-                var v = _blocks[sr.Id];
-                string sig = string.Join(",", sr.UnitValues) + "|" + sr.CanStore + "|" + LineBoardOps.HandCount(_s, sr.Id) + "|" + LineItems.SpeedMultiplier(_s) + "|" + LineTree.MergeMultiplier(_s) + "|" + LineTree.StageSpeedMultiplier(_s, sr.Id)
-                             + "|" + LineEvents.WeatherMultiplier(_s, sr.Id) + "|" + LineEvents.FaultMultiplier(_s, sr.Id)
-                             + "|" + LineScreen.UnitPerMin(_s, sr.Id, 1).ToString("G4"); // フルライン・プロトコルの倍率 (Issue #129 / #132)
-                if (sig != v.Signature)
-                {
-                    v.Signature = sig;
-                    if (_selStage == sr.Id) ClearSelectionQuiet();
-                    RebuildTiles(v, sr);
-                }
-                RefreshBlock(v, r, sr);
-            }
-
-            // ---- ベルトの山 (律速の手前) ----
-            var pile = LineScreen.PileBefore(r);
-            _tagRow = _jam && bnDef != null && _blocks.TryGetValue(bnDef.Id, out var bnBlock) ? bnBlock.ChipFill.rectTransform : null;
-            foreach (var b in _belts)
-            {
-                bool show = _jam && pile.HasValue && b.Column == _bnColumn - 1 && pile.Value.count >= 5 && b.Rect.rect.width >= 64;
-                b.Pile.gameObject.SetActive(show);
-                if (show)
-                {
-                    int n = Mathf.Clamp(Mathf.CeilToInt((float)pile.Value.count / 6f), 1, 10);
-                    for (int k = 0; k < b.Pile.childCount; k++)
-                    {
-                        var ch = b.Pile.GetChild(k);
-                        if (ch.name == "P") ch.gameObject.SetActive(k < n);
-                    }
-                    b.PileText.text = $"<size=75%><color=#9BB6B4>山積み</color></size>\n{Num(pile.Value.count)}";
-                }
-                // ベルトの下の「N/分 ›」: 前の列が 1 工程のときだけ (枝分かれの列は品物が混ざるので出さない)
-                LineStageReport from = null;
-                int inCol = 0;
-                foreach (var sr in r.Stages)
-                {
-                    var d = _s.Layout.Get(sr.Id);
-                    if (d == null || d.Column != b.Column) continue;
-                    inCol++;
-                    from = sr;
-                }
-                bool rate = inCol == 1 && from != null && b.Rect.rect.width >= 56;
-                b.Rate.gameObject.SetActive(rate);
-                if (rate) b.Rate.text = $"{Num(from.FlowPerMin)}<size=80%>/分 ›</size>";
-            }
-
-            RefreshStatus(r); // 右のステータス (LineGame.Status.cs)
-            RefreshRails(r, bnDef);
-            RefreshBottom();
-        }
-
-        private void RefreshBlock(BlockView v, LineReport r, LineStageReport sr)
-        {
-            var st = LineScreen.FlowState(r, sr);
-            // 台数の上限は無くなった (#280。変更前: 「n/上限台」)。手持ちに置き待ちがあれば添える
-            int inHand = LineBoardOps.HandCount(_s, sr.Id);
-            v.Count.text = inHand > 0 ? $"{sr.Units}台 (手持ち{inHand})" : $"{sr.Units}台";
-            bool bn = st == LineFlowState.Bottleneck;
-            v.Fill.color = bn ? ColFillSlow : ColFill;
-            v.Edge.color = bn ? S.Orange : st == LineFlowState.Waiting ? S.WaitFill : S.Line;
-            v.Edge.sprite = bn ? S.CutRing(12, 4) : S.CutRing(12, 2); // 律速の工程は太いオレンジの枠
-            v.Name.color = bn ? S.Orange : S.Text;
-
-            v.Rate.text = Num(sr.FlowPerMin) + "<size=40%><color=#9BB6B4> /分</color></size>";
-            v.Rate.color = Time.unscaledTime < v.RateFlashUntil ? S.Teal : bn ? S.Orange : S.Text;
-            bool selecting = _selStage != null;
-            bool mine = _selStage == sr.Id;
-            switch (st)
-            {
-                case LineFlowState.Bottleneck:
-                    v.Chip.text = sr.GainIfFixed > 1.005 ? $"▼ 律速 <color=#46D6C8>+{(sr.GainIfFixed - 1) * 100:0}%</color>" : "▼ 律速";
-                    v.Chip.color = S.Orange; v.ChipFill.color = S.OrangeFill; v.ChipEdge.color = S.Orange; break;
-                case LineFlowState.Disconnected:
-                    // 設備はあるのに前後の工程につながっていない (配置の問題。速さは 0)。律速の札より先に出す。モックが無いので仮 (Issue #288)。
-                    // 赤は警告だけの色。枠の太さは変えず、札だけで見せる
-                    v.Chip.text = "未接続"; v.Chip.color = S.SlowRed; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.SlowRed; break;
-                case LineFlowState.Slowed:
-                    // 後ろの置き場が満杯で出せずに待っているだけ (故障や災害ではない)。赤だと悪いことが起きているように見えるので、
-                    // 「材料待ち」と対になる「出口待ち」として灰で見せる (Issue #165)
-                    v.Chip.text = "出口待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.Sub; break;
-                case LineFlowState.Waiting:
-                    v.Chip.text = "材料待ち"; v.Chip.color = S.Sub; v.ChipFill.color = S.WaitFill; v.ChipEdge.color = S.WaitFill; break;
-                default:
-                    v.Chip.text = "稼働中"; v.Chip.color = S.Teal; v.ChipFill.color = S.Cell; v.ChipEdge.color = S.TealDeep; break;
-            }
-
-            // 下の札: 選んでいる台数 / マージできる組の数
-            int pairs = 0;
-            for (int i = 0; i < sr.Tiers.Count; )
-            {
-                int j = i;
-                while (j < sr.Tiers.Count && sr.Tiers[j] == sr.Tiers[i]) j++;
-                if (sr.Tiers[i] < LineDefs.MergeMaxTier) pairs += (j - i) / 2; // Lv5 から先はマージではなく強化
-                i = j;
-            }
-            bool upgradable = pairs == 0 && !mine && LineShop.HighestUpgradableTier(_s, sr.Id) > 0;
-            if (mine)
-            {
-                v.Pill.text = _preview != null && _preview.Upgrade ? "強化を選択中" : $"{_sel.Count}台を選択中";
-                v.Pill.color = S.Bg; v.PillFill.color = S.Teal; v.PillEdge.color = S.Teal;
-                v.PillFill.gameObject.SetActive(true);
-            }
-            else if (pairs > 0)
-            {
-                v.Pill.text = pairs > 1 ? $"{pairs}組 マージできる" : "マージできる";
-                v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
-                v.PillFill.gameObject.SetActive(true);
-            }
-            else if (upgradable)
-            {
-                v.Pill.text = "強化できる";
-                v.Pill.color = S.Teal; v.PillFill.color = S.Cell; v.PillEdge.color = S.TealDeep;
-                v.PillFill.gameObject.SetActive(true);
-            }
-            else v.PillFill.gameObject.SetActive(false);
-
-            // 強化を選んでいるときは、素材として消える設備 (Lv の低い順) を明るくして「素」の札をつける
-            var matIdx = new HashSet<int>();
-            if (mine && _preview != null && _preview.Upgrade)
-            {
-                var left = new List<int>(_preview.Materials);
-                for (int i = sr.UnitValues.Count - 1; i >= 0 && left.Count > 0; i--)
-                    if (!_sel.Contains(i) && left.Remove(sr.UnitValues[i])) matIdx.Add(i);
-            }
-
-            int firstTier = mine && _sel.Count > 0 && _sel[0] < sr.Tiers.Count ? sr.Tiers[_sel[0]] : 0;
-            for (int i = 0; i < v.Tiles.Count; i++)
-            {
-                var t = v.Tiles[i];
-                int pos = mine ? _sel.IndexOf(i) : -1;
-                bool selected = pos >= 0;
-                bool material = matIdx.Contains(i);
-                t.SelBadge.gameObject.SetActive(selected || material);
-                if (selected) t.SelText.text = (pos + 1).ToString();
-                else if (material) t.SelText.text = "素";
-                var look = S.Level(t.Tier);
-                if (!t.Rainbow) t.Ring.color = selected ? S.Teal : look.Frame;
-                t.Glow.color = new Color(look.Glow.r, look.Glow.g, look.Glow.b, look.GlowAlpha);
-                RefreshBoostTile(t, sr.Id, i, selecting); // 施設ブースト (LineGame.Boost.cs)
-                t.Ring.enabled = true;
-                // 選んでいる間は、組にできる設備 (同じ工程・同じ Lv) だけ明るく、ほかは暗く
-                float alpha = 1f;
-                if (selecting)
-                {
-                    if (_sel.Count >= 2 || matIdx.Count > 0) alpha = selected || material ? 1f : DimAlpha;
-                    else alpha = selected || (mine && t.Tier == firstTier) ? 1f : DimAlpha;
-                }
-                t.Group.alpha = alpha;
-            }
-            if (v.Empty != null)
-            {
-                // タップで Lv1 を直接買う (LineShop.TryBuyDirect)。小さい枠 (1列に2段ある工程) は値段だけ (Issue #173)
-                string price = Num(LineShop.DirectPrice(_s, sr.Id)) + " Cr";
-                bool can = LineShop.CanBuyDirect(_s, sr.Id);
-                v.EmptyText.text = v.Compact ? "+ " + price : $"Lv1 を買う\n<size=80%>{price}</size>";
-                v.EmptyText.color = can ? S.Teal : S.Dim;
-                v.EmptyGroup.alpha = selecting ? DimAlpha : 1f;
-                v.Empty.GetComponent<Image>().color = S.EmptyDash;
-            }
-            RefreshEventTag(v); // 天気の ▼ と障害の「直す」(LineGame.Events.cs)
-        }
-
         private void RefreshBottom()
         {
             bool merging = _preview != null;
+            bool acting = !merging && _pickKind != PickKind.None; // 設備を選んでいる = 操作の帯 (置く・回す・手持ちへ・売る)
             _mergePanel.SetActive(merging);
-            _hintBar.SetActive(!merging);
+            _actionRt.gameObject.SetActive(acting);
+            _hintBar.SetActive(!merging && !acting);
+            if (acting) RefreshAction();
+            string broken = LineAdjacency.FirstBreak(_s);
             _hintText.text = Time.unscaledTime < _messageUntil ? _message
                 : !MotionPrefs.Hints ? "" // 設定「ヒントの表示: 出さない」(知らせのひとことは出す)
-                : _jam ? "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ (Lv5 から先は1台タップで<color=#46D6C8>強化</color>)。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
-                : "同じ設備・同じ Lv を<color=#46D6C8>2台タップ</color>でマージ。Lv5 から先は1台タップで、同じ工程のほかの設備を素材に<color=#46D6C8>強化</color> (Lv30 まで)";
+                : broken != null ? $"<color=#FF8F84>！ 「{StageName(broken)}」が前の工程につながっていない</color>。工程どうしを盤で<color=#46D6C8>隣り合わせ</color>に置くと動く"
+                : _jam ? "設備をタップして選び、置きたい場所をタップ。<color=#46D6C8>同じ形・同じ種類の2台</color>でマージ。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
+                : "設備をタップして選び、置きたい場所をタップ (回す: ボタン・R・ホイール)。同じ工程どうしが接すると <color=#46D6C8>+10%</color> (最大 +30%)。同じ形・同じ種類の2台でマージ";
             if (!merging) return;
 
             var p = _preview;
             var def = _s.Layout.Get(p.Stage);
             string machine = LineScreen.MachineName(LineScreen.Machine(def));
             S.SetLabel(_mergeConfirm, p.Upgrade ? "強化" : "マージ");
-            int matTier = p.Upgrade && p.Materials.Count > 0 ? LineUnit.Tier(p.Materials[0]) : p.FromTier;
+            int matTier = p.Upgrade ? (p.Materials.Count > 0 ? LineUnit.Tier(p.Materials[0]) : p.FromTier) : _mergeLoTier > 0 ? _mergeLoTier : p.FromTier;
             for (int i = 0; i < 3; i++)
             {
                 int tier = i == 0 ? p.FromTier : i == 1 ? matTier : p.ToTier;
@@ -1245,7 +791,7 @@ namespace WakuseiKojocho.UnitySide
                 if (old == null || old.Tier != tier || old.Rect.parent != box || old.Rect.name != "M-" + p.Stage)
                 {
                     if (old != null) Destroy(old.Rect.gameObject);
-                    var t = MakeTile(box, "M-" + p.Stage, def, tier, false, 0);
+                    var t = MakeTile(box, "M-" + p.Stage, def, tier, 0);
                     t.Button.interactable = false;
                     t.Rect.GetComponent<Image>().raycastTarget = false;
                     t.Rate.gameObject.SetActive(false);
@@ -1266,38 +812,10 @@ namespace WakuseiKojocho.UnitySide
             string next = _s.Layout.Get(p.NextBottleneck)?.Name ?? p.NextBottleneck;
             _mpNext.text = p.Gain > 0.005
                 ? $"改善率 +{p.Gain * 100:0}%   <color=#9BB6B4>次の律速：{next} ({Num(p.NextBottleneckPerMin)}/分)</color>"
-                : p.Upgrade ? $"<color=#9BB6B4>ライン全体は変わらない (律速は{next})。枠が {p.Materials.Count} つ空く</color>"
-                : $"<color=#9BB6B4>ライン全体は変わらない (律速は{next})。枠が1つ空く</color>";
+                : p.Upgrade ? $"<color=#9BB6B4>ライン全体は変わらない (律速は{next})。盤のマスが空く ({p.Materials.Count}台分)</color>"
+                : $"<color=#9BB6B4>ライン全体は変わらない (律速は{next})。盤のマスが空く</color>";
         }
 
-        // ================= 毎フレームの動き =================
-
-        private void AnimateChain()
-        {
-            AnimateBatchGauges(Mathf.Min(Time.deltaTime, 0.5f) * GameSpeed); // 流れの計算と同じ時間で進める (倍速なら2倍)
-            if (_belts.Count == 0) return;
-            float time = Time.unscaledTime;
-            foreach (var b in _belts)
-            {
-                // 律速より後ろのベルトはまばら (1個 / 3.6秒)。ほかは 3個 / 1.4秒
-                bool slow = _jam && b.Column >= _bnColumn && _bnColumn >= 0;
-                bool fast = time < b.FastUntil; // マージ・購入・スキルのあと (LineGame.Fx.cs)
-                int n = slow && !fast ? 1 : 3;
-                float period = fast ? 0.7f : slow ? 3.6f : 1.4f;
-                b.Phase = Mathf.Repeat(b.Phase + Mathf.Min(Time.unscaledDeltaTime, 0.1f) * GameSpeed / period, 1f); // 倍速なら流れも速く
-                float w = b.Rect.rect.width;
-                for (int k = 0; k < b.Items.Count; k++)
-                {
-                    var it = b.Items[k];
-                    bool on = k < n && w >= 28;
-                    if (it.gameObject.activeSelf != on) it.gameObject.SetActive(on);
-                    if (!on) continue;
-                    // 演出の動き「控えめ」(Issue #60): 流れずに等間隔で止めて置く
-                    float f = MotionPrefs.Reduced ? ((float)k + 0.5f) / n : Mathf.Repeat(b.Phase + (float)k / n, 1f);
-                    it.anchoredPosition = new Vector2(Mathf.Lerp(-4, w + 4, f), 0);
-                }
-            }
-        }
     }
 
     /// <summary>Lv5 以上 (虹) の枠と札: 色をゆっくり巡らせる。</summary>

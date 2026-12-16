@@ -797,7 +797,7 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= タイルと札 =================
 
-        /// <summary>タイルに、ブーストの札 (右上の稲妻) と、効いている間の金の枠・残り時間を足す (RebuildTiles)。</summary>
+        /// <summary>タイルに、ブーストの札 (右上の稲妻) と、効いている間の金の枠・残り時間を足す (盤の設備の絵を作るとき。LineGame.BoardView.cs)。</summary>
         private void AddBoostBits(TileView t, string stage, int idx, bool compact)
         {
             var hit = t.Rect;
@@ -848,7 +848,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 bool compact = t.BoostTag.rectTransform.sizeDelta.x < 60;
                 t.BoostTagText.text = compact ? $"×{LineFacilityBoost.Multiplier:0}" : $"×{LineFacilityBoost.Multiplier:0}  {ShopClock(_s.BoostLeft)}";
-                t.Glow.color = new Color(S.Gold.r, S.Gold.g, S.Gold.b, 0.55f);
+                if (t.Glow != null) t.Glow.color = new Color(S.Gold.r, S.Gold.g, S.Gold.b, 0.55f); // 盤の設備の絵には光が無い
             }
         }
 

@@ -55,7 +55,7 @@ namespace WakuseiKojocho.UnitySide
             var edge = S.Image(rt, "FaultEdge", S.CutRing(6, 2), S.SlowRed);
             S.Stretch(edge.rectTransform);
             edge.raycastTarget = false;
-            v.FaultText = L(rt, "FaultLabel", "", v.Compact ? 16 : 20, S.SlowRed, TextAlignmentOptions.Center);
+            v.FaultText = L(rt, "FaultLabel", "", 20, S.SlowRed, TextAlignmentOptions.Center);
             S.Stretch(v.FaultText.rectTransform, 4, 0, 4, 0);
             S.Fit(v.FaultText, 11);
             v.FaultText.raycastTarget = false;
@@ -124,12 +124,12 @@ namespace WakuseiKojocho.UnitySide
                 v.PillFill.gameObject.SetActive(false);
                 v.Edge.color = S.SlowRed;
                 string left = ShopClock(Math.Max(0, _s.FaultLeft));
-                v.FaultText.text = v.Compact ? $"▲ 障害 −50%  {left}" : $"▲ 障害 −50%  <color=#9BB6B4>あと</color> {left}";
+                v.FaultText.text = $"▲ 障害 −50%  <color=#9BB6B4>あと</color> {left}";
             }
             double wm = LineEvents.WeatherMultiplier(_s, v.Id);
             if (wm < 1 - 1e-9)
             {
-                string name = v.Compact ? "" : " " + LineEvents.WeatherName(LineEvents.Weather(_s));
+                string name = " " + LineEvents.WeatherName(LineEvents.Weather(_s));
                 v.Rate.text += $"<size=42%><color=#FF8F84>  ▼−{(1 - wm) * 100:0}%{name}</color></size>";
             }
         }

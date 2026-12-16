@@ -724,10 +724,8 @@ namespace WakuseiKojocho.UnitySide
         private void DrawLoss(Vector2 core, float t, bool reduced, Vector2 off)
         {
             bool ng = _bhScene == BhScene.Ng && _bhVictimKnown;
-            // 空き枠 (台が消えたあとの点線の枠)。無ければ台があった位置
+            // 台があった位置 (盤の絵は作り直されて、台は消えている。変更前: 空き枠の点線の枠)
             Vector2 slotC = _bhVictimCenter, slotS = _bhVictimSize;
-            if (ng && _bhVictimStage != null && _blocks.TryGetValue(_bhVictimStage, out var v) && v.Empty != null)
-                TileRect((RectTransform)v.Empty.transform, out slotC, out slotS);
             slotC += off;
 
             float fade = Mathf.Clamp01((BlackholeFxDefs.NgEnd - t) / 0.6f); // 終わりの 0.6 秒で消す

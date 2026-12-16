@@ -112,6 +112,21 @@ namespace WakuseiKojocho.Core.Line
             if (!CanMerge(s, stage, tier)) return 0;
             // 同じ形の2台だけマージできる (Issue #280)。段位の高いほうの台が残り (位置・向き・形もそのまま)、低いほうが消える (#284)
             if (!LineBoardOps.TryFindMergePair(s, stage, tier, plainOnly, out var hiPiece, out var loPiece)) return 0;
+            return MergePieces(s, stage, hiPiece, loPiece);
+        }
+
+        /// <summary>
+        /// 盤の上の指定した2台 (同じ工程・同じ形・どちらも Lv5 未満) をマージする (Issue #290。盤の画面で「この2台」を選んで合わせる入口)。
+        /// 残る台・結果の段位は <see cref="TryMerge"/> と同じ (段位の高いほうが残る)。できたら新しい段位、できなければ 0。
+        /// </summary>
+        public static int TryMergePieces(LineState s, int pieceA, int pieceB)
+        {
+            if (!LineBoardOps.TryResolveMergePair(s, pieceA, pieceB, out string stage, out var hiPiece, out var loPiece)) return 0;
+            return MergePieces(s, stage, hiPiece, loPiece);
+        }
+
+        private static int MergePieces(LineState s, string stage, LinePiece hiPiece, LinePiece loPiece)
+        {
             var units = s.Units[stage];
             int hi = hiPiece.Equipment.Unit, lo = loPiece.Equipment.Unit;
             units.Remove(hi);
