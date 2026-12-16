@@ -214,39 +214,55 @@ namespace WakuseiKojocho.Core.Line
         // ---- マージ・強化のあと ----
 
         /// <summary>
-        /// マージできる2台 (同じ工程・<b>同じ形</b>・同じ段位。回しただけで同じ形になる向き違いはよい)。tier が 0 以下なら、組のある一番低い段位。
-        /// 段位は <see cref="LineDefs.MergeMaxTier"/> 未満だけ。plainOnly ならレア設備を入れない。
-        /// 組が複数あるときは 形の並び (LineShapes.All) の先のもの。1組の中では、レア度の一番高い台 (hi。残る台) と一番低い台 (lo。消える台)。
+        /// マージできる2台 (同じ工程・<b>同じ形</b>。回しただけで同じ形になる向き違いはよい。レベル・レア度・位置は問わない。Issue #283・#284)。
+        /// tier が 1 以上なら、その段位どうしの2台だけ (画面の「同じ Lv を2台タップ」用)。0 以下なら、段位の違う組も含めて一番よい1組。
+        /// 段位は <see cref="LineDefs.MergeMaxTier"/> 未満だけ (Lv5 から先は強化)。plainOnly ならレア設備を入れない。
+        /// 組の優先順位 (決定的。同じ盤なら同じ結果):
+        /// ①段位が上がる組 (差が1以内) を、上がらない組 (差が2以上。低いほうを吸収するだけ) より先、
+        /// ②残る台の段位が低い組から、③差が小さい組、④形の並び (LineShapes.All) の先、⑤盤の番号 (Id) の小さい組。
+        /// 1組の中では、段位の高い台が hi (残る台。位置・向きがそのまま残る。同じ段位ならレア度の高いほう、それも同じなら Id の小さいほう)、もう1台が lo (消える台)。
         /// 盤に置いてある台だけが対象 (置いていない台・手持ちは組めない)。状態は変えない (盤を Units に合わせるだけ)。
+        /// 接続や隣接ボーナスを壊すかどうかは見ない (決定 2026-12-16: レベルの高いほうに残す)。
         /// </summary>
         public static bool TryFindMergePair(LineState s, string stage, int tier, bool plainOnly, out LinePiece hi, out LinePiece lo)
         {
             hi = lo = null;
             if (s == null || !TryKindOf(s, stage, out var kind)) return false;
             Reconcile(s);
-            for (int t = tier > 0 ? tier : 1; t < LineDefs.MergeMaxTier && (tier <= 0 || t == tier); t++)
-                foreach (var shape in LineShapes.All)
+            long bestScore = long.MaxValue;
+            var group = new List<LinePiece>();
+            foreach (var shape in LineShapes.All)
+            {
+                group.Clear();
+                foreach (var p in s.Board.Pieces)
                 {
-                    LinePiece h = null, l = null;
-                    int n = 0;
-                    foreach (var p in s.Board.Pieces)
-                    {
-                        var e = p.Equipment;
-                        if (e.Kind != kind || e.Shape != shape || e.Tier != t || (plainOnly && e.Rarity > 0)) continue;
-                        n++;
-                        if (h == null || e.Rarity > h.Equipment.Rarity) h = p;
-                    }
-                    if (n < 2) continue;
-                    foreach (var p in s.Board.Pieces)
-                    {
-                        var e = p.Equipment;
-                        if (p == h || e.Kind != kind || e.Shape != shape || e.Tier != t || (plainOnly && e.Rarity > 0)) continue;
-                        if (l == null || e.Rarity < l.Equipment.Rarity) l = p;
-                    }
-                    hi = h; lo = l;
-                    return true;
+                    var e = p.Equipment;
+                    if (e.Kind != kind || e.Shape != shape || e.Tier >= LineDefs.MergeMaxTier) continue;
+                    if (plainOnly && e.Rarity > 0) continue;
+                    if (tier > 0 && e.Tier != tier) continue;
+                    group.Add(p);
                 }
-            return false;
+                if (group.Count < 2) continue;
+                group.Sort((x, y) => x.Id.CompareTo(y.Id));
+                for (int i = 0; i < group.Count; i++)
+                    for (int j = i + 1; j < group.Count; j++)
+                    {
+                        var keep = group[i]; var gone = group[j];
+                        if (KeepsFirst(group[j], group[i])) { keep = group[j]; gone = group[i]; }
+                        int diff = keep.Equipment.Tier - gone.Equipment.Tier;
+                        long score = ((diff <= 1 ? 0L : 1L) * 100 + keep.Equipment.Tier) * 100 + diff;
+                        if (score >= bestScore) continue; // 同点は先に見つけたほう (形の並び→Id の順)
+                        bestScore = score; hi = keep; lo = gone;
+                    }
+            }
+            return hi != null;
+        }
+
+        /// <summary>a が b より先に「残る台」になるか (段位が高い→レア度が高い。同じなら false = Id の小さいほうが残る)。</summary>
+        private static bool KeepsFirst(LinePiece a, LinePiece b)
+        {
+            if (a.Equipment.Tier != b.Equipment.Tier) return a.Equipment.Tier > b.Equipment.Tier;
+            return a.Equipment.Rarity > b.Equipment.Rarity;
         }
 
         /// <summary>マージのあとの盤: 消える台 (lo) を外し、残る台 (hi) の中身を新しい値にする (位置・向き・形はそのまま。同じ形どうしなので必ず置ける)。</summary>

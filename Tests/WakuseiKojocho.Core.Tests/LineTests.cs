@@ -151,12 +151,17 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
-        public void Merge_NeedsAPairOfTheSameTier()
+        public void Merge_TierAsked_NeedsAPairOfThatTier_ButWithoutTierAnyLevelPairWorks()
         {
             var s = LineState.NewGame();
             s.Units["Process"] = new List<int> { 3, 2, 1 };
-            Assert.False(LineShop.CanMerge(s, "Process"));
-            Assert.Equal(0, LineShop.TryMerge(s, "Process"));
+            // 段位を指定するときは、その段位どうしの組だけ (画面の「同じ Lv を2台タップ」)
+            for (int t = 1; t <= 3; t++) Assert.False(LineShop.CanMerge(s, "Process", t));
+            Assert.Equal(0, LineShop.TryMerge(s, "Process", 2));
+            // 段位を省くと、レベルが違う組も組む (Issue #283・#284)。Lv2+Lv1 (差1) → Lv3
+            Assert.True(LineShop.CanMerge(s, "Process"));
+            Assert.Equal(3, LineShop.TryMerge(s, "Process"));
+            Assert.Equal(new List<int> { 3, 3 }, LineShop.Tiers(s, "Process"));
         }
 
         [Fact]

@@ -8,7 +8,7 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 自動マージの入／切のボタン (Issue #198)。最初は切で、押すと入る (もう一度で切れる)。
     /// 決まりは Core の <see cref="LineProtocols.AutoMergeAll"/>:
-    /// 同じ Lv の2台がそろうと全部の工程で自動でマージする。レア設備は手動に任せる。
+    /// 同じ形の2台 (Lv が違ってもよい) がそろうと全部の工程で自動でマージする。レア設備は手動に任せる。
     /// 入のあいだも手動でマージできる。入／切はセーブに入り、惑星をまたいで残る (LineState.AutoMergeOn)。
     /// ボタンは「残り酸素」の箱の倍速ボタンの下と、畳んだ右の帯の倍速ボタンの上。
     /// </summary>
@@ -41,7 +41,7 @@ namespace WakuseiKojocho.UnitySide
             if (!_s.AutoMergeOn) Say("自動マージを切った。マージは手で");
             else
             {
-                Say("自動マージを入れた。同じ Lv が2台そろうと自動でマージする (レアは手動)");
+                Say("自動マージを入れた。同じ形の2台がそろうと自動でマージする。Lv は違ってもよい (レアは手動)");
                 if (LineProtocols.AutoMergeAll(_s) > 0) Sound(Sfx.Boost); // 入れた時点でそろっている分はすぐ
             }
             if (!_demo) Save();
