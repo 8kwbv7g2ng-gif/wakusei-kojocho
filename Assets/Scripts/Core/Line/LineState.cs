@@ -46,6 +46,12 @@ namespace WakuseiKojocho.Core.Line
         /// マージは同じ形どうしだけなので、形がばらばらだと試験の手順どおりにマージできない。セーブしない。
         /// </summary>
         [NonSerialized] public LineShape? ShapeOverride;
+        /// <summary>
+        /// 最初の案内 (Issue #294) のショップが開いているあいだだけ、買う設備の形を盤にある案内の設備と同じ形にそろえる (仮。docs/shared-decisions.md「パズル配置式」(i))。
+        /// なぜ: マージは同じ形どうしだけなので、ランダムな形のカードを買うと案内の「同じ形の 2 台」で詰まるため。
+        /// ショップが閉じていれば効かない (LineGen.ShapeAt が見る)。LineTutorial.OpenShop が入れ、ShopClosed が消す。セーブしない。
+        /// </summary>
+        [NonSerialized] public LineShape? TutorialShape;
         /// <summary>工程ごとの設備 (段位のリスト。段位1が買ったまま、マージで1つ上がる)。盤に置いてある台だけ (手持ちは Hand)。</summary>
         public Dictionary<string, List<int>> Units = new Dictionary<string, List<int>>();
         /// <summary>工程ごとに買った台数 (値段の伸びに使う。マージで減らない)。</summary>
@@ -310,6 +316,7 @@ namespace WakuseiKojocho.Core.Line
             foreach (var kv in Status)
                 c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked, EtaFlow = kv.Value.EtaFlow };
             c.ShapeOverride = ShapeOverride;
+            c.TutorialShape = TutorialShape;
             c.AssumeConnected = AssumeConnected;
             c.Board = Board.Clone();
             c.Hand.AddRange(Hand);

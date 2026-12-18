@@ -7,11 +7,12 @@ using S = WakuseiKojocho.UnitySide.ConsoleSkin;
 namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
-    /// 最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。9 つの手順:
-    /// 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素タイマー → 障害 → 災害 → 特殊イベント。初回だけ・スキップ可 (確認つき)。
-    /// Issue #167 から: 手順3 は「ラインと律速」、障害・災害は見せない (起きたときのトーストに任せる) ので、見せるのは 7 つ。
+    /// 最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。13 の手順 (Issue #294 でパズル配置の 4 手順を足した):
+    /// 着陸プロトコル → ショップ → 置く → 回す → つなぐ → 隣接ボーナス → マージ → Cr → 施設ブースト → 酸素タイマー → 障害 → 災害 → 特殊イベント。初回だけ・スキップ可 (確認つき)。
+    /// Issue #167 から: Cr の手順は「ラインと律速」、障害・災害は見せない (起きたときのトーストに任せる) ので、見せるのは 11 (LineTutorial.ShownCount)。
+    /// 置く・回す・つなぐ・隣接・マージは盤の操作 (長押しかタップで選ぶ → 置きたい場所をタップ → もう一度タップで置く。Issue #342) を使う。盤・手持ち・操作の帯を光らせる。
     /// 案内の箱は下の中央 → 上の中央の決まった所に置き (「次へ」が動かない)、説明する場所に重なるときだけ横に置く。案内のあいだは実績の知らせを待たせる。
-    /// まわりを暗くして説明する場所だけ明るく抜き、ティールの枠で囲む。横に案内の箱 (案内 n/9・見出し・説明・やってみること/次へ)。
+    /// まわりを暗くして説明する場所だけ明るく抜き、ティールの枠で囲む。横に案内の箱 (案内 n/11・見出し・説明・やってみること/次へ)。
     /// 暗い所も押せる (操作は止めない)。案内のあいだは酸素タイマーと工場を止め、終わったら 3 秒数えてから動き出す。
     /// 手順の決まりは Core の LineTutorial。設定の「案内をもう一度見る」で、いつでも全部「次へ」で見直せる。
     /// </summary>
@@ -21,11 +22,12 @@ namespace WakuseiKojocho.UnitySide
         /// 案内の手順を覚えておく鍵 (端末に。スロットごとに wk_core2_tutorial_s1〜3。新核のセーブの形は変えない)。
         /// スロットを分ける前 (Issue #72) の鍵 wk_core2_tutorial はスロット1のものとして読む。
         /// 作り直し (8 手順) の前の値 (1〜5 = 途中、6 = 終わった) は、終わった・スキップしたはそのまま、途中はまだ決めていない扱い。
-        /// 施設ブーストを足す前 (版 2・8 手順) の値は LineTutorial.FromEightSteps で読み替える (終えた人に新しい手順は出さない)。
+        /// 施設ブーストを足す前 (版 2・8 手順) の値は LineTutorial.FromEightSteps、パズル配置の手順を足す前 (版 3・9 手順) の値は
+        /// LineTutorial.FromNineSteps で読み替える (終えた人に新しい手順は出さない。Issue #294)。
         /// </summary>
         public const string TutorialKey = "wk_core2_tutorial";
         private const string TutorialVersionKey = "wk_core2_tutorial_v";
-        private const int TutorialVersion = 3;
+        private const int TutorialVersion = 4; // (変更前 3: パズル配置の手順を足した。Issue #294)
         private const int OldTutorialDone = 6;
 
         private static string TutorialSlotKey(int slot) => TutorialKey + "_s" + slot;
@@ -38,7 +40,8 @@ namespace WakuseiKojocho.UnitySide
             else v = slot == 1 ? PlayerPrefs.GetInt(TutorialKey, LineTutorial.Undecided) : LineTutorial.Undecided;
             int ver = PlayerPrefs.GetInt(TutorialVersionKey + slot, 1);
             if (ver >= TutorialVersion) return v;
-            if (ver == 2) return LineTutorial.FromEightSteps(v); // 施設ブーストを足す前 (8 手順)
+            if (ver == 3) return LineTutorial.FromNineSteps(v); // パズル配置の手順を足す前 (9 手順。10 = 終わった)
+            if (ver == 2) return LineTutorial.FromEightSteps(v); // 施設ブーストを足す前 (8 手順。今の番号まで読み替える)
             // 作り直しの前の値を読み替える
             if (v == LineTutorial.Skipped) return v;
             return v >= OldTutorialDone ? LineTutorial.Done : LineTutorial.Undecided;
@@ -56,6 +59,7 @@ namespace WakuseiKojocho.UnitySide
 
         private int _tutStep = LineTutorial.Undecided;
         private bool _tutReplay; // 設定の「案内をもう一度見る」(全部「次へ」・覚えない)
+        private bool _tutRotated; // 手順「回す」で「回す」を押したか (RotatePick が立てる。手順が変わると戻す。Issue #294)
         private float _tutCountdown; // 案内が終わってから酸素が動き出すまでの残り秒
         private RectTransform _tutLayer, _tutCoach;
         private readonly Image[] _tutDim = new Image[4];
@@ -71,6 +75,8 @@ namespace WakuseiKojocho.UnitySide
         private readonly RectTransform[] _tutTargets = new RectTransform[2];
         /// <summary>枠は付けないが、案内の箱を重ねたくない所 (マージの前後の数字の帯。Issue #167)。</summary>
         private RectTransform _tutAvoid;
+        /// <summary>もう 1 つ重ねたくない所 (置く・回す では、操作の帯と手持ちの欄を案内の箱で隠さない。Issue #294)。</summary>
+        private RectTransform _tutAvoid2;
         /// <summary>案内の箱を重ねない所 (説明する場所と _tutAvoid。毎フレーム作り直す)。</summary>
         private readonly System.Collections.Generic.List<Rect> _tutKeepClear = new System.Collections.Generic.List<Rect>();
         private const float TutCoachW = 640, TutCoachH = 262, TutCoachWideW = 800;
@@ -94,7 +100,7 @@ namespace WakuseiKojocho.UnitySide
             else SetTutorialStep(LineTutorial.OnStart(false, saved, _s));
         }
 
-        /// <summary>設定の「案内をもう一度見る」: 全部「次へ」で 9 つの手順を見せる (ショップは開かない・覚えない)。</summary>
+        /// <summary>設定の「案内をもう一度見る」: 全部「次へ」で見せる手順 (LineTutorial.ShownCount) をたどる (ショップは開かない・覚えない)。</summary>
         private void ReplayTutorial()
         {
             if (_demo || _s == null || LineTutorial.Active(_tutStep)) return;
@@ -109,6 +115,7 @@ namespace WakuseiKojocho.UnitySide
             if (step == prev) return;
             LeaveTutorialStep(prev);
             _tutStep = step;
+            _tutRotated = false;
             if (!_tutReplay) StoreTutorial(_slot, step);
             if (LineTutorial.Active(step) && _tutLayer == null) BuildTutorial();
             EnterTutorialStep(step);
@@ -212,11 +219,12 @@ namespace WakuseiKojocho.UnitySide
             head.offsetMin = new Vector2(24, -56);
             head.offsetMax = new Vector2(-24, -20);
             _tutCount = L(head, "Count", "", 18, S.Teal);
-            S.Place(_tutCount.rectTransform, 0, 4, 120, 28);
+            _tutCount.textWrappingMode = TextWrappingModes.NoWrap; // 「案内 10 / 11」が折り返さないように (Issue #294)
+            S.Place(_tutCount.rectTransform, 0, 4, 156, 28);
             for (int i = 0; i < _tutDots.Length; i++)
             {
                 _tutDots[i] = S.Image(head, "Dot" + i, null, S.Hex(0x1E3A42));
-                S.Place(_tutDots[i].rectTransform, 124 + i * 27, 15, 22, 6);
+                S.Place(_tutDots[i].rectTransform, 160 + i * 24, 15, 20, 6); // 11 個が「スキップ」の手前に収まる (変更前: 7 個を 124 から 27 おき)
                 _tutDots[i].raycastTarget = false;
             }
             var skip = S.Button(head, "TutorialSkip", "スキップ >", S.ButtonKind.Chip, 18, OnTutorialSkip, _font);
@@ -250,7 +258,7 @@ namespace WakuseiKojocho.UnitySide
             nrt.sizeDelta = new Vector2(200, 56);
             _tutNextLabel = _tutNext.transform.Find("Label").GetComponent<TextMeshProUGUI>();
 
-            // 手順8: 「特殊イベントが発生するかも？」(画面の中ほどに浮かべる)
+            // 最後の手順 (特殊イベント): 「特殊イベントが発生するかも？」(画面の中ほどに浮かべる)
             _tutFloat = L(_tutLayer, "SpecialMaybe", "特殊イベントが発生するかも？", 34, S.Gold, TextAlignmentOptions.Center);
             var frt = _tutFloat.rectTransform;
             frt.anchorMin = frt.anchorMax = frt.pivot = new Vector2(0.5f, 0.5f);
@@ -397,7 +405,7 @@ namespace WakuseiKojocho.UnitySide
             bool active = LineTutorial.Active(_tutStep);
             if (active && !_tutReplay)
             {
-                int next = LineTutorial.Advance(_tutStep, _s);
+                int next = LineTutorial.Advance(_tutStep, _s, _tutRotated);
                 if (next != _tutStep) { SetTutorialStep(next); active = LineTutorial.Active(_tutStep); }
             }
 
@@ -468,9 +476,11 @@ namespace WakuseiKojocho.UnitySide
                 union = any ? Rect.MinMaxRect(Mathf.Min(union.xMin, r.xMin), Mathf.Min(union.yMin, r.yMin), Mathf.Max(union.xMax, r.xMax), Mathf.Max(union.yMax, r.yMax)) : r;
                 any = true;
             }
-            if (_tutAvoid != null && _tutAvoid.gameObject.activeInHierarchy)
+            for (int k = 0; k < 2; k++)
             {
-                _tutAvoid.GetWorldCorners(_tutCorners);
+                var avoid = k == 0 ? _tutAvoid : _tutAvoid2;
+                if (avoid == null || !avoid.gameObject.activeInHierarchy) continue;
+                avoid.GetWorldCorners(_tutCorners);
                 Vector2 a = root.InverseTransformPoint(_tutCorners[0]);
                 Vector2 b = root.InverseTransformPoint(_tutCorners[2]);
                 var r = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
@@ -553,7 +563,7 @@ namespace WakuseiKojocho.UnitySide
         private int TutorialTargets(bool mergeReady)
         {
             _tutTargets[0] = _tutTargets[1] = null;
-            _tutAvoid = null;
+            _tutAvoid = _tutAvoid2 = null;
             string stage = LineTutorial.TargetStage(_s);
             switch (_tutStep)
             {
@@ -565,13 +575,40 @@ namespace WakuseiKojocho.UnitySide
                     if (!LineTutorial.CanCloseShop(_s)) _tutTargets[0] = ShopCardOf(LineTutorial.TargetOffer(_s));
                     if (_tutTargets[0] == null && _shopBack != null) _tutTargets[0] = (RectTransform)_shopBack.transform;
                     return 1;
+                case LineTutorial.Place:
+                    // 置く (Issue #294): まず手持ちのカード。選んだら盤 (ゴーストと置ける場所) と「置く」ボタン。操作の帯と手持ちは案内の箱で隠さない
+                    _tutAvoid = _actionRt;
+                    _tutAvoid2 = _handPanel;
+                    if (_tutReplay) { _tutTargets[0] = BoardTarget; _tutTargets[1] = _handPanel; return 2; }
+                    if (_pickKind == PickKind.None) { _tutTargets[0] = _handPanel; return 1; }
+                    _tutTargets[0] = BoardTarget;
+                    _tutTargets[1] = _actPlace != null && _actPlace.gameObject.activeInHierarchy ? (RectTransform)_actPlace.transform : null;
+                    return 2;
+                case LineTutorial.Rotate:
+                    // 回す (Issue #294): まず置いた設備を選ぶ。選んだら操作の帯の「回す」ボタン
+                    _tutAvoid = _actionRt;
+                    if (!_tutReplay && _pickKind != PickKind.None && _actRotate != null && _actRotate.gameObject.activeInHierarchy)
+                    {
+                        _tutTargets[0] = (RectTransform)_actRotate.transform;
+                        return 1;
+                    }
+                    _tutTargets[0] = _tutReplay ? BoardTarget : TargetPieceRect(stage) ?? BoardTarget;
+                    return 1;
+                case LineTutorial.Connect:
+                case LineTutorial.Adjacency:
+                    // つなぐ・隣接ボーナス (Issue #294): 盤全体 (つながりの印・隣接ボーナスの数字が盤の上に出る)。操作の帯は隠さない
+                    _tutAvoid = _actionRt;
+                    _tutTargets[0] = BoardTarget;
+                    return 1;
                 case LineTutorial.Credits:
                     // ラインと律速 (Issue #167): 律速の工程 (オレンジ枠) と Cr
                     _tutTargets[0] = BlockRoot(LineAnalysis.Bottleneck(_s)) ?? BlockRoot(_s.Layout.Stages[_s.Layout.Stages.Count - 1].Id);
                     _tutTargets[1] = _hdrCredits != null ? (RectTransform)_hdrCredits.transform.parent : null;
                     return 2;
                 case LineTutorial.Merge:
-                    _tutTargets[0] = mergeReady && _mergeConfirm != null ? (RectTransform)_mergeConfirm.transform : BlockRoot(stage);
+                    // 同じ形の 2 台は盤の上にある (Issue #294。変更前は右の列の工程の帯を光らせていた)
+                    _tutTargets[0] = mergeReady && _mergeConfirm != null ? (RectTransform)_mergeConfirm.transform : BoardTarget;
+                    _tutAvoid2 = _actionRt;
                     // マージの確認が出ていれば、前後の数字の帯 (枠は付けない) にも案内の箱を重ねない (Issue #167)
                     _tutAvoid = mergeReady && _mergePanel != null ? (RectTransform)_mergePanel.transform : null;
                     return 1;
@@ -595,6 +632,19 @@ namespace WakuseiKojocho.UnitySide
                     return 2;
                 default: return 0;
             }
+        }
+
+        /// <summary>盤で光らせる所: マスの並び (盤の領域は余白を含むので、マスにぴったりの枠にする)。</summary>
+        private RectTransform BoardTarget => _grid != null ? _grid : _boardArea;
+
+        /// <summary>案内の工程 (採掘) の一番新しい設備 (盤の上の絵)。無ければ null。「回す」で最初に選んでもらう設備。</summary>
+        private RectTransform TargetPieceRect(string stage)
+        {
+            if (_s == null || !LineBoardOps.TryKindOf(_s, stage, out var kind)) return null;
+            LinePiece best = null;
+            foreach (var p in _s.Board.Pieces)
+                if (p.Equipment.Kind == kind && (best == null || p.Id > best.Id)) best = p;
+            return best != null && _pieceViews.TryGetValue(best.Id, out var tv) ? tv.Rect : null;
         }
 
         private RectTransform BlockRoot(string stage) => stage != null && _blocks.TryGetValue(stage, out var v) ? v.Root : null;

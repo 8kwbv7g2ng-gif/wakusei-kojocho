@@ -21,6 +21,7 @@ namespace WakuseiKojocho.Core.Line
         public static LineShape ShapeAt(LineState s, int a, int b = 0, int rarity = 0)
         {
             if (s?.ShapeOverride != null) return s.ShapeOverride.Value; // 確かめ用に形を固定
+            if (s?.TutorialShape != null && LineStore.IsOpen(s)) return s.TutorialShape.Value; // 最初の案内のショップだけ (Issue #294。閉じたら効かない)
             unchecked
             {
                 int h = 40503;

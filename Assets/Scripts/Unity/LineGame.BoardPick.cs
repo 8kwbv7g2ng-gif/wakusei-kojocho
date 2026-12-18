@@ -48,6 +48,8 @@ namespace WakuseiKojocho.UnitySide
 
         private readonly List<HandSlot> _handSlots = new List<HandSlot>();
         private TextMeshProUGUI _handTitle, _handHint;
+        /// <summary>手持ちの欄 (最初の案内の「置く」で光らせる。Issue #294)。</summary>
+        private RectTransform _handPanel;
 
         // ================= 作る =================
 
@@ -61,6 +63,7 @@ namespace WakuseiKojocho.UnitySide
             rt.pivot = new Vector2(0.5f, 0);
             rt.offsetMin = new Vector2(0, 6);
             rt.offsetMax = new Vector2(0, HandH - 6);
+            _handPanel = rt;
             _handTitle = L(p.transform, "Title", "手持ち", 26, S.Text);
             S.Place(_handTitle.rectTransform, 16, 8, 220, 34);
             S.Fit(_handTitle, 13);
@@ -355,6 +358,7 @@ namespace WakuseiKojocho.UnitySide
             var o = CenterOffset(shape, _pickRot);
             int cx = _ghostX + o.dx, cy = _ghostY + o.dy;
             _pickRot = ((_pickRot + steps) % 4 + 4) % 4;
+            if (_tutStep == LineTutorial.Rotate) _tutRotated = true; // 最初の案内の「回す」: 押したら次へ (Issue #294)
             var n = CenterOffset(shape, _pickRot);
             _ghostX = cx - n.dx;
             _ghostY = cy - n.dy;
@@ -569,13 +573,18 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// 買った・マージで空いたあと。案内 (最初の遊び方) のあいだは今までどおり手持ちを自動で置く (案内の作り直し #294 までの仮)。
-        /// ふだんは、手持ちの一番新しい設備を選んで、ゴーストで置く場所を見せる (置くのは遊ぶ人)。
+        /// 買った・マージで空いたあと。ふだんは、手持ちの一番新しい設備を選んで、ゴーストで置く場所を見せる (置くのは遊ぶ人)。
+        /// 案内 (最初の遊び方。Issue #294): 「置く」の手順までは自動で置かず・選びもしない (置く操作を教えるのは「置く」の手順。
+        /// 手持ちのカードを選ぶところから遊ぶ人にしてもらう)。それより後の手順は、残りの手順が詰まらないよう今までどおり手持ちを自動で置く。
         /// </summary>
         private void AfterGain()
         {
             if (_s == null) return;
-            if (LineTutorial.Active(_tutStep)) { PlaceHandForNow(); return; }
+            if (LineTutorial.Active(_tutStep))
+            {
+                if (_tutStep > LineTutorial.Place) PlaceHandForNow();
+                return;
+            }
             if (_s.Hand.Count > 0 && _pickKind == PickKind.None && _preview == null)
             {
                 var eq = _s.Hand[_s.Hand.Count - 1];
