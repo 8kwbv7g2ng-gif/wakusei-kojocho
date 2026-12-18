@@ -622,6 +622,18 @@ async function core2Check(page, view, out) {
         await shot(page, view, 'core2-board-pick');
         out.layout['core2-board-pick'] = measureLayout(await full(page), rect);
         await cmd(page, 'board:clear', 3);
+        // 長押しで選ぶ (Issue #342): 長押し→選ぶ / 選んでいる設備をもう一度長押し→選びのまま / タップ→解除 (タップだけの操作は今までどおり)。
+        // 指の判定 (0.4 秒・ずらし) は Core の xUnit が確かめる。ここは「長押しが決まったあとの振り分け」が画面の状態に出るかだけ
+        const pieceId = st.board.firstPiece;
+        const pickOf = async () => { const b = (await probeState(page)).board; return b ? b.pick : null; };
+        await cmd(page, 'board:holdpiece:' + pieceId, 3);
+        const afterHold = await pickOf();
+        await cmd(page, 'board:holdpiece:' + pieceId, 3);
+        const afterHoldAgain = await pickOf();
+        await cmd(page, 'board:tappiece:' + pieceId, 3);
+        const afterTap = await pickOf();
+        r.taps.push({ stage: '盤', label: `長押しで選ぶ→もう一度長押し→タップで解除 (${afterHold}→${afterHoldAgain}→${afterTap})`, ok: afterHold === 'Piece' && afterHoldAgain === 'Piece' && afterTap === 'None', before: 'None', after: afterTap });
+        await cmd(page, 'board:clear', 3);
       }
     }
   }

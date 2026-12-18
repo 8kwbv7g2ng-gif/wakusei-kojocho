@@ -16,9 +16,22 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>手持ちを、置ける場所へ自動で置く (最初の案内のあいだだけ。#294 で案内を作り直したら不要になる)。置けた数。</summary>
         private int PlaceHandForNow() => LineBoardOps.AutoPlaceHand(_s);
 
+        /// <summary>確かめ用: 設備の 1 マス目を押す (画面の座標を使わずに、押し方の振り分けだけを通す)。</summary>
+        private void PressPieceCell(int id, LinePressKind kind)
+        {
+            var p = _s?.Board.Find(id);
+            if (p == null) return;
+            foreach (var c in p.Cells())
+            {
+                PressCell(c.X, c.Y, kind);
+                return;
+            }
+        }
+
         /// <summary>
         /// 確かめ用: board:show (盤の絵と手持ちを出す) / board:auto (手持ちを自動で置く) /
         /// board:pick:手持ちの番号 (選ぶ) / board:piece:設備の番号 (盤の設備を選ぶ) / board:rot[:回数] (選んだ設備を回す) / board:ghost:x:y (ゴーストを動かす) / board:ok (置く) / board:clear (選びを外す) /
+        /// board:tapcell:x:y (マスをタップ) / board:holdcell:x:y (マスを長押し。決まったあと) / board:rclickcell:x:y (右クリック) / board:tappiece:設備の番号 / board:holdpiece:設備の番号 (設備の1マス目を押す) / board:handtap:手持ちの番号 / board:handhold:手持ちの番号 (Issue #342。押し方の振り分けを確かめる) /
         /// board:place:手持ちの番号:x:y:向き / board:move:設備の番号:x:y / board:rotate:設備の番号[:回数。負で反時計回り] / board:remove:設備の番号 (手持ちへ戻す) / board:sell:設備の番号 / board:sellhand:手持ちの番号。
         /// </summary>
         private void ProbeBoard(string[] p)
@@ -37,6 +50,13 @@ namespace WakuseiKojocho.UnitySide
                     return;
                 case "ok": ConfirmPick(); return;
                 case "clear": ClearSelection(); return;
+                case "tapcell": PressCell(N(2), N(3), LinePressKind.Tap); return;
+                case "holdcell": PressCell(N(2), N(3), LinePressKind.LongPress); return;
+                case "rclickcell": PressCell(N(2), N(3), LinePressKind.RightClick); return;
+                case "tappiece": PressPieceCell(N(2), LinePressKind.Tap); return;
+                case "holdpiece": PressPieceCell(N(2), LinePressKind.LongPress); return;
+                case "handtap": OnHandPress(N(2), LinePressKind.Tap); return;
+                case "handhold": OnHandPress(N(2), LinePressKind.LongPress); return;
                 case "auto": PlaceHandForNow(); break;
                 case "place": ok = LineBoardOps.TryPlaceFromHand(_s, N(2), N(3), N(4), N(5)); break;
                 case "move": ok = LineBoardOps.TryMove(_s, N(2), N(3), N(4)); break;
