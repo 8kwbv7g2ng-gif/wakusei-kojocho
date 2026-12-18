@@ -1003,13 +1003,39 @@ namespace WakuseiKojocho.Core.Line
             _ => "",
         };
 
+        /// <summary>
+        /// キャラクターの能力 15 でだけ、店のイベントの品に 1 つ足される品 (Issue #350。すぐ効く品で、時間つきの効果や持ち物の仕組みには入れない。数字は仮)。
+        /// 闇市とレア設備ショップは、並びの数を 1 つ増やす (BlackFor・DealRareShop)。
+        /// </summary>
+        public static readonly IReadOnlyList<LineSpecialGood> BonusGoods = new[]
+        {
+            new LineSpecialGood { Id = "cv_o2", Name = "酸素の補給", Plus = "酸素 +1 分 (すぐ)", PriceRate = 0.05 },
+            new LineSpecialGood { Id = "sh_cash", Name = "あやしい小切手", Plus = "すぐに Cr (船の目標の 5%)", Minus = "障害が 1 回 起きる", MinusWhen = "同時に", PriceRate = 0.03 },
+            new LineSpecialGood { Id = "sf_ration", Name = "横流しの酸素", Plus = "酸素 +90 秒 (すぐ)", Minus = "障害が 1 回 起きる", MinusWhen = "同時に", PriceRate = 0.04 },
+        };
+
+        private static LineSpecialGood BonusFor(string eventId)
+        {
+            string id = eventId == "convoy" ? "cv_o2" : eventId == "shady" ? "sh_cash" : "sf_ration";
+            foreach (var g in BonusGoods) if (g.Id == id) return g;
+            return null;
+        }
+
+        private static IReadOnlyList<LineSpecialGood> WithBonus(LineState s, IReadOnlyList<LineSpecialGood> goods)
+        {
+            if (LineAbilities.ShopEventGoodsBonus(s) <= 0) return goods;
+            var list = new List<LineSpecialGood>(goods);
+            list.Add(BonusFor(s.SpecialId)); // キャラクターの能力 15: 品が 1 つ増える
+            return list;
+        }
+
         public static IReadOnlyList<LineSpecialGood> GoodsOf(LineState s)
         {
             switch (s?.SpecialId)
             {
-                case "convoy": return ConvoyGoods;
-                case "shady": return ShadyGoods;
-                case "shadyfleet": return FleetGoods;
+                case "convoy": return WithBonus(s, ConvoyGoods);
+                case "shady": return WithBonus(s, ShadyGoods);
+                case "shadyfleet": return WithBonus(s, FleetGoods);
                 case "blackmarket": return BlackFor(s);
                 case "rareshop": return s.RareGoods;
                 default: return Array.Empty<LineSpecialGood>();
@@ -1022,7 +1048,7 @@ namespace WakuseiKojocho.Core.Line
             var rng = new Random(Seed(s, 5));
             var pool = new List<LineSpecialGood>(BlackGoods);
             var list = new List<LineSpecialGood>();
-            for (int i = 0; i < 4 && pool.Count > 0; i++) { int k = rng.Next(pool.Count); list.Add(pool[k]); pool.RemoveAt(k); }
+            for (int i = 0; i < 4 + LineAbilities.ShopEventGoodsBonus(s) && pool.Count > 0; i++) { int k = rng.Next(pool.Count); list.Add(pool[k]); pool.RemoveAt(k); }
             return list;
         }
 
@@ -1044,7 +1070,7 @@ namespace WakuseiKojocho.Core.Line
         {
             if (!IsOpen(s) || g == null || s.Credits < PriceOf(s, g) - 1e-9) return false;
             if (g.Stage != null) return !s.SpecialSold.Contains(g.Id) && LineBoardOps.CanStore(s, LineBoardOps.GoodShape(s, g.Id));
-            if (s.SpecialId == "blackmarket" || s.SpecialId == "shady") return !s.SpecialSold.Contains(g.Id);
+            if (s.SpecialId == "blackmarket" || s.SpecialId == "shady" || g.Id == "cv_o2" || g.Id == "sf_ration") return !s.SpecialSold.Contains(g.Id);
             return true; // 商船団の品は重ねて買える (時間がのびる)
         }
 
@@ -1056,6 +1082,7 @@ namespace WakuseiKojocho.Core.Line
             double price = PriceOf(s, g);
             s.Credits -= price;
             s.SpecialSold.Add(g.Id);
+            if (g.Id == "cv_o2" || g.Id == "sh_cash" || g.Id == "sf_ration") { BuyBonus(s, g.Id); return true; } // 能力 15 の足される品
             switch (s.SpecialId)
             {
                 case "convoy": s.Boosts[g.Id] = Left(s, g.Id) + ConvoySeconds(g.Id) * Amp(s); break; // イベント増幅で時間 2 倍
@@ -1073,6 +1100,16 @@ namespace WakuseiKojocho.Core.Line
                     break;
             }
             return true;
+        }
+
+        private static void BuyBonus(LineState s, string id)
+        {
+            switch (id)
+            {
+                case "cv_o2": s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + 60); break;
+                case "sh_cash": s.Credits += Math.Round(s.ShipNeed * 0.05 / 10) * 10; if (!LineEvents.HasFault(s)) StartFaultNow(s, 13); break;
+                case "sf_ration": s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + 90); if (!LineEvents.HasFault(s)) StartFaultNow(s, 14); break;
+            }
         }
 
         private static void BuyFleet(LineState s, string id)
@@ -1122,9 +1159,10 @@ namespace WakuseiKojocho.Core.Line
             s.RareGoods.Clear();
             var rng = new Random(Seed(s, 6));
             var stages = new List<LineStageDef>(s.Layout.Stages);
-            int[] rar = { 1, 2, 2, 3 };
-            for (int i = 0; i < rar.Length && stages.Count > 0; i++)
+            int[] rar = LineAbilities.ShopEventGoodsBonus(s) > 0 ? new[] { 1, 2, 2, 3, 2 } : new[] { 1, 2, 2, 3 }; // 能力 15: 1 つ増える
+            for (int i = 0; i < rar.Length && s.Layout.Stages.Count > 0; i++)
             {
+                if (stages.Count == 0) stages.AddRange(s.Layout.Stages); // 工程の数より品が多いとき (能力 15 の 5 品目) は、2 周目の工程から選ぶ
                 var st = stages[rng.Next(stages.Count)];
                 stages.Remove(st);
                 s.RareGoods.Add(new LineSpecialGood { Id = "rs_" + i, Name = st.Name, Stage = st.Id, Rarity = rar[i], Plus = $"速さ ×{LineUnit.RareMultiplier(rar[i]):0.#}" });

@@ -49,7 +49,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(0, LineAbilities.HandBonus(s));
             Assert.Equal(0, LineAbilities.ShopCardBonus(s));
             Assert.Equal(0, LineAbilities.BoardExpansion(s));
-            Assert.Equal(int.MaxValue, LineAbilities.ItemSlots(s)); // 能力なしは制限なし (既存の挙動のまま)
+            Assert.Equal(LineAbilities.BaseItemSlots, LineAbilities.ItemSlots(s)); // 能力なしでも基本の枠は付く
             Assert.True(LineAbilities.CanRotate(s));
             Assert.False(LineAbilities.CanRewind(s));
         }
@@ -139,44 +139,96 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineStore.CardCount(Plain()) + 1, LineStore.CardCount(s));
         }
 
-        // ================= 2: 形を変える =================
+        [Fact]
+        public void A15_ShopEvents_EventShopsAlsoGetOneMoreGood()
+        {
+            foreach (var id in new[] { "convoy", "shady", "shadyfleet", "blackmarket", "rareshop" })
+            {
+                var p = Plain(2); var s = With(15, 2);
+                LineSpecial.Start(p, id); Assert.True(LineSpecial.Accept(p));
+                LineSpecial.Start(s, id); Assert.True(LineSpecial.Accept(s));
+                Assert.Equal(LineSpecial.GoodsOf(p).Count + 1, LineSpecial.GoodsOf(s).Count);
+                Assert.Equal(LineSpecial.GoodsOf(s).Count, LineSpecial.GoodsOf(s).Select(g => g.Id).Distinct().Count());
+            }
+        }
 
         [Fact]
-        public void A02_Reshape_ChangesShapeOnce_KeepsIdAndUnit()
+        public void A15_BonusGoods_CanBeBoughtAndWork()
+        {
+            var s = With(15, 2);
+            s.Credits = 1e6; s.OxygenLeft = 100;
+            LineSpecial.Start(s, "convoy"); Assert.True(LineSpecial.Accept(s));
+            Assert.True(LineSpecial.Buy(s, "cv_o2"));
+            Assert.Equal(160, s.OxygenLeft);
+            LineSpecial.End(s);
+            LineSpecial.Start(s, "shady"); Assert.True(LineSpecial.Accept(s));
+            double c = s.Credits;
+            Assert.True(LineSpecial.Buy(s, "sh_cash"));
+            Assert.True(LineEvents.HasFault(s));
+            Assert.True(s.Credits > c - LineSpecial.PriceOf(s, LineSpecial.FindGood(s, "sh_cash")));
+        }
+
+        // ================= 2: 形を変える =================
+
+        /// <summary>形 shape の設備を 1 台盤に置いて、その Id を返す。</summary>
+        private static int PlaceShape(LineState s, LineShape shape)
+        {
+            s.ShapeOverride = shape;
+            s.Credits = 1e9;
+            Assert.True(LineShop.TryBuyDirect(s, "Mine"));
+            int idx = s.Hand.FindIndex(e => e.Shape == shape);
+            Assert.True(LineBoardOps.TryAutoPlaceFromHand(s, idx));
+            return s.Board.Pieces.Last(x => x.Equipment.Shape == shape).Id;
+        }
+
+        [Fact]
+        public void A02_Reshape_ChangesShapeOnce_KeepsSpeedLevelAndRarity()
         {
             var s = With(2);
-            var p = s.Board.Pieces[0];
-            int id = p.Id;
-            var before = p.Equipment;
+            int id = PlaceShape(s, LineShape.L4);
+            var before = s.Board.Find(id).Equipment;
+            double cap = LineSim.Capacity(s, "Mine");
             var units = s.Units.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
             Assert.True(LineAbilities.CanReshape(s, id));
             Assert.True(LineAbilities.TryReshape(s, id));
-            var after = s.Board.Find(id);
-            Assert.NotNull(after);
-            Assert.NotEqual(before.Shape, after.Equipment.Shape);
-            Assert.Equal(before.Unit, after.Equipment.Unit);
-            Assert.Equal(before.Kind, after.Equipment.Kind);
+            var after = s.Board.Find(id).Equipment;
+            Assert.NotEqual(before.Shape, after.Shape);
+            Assert.Equal(before.CellCount, after.CellCount); // 速さはそのまま (形の速さはマス数で決まる)
+            Assert.Equal(before.Tier, after.Tier);
+            Assert.Equal(before.Rarity, after.Rarity);
+            Assert.Equal(before.Kind, after.Kind);
+            Assert.Equal(cap, LineSim.Capacity(s, "Mine"), 9);
             Assert.False(LineAbilities.CanReshape(s, id)); // 一度だけ
             Assert.False(LineAbilities.TryReshape(s, id));
-            foreach (var kv in units) Assert.Equal(kv.Value, s.Units[kv.Key]); // 台数・段位は変わらない
+            foreach (var kv in units) Assert.Equal(kv.Value, s.Units[kv.Key]);
+        }
+
+        [Fact]
+        public void A02_Reshape_DominoHasNoOtherTwoCellShape()
+        {
+            var s = With(2);
+            int id = PlaceShape(s, LineShape.Domino);
+            Assert.False(LineAbilities.CanReshape(s, id));
+            Assert.False(LineAbilities.TryReshape(s, id));
+            Assert.Equal(0, s.AbilityUsed); // 回数は減らない
         }
 
         [Fact]
         public void A02_Reshape_NotForOtherCharacters()
         {
             var s = With(3);
-            Assert.False(LineAbilities.TryReshape(s, s.Board.Pieces[0].Id));
+            Assert.False(LineAbilities.TryReshape(s, PlaceShape(s, LineShape.L4)));
         }
 
         [Fact]
         public void A02_Reshape_ResetsOnNewPlanet()
         {
             var s = With(2, 0);
-            Assert.True(LineAbilities.TryReshape(s, s.Board.Pieces[0].Id));
+            Assert.True(LineAbilities.TryReshape(s, PlaceShape(s, LineShape.I3)));
             s.Earned = s.ShipNeed;
             var n = LineEscape.Escape(s);
             Assert.Equal(0, n.AbilityUsed);
-            Assert.True(LineAbilities.TryReshape(n, n.Board.Pieces[0].Id));
+            Assert.True(LineAbilities.TryReshape(n, PlaceShape(n, LineShape.I3)));
         }
 
         // ================= 3: 破棄 =================
@@ -421,7 +473,9 @@ namespace WakuseiKojocho.Core.Tests
                     Assert.Equal(LineOfferState.NoRoom, LineStore.StateOf(s, o));
             }
             // 効果アイテムはスロットに入らないので影響なし
-            Assert.True(LineItems.HasRoom(Plain(), 99)); // 能力なしは制限なし
+            var plain = Plain();
+            Assert.True(LineItems.HasRoom(plain, LineAbilities.BaseItemSlots));
+            Assert.False(LineItems.HasRoom(plain, LineAbilities.BaseItemSlots + 1)); // キャラなしでも基本 4 枠
         }
 
         [Fact]

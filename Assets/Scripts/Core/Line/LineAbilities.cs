@@ -47,8 +47,8 @@ namespace WakuseiKojocho.Core.Line
         public const int BaseItemSlots = 4, ItemDoubleSlots = -2, HoarderSlots = 2;
         /// <summary>14: ストック (手持ち) の増え・ショップの項目の増え。</summary>
         public const int HoarderHand = 2, HoarderCards = 2;
-        /// <summary>15: ショップ系イベントの重みの倍率・ふだんのショップの項目の増え (店のイベントの品は決まった並びなので、ふだんのショップに足す)。</summary>
-        public const double ShopEventWeight = 2.0; public const int ShopEventCards = 1;
+        /// <summary>15: ショップ系イベントの重みの倍率・ふだんのショップの項目の増え・イベントの店の品の増え (LineSpecial.BonusGoods)。</summary>
+        public const double ShopEventWeight = 2.0; public const int ShopEventCards = 1, ShopEventGoods = 1;
         /// <summary>16: 天候不調 (遅くなる分) をプラスに反転する割合 (1 なら遅くなる分と同じだけ速くなる)・悪いイベントの割合・障害の起きやすさ (間が 1/この値)。</summary>
         public const double WeatherFlip = 1.0, WeatherMinusShare = 0.5, WeatherFaultRate = 1.5;
         /// <summary>17: 盤の拡張の回数 (2 回 = 一列と一行)。</summary>
@@ -149,7 +149,14 @@ namespace WakuseiKojocho.Core.Line
         // ---- 2: 形を変える ----
 
         public static bool CanReshape(LineState s, int pieceId)
-            => Has(s, LineAbility.Reshape) && s.AbilityUsed < ReshapeUses && s.Board.Find(pieceId) != null;
+        {
+            if (!Has(s, LineAbility.Reshape) || s.AbilityUsed >= ReshapeUses) return false;
+            var p = s.Board.Find(pieceId);
+            if (p == null) return false;
+            foreach (var x in LineShapes.All) // 同じマス数の別の形があるか (ドミノは 2 マスの形が他に無いので変えられない)
+                if (x != p.Equipment.Shape && LineShapes.CellCount(x) == p.Equipment.CellCount) return true;
+            return false;
+        }
 
         /// <summary>
         /// 盤の設備 1 台の形を、ほかの形からランダムに 1 つ選んで変える (惑星ごとに <see cref="ReshapeUses"/> 回)。
@@ -165,7 +172,7 @@ namespace WakuseiKojocho.Core.Line
             var eq = p.Equipment;
             var rng = new Random(unchecked((s.RunSeed * 31 + s.Planet) * 31 + s.Merges * 17 + pieceId * 7919 + s.AbilityUsed));
             var shapes = new List<LineShape>(LineShapes.All);
-            shapes.Remove(eq.Shape);
+            shapes.RemoveAll(x => x == eq.Shape || LineShapes.CellCount(x) != LineShapes.CellCount(eq.Shape)); // 速さは形のマス数で決まるので、同じマス数の形だけ (速さ・段位・レア度はそのまま。マックス決定 2026-12-18)
             while (shapes.Count > 0)
             {
                 var shape = shapes[rng.Next(shapes.Count)];
@@ -255,12 +262,12 @@ namespace WakuseiKojocho.Core.Line
         public static int ItemEffectMultiplier(LineState s) => Has(s, LineAbility.ItemDouble) ? ItemEffect : 1;
 
         /// <summary>
-        /// 消費アイテムのスロットの数。キャラクターを選んでいないときは制限なし (int.MaxValue。#325 の「能力なしで数値が変わらない」に合わせた。
-        /// アイテム枠の仕組みはまだ無かったので、基本の数 <see cref="BaseItemSlots"/> は仮)。
+        /// 消費アイテムのスロットの数。基本は <see cref="BaseItemSlots"/> 枠で、キャラクターを選んでいなくても付く (マックス決定 2026-12-18。
+        /// 変更前: 選んでいないときは制限なし)。
         /// </summary>
         public static int ItemSlots(LineState s)
         {
-            if (s == null || LineCharacters.Find(s.Character) == null) return int.MaxValue;
+            if (s == null) return int.MaxValue;
             int n = BaseItemSlots;
             if (Has(s, LineAbility.ItemDouble)) n += ItemDoubleSlots;
             if (Has(s, LineAbility.Hoarder)) n += HoarderSlots;
@@ -268,6 +275,9 @@ namespace WakuseiKojocho.Core.Line
         }
 
         public static int HandBonus(LineState s) => Has(s, LineAbility.Hoarder) ? HoarderHand : 0;
+        /// <summary>イベントの店の品の増え (15)。</summary>
+        public static int ShopEventGoodsBonus(LineState s) => Has(s, LineAbility.ShopEvents) ? ShopEventGoods : 0;
+
         /// <summary>ショップの項目 (カード) の増え (14: +2・15: +1)。</summary>
         public static int ShopCardBonus(LineState s) => Has(s, LineAbility.Hoarder) ? HoarderCards : Has(s, LineAbility.ShopEvents) ? ShopEventCards : 0;
 
