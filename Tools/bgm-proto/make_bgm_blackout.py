@@ -107,6 +107,17 @@ def buzz(dur, seed=0, flutter=1.0):
     return (0.45 * tone / 3.0 + 0.55 * hiss) * gate * flick
 
 
+def bursts(n, starts, length=0.6, offset=0.0, gain=1.0):
+    """「びりびり」を出す時刻の窓 (立ち上がり 0.05 秒・立ち下がり 0.25 秒)。窓の外は無音。offset は buzz を置く開始時刻。"""
+    t = np.arange(n) / SR + offset
+    e = np.zeros(n)
+    for b in starts:
+        d = t - b
+        w = np.where((d >= 0) & (d < length), np.minimum(1, d / 0.05) * np.clip((length - d) / 0.25, 0, 1), 0)
+        e = np.maximum(e, w)
+    return e * gain
+
+
 def thud(m=52, dur=0.45, decay=11.0):
     """継電器の「ガコン」。低い一打 + 硬い音の頭。低音は控えめ (中の倍音を足す)。"""
     t = np.arange(int(dur * SR)) / SR
@@ -194,10 +205,9 @@ def omen_track():
         v *= (0.15 + 0.85 * np.clip(tt / 5.5, 0, 1) ** 1.6) * env_dips(len(tt), SAGS, depth=0.7) * tail
         v *= 0.75 + 0.25 * np.sin(2 * np.pi * (3.5 + 0.6 * tt) * tt)    # 震え (だんだん速く)
         add(buf, 0, v, g, pan=pan)
-    # 照明のびりびり: 0.8 秒から小さく、だんだん強く。落ち込みの瞬間は途切れ、直後に強く戻る
+    # 照明のびりびり（回数を減らした）: 1.8・4.1・5.3 秒の落ち込みの直後だけ、短く。だんだん強く
     bz = buzz(total - 0.8, seed=41, flutter=1.0)
-    bt = np.arange(len(bz)) / SR + 0.8
-    bz *= (0.08 + 0.92 * np.clip((bt - 0.8) / 5.0, 0, 1) ** 1.5) * env_dips(len(bz), [d - 0.8 for d in SAGS], depth=0.95, width=0.12) * np.where(bt > OMEN_SEC, np.clip(1 - (bt - OMEN_SEC) / OMEN_TAIL, 0, 1), 1)
+    bz *= bursts(len(bz), [1.8, 4.1, 5.3], 0.6, offset=0.8) * (0.5 + 0.5 * np.clip((np.arange(len(bz)) / SR + 0.8) / 5.5, 0, 1))
     add(buf, 0.8, bz, 0.50, pan=0.15)
     # 5.0 秒から、画面の「ベルトの四角」ではなく、盤の流れが止まりかける印: 小さな低い脈 2 回
     for t0 in (5.0, 5.45):
@@ -234,12 +244,9 @@ def main_track():
     hm = band(hum(MAIN_SEC - 1.2, wobble=0.01, seed=5), 100, 900) * 0.10
     hm *= np.minimum(1, np.arange(len(hm)) / SR / 1.5)
     add(buf, 1.2, hm, 1.0)
-    # 照明のびりびり: 非常灯の明るさ (周期 2 秒。山は LAMP_PEAKS) に合わせて強弱。ときどき途切れてぶり返す
+    # 照明のびりびり（回数を減らした）: 2.9・6.2・10.2・12.4・16.2 秒に短く 5 回だけ
     bz = buzz(MAIN_SEC - 1.0, seed=77, flutter=1.4)
-    bt = np.arange(len(bz)) / SR + 1.0
-    lamp = 0.25 + 0.25 * np.sin(np.pi * ((bt - 1.2) % 2.0) / 2.0) ** 2
-    bz *= (lamp / 0.5) ** 1.5 * np.minimum(1, (bt - 1.0) / 0.6) * np.clip((MAIN_SEC - bt) / 1.2, 0, 1)
-    bz *= env_dips(len(bz), [d - 1.0 for d in CRACKLE], depth=0.9, width=0.10)
+    bz *= bursts(len(bz), [2.9, 6.2, 10.2, 12.4, 16.2], 0.7, offset=1.0)
     add(buf, 1.0, bz, 0.42, pan=-0.1)
     # 非常灯の山に合わせた警報: 2 音 (下がる) のごく小さなビープ。山の 0.0 / 0.20 秒
     for k, p in enumerate(LAMP_PEAKS):
