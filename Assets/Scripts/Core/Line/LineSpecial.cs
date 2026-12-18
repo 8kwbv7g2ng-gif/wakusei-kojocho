@@ -100,6 +100,8 @@ namespace WakuseiKojocho.Core.Line
         // ---- 開拓ツリー「守り」方向・宝箱の鍵 ----
         public const double GuardPerLevel = 0.2, CleanerPerLevel = 5, TollCut = 0.25, AvoidShare = 0.75;
         public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, ChestRarePerLevel = 0.15;
+        /// <summary>惑星の歌の前兆 (秒)。専用演出 (Issue #264) の長さに合わせる。変更前 0 (前兆なしですぐ効いた)。</summary>
+        public const double SongNoticeSeconds = 6;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -125,7 +127,7 @@ namespace WakuseiKojocho.Core.Line
             D("rareshop", "レア設備ショップ", 104, true, LineSpecialKind.Shop, 30, 0, "レア設備だけを並べた専門店。選んで買える", 0.7),
             D("crystal", "結晶の雨", 105, true, LineSpecialKind.Game, 20, 0, "受け皿を動かして結晶を集めると Cr になる (10 秒)"),
             D("tower", "古代の信号塔", 106, true, LineSpecialKind.Timed, 0, 60, "出荷するたびに塔にエネルギーがたまる。60 秒で開拓データ +1〜3", 0.6),
-            D("song", "惑星の歌", 107, true, LineSpecialKind.Instant, 0, 0, "次のスキルショップの設備カードが全部レアになる (入れ替えると通常)", 0.7),
+            D("song", "惑星の歌", 107, true, LineSpecialKind.Instant, SongNoticeSeconds, 0, "次のスキルショップの設備カードが全部レアになる (入れ替えると通常)", 0.7),
             // ---- マイナス系 (#108〜#117) ----
             D("gravity", "重力異常", 108, false, LineSpecialKind.Timed, 5, 30, "まもなく 30 秒のあいだ、全工程の速さ −30%"),
             D("raid", "宇宙海賊団襲来", 109, false, LineSpecialKind.Game, 8, 0, "ミニゲームで迎え撃つ。破られると持っている Cr の 25% を持っていかれる"),
