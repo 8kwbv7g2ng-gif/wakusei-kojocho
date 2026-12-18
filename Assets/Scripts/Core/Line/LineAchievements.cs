@@ -43,7 +43,8 @@ namespace WakuseiKojocho.Core.Line
             Def("ach_lap2", "ふた回り", LineAchievementGroup.Journey, "惑星8 に着く (2周)", 12, s => s.Planet >= 8, s => (s.Planet, 8)),
             Def("ach_planet12", "果ての開拓者", LineAchievementGroup.Journey, "惑星12 に着く (3周)", 25, s => s.Planet >= 12, s => (s.Planet, 12)),
             // ---- マージ ----
-            Def("ach_merge1", "はじめてのマージ", LineAchievementGroup.Merge, "同じ Lv の設備を2台マージする", 1, s => TotalMerges(s) >= 1, s => (TotalMerges(s), 1)),
+            // 説明文: 変更前「同じ Lv の設備を2台マージする」(#293。マージは同じ形・同じ種類の台どうしだけ)
+            Def("ach_merge1", "はじめてのマージ", LineAchievementGroup.Merge, "同じ形・同じ種類の設備を2台マージする", 1, s => TotalMerges(s) >= 1, s => (TotalMerges(s), 1)),
             Def("ach_tier5", "Lv5 の設備", LineAchievementGroup.Merge, "Lv5 の設備を作る", 2, s => TopTier(s) >= 5, s => (TopTier(s), 5)),
             Def("ach_tier8", "Lv8 の設備", LineAchievementGroup.Merge, "Lv8 の設備を作る", 5, s => TopTier(s) >= 8, s => (TopTier(s), 8)),
             Def("ach_tier10", "Lv10 の設備", LineAchievementGroup.Merge, "Lv10 の設備を作る", 10, s => TopTier(s) >= 10, s => (TopTier(s), 10)),
@@ -52,6 +53,7 @@ namespace WakuseiKojocho.Core.Line
             Def("ach_rare", "はじめてのレア", LineAchievementGroup.Rare, "レア設備を手に入れる", 1, s => BestRarity(s) >= 1, null),
             Def("ach_epic", "エピックの輝き", LineAchievementGroup.Rare, "エピックの設備を手に入れる", 3, s => BestRarity(s) >= 2, null),
             Def("ach_legend", "伝説の設備", LineAchievementGroup.Rare, "伝説の設備を手に入れる", 8, s => BestRarity(s) >= 3, null),
+            // 総数は LineCodex.Total (4種×3＝12。変更前 15。#286・#293)。達成済みは Achievements に残るので取り消さない
             Def("ach_codex", "図鑑の完成", LineAchievementGroup.Rare, "レア設備の図鑑を全部うめる", 15, s => LineCodex.Count(s) >= LineCodex.Total, s => (LineCodex.Count(s), LineCodex.Total)),
             // ---- 速さ ----
             Def("ach_fullline", "フルライン", LineAchievementGroup.Speed, "全工程が材料待ちなしで回る (フルライン)", 1, s => s.FullCount >= 1, null),
@@ -144,7 +146,7 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 判定に使う数 ----
 
-        /// <summary>通算のマージ回数 (前の惑星まで + この惑星)。</summary>
+        /// <summary>通算のマージ回数 (前の惑星まで + この惑星)。強化 (Lv6 以上の TryUpgrade) も 1 回に数える (現行。数え方は #293 で相談中)。</summary>
         public static int TotalMerges(LineState s) => s == null ? 0 : s.PastMerges + s.Merges;
 
         /// <summary>いま持っている設備と、この惑星で作った中で一番高い段位。</summary>

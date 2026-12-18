@@ -126,6 +126,50 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void ListMatchesSharedDecisions_24Achievements_146Data()
+        {
+            // docs/shared-decisions.md: 実績24件・合計◈146 (#293。Issue 本文の 25件・148 は #225 の前の数)
+            Assert.Equal(24, LineAchievements.All.Count);
+            Assert.Equal(146, LineAchievements.All.Sum(a => a.Reward));
+        }
+
+        [Fact]
+        public void FirstMergeText_SaysSameShapeAndKind()
+        {
+            Assert.Equal("同じ形・同じ種類の設備を2台マージする", LineAchievements.Find("ach_merge1").Condition);
+        }
+
+        [Fact]
+        public void CodexAchievementUsesTwelveSlots_AndStaysOnceDone()
+        {
+            Assert.Equal(12, LineCodex.Total);
+            var s = LineState.NewGame();
+            foreach (var k in LineCodex.Kinds)
+                for (int r = 1; r <= LineUnit.MaxRarity; r++) s.Codex.Add(LineCodex.Key(k, r));
+            Assert.Contains(LineAchievements.Check(s), a => a.Id == "ach_codex"); // 12枠で達成 (15枠のままなら届かない)
+            Assert.Equal((12, 12), LineAchievements.Find("ach_codex").Progress(s));
+            s.Codex.Clear(); // 図鑑が減っても、達成済みは取り消さない
+            Assert.Empty(LineAchievements.Check(s));
+            Assert.True(LineAchievements.Has(s, "ach_codex"));
+        }
+
+        [Fact]
+        public void LegacySaveKeepsAchievementsMergesAndCodex()
+        {
+            // 版9の旧セーブ (#289の移行) でも、達成済みの実績・通算マージ数・図鑑は失われない
+            var d = new LineSaveData { version = 9, planet = 2, bestTier = 4, merges = 30, pastMerges = 180 };
+            d.achievements.AddRange(new[] { "ach_merge1", "ach_codex" });
+            d.codex.AddRange(new[] { "Miner:1", "Smelter:2", "Port:3" });
+            var s = LineSave.FromData(d);
+            Assert.True(LineAchievements.Has(s, "ach_merge1"));
+            Assert.True(LineAchievements.Has(s, "ach_codex")); // 図鑑が 2 枠でも取り消さない
+            Assert.Equal(210, LineAchievements.TotalMerges(s));
+            Assert.Contains("Miner:1", s.Codex);
+            Assert.Contains("Smelter:2", s.Codex);
+            Assert.Contains(LineAchievements.Check(s), a => a.Id == "ach_merges200");
+        }
+
+        [Fact]
         public void FrontierLevelsUnlock()
         {
             var s = LineState.NewGame(1);
