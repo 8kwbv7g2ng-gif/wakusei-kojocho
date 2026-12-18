@@ -4,6 +4,12 @@
   gravity_omen.wav ... 前兆の曲 (5.0 秒 + 余韻 1.2 秒、ループなし)。前兆 (= 今の Notice の 5 秒) の頭から鳴る。
   gravity_main.wav ... 来た〜効いている間の曲 (30.0 秒、ループなし。イベントの Active と同じ長さ)。
 
+重力異常らしさの足し方 (2 回目の作り直し):
+  - 重力のうなり: 低い根音が小節の頭の「ずん」で戻り、次の頭まで 1.1 半音ぶん垂れていく。2 本がゆっくりうなる
+  - 引き込み: 小節の頭の 1.4 秒前から逆再生のような雑音がふくらみ、頭でぷつりと切れる (重さへ吸い込まれる)
+  - こもり: 小節の頭から次の頭へ向けて音が暗くつぶれ、頭で一気にひらく
+  - 垂れるガラス: おもりの 4 音は、鳴ったあとで少し下へ垂れる
+
 曲の作りの狙い (重力異常 = 工場が重くなる。全工程の速さ −30%。悪いことが起きるが、30 秒で元に戻る):
   - 音域: D の低い音。D・Eb・F・G・A・Bb・C (フリジアン寄り) で、半音の「重さ」を出す。ただし低音だけだとスマホのスピーカーで
           鳴らないので、低い脈には 2・3 倍音を足している (音程が下がっていく丸い一打)
@@ -146,6 +152,63 @@ def glass(m, dur, decay=3.4):
     return s * np.minimum(1, t / 0.003) * np.exp(-t * decay)
 
 
+
+def sub_drone(dur, roots, sag=1.1, gain_dip=0.45, seed=0):
+    """重力のうなり: 低い根音が、小節の頭の「ずん」で元の高さに戻り、次の頭まで sag 半音ぶんだけ垂れていく。
+    少しずらした 2 本でゆっくりうなる (うなり = 重さが揺れる)。2〜4 倍音を強くして、スマホのスピーカーでも聞こえるようにする。"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    bar = np.minimum((t // BAR).astype(int), len(roots) - 1)
+    tau = t - (t // BAR) * BAR
+    f0 = np.array([freq(r) for r in roots])[bar]
+    f = f0 * 2 ** (-(sag * (tau / BAR) ** 1.4) / 12)
+    out = np.zeros(n)
+    for det, g in ((1.0, 1.0), (1.011, 0.8)):
+        ph = 2 * np.pi * np.cumsum(f * det) / SR
+        out += g * (0.30 * np.sin(ph) + 0.70 * np.sin(2 * ph) + 0.8 * np.sin(3 * ph) + 0.6 * np.sin(4 * ph) + 0.5 * np.sin(5 * ph) + 0.35 * np.sin(6 * ph))
+    swell = (1 - gain_dip) + gain_dip * (1 - np.exp(-tau * 2.0))        # 頭で引っこみ、次の頭へ向けてふくらむ
+    return out * swell / 3.0
+
+
+def pull(dur, seed):
+    """引き込み: 逆再生のような雑音のふくらみ。だんだん明るく・大きくなり、「ずん」の直前でぷつりと切れる (重さへ吸い込まれる)。"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    u = t / dur
+    nz = noise(n, seed)
+    lo = bandpass(nz, 110, 500) * u ** 2.2 * 0.6
+    mid = bandpass(nz, 500, 2600) * u ** 2.6 * 1.3
+    hi = highpass(nz, 3000) * u ** 5.0
+    s = lo + 0.8 * mid + 0.35 * hi
+    return s * np.minimum(1, (dur - t) / 0.006)
+
+
+def glass_sag(m, dur, drop=0.9, decay=3.4):
+    """垂れるガラス: 鳴った音が、重さで少し下へ垂れていく (おもりの音)。"""
+    t = np.arange(int(dur * SR)) / SR
+    f = freq(m) * 2 ** (-(drop * (1 - np.exp(-t * 2.2))) / 12)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    s = np.sin(ph) + 0.34 * np.sin(2.76 * ph) * np.exp(-t * 5) + 0.12 * np.sin(5.4 * ph) * np.exp(-t * 11)
+    return s * np.minimum(1, t / 0.003) * np.exp(-t * decay)
+
+
+def sink_filter(buf, starts, length, fc=520, depth=0.88):
+    """こもり: 小節の頭から次の頭へ向けて、音がだんだん暗くこもっていく (重さにつぶされる)。頭で一気にひらく。"""
+    lp = np.stack([lowpass(buf[:, 0], fc, 2), lowpass(buf[:, 1], fc, 2)], axis=1)
+    t = np.arange(len(buf)) / SR
+    w = np.zeros(len(buf))
+    for b0 in starts:
+        tau = t - b0
+        m = (tau > 0.35) & (tau < length)
+        w[m] = depth * ease_np((tau[m] - 0.35) / (length - 0.35 - 0.2))
+    return buf * (1 - w[:, None]) + lp * w[:, None]
+
+
+def ease_np(u):
+    u = np.clip(u, 0, 1)
+    return u * u * (3 - 2 * u)
+
+
 def reverb(buf, sec=1.8, wet=0.28, seed=236):
     """暗い広がり。減衰する雑音を左右別に作り、たたみこむ (高い音ほど早く消える)。"""
     rng = np.random.default_rng(seed)
@@ -183,6 +246,19 @@ def omen_track():
     add(buf, 3.0, sweep, 0.15)
     wind = bandpass(noise(int(2.6 * SR), 7), 120, 700) * np.clip(np.arange(int(2.6 * SR)) / SR / 1.8, 0, 1) ** 2
     add(buf, 2.4, wind * np.minimum(1, (2.6 - np.arange(len(wind)) / SR) / 0.4), 0.30)
+    # 重力のうなり: 3.0 秒から垂れはじめる低い音 (垂れる幅がだんだん大きくなる)。画面の下の赤が深くなるのと同じ向き
+    nd = int(OMEN_SEC * SR)
+    td = np.arange(nd) / SR
+    fd = freq(38) * 2 ** (-(2.2 * (td / OMEN_SEC) ** 2.2) / 12)
+    phd = 2 * np.pi * np.cumsum(fd) / SR
+    drone = 0.3 * np.sin(phd) + 0.7 * np.sin(2 * phd) + 0.8 * np.sin(3 * phd) + 0.6 * np.sin(4 * phd) + 0.4 * np.sin(5 * phd)
+    drone2 = 0.8 * (np.sin(2 * phd * 1.011) + 0.7 * np.sin(3 * phd * 1.011))
+    add(buf, 0.0, (drone + drone2) * np.clip(td / 2.0, 0, 1) ** 1.6 / 3.0 * np.minimum(1, (OMEN_SEC - td) / 0.05), 0.18)
+    # 引き込み: 「ずん」の直前ごとに、雑音がふくらんで切れる (だんだん長く・強く)
+    for k, t0 in enumerate(OM_PULSES):
+        d = 0.55 + 0.1 * k
+        add(buf, t0 - d, pull(d, 70 + k), 0.06 + 0.025 * k, pan=0.0)
+    add(buf, 2.6, pull(2.4, 79), 0.16)           # 来る直前 (5.0 秒でぷつりと切れる)
     buf *= tailfade[:, None]
     buf = reverb(buf, 1.6, 0.24)
     buf *= tailfade[:, None]
@@ -193,7 +269,7 @@ def omen_track():
 def add_bar(buf, base, bar):
     root, notes = CHORDS[bar]
     # 小節の頭の低い一打 (画面の「沈み」と同じ時刻)。3 拍目に小さな一打
-    add(buf, base, boom(100, 44, 0.95, decay=5.0), 0.30)
+    add(buf, base, boom(100, 44, 0.95, decay=5.0), 0.40)
     add(buf, base + BEAT * 2, boom(80, 46, 0.6, decay=7.0), 0.11)
     # 暗いパッド (小節をまたいでつなぐ)
     add(buf, base - 0.15, pad(root, BAR + 0.9, attack=0.7, release=1.1, bright=0.6, seed=bar), 0.07)
@@ -209,7 +285,7 @@ def add_bar(buf, base, bar):
         for k, (off, m) in enumerate(motif):
             if base + off > RELEASE:      # 重さが抜けはじめたら、旋律は止める
                 continue
-            add(buf, base + off, glass(m + 12, 1.8, decay=3.2), 0.12, pan=(0.25, -0.25, 0.2, -0.2)[k])
+            add(buf, base + off, glass_sag(m + 12, 1.8, drop=0.9 + 0.2 * k, decay=3.2), 0.12, pan=(0.25, -0.25, 0.2, -0.2)[k])
             add(buf, base + off, glass(m, 1.2, decay=5.0), 0.08, pan=0.0)
 
 
@@ -240,6 +316,16 @@ def main_track():
     add(buf, RELEASE + 0.02, rise(50.2, 86.2, 1.2, decay=2.0), 0.06, pan=0.3)
     for k, m in enumerate([74, 81, 86, 89]):
         add(buf, RELEASE + 0.6 + 0.07 * k, glass(m, 1.5, decay=3.4), 0.05, pan=(-0.3, 0.3, -0.15, 0.15)[k])
+    # ---- 重力のうなり (30 秒つづく低い音。小節の頭に戻り、次の頭まで垂れる) ----
+    roots = [CHORDS[b][0] - 12 for b in range(NBAR)] + [CHORDS[-1][0] - 12]
+    dr = sub_drone(MAIN_SEC + 3.0, roots)
+    dr *= np.where(np.arange(len(dr)) / SR > RELEASE, np.clip(1 - (np.arange(len(dr)) / SR - RELEASE) / 1.2, 0, 1), 1)
+    add(buf, 0.0, dr, 0.20)
+    # ---- 引き込み (小節の頭の 1.4 秒前から。2 小節目〜 8 小節目の頭へ吸い込まれる) ----
+    for b in range(1, NBAR):
+        add(buf, b * BAR - 1.4, pull(1.4, 400 + b), 0.20, pan=(-0.3, 0.3)[b % 2])
+    # ---- こもり (小節の頭から次の頭へ向けて暗くつぶれる。頭で一気にひらく) ----
+    buf = sink_filter(buf, [b * BAR for b in range(NBAR)], BAR)
     buf = reverb(buf, 1.8, 0.26)
     out = buf[:int(MAIN_SEC * SR)].copy()
     # 戻りに入ったら、パッドと一打の余韻を 28.8〜30.0 秒でなめらかに消す (30.0 秒で無音)
