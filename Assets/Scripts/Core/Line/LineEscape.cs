@@ -71,6 +71,8 @@ namespace WakuseiKojocho.Core.Line
             n.BestPlanet = Math.Max(LineRun.Farthest(s), n.Planet);
             n.Retries = s.Retries;
             n.AutoMergeOn = s.AutoMergeOn; // 自動マージの入／切は惑星をまたいで残す (Issue #198)
+            n.Character = s.Character; // キャラクターはランのあいだ変わらない (Issue #350。選び方は #332・#329 で決まる)
+            LineBoardOps.SyncSize(n); // 能力 17 などで盤が広いとき
             n.PastPlaySeconds = s.PastPlaySeconds + s.PlaySeconds;
             n.PastShipped = s.PastShipped + s.Shipped;
             foreach (var kv in s.FrontierTree) n.FrontierTree[kv.Key] = kv.Value;

@@ -439,11 +439,12 @@ namespace WakuseiKojocho.UnitySide
             }
             v.Rare.text = "";
             HideUnitExtras(v);
-            v.Group.text = effect ? "<color=#46D6C8>効果アイテム</color>" : "<color=#46D6C8>消費アイテム</color>";
-            v.Name.text = good?.Name ?? def?.Name ?? o.Item;
-            v.Tag.text = effect ? "買うとすぐ効く" : $"持っている {LineItems.Count(_s, o.Item)}個";
-            v.Sub.text = effect ? "重ねて買うと時間がのびる" : "好きなときにタップで使う";
-            v.Desc.text = good?.Plus ?? def?.Description ?? "";
+            bool exchange = o.Item == LineAbilities.ExchangeId; // キャラクターの能力 18: 酸素 → Cr (Issue #350。見た目は仮。Design のモックが無い)
+            v.Group.text = exchange ? "<color=#46D6C8>キャラクターの能力</color>" : effect ? "<color=#46D6C8>効果アイテム</color>" : "<color=#46D6C8>消費アイテム</color>";
+            v.Name.text = LineStore.ItemName(o.Item);
+            v.Tag.text = exchange ? $"酸素 {LineAbilities.ExchangeOxygen:0} 秒と引き換え" : effect ? "買うとすぐ効く" : $"持っている {LineItems.Count(_s, o.Item)}個";
+            v.Sub.text = exchange ? $"+{LineAbilities.ExchangeCredits(_s):0} Cr" : effect ? "重ねて買うと時間がのびる" : "好きなときにタップで使う";
+            v.Desc.text = exchange ? "船の目標の一部を Cr に換える" : good?.Plus ?? def?.Description ?? "";
             v.Rate.text = "";
         }
 
@@ -516,8 +517,9 @@ namespace WakuseiKojocho.UnitySide
                 if (prep) placed = LineStore.LastBuyTier;
                 if (o.IsItem)
                 {
-                    string name = LineSpecial.FindConvoyGood(o.Item)?.Name ?? LineItems.Find(o.Item)?.Name ?? o.Item;
-                    Say(LineStore.IsEffectItem(o.Item) ? $"「{name}」が効き始めた (工場に戻ると時間が進む)" : $"「{name}」をアイテムの欄に入れた。好きなときにタップで使う");
+                    string name = LineStore.ItemName(o.Item);
+                    if (o.Item == LineAbilities.ExchangeId) Say($"酸素 {LineAbilities.ExchangeOxygen:0} 秒を {LineAbilities.ExchangeCredits(_s):0} Cr に換えた");
+                    else Say(LineStore.IsEffectItem(o.Item) ? $"「{name}」が効き始めた (工場に戻ると時間が進む)" : $"「{name}」をアイテムの欄に入れた。好きなときにタップで使う");
                 }
                 else if (o.IsSkill)
                 {

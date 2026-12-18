@@ -163,6 +163,7 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialPhase = LineSpecialPhase.None;
             s.SpecialLeft = 0;
             s.SpecialCount = 0;
+            LineAbilities.Plan(s); // キャラクターの能力: この惑星だけの記録 (Issue #350)
             s.TowerDone = false;
             s.Debris.Clear();
             s.Black.Clear();
@@ -174,7 +175,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>酸素 1 秒ごとに来る確率。</summary>
-        public static double Chance(LineState s) => ChancePerSecond * (1 + ChancePerLevel * LineFrontier.Level(s, "ev_special"));
+        public static double Chance(LineState s) => ChancePerSecond * (1 + ChancePerLevel * LineFrontier.Level(s, "ev_special")) * LineAbilities.EventChanceMultiplier(s); // キャラクターの能力 1・12
 
         /// <summary>酸素の残りがこの秒 (切り捨て) のとき、ここで来てよいか (来ない時間・遅すぎ・船の完成)。</summary>
         private static bool CanCome(LineState s, int slot)
@@ -215,7 +216,7 @@ namespace WakuseiKojocho.Core.Line
                 "whale" => "ev_whale", "convoy" => "ev_convoy", "aurora" => "ev_aurora", "eclipse" => "ev_eclipse",
                 "crystal" => "ev_crystal", "pirate" => "ev_treasure_map", "song" => "ev_song", _ => null,
             };
-            double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
+            double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node)) * LineAbilities.EventWeightMultiplier(s, d); // キャラクターの能力 4・15
             if (d.Id == "raid" && LineFrontier.Level(s, "gd_pirate") > 0) w *= AvoidShare;      // 海賊よけ
             return w;
         }
@@ -244,7 +245,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 case "freeze": return Math.Round(d.Active * (1 - GuardPerLevel * LineFrontier.Level(s, "gd_freeze")));
                 case "debris": return Math.Max(5, d.Active - CleanerPerLevel * LineFrontier.Level(s, "gd_cleaner"));
-                default: return d.Active;
+                default: return d.Active * LineAbilities.EventDurationMultiplier(s, d); // キャラクターの能力 12: 良いイベントは効果時間 2 倍
             }
         }
         public static double GravitySpeedOf(LineState s) => GravitySpeed;
@@ -294,7 +295,7 @@ namespace WakuseiKojocho.Core.Line
         public static LineSpecialDef Pick(LineState s)
         {
             var rng = new Random(Seed(s, 1));
-            bool minus = s.Planet >= 1 && !LineProtocols.NoBadEvents(s) && rng.NextDouble() < MinusShare;
+            bool minus = s.Planet >= 1 && !LineProtocols.NoBadEvents(s) && rng.NextDouble() < LineAbilities.MinusShare(s, MinusShare); // キャラクターの能力 12・16: 悪いイベントも出やすい
             var pool = new List<LineSpecialDef>();
             double total = 0;
             foreach (var d in All)
@@ -714,6 +715,7 @@ namespace WakuseiKojocho.Core.Line
         public static void SignalResult(LineState s, bool ok)
         {
             if (s == null || s.SpecialId != "signal") return;
+            LineAbilities.OnMinigame(s, ok); // キャラクターの能力 11
             if (ok) s.ShopCardBonus += SignalCardsOf(s);
             s.LastResult = ok ? $"解読成功！ 次のスキルショップのカード +{SignalCardsOf(s)} 枚" : "信号を見失った。次のショップはいつもどおり";
             End(s);
@@ -742,8 +744,17 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.SpecialId != "gamble") return false;
             bet = Math.Max(0, Math.Min(Math.Floor(bet), GambleMax(s)));
-            bool coin = new Random(Seed(s, 4)).NextDouble() < 0.5; // 表が出た
-            bool win = coin == heads;
+            bool win, coin;
+            if (LineAbilities.Has(s, LineAbility.Gambler))
+            {
+                win = new Random(Seed(s, 4)).NextDouble() < LineAbilities.CoinWinChance(s); // キャラクターの能力 4: 運が上がる
+                coin = win == heads;
+            }
+            else
+            {
+                coin = new Random(Seed(s, 4)).NextDouble() < 0.5; // 表が出た
+                win = coin == heads;
+            }
             double gain = bet * Amp(s); // イベント増幅: 当たりの払い戻し 2 倍
             s.Credits += win ? gain : -bet;
             s.SpecialScore = win ? 1 : 0;
@@ -759,6 +770,7 @@ namespace WakuseiKojocho.Core.Line
         public static void RaidResult(LineState s, bool win, int downed = 0)
         {
             if (s == null || s.SpecialId != "raid") return;
+            LineAbilities.OnMinigame(s, win); // キャラクターの能力 11
             if (win)
             {
                 double drop = Math.Max(10, Math.Round(s.ShipNeed * RaidDropRate / 10) * 10);
@@ -889,6 +901,7 @@ namespace WakuseiKojocho.Core.Line
         public static int BlackholeResult(LineState s, bool ok, string lostStage = null, int lostTier = 0, int lostPieceId = 0)
         {
             if (s == null || s.SpecialId != "blackhole") return -1;
+            LineAbilities.OnMinigame(s, ok); // キャラクターの能力 11
             int lost = -1;
             var victim = ok ? null : BlackholeVictimPiece(s, lostPieceId, lostStage, lostTier);
             if (victim != null && LineBoardOps.Destroy(s, victim.Id, out string stage, out int unit))
