@@ -228,7 +228,7 @@ namespace WakuseiKojocho.Core.Line
             units.Add(made);
             LineUnit.SortDesc(units);
             LineBoardOps.AfterUpgrade(s, stage, target, materials, made); // 盤: 強化した台の中身を差し替え、素材の台を外す (#280)
-            s.Merges++;
+            s.Merges++; // 強化もマージ回数に数える (現行のまま。2026-12-18 ユーザー決定。#293)
             s.BestTier = Math.Max(s.BestTier, up);
             LineFrontier.OnMerge(s, stage); // マージ還元・連鎖の勢い (開拓ツリー)
             return up;
