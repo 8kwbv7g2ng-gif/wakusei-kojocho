@@ -13,9 +13,12 @@ namespace WakuseiKojocho.UnitySide
     /// <summary>
     /// 置く・動かす・回す・マージする操作と、手持ちの欄 (Issue #290)。ルール (置けるか・マージできるか・売値) はすべて Core にあり、ここは入力を渡すだけ。
     /// 操作の入り方は **仮** (Issue の「未定（案つき）」の案のとおり。決まったら docs/shared-decisions.md が先):
-    /// - 手持ちのカード / 盤の設備をタップして選ぶ → 置きたい場所をタップ (ゴーストが動く) → もう一度同じ場所をタップか「置く」ボタンで置く。
+    /// - 手持ちのカード / 盤の設備を**タップか長押し**で選ぶ → 置きたい場所をタップ (ゴーストが動く) → もう一度同じ場所をタップか「置く」ボタンで置く。
+    ///   長押し (Issue #342。0.4 秒・仮) は、選んでいる最中でも「その設備を選ぶ」だけにする (タップなら起きるマージの開始・置く場所の指定にならない)。
+    ///   タップ・長押し・右クリックの振り分けは Core の LineBoardPress、指の判定は LinePressGesture (どちらもテストあり)
     ///   PC はマウスに合わせてゴーストが動き、クリックで置く。ゴーストは指の下ではなくタップした場所に出す (指を離すと隠れないため。指からのずらしは入れていない)
-    /// - 回す: 「回す」ボタン・R キー (Shift で逆回り)・ホイール・右クリック。回してもゴーストの中心のマスは動かない
+    /// - 選びをやめる: 選んでいる設備 (カード) をもう一度**タップ** / 「やめる」ボタン / PC は **Esc**。長押しの途中のキャンセルは、指をずらす・盤やカードの外へ出す・ほかの指を触れる・Esc
+    /// - 回す: 「回す」ボタン・R キー (Shift で逆回り)・ホイール・右クリック (何も選んでいないときの右クリックは、設備・カードを選ぶ)。回してもゴーストの中心のマスは動かない
     /// - 盤の設備を選んでいるときに、マージできる別の設備 (同じ工程・同じ形。「＋」の印) をタップすると、その2台のマージの確認が出る
     /// - 盤の設備を選んでいるあいだは「動かす」「手持ちへ」「売る」。Lv5 以上は「強化」(同じ工程の設備を素材にする。確認が出る)
     /// </summary>
@@ -38,7 +41,6 @@ namespace WakuseiKojocho.UnitySide
 
         private sealed class HandSlot
         {
-            public Button Btn;
             public Image Edge;
             public RectTransform Content;
             public string Sig = "";
@@ -73,11 +75,15 @@ namespace WakuseiKojocho.UnitySide
                 var bg = S.Image(p.transform, "Slot" + i, S.Cut(8), S.Cell);
                 bg.raycastTarget = true;
                 S.Place(bg.rectTransform, 16 + i * (w + 10), 52, w, h);
-                slot.Btn = bg.gameObject.AddComponent<Button>();
-                slot.Btn.transition = Selectable.Transition.None;
-                slot.Btn.navigation = new Navigation { mode = Navigation.Mode.None };
+                // タップ・長押し・右クリックを分けて受ける (Issue #342。Button の onClick は使わない: 長押しのあとの「離す」でタップにならないようにするため)
                 int idx = i;
-                slot.Btn.onClick.AddListener(() => OnHandSlot(idx));
+                var relay = bg.gameObject.AddComponent<PressRelay>();
+                relay.Began = _ => _s != null && idx < _s.Hand.Count; // 空き枠は長押しにならない
+                relay.Tapped = _ => OnHandPress(idx, LinePressKind.Tap);
+                relay.LongPressed = _ => { EndHandRing(idx); Haptics.Buzz(); OnHandPress(idx, LinePressKind.LongPress); };
+                relay.RightClicked = _ => OnHandPress(idx, LinePressKind.RightClick);
+                relay.Holding = pr => HandRing(idx, pr);
+                relay.HoldEnded = () => EndHandRing(idx);
                 slot.Edge = S.Image(bg.transform, "Edge", S.CutRing(8, 2), S.Line);
                 S.Stretch(slot.Edge.rectTransform);
                 slot.Content = S.Rect(bg.transform, "Content");
@@ -156,18 +162,45 @@ namespace WakuseiKojocho.UnitySide
             Refresh();
         }
 
-        private void OnHandSlot(int i)
+        /// <summary>手持ちの i 番目のカードを押した (タップ・長押し・右クリック。どうするかは Core の LineBoardPress.OnHandCard)。</summary>
+        private void OnHandPress(int i, LinePressKind kind)
         {
             if (_s == null) return;
             if (i >= _s.Hand.Count)
             {
+                if (kind != LinePressKind.Tap) return; // 空き枠は長押しにならない。右クリックも何もしない
                 Sound(Sfx.Click);
                 Say("手持ちは空き。ショップで買った設備や、盤から外した設備がここに入る");
                 Refresh();
                 return;
             }
-            if (_pickKind == PickKind.Hand && _pickId == i) { ClearSelection(); return; }
-            PickHand(i);
+            bool picked = _pickKind == PickKind.Hand && _pickId == i;
+            switch (LineBoardPress.OnHandCard(kind, PickKindCore(), picked))
+            {
+                case LineBoardPressAction.Select: PickHand(i); break;
+                case LineBoardPressAction.ClearSelection: ClearSelection(); break;
+                case LineBoardPressAction.Rotate: RotatePick(1); break;
+            }
+        }
+
+        /// <summary>Core の選びの種類 (LinePickKind)。Unity 側の PickKind と同じ意味。</summary>
+        private LinePickKind PickKindCore() => _pickKind == PickKind.Hand ? LinePickKind.Hand : _pickKind == PickKind.Piece ? LinePickKind.Piece : LinePickKind.None;
+
+        /// <summary>手持ちのカードを押している途中の枠: 選んだときと同じティールの太い枠へ、長押しが決まるまでに染めていく (仮)。</summary>
+        private void HandRing(int i, float progress)
+        {
+            if (i < 0 || i >= _handSlots.Count) return;
+            var slot = _handSlots[i];
+            if (progress <= 0f) return; // 押してすぐ (タップの長さ) は変えない
+            var from = _s != null && i < _s.Hand.Count ? S.TealDeep : S.Line;
+            slot.Edge.color = MotionPrefs.Reduced ? S.Teal : Color.Lerp(from, S.Teal, progress);
+            slot.Edge.sprite = S.CutRing(8, 4);
+        }
+
+        /// <summary>押している途中の枠を、今の状態 (選んでいれば選択中の枠) に戻す。</summary>
+        private void EndHandRing(int i)
+        {
+            if (_s != null && _handSlots.Count > 0) RefreshHand();
         }
 
         /// <summary>選んでいる設備の形と種類 (手持ち・盤のどちらでも)。</summary>
@@ -211,54 +244,69 @@ namespace WakuseiKojocho.UnitySide
 
         // ================= 盤のタップ =================
 
-        private void OnBoardClick(Vector2 screen, PointerEventData.InputButton button)
+        /// <summary>
+        /// 盤を押した (画面の座標)。タップ・右クリックは離した位置のマス、長押しは押し始めのマス (OnBoardLongPressed)。
+        /// 何をするかは Core の LineBoardPress.OnBoard で決める (Issue #342)。右クリックは盤の外でも「回す」だけは効く (今までどおり)。
+        /// </summary>
+        private void OnBoardPress(Vector2 screen, LinePressKind kind)
         {
             if (_s == null) return;
-            if (button == PointerEventData.InputButton.Right)
-            {
-                RotatePick(1); // 右クリック = 回す (PC)
-                return;
-            }
-            if (!ScreenToCell(screen, out int cx, out int cy)) return;
-            var piece = _s.Board.PieceAt(cx, cy);
+            if (!ScreenToCell(screen, out int cx, out int cy)) { cx = cy = -1; }
+            PressCell(cx, cy, kind);
+        }
 
-            if (_pickKind == PickKind.None)
+        /// <summary>マス (cx, cy) を押した (cx &lt; 0 = 盤の外)。画面の座標を使わないので、確かめ用の命令 (board:tapcell など) からも呼べる。</summary>
+        private void PressCell(int cx, int cy, LinePressKind kind)
+        {
+            if (_s == null) return;
+            if (cx < 0 && kind != LinePressKind.RightClick) return;
+            var piece = cx >= 0 ? _s.Board.PieceAt(cx, cy) : null;
+            bool onPicked = piece != null && _pickKind == PickKind.Piece && piece.Id == _pickId;
+            bool canMerge = piece != null && _pickKind == PickKind.Piece && !onPicked
+                            && LineBoardOps.TryResolveMergePair(_s, _pickId, piece.Id, out _, out _, out _);
+            switch (LineBoardPress.OnBoard(kind, PickKindCore(), piece != null, onPicked, canMerge))
             {
-                if (piece != null) SelectPiece(piece.Id);
-                else
-                {
+                case LineBoardPressAction.Select:
+                    SelectPiece(piece.Id); // 何も選んでいない / マージできない別の設備 = そちらを選ぶ。長押しは相手がマージできても選ぶだけ
+                    break;
+                case LineBoardPressAction.ClearSelection:
+                    ClearSelection(); // 選んでいる設備をもう一度タップ = 選び直し (解除)
+                    break;
+                case LineBoardPressAction.StartMerge:
+                    StartMerge(_pickId, piece.Id);
+                    break;
+                case LineBoardPressAction.Rotate:
+                    RotatePick(1); // 右クリック = 回す (PC)
+                    break;
+                case LineBoardPressAction.MoveGhost:
+                    MoveOrConfirmGhost(cx, cy);
+                    break;
+                case LineBoardPressAction.Hint:
                     Sound(Sfx.Click);
-                    Say(_s.Hand.Count > 0 ? "手持ちのカードをタップして選ぶと、置く場所が見える" : "設備をタップして選ぶ (動かす・回す・マージ)");
+                    Say(_s.Hand.Count > 0 ? "手持ちのカードをタップか長押しで選ぶと、置く場所が見える" : "設備をタップか長押しで選ぶ (動かす・回す・マージ)");
                     Refresh();
-                }
+                    break;
+                // KeepSelection (選んでいる設備の長押し)・None: 何もしない。選びもゴーストの位置も今のまま
+            }
+        }
+
+        /// <summary>置く場所の指定: タップしたマスがゴーストの中心になる。同じ場所をもう一度タップで置く。</summary>
+        private void MoveOrConfirmGhost(int cx, int cy)
+        {
+            if (!TryPickShape(out var shape, out _)) return;
+            var o = CenterOffset(shape, _pickRot);
+            int ax = cx - o.dx, ay = cy - o.dy;
+            bool same = ax == _ghostX && ay == _ghostY;
+            if (same)
+            {
+                ConfirmPick();
                 return;
             }
-
-            if (piece != null && _pickKind == PickKind.Piece)
-            {
-                if (piece.Id == _pickId) { ClearSelection(); return; } // 選んでいる設備をもう一度タップ = 選び直し
-                if (LineBoardOps.TryResolveMergePair(_s, _pickId, piece.Id, out _, out _, out _)) { StartMerge(_pickId, piece.Id); return; }
-                SelectPiece(piece.Id); // マージできない別の設備 = そちらを選び直す
-                return;
-            }
-
-            // 置く場所の指定: タップしたマスがゴーストの中心になる。同じ場所をもう一度タップで置く
-            if (TryPickShape(out var shape, out _))
-            {
-                var o = CenterOffset(shape, _pickRot);
-                int ax = cx - o.dx, ay = cy - o.dy;
-                bool same = ax == _ghostX && ay == _ghostY;
-                if (same)
-                {
-                    ConfirmPick();
-                    return;
-                }
-                _ghostX = ax;
-                _ghostY = ay;
-                _sellArm = 0;
-                Sound(Sfx.Click);
-                Refresh();
-            }
+            _ghostX = ax;
+            _ghostY = ay;
+            _sellArm = 0;
+            Sound(Sfx.Click);
+            Refresh();
         }
 
         /// <summary>形の中心のマス (形の左上を (0,0) としたときの位置)。ゴーストの「持つ場所」と、回しても動かない点に使う。</summary>
@@ -591,7 +639,7 @@ namespace WakuseiKojocho.UnitySide
             if (_handSlots.Count == 0) return;
             int n = _s.Hand.Count;
             _handTitle.text = $"手持ち  <size=75%><color=#9BB6B4>{n}/{LineDefs.HandCap}</color></size>";
-            _handHint.text = n == 0 ? "置き待ちの設備が入る" : _pickKind == PickKind.Hand ? "盤をタップして置く場所を選ぶ" : "カードをタップ";
+            _handHint.text = n == 0 ? "置き待ちの設備が入る" : _pickKind == PickKind.Hand ? "盤をタップして置く場所を選ぶ" : "カードをタップか長押し";
             for (int i = 0; i < _handSlots.Count; i++)
             {
                 var slot = _handSlots[i];

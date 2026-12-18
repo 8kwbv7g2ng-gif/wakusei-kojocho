@@ -29,7 +29,7 @@ namespace WakuseiKojocho.UnitySide
         // 設備のマスの外側の余白と、枠線の太さ
         private const float CellInset = 3, EdgeThin = 3, EdgeThick = 5;
 
-        private RectTransform _boardArea, _grid, _cellLayer, _pieceLayer, _linkLayer, _ghostLayer;
+        private RectTransform _boardArea, _grid, _cellLayer, _pieceLayer, _linkLayer, _ghostLayer, _pressLayer;
         private float _cell;
         private int _viewCols, _viewRows;
         // 盤の設備の絵を作り直す目印 (盤・つながり・選択が変わったとき)
@@ -37,6 +37,10 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<Image> _cellImgs = new List<Image>();
         private readonly Dictionary<int, TextMeshProUGUI> _cellMarks = new Dictionary<int, TextMeshProUGUI>();
         private readonly List<Image> _ghostCells = new List<Image>();
+        // 長押しの途中の印 (押している設備のマス)
+        private readonly List<Image> _pressCells = new List<Image>();
+        // 押し始めたマスと、そこにあった設備 (0 = 無し)。長押しが決まったときは、押し始めの設備を選ぶ (指が少しずれても取り違えない)
+        private int _pressCx = -1, _pressCy = -1, _pressPieceId;
         private readonly List<Image> _linkDots = new List<Image>();
         private readonly Dictionary<int, TileView> _pieceViews = new Dictionary<int, TileView>();
         // 選んだ設備が置けるマス (y * 1000 + x)
@@ -63,7 +67,14 @@ namespace WakuseiKojocho.UnitySide
             var hit = _grid.gameObject.AddComponent<Image>(); // タップを受ける (見えない)
             hit.color = new Color(0, 0, 0, 0);
             hit.raycastTarget = true;
-            _grid.gameObject.AddComponent<BoardPointer>().Clicked = OnBoardClick;
+            // タップ・長押し・右クリックを分けて受ける (Issue #342。判定は Core の LinePressGesture)
+            var relay = _grid.gameObject.AddComponent<PressRelay>();
+            relay.Began = OnBoardPressBegan;
+            relay.Tapped = p => OnBoardPress(p, LinePressKind.Tap);
+            relay.LongPressed = OnBoardLongPressed;
+            relay.RightClicked = p => OnBoardPress(p, LinePressKind.RightClick);
+            relay.Holding = ShowPressRing;
+            relay.HoldEnded = HidePressRing;
 
             _cellLayer = BoardLayer("Cells");
             _pieceLayer = BoardLayer("Pieces");
@@ -74,6 +85,15 @@ namespace WakuseiKojocho.UnitySide
                 var g = S.Image(_ghostLayer, "G" + i, S.Cut(6), S.Teal);
                 g.gameObject.SetActive(false);
                 _ghostCells.Add(g);
+            }
+            // 長押しの途中の印 (押している設備のマスがティールに染まっていく。#343 のモックには無いので仮)。ゴーストより手前
+            _pressLayer = BoardLayer("Press");
+            for (int i = 0; i < 4; i++)
+            {
+                var g = S.Image(_pressLayer, "P" + i, S.Cut(6), S.Teal);
+                g.raycastTarget = false;
+                g.gameObject.SetActive(false);
+                _pressCells.Add(g);
             }
         }
 
@@ -412,7 +432,9 @@ namespace WakuseiKojocho.UnitySide
         private void UpdateBoardInput()
         {
             if (_pickKind == PickKind.None || ShopOpen || BoostOpen || BoostPickOpen || ProtocolOpen || UfoTradeOpen) return;
-            // 回す: R (Shift で逆回り)・ホイール。右クリックは OnBoardClick
+            // Esc: 選びをやめる (PC。長押しの途中の Esc は PressRelay が取り消す。決まったあとの Esc がここ)
+            if (Input.GetKeyDown(KeyCode.Escape)) { ClearSelection(); return; }
+            // 回す: R (Shift で逆回り)・ホイール。右クリックは OnBoardPress
             if (Input.GetKeyDown(KeyCode.R)) RotatePick(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1);
             float wheel = Input.mouseScrollDelta.y;
             if (Mathf.Abs(wheel) > 0.1f) RotatePick(wheel > 0 ? -1 : 1);
@@ -423,6 +445,63 @@ namespace WakuseiKojocho.UnitySide
                 if (ScreenToCell(_lastMouse, out int cx, out int cy)) MoveGhostToCell(cx, cy);
             }
         }
+
+        // ================= 長押し (Issue #342) =================
+
+        /// <summary>
+        /// 盤を押し始めた (画面の座標)。押したマスと設備を覚える。設備の上なら true (長押しの対象。輪が出て、0.4 秒で選ぶ)、
+        /// 空きマス・盤の外なら false (長押しにならず、今までどおりのタップだけ)。
+        /// </summary>
+        private bool OnBoardPressBegan(Vector2 screen)
+        {
+            _pressCx = _pressCy = -1;
+            _pressPieceId = 0;
+            if (_s == null || !ScreenToCell(screen, out int cx, out int cy)) return false;
+            _pressCx = cx;
+            _pressCy = cy;
+            var piece = _s.Board.PieceAt(cx, cy);
+            _pressPieceId = piece != null ? piece.Id : 0;
+            return piece != null;
+        }
+
+        /// <summary>長押しが決まった: 押し始めの設備を選ぶ (タップなら起きる「マージ」「置く場所の指定」にはならない)。</summary>
+        private void OnBoardLongPressed(Vector2 screen)
+        {
+            HidePressRing();
+            if (_s == null || _pressCx < 0 || _pressPieceId == 0) return;
+            // 押しているあいだに設備が動いた・無くなった (自動マージ・イベント) ときは選ばない
+            var now = _s.Board.PieceAt(_pressCx, _pressCy);
+            if (now == null || now.Id != _pressPieceId) return;
+            Haptics.Buzz(); // 設定「振動」
+            PressCell(_pressCx, _pressCy, LinePressKind.LongPress);
+        }
+
+        /// <summary>押している設備のマスを、長押しが決まるまでにティールへ染める (progress 0〜1。0 以下で消す)。動きを減らす設定のときは一定の濃さ。</summary>
+        private void ShowPressRing(float progress)
+        {
+            var p = progress > 0f && _s != null && _pressPieceId != 0 ? _s.Board.Find(_pressPieceId) : null;
+            if (p == null) { HidePressRing(); return; }
+            float alpha = MotionPrefs.Reduced ? 0.35f : 0.55f * progress; // 0.55 = ゴーストと同じ濃さ
+            int i = 0;
+            foreach (var c in p.Cells())
+            {
+                if (i >= _pressCells.Count) break;
+                var g = _pressCells[i++];
+                if (!g.gameObject.activeSelf) g.gameObject.SetActive(true);
+                g.color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, alpha);
+                S.Place(g.rectTransform, c.X * _cell + 4, c.Y * _cell + 4, _cell - 8, _cell - 8);
+            }
+            for (; i < _pressCells.Count; i++) if (_pressCells[i].gameObject.activeSelf) _pressCells[i].gameObject.SetActive(false);
+            _pressLayer.SetAsLastSibling();
+        }
+
+        private void HidePressRing()
+        {
+            foreach (var g in _pressCells) if (g.gameObject.activeSelf) g.gameObject.SetActive(false);
+        }
+
+        /// <summary>タップとみなす指のぶれの幅 (画面の画素)。ふつうのタップとスクロール・ドラッグの区別 (LineGame.Frontier.cs の地図のタップと同じ幅)。</summary>
+        internal static float PressSlop() => FrTapSlop();
 
         /// <summary>画面の座標がどのマスか。盤の外なら false。</summary>
         private bool ScreenToCell(Vector2 screen, out int cx, out int cy)
@@ -439,11 +518,112 @@ namespace WakuseiKojocho.UnitySide
         }
     }
 
-    /// <summary>盤のタップを受ける。クリックの画面座標とボタン (右クリックは「回す」)。</summary>
-    public sealed class BoardPointer : MonoBehaviour, IPointerClickHandler
+    /// <summary>
+    /// 盤・手持ちのカードの押しを、タップ・長押し・取り消しに分けて渡す (Issue #342)。分け方そのものは Core の LinePressGesture (テストあり)。
+    /// ここは押した・離した・指が動いた・時間が進んだを渡すだけ。
+    /// - 指をずらす・ほかの指が触れる・盤やカードの外へ出る・Esc・指の取りこぼし = 取り消し (タップにも長押しにもならない)。
+    ///   スクロールやドラッグは、ずれの幅 (PressSlop) を超えた時点で取り消しになる。ドラッグの処理は奪わない (親の ScrollRect はそのまま動く)
+    /// - 左クリック・指 = タップ / 長押し。右クリックはクリックの瞬間に RightClicked (PC。何も選んでいなければ選ぶ・選んでいれば回す)
+    /// </summary>
+    public sealed class PressRelay : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerClickHandler
     {
-        public Action<Vector2, PointerEventData.InputButton> Clicked;
+        /// <summary>押し始め (画面の座標)。長押しの対象 (設備・カードの上) なら true。null は常に true。</summary>
+        public Func<Vector2, bool> Began;
+        /// <summary>タップ (離した画面の座標)。</summary>
+        public Action<Vector2> Tapped;
+        /// <summary>長押しが決まった (押し始めの座標)。</summary>
+        public Action<Vector2> LongPressed;
+        public Action<Vector2> RightClicked;
+        /// <summary>押している途中の輪の進み (0〜1。長押しが決まる前だけ。押してすぐは 0 のまま)。</summary>
+        public Action<float> Holding;
+        /// <summary>押し終わり・取り消し・長押しが決まったとき (輪を消す)。</summary>
+        public Action HoldEnded;
 
-        public void OnPointerClick(PointerEventData eventData) => Clicked?.Invoke(eventData.position, eventData.button);
+        private readonly LinePressGesture _g = new LinePressGesture();
+        private int _pointerId;
+        private Vector2 _downPos;
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left) return;
+            if (_g.Active) { Dispatch(_g.Cancel(), e.position); return; } // 2 本目の指 = 最初の押しも取り消す
+            _g.Slop = LineGame.PressSlop();
+            _pointerId = e.pointerId;
+            _downPos = e.position;
+            bool longPressable = Began == null || Began(e.position);
+            _g.Begin(e.position.x, e.position.y, Time.unscaledTime, longPressable);
+        }
+
+        public void OnPointerUp(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left || e.pointerId != _pointerId || !_g.Active) return;
+            var ev = _g.End(e.position.x, e.position.y, Time.unscaledTime);
+            HoldEnded?.Invoke();
+            Dispatch(ev, e.position);
+        }
+
+        /// <summary>押したまま盤・カードの外へ出た = 取り消し (離しても何も起きない)。長押しが決まったあとは選びを変えない。</summary>
+        public void OnPointerExit(PointerEventData e)
+        {
+            if (!_g.Active || e.pointerId != _pointerId) return;
+            Dispatch(_g.Cancel(), e.position);
+        }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Right) RightClicked?.Invoke(e.position);
+        }
+
+        private void Update()
+        {
+            if (!_g.Active) return;
+            float now = Time.unscaledTime;
+            // 指が離れたのに Up が来なかった・ほかの指が触れた・Esc: 取り消し
+            if (!PointerHeld() || Input.touchCount > 1 || (!_g.Fired && Input.GetKeyDown(KeyCode.Escape)))
+            {
+                Dispatch(_g.Cancel(), _downPos);
+                return;
+            }
+            var pos = CurrentPosition();
+            var ev = _g.Move(pos.x, pos.y, now);
+            if (ev == LinePressEvent.None) ev = _g.Tick(now);
+            if (ev != LinePressEvent.None) { Dispatch(ev, ev == LinePressEvent.LongPress ? _downPos : pos); return; }
+            if (!_g.Fired) Holding?.Invoke(_g.Progress(now));
+        }
+
+        private void OnDisable()
+        {
+            // 押している最中に画面が閉じた・切り替わった。破棄の最中なので、輪を消す呼び出しはしない
+            if (_g.Active) _g.Cancel();
+        }
+
+        private void Dispatch(LinePressEvent ev, Vector2 pos)
+        {
+            switch (ev)
+            {
+                case LinePressEvent.Tap: Tapped?.Invoke(pos); break;
+                case LinePressEvent.LongPress: LongPressed?.Invoke(pos); break;
+                case LinePressEvent.Cancelled: HoldEnded?.Invoke(); break;
+            }
+        }
+
+        private bool PointerHeld()
+        {
+            if (_pointerId < 0) return Input.GetMouseButton(0) || Input.GetMouseButtonUp(0); // 離したフレームは Up の処理に任せる
+            for (int i = 0; i < Input.touchCount; i++)
+                if (Input.GetTouch(i).fingerId == _pointerId) return true;
+            return false;
+        }
+
+        private Vector2 CurrentPosition()
+        {
+            if (_pointerId >= 0)
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    var t = Input.GetTouch(i);
+                    if (t.fingerId == _pointerId) return t.position;
+                }
+            return Input.mousePosition;
+        }
     }
 }
