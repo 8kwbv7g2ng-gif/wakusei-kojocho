@@ -13,6 +13,9 @@
   - 来た: 画面が 3 回「ブツッ」と暗くなる (POWER_DOWN) のに合わせた低い一打と、落ちていく音 (1.3 秒で 480 → 70 Hz)
   - 効いている間: 暗がりの持続音 (A の 5 度。A3・E4) と、非常灯の脈 (2 秒周期) に合わせた小さな 2 音の警報 (LAMP_PEAKS)、
                   まばらな電気のぱちぱち (CRACKLE)。10 秒から雑音がせり上がり、最後の 1 秒で消える
+  - 不安な感じ (追加): 前兆と本編の和音を、半音でぶつかる 2 本（A と B♭）と三全音（E♭）にして、震えながら入る。
+  - 照明のびりびり (追加): 安定器の 100 Hz の倍音と 2〜6.5 kHz の雑音が 50 Hz で細かく途切れる音。前兆では 0.8 秒から強まり、
+                  落ち込みで途切れる。本編では非常灯の明るさ（2 秒周期）に合わせて強弱し、ぱちぱちの前後で途切れる
   - 復旧: 継電器の「ガコン」、120 → 620 Hz に昇る音、明るい和音 (A の長三和音。ベルの音) と、安定した唸り
 
 時刻の一覧 (画面と同じ式。Tools/design-mock-blackout/index.html の BO と揃える):
@@ -88,6 +91,20 @@ def zap(dur=0.07, seed=0):
     s = band(rng.standard_normal(n), 1800, 6500)
     gate = (np.sin(2 * np.pi * 140 * t) > -0.2).astype(float)  # 細かく途切れる
     return s * gate * np.exp(-t * 28) * np.minimum(1, t / 0.0015)
+
+
+def buzz(dur, seed=0, flutter=1.0):
+    """照明の「びりびり」。安定器の唸り (100 Hz の倍音) に、細かく途切れる高い雑音を重ねる。
+    スマホのスピーカーで聞こえるように 600 Hz〜6 kHz が中心。音量は 100 Hz の倍の速さで脈打つ + ふらつき。"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    rng = np.random.default_rng(seed)
+    ph = 2 * np.pi * 100 * t
+    tone = sum(np.sin(k * ph + rng.uniform(0, 6)) / (k ** 0.5) for k in range(6, 22, 2))   # 600〜2100 Hz の倍音 (のこぎり状)
+    hiss = band(rng.standard_normal(n), 2200, 6500)
+    gate = (np.sin(2 * np.pi * 50 * t + 3 * np.sin(2 * np.pi * 3.1 * t)) > -0.1).astype(float)   # 50 Hz で細かく途切れる
+    flick = np.clip(0.55 + 0.45 * np.sin(2 * np.pi * 9.3 * t + 2 * np.sin(2 * np.pi * 1.7 * t)), 0, 1) ** (1 + flutter)
+    return (0.45 * tone / 3.0 + 0.55 * hiss) * gate * flick
 
 
 def thud(m=52, dur=0.45, decay=11.0):
@@ -169,6 +186,19 @@ def omen_track():
     w = sweep(330, 660, OMEN_SEC - 3.6, tri=True, decay=-0.0)
     w *= np.linspace(0.0, 1.0, len(w)) ** 1.5 * np.where(np.sin(2 * np.pi * 7 * np.arange(len(w)) / SR) > -0.6, 1, 0.3)
     add(buf, 3.6, w, 0.07, pan=0.0)
+    # 不安な和音: 半音ぶつかる 2 本 (A4=440 と B♭4) と 三全音 (E♭5) が、だんだん大きく・震えながら入る
+    for m, g, pan in ((69, 0.075, -0.3), (70.05, 0.07, 0.3), (75, 0.04, 0.0)):
+        tt = np.arange(int(total * SR)) / SR
+        f = freq(m)
+        v = np.sin(2 * np.pi * f * tt) + 0.4 * np.sin(4 * np.pi * f * tt)
+        v *= (0.15 + 0.85 * np.clip(tt / 5.5, 0, 1) ** 1.6) * env_dips(len(tt), SAGS, depth=0.7) * tail
+        v *= 0.75 + 0.25 * np.sin(2 * np.pi * (3.5 + 0.6 * tt) * tt)    # 震え (だんだん速く)
+        add(buf, 0, v, g, pan=pan)
+    # 照明のびりびり: 0.8 秒から小さく、だんだん強く。落ち込みの瞬間は途切れ、直後に強く戻る
+    bz = buzz(total - 0.8, seed=41, flutter=1.0)
+    bt = np.arange(len(bz)) / SR + 0.8
+    bz *= (0.08 + 0.92 * np.clip((bt - 0.8) / 5.0, 0, 1) ** 1.5) * env_dips(len(bz), [d - 0.8 for d in SAGS], depth=0.95, width=0.12) * np.where(bt > OMEN_SEC, np.clip(1 - (bt - OMEN_SEC) / OMEN_TAIL, 0, 1), 1)
+    add(buf, 0.8, bz, 0.50, pan=0.15)
     # 5.0 秒から、画面の「ベルトの四角」ではなく、盤の流れが止まりかける印: 小さな低い脈 2 回
     for t0 in (5.0, 5.45):
         add(buf, t0, thud(60, 0.3, 14.0), 0.10)
@@ -192,7 +222,7 @@ def main_track():
     # 落ちていく音 (0.42 秒から 1.3 秒。320 → 40 Hz。中の倍音が聞こえるので、低音が出ないスマホでも落ちるのが分かる)
     add(buf, 0.42, sweep(480, 70, 1.3, decay=2.2, harm=0.9), 0.55)
     # 暗がりの持続音: A の 5 度 (A3 = 220 Hz と E4 = 329.6 Hz)、わずかにずらした 2 本でゆっくりうなる。1.0 秒から入る
-    for m, g, pan in ((57, 0.12, -0.25), (57.06, 0.10, 0.25), (64, 0.07, 0.0), (69.04, 0.045, 0.2)):
+    for m, g, pan in ((57, 0.12, -0.25), (58.03, 0.11, 0.25), (63, 0.07, 0.0), (69.04, 0.045, 0.2), (94, 0.012, 0.3)):
         d = MAIN_SEC - 1.0
         tt = np.arange(int(d * SR)) / SR
         f = freq(m)
@@ -204,6 +234,13 @@ def main_track():
     hm = band(hum(MAIN_SEC - 1.2, wobble=0.01, seed=5), 100, 900) * 0.10
     hm *= np.minimum(1, np.arange(len(hm)) / SR / 1.5)
     add(buf, 1.2, hm, 1.0)
+    # 照明のびりびり: 非常灯の明るさ (周期 2 秒。山は LAMP_PEAKS) に合わせて強弱。ときどき途切れてぶり返す
+    bz = buzz(MAIN_SEC - 1.0, seed=77, flutter=1.4)
+    bt = np.arange(len(bz)) / SR + 1.0
+    lamp = 0.25 + 0.25 * np.sin(np.pi * ((bt - 1.2) % 2.0) / 2.0) ** 2
+    bz *= (lamp / 0.5) ** 1.5 * np.minimum(1, (bt - 1.0) / 0.6) * np.clip((MAIN_SEC - bt) / 1.2, 0, 1)
+    bz *= env_dips(len(bz), [d - 1.0 for d in CRACKLE], depth=0.9, width=0.10)
+    add(buf, 1.0, bz, 0.42, pan=-0.1)
     # 非常灯の山に合わせた警報: 2 音 (下がる) のごく小さなビープ。山の 0.0 / 0.20 秒
     for k, p in enumerate(LAMP_PEAKS):
         g = 0.07 + 0.012 * k
