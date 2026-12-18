@@ -13,11 +13,11 @@ namespace WakuseiKojocho.UnitySide
 {
     /// <summary>
     /// 盤の絵 (Issue #290)。盤・つながり・隣接ボーナスの判定はすべて Core (LineBoard / LineAdjacency) にあり、ここは描くだけ。
-    /// 盤の見た目はデザインのモックがまだ無いので **仮** (#296 で Design に依頼。納品されたら差し替える)。
+    /// 盤の見た目はデザインのモック (Tools/design-mock-puzzle-board) に合わせる。設備の絵は #343: 機械の絵を形のマスぜんぶに広げる (BuildMachine)。
     ///
     /// - マス: 空き (暗い) / 使えないマス (灰の地に「×」。宇宙ゴミ・一点集中の外周) / 置ける場所 (選んだ設備が置けるマスだけ、ティールの地)
     /// - 設備: ポリオミノの形のまま、マスごとに塗って外周だけ枠線を引く。枠はレベル色 (レアは金・選択中はティール・つながっていないものは赤)。
-    ///   形の中心に絵と Lv の札、レアは◆。隣接ボーナスは「+10%」の札 (最大 +30% は金)、つながっていない設備は赤い「！」
+    ///   その上に機械の絵 (本体 + 部品 + 配管。形ぜんたいが 1 台の機械)、本体のマスに Lv の札、レアは◆。隣接ボーナスは「+10%」の札 (最大 +30% は金)、つながっていない設備は赤い「！」
     /// - つながり: 前の工程と接している辺に、ティールの菱形の印 (仮。ベルトの流れの見せ方は未定 #154)
     /// - ゴースト: 設備を選んでいるあいだ、置く位置に形を重ねる。置ける所はティール、置けない所は赤 (赤＝警告)
     /// 色は ConsoleSkin のものだけ。工程の見分けは絵 (設備のアイコン) で、色は使わない (工程ごとの色は Design の納品を待つ)。
@@ -343,17 +343,10 @@ namespace WakuseiKojocho.UnitySide
                 if (exR) PieceEdge(root, x1 - thick, y0, thick, y1 - y0, frame, look.Rainbow && plainFrame, phase);
             }
 
-            // 絵・Lv の札・◆は、形の中心に近いマスへ。ボーナスの札は一番遠いマスへ (重ならないように)
-            float cx = 0, cy = 0;
-            foreach (var c in cells) { cx += c.X; cy += c.Y; }
-            cx /= cells.Count; cy /= cells.Count;
-            LineCell lab = cells[0];
-            float best = float.MaxValue;
-            foreach (var c in cells)
-            {
-                float d = (c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy);
-                if (d < best - 1e-4f) { best = d; lab = c; }
-            }
+            // 機械の絵 (Issue #343): 本体を形の中心に近いマスへ、ほかのマスには部品、となり合うマスは配管でつなぐ (配置は Core の LineMachineLayout)。
+            // Lv の札・◆は本体のマスへ。ボーナスの札は本体から一番遠いマスへ (重ならないように)
+            var layout = LineMachineLayout.Build(cells);
+            LineCell lab = layout.Hero;
             LineCell far = cells[0];
             float farD = -1f;
             foreach (var c in cells)
@@ -363,9 +356,13 @@ namespace WakuseiKojocho.UnitySide
             }
             float bx = (lab.X - minX) * _cell, by = (lab.Y - minY) * _cell;
 
-            var icon = MachineIcon(root, def, _cell * 0.6f);
-            float isz = _cell * 0.56f;
-            S.Place(icon, bx + (_cell - isz) / 2f, by + _cell * 0.05f, isz, isz);
+            if (!BuildMachine(root, layout, def, minX, minY, active))
+            {
+                // 機械の絵が無いとき (取り込み前) は、本体のマスに設備の絵 1 枚 (今までの見た目)
+                var icon = MachineIcon(root, def, _cell * 0.6f);
+                float isz = _cell * 0.56f;
+                S.Place(icon, bx + (_cell - isz) / 2f, by + _cell * 0.05f, isz, isz);
+            }
 
             var badge = S.Image(root, "Badge", S.Cut(4), look.Frame);
             S.Place(badge.rectTransform, bx + 5, by + _cell - 31, 52, 26);
@@ -398,6 +395,90 @@ namespace WakuseiKojocho.UnitySide
 
             AddBoostBits(tv, def.Id, index, true); // 施設ブースト (LineGame.Boost.cs)
             return tv;
+        }
+
+        // 機械の絵の大きさ (1 マス = 1.0)。本体は Lv の札のぶん上に寄せる。部品は本体より小さく (モックは本体 0.92・部品 0.76。札や隣接ボーナスの札が重なるので小さめ)
+        private const float HeroScale = 0.70f, HeroTop = 0.03f, PartScale = 0.62f;
+
+        /// <summary>
+        /// 設備 1 台の機械の絵 (Issue #343)。下から: 配管 → 部品 (端・つなぎ) → 本体。形ぜんたいがひとつの機械に見える。
+        /// 機械は回さない (配管と部品の並びだけが向きで変わる)。つながっていない設備は、枠や地と同じように暗くする。絵が無いときは false。
+        /// </summary>
+        private bool BuildMachine(RectTransform root, LineMachineLayout layout, LineStageDef def, int minX, int minY, bool active)
+        {
+            var kind = LineScreen.Machine(def);
+            var hero = IconLibrary.Machine("hero", kind);
+            if (hero == null) return false;
+            Color tint = active ? Color.white : Color.Lerp(Color.white, S.Bg, 0.45f);
+            Vector2 Center(LineCell cell) => new Vector2((cell.X - minX + 0.5f) * _cell, (cell.Y - minY + 0.5f) * _cell);
+
+            var pipe = IconLibrary.Machine("pipe", kind);
+            if (pipe != null)
+                foreach (var cd in layout.Conduits)
+                {
+                    // 中心から中心までが 1 マス。絵は横向きなので、縦につなぐときは 90 度回す
+                    Vector2 a = Center(cd.From), b = Center(cd.To), mid = (a + b) * 0.5f;
+                    var img = S.Image(root, "Pipe", pipe, tint, false);
+                    img.preserveAspect = false;
+                    S.Place(img.rectTransform, mid.x - _cell / 2f, mid.y - _cell / 2f, _cell, _cell);
+                    if (!Mathf.Approximately(a.x, b.x)) continue;
+                    img.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+                }
+
+            float ps = _cell * PartScale;
+            foreach (var c in layout.Cells)
+            {
+                var part = layout.PartAt(c);
+                if (part == LineMachinePart.Hero) continue;
+                var sprite = IconLibrary.Machine(part == LineMachinePart.Link ? "link" : "end", kind);
+                if (sprite == null) continue;
+                var ctr = Center(c);
+                var img = S.Image(root, part == LineMachinePart.Link ? "Link" : "End", sprite, tint, false);
+                img.preserveAspect = true;
+                S.Place(img.rectTransform, ctr.x - ps / 2f, ctr.y - ps / 2f, ps, ps);
+            }
+
+            float hs = _cell * HeroScale;
+            float hx = (layout.Hero.X - minX) * _cell + (_cell - hs) / 2f, hy = (layout.Hero.Y - minY) * _cell + _cell * HeroTop;
+            var h = S.Image(root, "Hero", hero, tint, false);
+            h.preserveAspect = true;
+            S.Place(h.rectTransform, hx, hy, hs, hs);
+            return true;
+        }
+
+        /// <summary>
+        /// 確かめ用 (Issue #343): 盤の設備の「機械の絵」が、占めるマスぶん出ているか。
+        /// expect = Core の配置から数えた本体・部品・配管の数、found = 実際に作られた絵の数 (絵が取り込まれていないときは found が 0)。
+        /// </summary>
+        private string MachineProbeJson()
+        {
+            int eHero = 0, eEnd = 0, eLink = 0, ePipe = 0, fHero = 0, fEnd = 0, fLink = 0, fPipe = 0;
+            if (_s != null)
+                foreach (var p in _s.Board.Pieces)
+                {
+                    var l = LineMachineLayout.Build(p.Cells());
+                    if (l == null) continue;
+                    eHero++;
+                    ePipe += l.Conduits.Count;
+                    foreach (var c in l.Cells)
+                    {
+                        var part = l.PartAt(c);
+                        if (part == LineMachinePart.End) eEnd++;
+                        else if (part == LineMachinePart.Link) eLink++;
+                    }
+                }
+            if (_pieceLayer != null)
+                foreach (Transform piece in _pieceLayer)
+                    foreach (Transform t in piece)
+                        switch (t.name)
+                        {
+                            case "Hero": fHero++; break;
+                            case "End": fEnd++; break;
+                            case "Link": fLink++; break;
+                            case "Pipe": fPipe++; break;
+                        }
+            return "{\"expect\":{\"hero\":" + eHero + ",\"end\":" + eEnd + ",\"link\":" + eLink + ",\"pipe\":" + ePipe
+                 + "},\"found\":{\"hero\":" + fHero + ",\"end\":" + fEnd + ",\"link\":" + fLink + ",\"pipe\":" + fPipe + "}}";
         }
 
         private void PieceEdge(Transform parent, float x, float y, float w, float h, Color color, bool rainbow, float phase)

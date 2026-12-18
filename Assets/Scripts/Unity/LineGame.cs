@@ -707,6 +707,7 @@ namespace WakuseiKojocho.UnitySide
                   .Append(",\"cell\":").Append(F(_cell)).Append(",\"cellScreen\":").Append(F(_cell * scale))
                   .Append(",\"pieces\":").Append(_s.Board.Pieces.Count).Append(",\"hand\":").Append(_s.Hand.Count)
                   .Append(",\"firstPiece\":").Append(firstPiece)
+                  .Append(",\"machine\":").Append(MachineProbeJson())
                   .Append(",\"pick\":\"").Append(_pickKind).Append("\"}");
             }
             sb.Append(",\"units\":{");

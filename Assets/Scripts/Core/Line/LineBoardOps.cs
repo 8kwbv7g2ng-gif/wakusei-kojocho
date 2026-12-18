@@ -548,4 +548,95 @@ namespace WakuseiKojocho.Core.Line
             }
         }
     }
+
+    /// <summary>機械の絵のマスの役目 (Issue #343)。本体 = 形の中心に一番近い 1 マス / 端 = となりの設備マスが 1 つ / つなぎ = 2 つ以上。</summary>
+    public enum LineMachinePart { Hero, End, Link }
+
+    /// <summary>機械の絵の配管 1 本: 形の中で辺を接している 2 マス。From が本体から遠い側 (材料が From → To の向きに流れる)。</summary>
+    public readonly struct LineMachineConduit
+    {
+        public readonly LineCell From, To;
+        public LineMachineConduit(LineCell from, LineCell to) { From = from; To = to; }
+    }
+
+    /// <summary>
+    /// 設備の見た目の配置 (Issue #343。デザインのモック Tools/design-mock-puzzle-board の「形に合わせて広げる」原則):
+    /// 1 台の機械を「本体＋部品＋配管」に分けて、占めるマスに並べる。どの形・どの工程でも同じ決まりで 40 通りが描ける。
+    /// Unity 側 (LineGame.BoardView.cs) はこの結果のとおりに絵を置くだけで、どのマスに何を置くかの判断は Core に持つ (テストできるように)。
+    /// 本体のマスは、盤の絵が Lv の札・工程の絵を置くマスと同じ決め方 (重心に一番近いマス。同点なら上・左) なので、札の位置は回しても変わらない。
+    /// </summary>
+    public sealed class LineMachineLayout
+    {
+        /// <summary>占めるマスの並び (y, x の順)。</summary>
+        public IReadOnlyList<LineCell> Cells { get; }
+        /// <summary>本体のマス。</summary>
+        public LineCell Hero { get; }
+        /// <summary>となり合うマスの組 (形の中の接する辺ぜんぶ)。</summary>
+        public IReadOnlyList<LineMachineConduit> Conduits { get; }
+        private readonly Dictionary<LineCell, LineMachinePart> _parts = new Dictionary<LineCell, LineMachinePart>();
+
+        private LineMachineLayout(IReadOnlyList<LineCell> cells, LineCell hero, IReadOnlyList<LineMachineConduit> conduits)
+        {
+            Cells = cells;
+            Hero = hero;
+            Conduits = conduits;
+        }
+
+        public LineMachinePart PartAt(LineCell c) => _parts.TryGetValue(c, out var p) ? p : LineMachinePart.End;
+
+        /// <summary>形のマス (盤の座標でも形の座標でもよい。つながった 1 つの形) から配置を決める。マスが無いときは null。</summary>
+        public static LineMachineLayout Build(IEnumerable<LineCell> cells)
+        {
+            var list = new List<LineCell>(cells);
+            if (list.Count == 0) return null;
+            list.Sort();
+            double cx = 0, cy = 0;
+            foreach (var c in list) { cx += c.X; cy += c.Y; }
+            cx /= list.Count; cy /= list.Count;
+            LineCell hero = list[0];
+            double best = double.MaxValue;
+            foreach (var c in list)
+            {
+                double d = (c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy);
+                if (d < best - 1e-4) { best = d; hero = c; } // 同点は先に見た (上・左) マスのまま
+            }
+            var set = new HashSet<LineCell>(list);
+            // 本体からの歩数 (材料は遠い方から近い方へ流れる)
+            var dist = new Dictionary<LineCell, int> { { hero, 0 } };
+            var queue = new Queue<LineCell>();
+            queue.Enqueue(hero);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                foreach (var n in Neighbors(c))
+                    if (set.Contains(n) && !dist.ContainsKey(n)) { dist[n] = dist[c] + 1; queue.Enqueue(n); }
+            }
+            var conduits = new List<LineMachineConduit>();
+            foreach (var c in list)
+            {
+                foreach (var n in new[] { new LineCell(c.X + 1, c.Y), new LineCell(c.X, c.Y + 1) }) // 右と下だけ (辺を 1 回ずつ)
+                {
+                    if (!set.Contains(n)) continue;
+                    int dc = dist.TryGetValue(c, out var a) ? a : 0, dn = dist.TryGetValue(n, out var b) ? b : 0;
+                    conduits.Add(dc >= dn ? new LineMachineConduit(c, n) : new LineMachineConduit(n, c));
+                }
+            }
+            var layout = new LineMachineLayout(list, hero, conduits);
+            foreach (var c in list)
+            {
+                int deg = 0;
+                foreach (var n in Neighbors(c)) if (set.Contains(n)) deg++;
+                layout._parts[c] = c.Equals(hero) ? LineMachinePart.Hero : deg >= 2 ? LineMachinePart.Link : LineMachinePart.End;
+            }
+            return layout;
+        }
+
+        private static IEnumerable<LineCell> Neighbors(LineCell c)
+        {
+            yield return new LineCell(c.X + 1, c.Y);
+            yield return new LineCell(c.X - 1, c.Y);
+            yield return new LineCell(c.X, c.Y + 1);
+            yield return new LineCell(c.X, c.Y - 1);
+        }
+    }
 }
