@@ -47,12 +47,12 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Done, LineTutorial.Initial(LineTutorial.Done, s));
             Assert.False(LineTutorial.Active(LineTutorial.Skipped));
             Assert.False(LineTutorial.Active(LineTutorial.Done));
-            Assert.Equal(13, LineTutorial.StepCount);
+            Assert.Equal(11, LineTutorial.StepCount);
             for (int i = LineTutorial.Protocol; i <= LineTutorial.Special; i++) Assert.True(LineTutorial.Active(i));
         }
 
         [Fact]
-        public void ProtocolThenShopThenPuzzleThenMergeAdvanceByState()
+        public void ProtocolThenShopThenConnectThenMergeAdvanceByState()
         {
             var s = Landing();
             Assert.Equal(LineTutorial.Protocol, LineTutorial.Advance(LineTutorial.Protocol, s));
@@ -68,26 +68,20 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineStore.TryBuy(s, s.Offers.IndexOf(o)));
             Assert.True(LineTutorial.Bought(s)); // 買った台は手持ちにある (#280)
             Assert.True(LineTutorial.CanCloseShop(s));
-            // 開いている間はショップの手順のまま。閉じたら「置く」へ
+            // 開いている間はショップの手順のまま。閉じたら「置く・回す・つなぐ」へ
             Assert.Equal(LineTutorial.Shop, LineTutorial.Advance(LineTutorial.Shop, s));
             LineStore.Close(s);
             LineTutorial.ShopClosed(s);
-            Assert.Equal(LineTutorial.Place, LineTutorial.Advance(LineTutorial.Shop, s));
+            Assert.Equal(LineTutorial.Connect, LineTutorial.Advance(LineTutorial.Shop, s));
 
-            // 置く: 手持ちの設備を盤に置くまで (Issue #294)
+            // 置く・回す・つなぐ: 状態では進まない (置いてつながると「次へ」が出る)
             Assert.True(LineTutorial.CanPlace(s));
             Assert.False(LineTutorial.Placed(s));
-            Assert.Equal(LineTutorial.Place, LineTutorial.Advance(LineTutorial.Place, s));
+            Assert.Equal(LineTutorial.Connect, LineTutorial.Advance(LineTutorial.Connect, s));
             LineBoardOps.AutoPlaceHand(s); // 買った台を盤に置く (#280)
             Assert.True(LineTutorial.Placed(s));
-            Assert.Equal(LineTutorial.Rotate, LineTutorial.Advance(LineTutorial.Place, s));
-
-            // 回す: 「回す」を押したら (画面が覚える rotated)
-            Assert.Equal(LineTutorial.Rotate, LineTutorial.Advance(LineTutorial.Rotate, s));
-            Assert.Equal(LineTutorial.Connect, LineTutorial.Advance(LineTutorial.Rotate, s, rotated: true));
-
-            // つなぐ・隣接ボーナスは状態では進まない (条件が済むと「次へ」が出る)
             Assert.Equal(LineTutorial.Connect, LineTutorial.Advance(LineTutorial.Connect, s));
+            // 隣接ボーナスも状態では進まない (条件が済むと「次へ」が出る)
             Assert.Equal(LineTutorial.Adjacency, LineTutorial.Advance(LineTutorial.Adjacency, s));
 
             // マージ: 同じ形の 2 台 (案内のショップは形をそろえる)
@@ -95,7 +89,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Merge, LineTutorial.Advance(LineTutorial.Merge, s));
             Assert.Equal(2, LineShop.TryMerge(s, "Mine"));
             Assert.Equal(LineTutorial.Credits, LineTutorial.Advance(LineTutorial.Merge, s));
-            // 8 以降は「次へ」。見せない障害・災害は最後の手順へ (Issue #167)
+            // Cr 以降は「次へ」。見せない障害・災害は最後の手順へ (Issue #167)
             for (int i = LineTutorial.Credits; i <= LineTutorial.Special; i++)
                 Assert.Equal(LineTutorial.Shown(i) ? i : LineTutorial.Special, LineTutorial.Advance(i, s));
         }
@@ -131,8 +125,8 @@ namespace WakuseiKojocho.Core.Tests
             s.Credits = 1000;
             LineShop.TryBuy(s, "Mine");
             LineBoardOps.AutoPlaceHand(s);
-            // 手順2の途中で閉じて、そのあと買って置いてあった → 「回す」から (置くは済んでいる。回したかは覚えていない)
-            Assert.Equal(LineTutorial.Rotate, LineTutorial.Initial(LineTutorial.Shop, s));
+            // 手順2の途中で閉じて、そのあと買って置いてあった → 「置く・回す・つなぐ」から
+            Assert.Equal(LineTutorial.Connect, LineTutorial.Initial(LineTutorial.Shop, s));
             // 酸素の手順の途中で閉じた → そこから
             Assert.Equal(LineTutorial.Oxygen, LineTutorial.Initial(LineTutorial.Oxygen, s));
             // 見せなくなった障害・災害の手順の途中で閉じていた → 最後の手順から (Issue #167)
@@ -212,7 +206,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("特殊イベント", LineTutorial.Text(LineTutorial.Special, s).Body);
             Assert.Contains("はじめる", LineTutorial.NextLabel(LineTutorial.Special, false));
             Assert.Equal("次へ", LineTutorial.NextLabel(LineTutorial.Fault, false));
-            // Issue #167: 手順3 でラインのつながりと律速を見せる
+            // Issue #167: Cr の手順でラインのつながりと律速を見せる
             Assert.Equal("ラインと律速", LineTutorial.Text(LineTutorial.Credits, s).Title);
             Assert.Contains("律速", LineTutorial.Text(LineTutorial.Credits, s).Body);
             Assert.Contains("Cr", LineTutorial.Text(LineTutorial.Credits, s).Body);
@@ -226,14 +220,14 @@ namespace WakuseiKojocho.Core.Tests
             Assert.False(LineTutorial.Shown(LineTutorial.Weather));
             Assert.Equal(LineTutorial.Special, LineTutorial.NextStep(LineTutorial.Oxygen));
             Assert.Equal(LineTutorial.Done, LineTutorial.NextStep(LineTutorial.Special));
-            Assert.Equal(LineTutorial.Place, LineTutorial.NextStep(LineTutorial.Shop));
+            Assert.Equal(LineTutorial.Connect, LineTutorial.NextStep(LineTutorial.Shop));
             int shown = 0;
             for (int i = LineTutorial.Protocol; i <= LineTutorial.Special; i++) if (LineTutorial.Shown(i)) shown++;
             Assert.Equal(LineTutorial.ShownCount, shown);
             Assert.Equal(1, LineTutorial.DisplayIndex(LineTutorial.Protocol));
-            Assert.Equal(11, LineTutorial.ShownCount);
-            Assert.Equal(10, LineTutorial.DisplayIndex(LineTutorial.Oxygen));
-            Assert.Equal(7, LineTutorial.DisplayIndex(LineTutorial.Merge)); // 置く・回す・つなぐ・隣接 のあと
+            Assert.Equal(9, LineTutorial.ShownCount);
+            Assert.Equal(8, LineTutorial.DisplayIndex(LineTutorial.Oxygen));
+            Assert.Equal(5, LineTutorial.DisplayIndex(LineTutorial.Merge)); // 置く・回す・つなぐ → 隣接 のあと
             Assert.Equal(LineTutorial.ShownCount, LineTutorial.DisplayIndex(LineTutorial.Special));
         }
 
@@ -274,13 +268,13 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Undecided, LineTutorial.FromEightSteps(0));
             Assert.Equal(LineTutorial.Skipped, LineTutorial.FromEightSteps(-1));
             Assert.Equal(LineTutorial.Shop, LineTutorial.FromEightSteps(2));
-            Assert.Equal(LineTutorial.Place, LineTutorial.FromEightSteps(4)); // 8 手順のマージ → 置くから
+            Assert.Equal(LineTutorial.Connect, LineTutorial.FromEightSteps(4)); // 8 手順のマージ → 置く・回す・つなぐから
             Assert.Equal(LineTutorial.Oxygen, LineTutorial.FromEightSteps(5)); // 8 手順の酸素 (9 手順では 6)
             Assert.Equal(LineTutorial.Special, LineTutorial.FromEightSteps(8));
             Assert.Equal(LineTutorial.Done, LineTutorial.FromEightSteps(9)); // 終えた人に施設ブーストの手順は出さない
         }
 
-        /// <summary>パズル配置の 4 手順を足す前 (9 手順: 10 = 終わった) に端末へ覚えた番号を、今の番号へ読み替える (Issue #294)。</summary>
+        /// <summary>パズル配置の手順を足す前 (9 手順: 10 = 終わった) に端末へ覚えた番号を、今の番号へ読み替える (Issue #294)。</summary>
         [Fact]
         public void OldNineStepNumbersAreReadAsTodaysSteps_DoneAndSkippedStay()
         {
@@ -288,16 +282,16 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineTutorial.Skipped, LineTutorial.FromNineSteps(-1));
             Assert.Equal(LineTutorial.Protocol, LineTutorial.FromNineSteps(1));
             Assert.Equal(LineTutorial.Shop, LineTutorial.FromNineSteps(2));
-            // 途中だった 3 (Cr)・4 (マージ) は、新しい「置く」から (置き終えていれば Advance が状態で先へ進める)
-            Assert.Equal(LineTutorial.Place, LineTutorial.FromNineSteps(3));
-            Assert.Equal(LineTutorial.Place, LineTutorial.FromNineSteps(4));
-            // 5 (施設ブースト) 〜 9 (特殊イベント) は同じ手順 (4 つ後ろ)
+            // 途中だった 3 (Cr)・4 (マージ) は、新しい「置く・回す・つなぐ」から (旧い案内は自動で置いていたので、つながっていればすぐ「次へ」が出る)
+            Assert.Equal(LineTutorial.Connect, LineTutorial.FromNineSteps(3));
+            Assert.Equal(LineTutorial.Connect, LineTutorial.FromNineSteps(4));
+            // 5 (施設ブースト) 〜 9 (特殊イベント) は同じ手順 (2 つ後ろ)
             Assert.Equal(LineTutorial.Boost, LineTutorial.FromNineSteps(5));
             Assert.Equal(LineTutorial.Oxygen, LineTutorial.FromNineSteps(6));
             Assert.Equal(LineTutorial.Fault, LineTutorial.FromNineSteps(7));
             Assert.Equal(LineTutorial.Weather, LineTutorial.FromNineSteps(8));
             Assert.Equal(LineTutorial.Special, LineTutorial.FromNineSteps(9));
-            // 終えた (10) は終えたまま。新しい番号の Done (14) になる (読み替えたあとの 10 = 酸素 と混ざらない)
+            // 終えた (10) は終えたまま。新しい番号の Done (12) になる (読み替えたあとの 10 = 酸素 と混ざらない)
             Assert.Equal(LineTutorial.Done, LineTutorial.FromNineSteps(10));
             Assert.Equal(LineTutorial.Done, LineTutorial.FromNineSteps(11)); // 想定外の大きい値も終えた扱い (詰まらせない)
             // 読み替えた結果は、必ず今の手順か 0・終わった・スキップのどれか
@@ -316,11 +310,13 @@ namespace WakuseiKojocho.Core.Tests
             LineProtocols.Pick(s, 0);
             s.Credits = 1000;
             LineShop.TryBuy(s, "Mine"); // 手持ちにある (まだ置いていない)
-            // 9 手順のとき「マージ」(4) の途中で閉じた端末: 置いていなければ「置く」から
-            Assert.Equal(LineTutorial.Place, LineTutorial.Initial(LineTutorial.FromNineSteps(4), s));
+            // 9 手順のとき「マージ」(4) の途中で閉じた端末: 「置く・回す・つなぐ」から (置いていなければ置くところから)
+            Assert.Equal(LineTutorial.Connect, LineTutorial.Initial(LineTutorial.FromNineSteps(4), s));
+            Assert.NotNull(LineTutorial.Text(LineTutorial.Connect, s).Action);
             LineBoardOps.AutoPlaceHand(s);
-            // 置き終えていれば「回す」から
-            Assert.Equal(LineTutorial.Rotate, LineTutorial.Initial(LineTutorial.FromNineSteps(4), s));
+            // 置き終えてつながっていれば、同じ手順で「次へ」が出ている
+            Assert.Equal(LineTutorial.Connect, LineTutorial.Initial(LineTutorial.FromNineSteps(4), s));
+            Assert.Null(LineTutorial.Text(LineTutorial.Connect, s).Action);
             // 終えた・スキップした端末は新しい手順を出さない
             Assert.Equal(LineTutorial.Done, LineTutorial.Initial(LineTutorial.FromNineSteps(10), s));
             Assert.Equal(LineTutorial.Skipped, LineTutorial.Initial(LineTutorial.FromNineSteps(-1), s));
@@ -333,7 +329,7 @@ namespace WakuseiKojocho.Core.Tests
             var s = LineState.NewGame();
             Assert.Equal(s.Layout.Stages.Count, s.Board.Pieces.Count);
             Assert.True(LineTutorial.IsFresh(s));
-            Assert.True(LineTutorial.IsConnected(s)); // 始めからつながっている (つなぐの手順はこれを見せる)
+            Assert.True(LineTutorial.IsConnected(s)); // 始めからつながっている
 
             // 手持ちに設備がある (もらった) → 始めたばかりではない
             var withHand = LineState.NewGame();
@@ -408,7 +404,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(LineShape.I4, s.Clone().TutorialShape);
         }
 
-        /// <summary>置く・回す・つなぐ・隣接の手順は、条件が済むまで「やってみること」を出し、済むと「次へ」に変わる。</summary>
+        /// <summary>置く・回す・つなぐ、隣接の手順は、条件が済むまで「やってみること」を出し、済むと「次へ」に変わる。</summary>
         [Fact]
         public void PuzzleStepsAskUntilTheirConditionIsDone()
         {
@@ -419,20 +415,18 @@ namespace WakuseiKojocho.Core.Tests
             LineStore.Close(s);
             LineTutorial.ShopClosed(s);
 
-            // 置く: 手持ちがあるあいだは「置いてみよう」。置いたら「次へ」(Advance が進める)
-            Assert.NotNull(LineTutorial.Text(LineTutorial.Place, s).Action);
-            Assert.Null(LineTutorial.Text(LineTutorial.Place, s, replay: true).Action);
+            // 置く・回す・つなぐ: 手持ちがあるあいだは「置こう」。置いてつながっていれば「次へ」
+            var place = LineTutorial.Text(LineTutorial.Connect, s);
+            Assert.NotNull(place.Action);
+            Assert.Contains("置こう", place.Action);
+            Assert.Null(LineTutorial.Text(LineTutorial.Connect, s, replay: true).Action);
+            Assert.Contains("回す", place.Body);
+            Assert.Contains("辺で接していない", place.Body);
             LineBoardOps.AutoPlaceHand(s);
-            Assert.Null(LineTutorial.Text(LineTutorial.Place, s).Action);
-
-            // 回す: 向きが 2 つ以上ある形 (ドミノ) なら「回してみよう」
-            Assert.True(LineTutorial.CanRotate(s));
-            Assert.NotNull(LineTutorial.Text(LineTutorial.Rotate, s).Action);
-            Assert.Null(LineTutorial.Text(LineTutorial.Rotate, s, replay: true).Action);
-
-            // つなぐ: つながっていれば「次へ」。切れていれば、切れている工程を挙げて「つなごう」
             Assert.True(LineTutorial.IsConnected(s));
             Assert.Null(LineTutorial.Text(LineTutorial.Connect, s).Action);
+
+            // 置いたあとに切れていれば、切れている工程を挙げて「つなごう」
             var smelt = FirstPieceOf(s, LineKind.Smelt);
             MoveAway(s, smelt);
             Assert.False(LineTutorial.IsConnected(s));
@@ -441,7 +435,6 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Contains("切れている", cut.Action);
             Assert.Contains("精錬", cut.Action);
             Assert.Null(LineTutorial.Text(LineTutorial.Connect, s, replay: true).Action);
-            Assert.Contains("採掘 → 精錬", LineTutorial.Text(LineTutorial.Connect, s).Body);
 
             // 隣接ボーナス: 目標の工程の 2 台が離れていれば「くっつけてみよう」。接すれば「次へ」
             var mines = PiecesOf(s, LineKind.Mine);
@@ -467,7 +460,7 @@ namespace WakuseiKojocho.Core.Tests
             LineProtocols.Pick(s, 0);
             // 何も買っていない: 置く設備が無い・接する 2 台が無い・マージする組が無い → 全部「次へ」
             Assert.False(LineTutorial.CanPlace(s));
-            Assert.Null(LineTutorial.Text(LineTutorial.Place, s).Action);
+            Assert.Null(LineTutorial.Text(LineTutorial.Connect, s).Action); // つながっている・置くものが無い
             Assert.False(LineTutorial.CanTouch(s));
             Assert.Null(LineTutorial.Text(LineTutorial.Adjacency, s).Action);
             Assert.False(LineTutorial.CanMerge(s));

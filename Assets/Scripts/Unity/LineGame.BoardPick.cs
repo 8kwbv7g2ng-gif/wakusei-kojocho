@@ -358,7 +358,6 @@ namespace WakuseiKojocho.UnitySide
             var o = CenterOffset(shape, _pickRot);
             int cx = _ghostX + o.dx, cy = _ghostY + o.dy;
             _pickRot = ((_pickRot + steps) % 4 + 4) % 4;
-            if (_tutStep == LineTutorial.Rotate) _tutRotated = true; // 最初の案内の「回す」: 押したら次へ (Issue #294)
             var n = CenterOffset(shape, _pickRot);
             _ghostX = cx - n.dx;
             _ghostY = cy - n.dy;
@@ -574,7 +573,7 @@ namespace WakuseiKojocho.UnitySide
 
         /// <summary>
         /// 買った・マージで空いたあと。ふだんは、手持ちの一番新しい設備を選んで、ゴーストで置く場所を見せる (置くのは遊ぶ人)。
-        /// 案内 (最初の遊び方。Issue #294): 「置く」の手順までは自動で置かず・選びもしない (置く操作を教えるのは「置く」の手順。
+        /// 案内 (最初の遊び方。Issue #294): 「置く・回す・つなぐ」の手順までは自動で置かず・選びもしない (置く操作を教えるのは「置く」の手順。
         /// 手持ちのカードを選ぶところから遊ぶ人にしてもらう)。それより後の手順は、残りの手順が詰まらないよう今までどおり手持ちを自動で置く。
         /// </summary>
         private void AfterGain()
@@ -582,7 +581,7 @@ namespace WakuseiKojocho.UnitySide
             if (_s == null) return;
             if (LineTutorial.Active(_tutStep))
             {
-                if (_tutStep > LineTutorial.Place) PlaceHandForNow();
+                if (_tutStep > LineTutorial.Connect) PlaceHandForNow();
                 return;
             }
             if (_s.Hand.Count > 0 && _pickKind == PickKind.None && _preview == null)

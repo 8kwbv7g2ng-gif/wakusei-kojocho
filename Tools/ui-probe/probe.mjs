@@ -1462,42 +1462,35 @@ async function core2TutorialCheck(browser, view, out) {
     await send('shop:buy:0');
     await frames(page, 3);
     await send('shop:close');
-    // パズル配置の手順 (Issue #294): 置く → 回す → つなぐ → 隣接ボーナス → マージ。条件を満たすまで「次へ」は出ない
-    res.toPlace = await waitStep(3);
-    await note('3-place');
+    // パズル配置の手順 (Issue #294): 置く・回す・つなぐ (1 つの手順) → 隣接ボーナス → マージ。条件を満たすまで「次へ」は出ない
+    res.toConnect = await waitStep(3);
+    await note('3-connect');
     await send('board:auto'); // 買った設備を盤へ置く (遊ぶ人は長押しで選んでタップして置く。ここでは置く操作の結果だけ作る)
-    res.toRotate = await waitStep(4);
-    await note('4-rotate');
-    {
-      const st = await probeState(page);
-      if (st.board && st.board.firstPiece > 0) await send('board:piece:' + st.board.firstPiece + ';board:rot:1');
-    }
-    res.toConnect = await waitStep(5);
-    await note('5-connect');
-    await send('tut:next'); // つながっていれば「次へ」が出ている (切れていると進まない)
-    res.toAdjacency = await waitStep(6);
-    await note('6-adjacency');
+    await frames(page, 3);
+    await send('tut:next'); // 置いてつながっていれば「次へ」が出ている (切れていると進まない)
+    res.toAdjacency = await waitStep(4);
+    await note('4-adjacency');
     await send('tut:next');
-    res.toMerge = await waitStep(7);
-    await note('7-merge');
+    res.toMerge = await waitStep(5);
+    await note('5-merge');
     await send('merge:Mine');
-    res.toCredits = await waitStep(8);
-    await note('8-credits');
+    res.toCredits = await waitStep(6);
+    await note('6-credits');
     await send('tut:next');
-    res.toBoost = await waitStep(9);
-    await note('9-boost');
+    res.toBoost = await waitStep(7);
+    await note('7-boost');
     await send('tut:next');
-    res.toOxygen = await waitStep(10);
-    await note('10-oxygen');
+    res.toOxygen = await waitStep(8);
+    await note('8-oxygen');
     await send('tut:next');
-    res.toFault = await waitStep(11);
-    await note('11-fault');
+    res.toFault = await waitStep(9);
+    await note('9-fault');
     await send('tut:next');
-    res.toWeather = await waitStep(12);
-    await note('12-weather');
+    res.toWeather = await waitStep(10);
+    await note('10-weather');
     await send('tut:next');
-    res.toSpecial = await waitStep(13);
-    await note('13-special');
+    res.toSpecial = await waitStep(11);
+    await note('11-special');
     // スキップの確認 →「案内を続ける」
     await send('tut:ask');
     await note('skip-ask');
@@ -1505,7 +1498,7 @@ async function core2TutorialCheck(browser, view, out) {
     await frames(page, 2);
     res.afterStay = await tut();
     await send('tut:next');
-    res.done = await waitStep(14);
+    res.done = await waitStep(12);
     await note('done');
     // 3 秒数えてから酸素が動き出す
     res.started = await until(() => window.__wkProbe && window.__wkProbe.oxygen && !window.__wkProbe.oxygen.paused && !window.__wkProbe.tutCountdown, null, 8000);
