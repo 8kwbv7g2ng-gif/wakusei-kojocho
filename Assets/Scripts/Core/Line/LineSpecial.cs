@@ -163,6 +163,7 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialPhase = LineSpecialPhase.None;
             s.SpecialLeft = 0;
             s.SpecialCount = 0;
+            LineAbilities.Plan(s); // キャラクターの能力: この惑星だけの記録 (Issue #350)
             s.TowerDone = false;
             s.Debris.Clear();
             s.Black.Clear();
@@ -174,7 +175,7 @@ namespace WakuseiKojocho.Core.Line
         }
 
         /// <summary>酸素 1 秒ごとに来る確率。</summary>
-        public static double Chance(LineState s) => ChancePerSecond * (1 + ChancePerLevel * LineFrontier.Level(s, "ev_special"));
+        public static double Chance(LineState s) => ChancePerSecond * (1 + ChancePerLevel * LineFrontier.Level(s, "ev_special")) * LineAbilities.EventChanceMultiplier(s); // キャラクターの能力 1・12
 
         /// <summary>酸素の残りがこの秒 (切り捨て) のとき、ここで来てよいか (来ない時間・遅すぎ・船の完成)。</summary>
         private static bool CanCome(LineState s, int slot)
@@ -215,7 +216,7 @@ namespace WakuseiKojocho.Core.Line
                 "whale" => "ev_whale", "convoy" => "ev_convoy", "aurora" => "ev_aurora", "eclipse" => "ev_eclipse",
                 "crystal" => "ev_crystal", "pirate" => "ev_treasure_map", "song" => "ev_song", _ => null,
             };
-            double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node));
+            double w = d.Weight * (1 + WeightPerLevel * LineFrontier.Level(s, node)) * LineAbilities.EventWeightMultiplier(s, d); // キャラクターの能力 4・15
             if (d.Id == "raid" && LineFrontier.Level(s, "gd_pirate") > 0) w *= AvoidShare;      // 海賊よけ
             return w;
         }
@@ -244,7 +245,7 @@ namespace WakuseiKojocho.Core.Line
             {
                 case "freeze": return Math.Round(d.Active * (1 - GuardPerLevel * LineFrontier.Level(s, "gd_freeze")));
                 case "debris": return Math.Max(5, d.Active - CleanerPerLevel * LineFrontier.Level(s, "gd_cleaner"));
-                default: return d.Active;
+                default: return d.Active * LineAbilities.EventDurationMultiplier(s, d); // キャラクターの能力 12: 良いイベントは効果時間 2 倍
             }
         }
         public static double GravitySpeedOf(LineState s) => GravitySpeed;
@@ -294,7 +295,7 @@ namespace WakuseiKojocho.Core.Line
         public static LineSpecialDef Pick(LineState s)
         {
             var rng = new Random(Seed(s, 1));
-            bool minus = s.Planet >= 1 && !LineProtocols.NoBadEvents(s) && rng.NextDouble() < MinusShare;
+            bool minus = s.Planet >= 1 && !LineProtocols.NoBadEvents(s) && rng.NextDouble() < LineAbilities.MinusShare(s, MinusShare); // キャラクターの能力 12・16: 悪いイベントも出やすい
             var pool = new List<LineSpecialDef>();
             double total = 0;
             foreach (var d in All)
@@ -714,6 +715,7 @@ namespace WakuseiKojocho.Core.Line
         public static void SignalResult(LineState s, bool ok)
         {
             if (s == null || s.SpecialId != "signal") return;
+            LineAbilities.OnMinigame(s, ok); // キャラクターの能力 11
             if (ok) s.ShopCardBonus += SignalCardsOf(s);
             s.LastResult = ok ? $"解読成功！ 次のスキルショップのカード +{SignalCardsOf(s)} 枚" : "信号を見失った。次のショップはいつもどおり";
             End(s);
@@ -742,8 +744,17 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null || s.SpecialId != "gamble") return false;
             bet = Math.Max(0, Math.Min(Math.Floor(bet), GambleMax(s)));
-            bool coin = new Random(Seed(s, 4)).NextDouble() < 0.5; // 表が出た
-            bool win = coin == heads;
+            bool win, coin;
+            if (LineAbilities.Has(s, LineAbility.Gambler))
+            {
+                win = new Random(Seed(s, 4)).NextDouble() < LineAbilities.CoinWinChance(s); // キャラクターの能力 4: 運が上がる
+                coin = win == heads;
+            }
+            else
+            {
+                coin = new Random(Seed(s, 4)).NextDouble() < 0.5; // 表が出た
+                win = coin == heads;
+            }
             double gain = bet * Amp(s); // イベント増幅: 当たりの払い戻し 2 倍
             s.Credits += win ? gain : -bet;
             s.SpecialScore = win ? 1 : 0;
@@ -759,6 +770,7 @@ namespace WakuseiKojocho.Core.Line
         public static void RaidResult(LineState s, bool win, int downed = 0)
         {
             if (s == null || s.SpecialId != "raid") return;
+            LineAbilities.OnMinigame(s, win); // キャラクターの能力 11
             if (win)
             {
                 double drop = Math.Max(10, Math.Round(s.ShipNeed * RaidDropRate / 10) * 10);
@@ -889,6 +901,7 @@ namespace WakuseiKojocho.Core.Line
         public static int BlackholeResult(LineState s, bool ok, string lostStage = null, int lostTier = 0, int lostPieceId = 0)
         {
             if (s == null || s.SpecialId != "blackhole") return -1;
+            LineAbilities.OnMinigame(s, ok); // キャラクターの能力 11
             int lost = -1;
             var victim = ok ? null : BlackholeVictimPiece(s, lostPieceId, lostStage, lostTier);
             if (victim != null && LineBoardOps.Destroy(s, victim.Id, out string stage, out int unit))
@@ -990,13 +1003,39 @@ namespace WakuseiKojocho.Core.Line
             _ => "",
         };
 
+        /// <summary>
+        /// キャラクターの能力 15 でだけ、店のイベントの品に 1 つ足される品 (Issue #350。すぐ効く品で、時間つきの効果や持ち物の仕組みには入れない。数字は仮)。
+        /// 闇市とレア設備ショップは、並びの数を 1 つ増やす (BlackFor・DealRareShop)。
+        /// </summary>
+        public static readonly IReadOnlyList<LineSpecialGood> BonusGoods = new[]
+        {
+            new LineSpecialGood { Id = "cv_o2", Name = "酸素の補給", Plus = "酸素 +1 分 (すぐ)", PriceRate = 0.05 },
+            new LineSpecialGood { Id = "sh_cash", Name = "あやしい小切手", Plus = "すぐに Cr (船の目標の 5%)", Minus = "障害が 1 回 起きる", MinusWhen = "同時に", PriceRate = 0.03 },
+            new LineSpecialGood { Id = "sf_ration", Name = "横流しの酸素", Plus = "酸素 +90 秒 (すぐ)", Minus = "障害が 1 回 起きる", MinusWhen = "同時に", PriceRate = 0.04 },
+        };
+
+        private static LineSpecialGood BonusFor(string eventId)
+        {
+            string id = eventId == "convoy" ? "cv_o2" : eventId == "shady" ? "sh_cash" : "sf_ration";
+            foreach (var g in BonusGoods) if (g.Id == id) return g;
+            return null;
+        }
+
+        private static IReadOnlyList<LineSpecialGood> WithBonus(LineState s, IReadOnlyList<LineSpecialGood> goods)
+        {
+            if (LineAbilities.ShopEventGoodsBonus(s) <= 0) return goods;
+            var list = new List<LineSpecialGood>(goods);
+            list.Add(BonusFor(s.SpecialId)); // キャラクターの能力 15: 品が 1 つ増える
+            return list;
+        }
+
         public static IReadOnlyList<LineSpecialGood> GoodsOf(LineState s)
         {
             switch (s?.SpecialId)
             {
-                case "convoy": return ConvoyGoods;
-                case "shady": return ShadyGoods;
-                case "shadyfleet": return FleetGoods;
+                case "convoy": return WithBonus(s, ConvoyGoods);
+                case "shady": return WithBonus(s, ShadyGoods);
+                case "shadyfleet": return WithBonus(s, FleetGoods);
                 case "blackmarket": return BlackFor(s);
                 case "rareshop": return s.RareGoods;
                 default: return Array.Empty<LineSpecialGood>();
@@ -1009,7 +1048,7 @@ namespace WakuseiKojocho.Core.Line
             var rng = new Random(Seed(s, 5));
             var pool = new List<LineSpecialGood>(BlackGoods);
             var list = new List<LineSpecialGood>();
-            for (int i = 0; i < 4 && pool.Count > 0; i++) { int k = rng.Next(pool.Count); list.Add(pool[k]); pool.RemoveAt(k); }
+            for (int i = 0; i < 4 + LineAbilities.ShopEventGoodsBonus(s) && pool.Count > 0; i++) { int k = rng.Next(pool.Count); list.Add(pool[k]); pool.RemoveAt(k); }
             return list;
         }
 
@@ -1031,7 +1070,7 @@ namespace WakuseiKojocho.Core.Line
         {
             if (!IsOpen(s) || g == null || s.Credits < PriceOf(s, g) - 1e-9) return false;
             if (g.Stage != null) return !s.SpecialSold.Contains(g.Id) && LineBoardOps.CanStore(s, LineBoardOps.GoodShape(s, g.Id));
-            if (s.SpecialId == "blackmarket" || s.SpecialId == "shady") return !s.SpecialSold.Contains(g.Id);
+            if (s.SpecialId == "blackmarket" || s.SpecialId == "shady" || g.Id == "cv_o2" || g.Id == "sf_ration") return !s.SpecialSold.Contains(g.Id);
             return true; // 商船団の品は重ねて買える (時間がのびる)
         }
 
@@ -1043,6 +1082,7 @@ namespace WakuseiKojocho.Core.Line
             double price = PriceOf(s, g);
             s.Credits -= price;
             s.SpecialSold.Add(g.Id);
+            if (g.Id == "cv_o2" || g.Id == "sh_cash" || g.Id == "sf_ration") { BuyBonus(s, g.Id); return true; } // 能力 15 の足される品
             switch (s.SpecialId)
             {
                 case "convoy": s.Boosts[g.Id] = Left(s, g.Id) + ConvoySeconds(g.Id) * Amp(s); break; // イベント増幅で時間 2 倍
@@ -1060,6 +1100,16 @@ namespace WakuseiKojocho.Core.Line
                     break;
             }
             return true;
+        }
+
+        private static void BuyBonus(LineState s, string id)
+        {
+            switch (id)
+            {
+                case "cv_o2": s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + 60); break;
+                case "sh_cash": s.Credits += Math.Round(s.ShipNeed * 0.05 / 10) * 10; if (!LineEvents.HasFault(s)) StartFaultNow(s, 13); break;
+                case "sf_ration": s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + 90); if (!LineEvents.HasFault(s)) StartFaultNow(s, 14); break;
+            }
         }
 
         private static void BuyFleet(LineState s, string id)
@@ -1109,9 +1159,10 @@ namespace WakuseiKojocho.Core.Line
             s.RareGoods.Clear();
             var rng = new Random(Seed(s, 6));
             var stages = new List<LineStageDef>(s.Layout.Stages);
-            int[] rar = { 1, 2, 2, 3 };
-            for (int i = 0; i < rar.Length && stages.Count > 0; i++)
+            int[] rar = LineAbilities.ShopEventGoodsBonus(s) > 0 ? new[] { 1, 2, 2, 3, 2 } : new[] { 1, 2, 2, 3 }; // 能力 15: 1 つ増える
+            for (int i = 0; i < rar.Length && s.Layout.Stages.Count > 0; i++)
             {
+                if (stages.Count == 0) stages.AddRange(s.Layout.Stages); // 工程の数より品が多いとき (能力 15 の 5 品目) は、2 周目の工程から選ぶ
                 var st = stages[rng.Next(stages.Count)];
                 stages.Remove(st);
                 s.RareGoods.Add(new LineSpecialGood { Id = "rs_" + i, Name = st.Name, Stage = st.Id, Rarity = rar[i], Plus = $"速さ ×{LineUnit.RareMultiplier(rar[i]):0.#}" });

@@ -27,7 +27,7 @@ namespace WakuseiKojocho.Core.Line
         /// (変更前: 工程ごとの台数の上限 +1。惑星が進むごとの +1 は盤を広げず無くした。2026-12-16 ユーザー決定)
         /// </summary>
         public static int ExpansionCount(LineState s)
-            => s == null ? 0 : LineProtocols.BoardExpansion(s) + LineTree.BoardExpansion(s) + LineFrontier.BoardExpansion(s);
+            => s == null ? 0 : LineProtocols.BoardExpansion(s) + LineTree.BoardExpansion(s) + LineFrontier.BoardExpansion(s) + LineAbilities.BoardExpansion(s); // キャラクターの能力 17: 一行一列
 
         /// <summary>拡張 units 回ぶんの盤の大きさ。奇数回目は列、偶数回目は行を足す (6×7 → 7×7 → 7×8 → …)。上限は LineDefs.BoardMax*。</summary>
         public static (int Cols, int Rows) SizeFor(int units)
@@ -116,7 +116,10 @@ namespace WakuseiKojocho.Core.Line
         // ---- 買えるか (置ける場所がある or 手持ちに空きがある) ----
 
         /// <summary>手持ちに空きがあるか。</summary>
-        public static bool HandHasRoom(LineState s) => s != null && s.Hand.Count < LineDefs.HandCap;
+        public static bool HandHasRoom(LineState s) => s != null && s.Hand.Count < HandCapOf(s);
+
+        /// <summary>手持ちの上限 (<see cref="LineDefs.HandCap"/> + キャラクターの能力 14)。</summary>
+        public static int HandCapOf(LineState s) => LineDefs.HandCap + LineAbilities.HandBonus(s);
 
         /// <summary>この形の設備が盤に置ける場所があるか (SlotCap・HasFreeSlot の代わり)。</summary>
         public static bool CanPlaceAnywhere(LineState s, LineShape shape)
@@ -248,7 +251,7 @@ namespace WakuseiKojocho.Core.Line
 
         public static bool TryRotate(LineState s, int pieceId, int steps = 1)
         {
-            if (s == null) return false;
+            if (s == null || !LineAbilities.CanRotate(s)) return false; // キャラクターの能力 4: 回せない
             Reconcile(s);
             return s.Board.Rotate(pieceId, steps);
         }
@@ -258,6 +261,8 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null) return false;
             Reconcile(s);
+            var cur = s.Board.Find(pieceId);
+            if (cur != null && !LineAbilities.CanRotate(s)) rotation = cur.Rotation; // キャラクターの能力 4: 向きは変えられない (動かすだけ)
             return s.Board.Reposition(pieceId, x, y, rotation);
         }
 
@@ -393,7 +398,7 @@ namespace WakuseiKojocho.Core.Line
             string stage = StageIdOf(s, eq.Kind);
             var def = stage == null ? null : s.Layout.Get(stage);
             if (def == null) return 0;
-            double v = def.BasePrice * LineStore.UnitsOf(Math.Min(eq.Tier, LineDefs.MergeMaxTier)) * LineUnit.RareMultiplier(eq.Rarity) * LineDefs.SellRate;
+            double v = def.BasePrice * LineStore.UnitsOf(Math.Min(eq.Tier, LineDefs.MergeMaxTier)) * LineUnit.RareMultiplier(eq.Rarity) * LineDefs.SellRate * LineAbilities.SellMultiplier(s); // キャラクターの能力 3
             return Math.Max(1, Math.Round(v));
         }
 

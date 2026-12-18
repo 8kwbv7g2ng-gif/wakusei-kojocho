@@ -112,6 +112,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool TryBuy(LineState s, string id)
         {
             if (!IsTrading(s) || LineItems.Find(id) == null || StateOf(s, id) != LineOfferState.CanBuy) return false;
+            if (!LineItems.HasRoom(s, LineProtocols.CargoCount(s))) return false; // キャラクターのアイテムスロット (Issue #350)
             s.Credits -= LineItems.PriceOf(s, id);
             s.UfoSold.Add(id);
             LineItems.Add(s, id, LineProtocols.CargoCount(s)); // 大きな荷台 (Issue #132)

@@ -62,6 +62,9 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>しばらく効く品の残り秒数 (効いていなければ 0)。</summary>
         public static double BoostLeft(LineState s, string id) => s != null && id != null && s.Boosts.TryGetValue(id, out var v) ? Math.Max(0, v) : 0;
 
+        /// <summary>消費アイテムを 1 つ増やして持てるか (キャラクターのスロット数の中か。選んでいなければ制限なし。Issue #350)。</summary>
+        public static bool HasRoom(LineState s, int n = 1) => s != null && TotalCount(s) + n <= LineAbilities.ItemSlots(s);
+
         /// <summary>使えるか (持っていて、今使って意味がある)。</summary>
         public static bool CanUse(LineState s, string id)
         {
@@ -78,14 +81,15 @@ namespace WakuseiKojocho.Core.Line
         public static bool TryUse(LineState s, string id)
         {
             if (!CanUse(s, id)) return false;
+            int dbl = LineAbilities.ItemEffectMultiplier(s); // キャラクターの能力 13: 消費アイテムの効果が 2 倍
             switch (id)
             {
                 case LineBoost:
                 case SaleBoost:
-                    s.Boosts[id] = BoostLeft(s, id) + Find(id).Seconds * LineProtocols.ItemSecondsMultiplier(s) * LineFrontier.ItemSecondsMultiplier(s); // 効いている間に使うと延びる。効果の持続 (Issue #132)
+                    s.Boosts[id] = BoostLeft(s, id) + Find(id).Seconds * dbl * LineProtocols.ItemSecondsMultiplier(s) * LineFrontier.ItemSecondsMultiplier(s); // 効いている間に使うと延びる。効果の持続 (Issue #132)
                     break;
                 case Oxygen:
-                    s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + OxygenSeconds);
+                    s.OxygenLeft = Math.Min(LineOxygen.Full, s.OxygenLeft + OxygenSeconds * dbl);
                     break;
                 case BottleneckUp:
                 {
@@ -93,7 +97,9 @@ namespace WakuseiKojocho.Core.Line
                     var units = s.Units[stage];
                     int i = LowestUnitIndex(s, stage);
                     int u = units[i];
-                    int up = LineUnit.Tier(u) + 1; // 職人の上限 (開拓ツリー) を超えないことは LowestUnitIndex が見ている
+                    int up = LineUnit.Tier(u) + dbl; // 職人の上限 (開拓ツリー) を超えないことは LowestUnitIndex が見ている (2 段目は上限で止める。能力 13 で +2)
+                    up = Math.Min(up, Math.Max(LineUnit.Tier(u) + 1, LineFrontier.TierCap(s)));
+                    if (!LineFrontier.CanUpgradeRare(s) && LineUnit.Rarity(u) > 0) up = Math.Min(up, Math.Max(LineUnit.Tier(u) + 1, LineDefs.MergeMaxTier)); // R41 の門 (Issue #285) を 2 段目でも抜けない
                     units[i] = LineUnit.Make(up, LineUnit.Rarity(u));
                     LineUnit.SortDesc(units);
                     s.BestTier = Math.Max(s.BestTier, up);
@@ -148,7 +154,7 @@ namespace WakuseiKojocho.Core.Line
         {
             var d = Find(id);
             if (s == null || d == null) return double.PositiveInfinity;
-            return Math.Max(10, Math.Round(s.ShipNeed * d.PriceRate * LineFrontier.ItemPriceMultiplier(s) / 10) * 10); // 品物の値引き・お得意さま (開拓ツリー)
+            return Math.Max(10, Math.Round(s.ShipNeed * d.PriceRate * LineFrontier.ItemPriceMultiplier(s) * LineAbilities.ShopPriceMultiplier(s) / 10) * 10); // 品物の値引き・お得意さま (開拓ツリー)
         }
     }
 }

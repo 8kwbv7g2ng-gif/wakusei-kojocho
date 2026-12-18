@@ -514,12 +514,45 @@ def base_capacity(s, stage):
     return c
 
 
+# ---- キャラクターの能力のうち、速さに効くもの (Issue #350。C# の LineAbilities.SpeedMultiplier の鏡写し。数字は全部仮) ----
+# 6 故障 / 7 手持ちの空き / 8 盤の空きマス / 9 盤の埋まり具合 / 10 同じ形の設備 / 11 ミニゲーム成功の連続
+ABILITY_FAULT_STEP, ABILITY_FAULT_MAX = 0.04, 10
+ABILITY_STOCK_STEP = 0.06
+ABILITY_EMPTY_STEP, ABILITY_EMPTY_MAX = 0.01, 0.5
+ABILITY_FULL_MAX = 0.6
+ABILITY_SAME_STEP, ABILITY_SAME_MAX = 0.05, 0.5
+ABILITY_STREAK_STEP, ABILITY_STREAK_MAX = 0.05, 0.5
+
+
+def ability_speed(s):
+    """s.ability (6〜11 の番号。無ければ能力なし = 1.0) と s.ability_ctx (数える元の数) から、全工程に掛かる倍率。
+    ctx のキー: faults / hand_free / empty_cells / cell_total / same_shape / streak。試算の遊び手は盤を持たないので、照合 (parity) は能力なしで回す。"""
+    a = getattr(s, "ability", None)
+    if not a:
+        return 1.0
+    c = getattr(s, "ability_ctx", {})
+    if a == 6:
+        return 1.0 + ABILITY_FAULT_STEP * min(ABILITY_FAULT_MAX, max(0, c.get("faults", 0)))
+    if a == 7:
+        return 1.0 + ABILITY_STOCK_STEP * max(0, c.get("hand_free", 0))
+    if a == 8:
+        return 1.0 + min(ABILITY_EMPTY_MAX, ABILITY_EMPTY_STEP * c.get("empty_cells", 0))
+    if a == 9:
+        total = c.get("cell_total", 0)
+        return 1.0 if total <= 0 else 1.0 + ABILITY_FULL_MAX * (1.0 - c.get("empty_cells", 0) / total)
+    if a == 10:
+        return 1.0 + min(ABILITY_SAME_MAX, ABILITY_SAME_STEP * c.get("same_shape", 0))
+    if a == 11:
+        return 1.0 + min(ABILITY_STREAK_MAX, ABILITY_STREAK_STEP * max(0, c.get("streak", 0)))
+    return 1.0
+
+
 def capacity(s, stage):
     """C# の LineSim.Capacity: 律速の自動補正 (着陸プロトコル) は、補正前にいちばん遅い工程にだけ掛かる。"""
     c = base_capacity(s, stage)
     if proto_level(s, "P02") > 0 and stage == slowest_base(s):
         c *= proto_value(s, "P02")
-    return c * item_speed(s)
+    return c * item_speed(s) * ability_speed(s)
 
 
 def slowest_base(s):
