@@ -529,6 +529,26 @@ namespace WakuseiKojocho.Core.Line
             SyncDebris(s);
         }
 
+        /// <summary>
+        /// 同じ工程の設備どうしで、辺で接している組 (番号の小さい方が a)。どちらも稼働しているものだけ (Issue #343。盤の絵で、辺をまたぐ配管の橋をかける所)。
+        /// 工程をまたぐ組は <see cref="LineAdjacencyMap.Links"/> にある。
+        /// </summary>
+        public static List<(int a, int b)> SameStageLinks(LineState s)
+        {
+            var list = new List<(int a, int b)>();
+            if (s == null) return list;
+            var pieces = s.Board.Pieces;
+            for (int i = 0; i < pieces.Count; i++)
+                for (int j = i + 1; j < pieces.Count; j++)
+                {
+                    var p = pieces[i];
+                    var q = pieces[j];
+                    if (p.Equipment.Kind != q.Equipment.Kind || !LineAdjacency.IsActive(s, p) || !LineAdjacency.IsActive(s, q)) continue;
+                    if (LineAdjacency.Touches(p, q)) list.Add(p.Id < q.Id ? (p.Id, q.Id) : (q.Id, p.Id));
+                }
+            return list;
+        }
+
         /// <summary>宇宙ゴミの数だけ、空きのマスを使えなくする (盤の後ろ → 前の順。ゴミが減ればその逆に戻す)。空きが足りなければあるだけ。</summary>
         public static void SyncDebris(LineState s)
         {
@@ -629,6 +649,17 @@ namespace WakuseiKojocho.Core.Line
                 layout._parts[c] = c.Equals(hero) ? LineMachinePart.Hero : deg >= 2 ? LineMachinePart.Link : LineMachinePart.End;
             }
             return layout;
+        }
+
+        /// <summary>2台の接している辺のマスの組 (最初に見つかった 1 辺。a が第 1 引数側)。接していなければ false。辺をまたぐ橋の位置と向きに使う。</summary>
+        public static bool EdgeBetween(IEnumerable<LineCell> first, IEnumerable<LineCell> second, out LineCell a, out LineCell b)
+        {
+            var other = new List<LineCell>(second);
+            foreach (var ca in first)
+                foreach (var cb in other)
+                    if (Math.Abs(ca.X - cb.X) + Math.Abs(ca.Y - cb.Y) == 1) { a = ca; b = cb; return true; }
+            a = b = default;
+            return false;
         }
 
         private static IEnumerable<LineCell> Neighbors(LineCell c)

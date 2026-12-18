@@ -88,6 +88,52 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void EdgeBetweenFindsTheTouchingCells()
+        {
+            var left = new[] { new LineCell(0, 0), new LineCell(1, 0) };
+            var right = new[] { new LineCell(2, 0), new LineCell(2, 1) };
+            Assert.True(LineMachineLayout.EdgeBetween(left, right, out var a, out var b));
+            Assert.Equal(new LineCell(1, 0), a);
+            Assert.Equal(new LineCell(2, 0), b);
+            // 斜めは接していない
+            Assert.False(LineMachineLayout.EdgeBetween(left, new[] { new LineCell(2, 1) }, out _, out _));
+        }
+
+        private static LineState Factory(params (LineKind kind, int x, int y)[] items)
+        {
+            var s = LineState.NewGame(0, LineLayouts.Iron);
+            s.Board = new LineBoard(12, 12);
+            s.Hand.Clear();
+            foreach (var def in s.Layout.Stages) s.Units[def.Id].Clear();
+            foreach (var (kind, x, y) in items)
+            {
+                Assert.True(s.Board.Place(LineEquipment.FromUnit(kind, LineShape.Domino, 1), x, y, 0) > 0);
+                s.Units[s.Layout.Stages.First(d => d.Kind == kind).Id].Add(1);
+            }
+            return s;
+        }
+
+        [Fact]
+        public void SameStageLinksOnlyListsTouchingActivePieces()
+        {
+            // 採掘 2 台が横に並び (接する)、精錬・加工・組立が下へ続く: 全部つながって動く
+            var s = Factory((LineKind.Mine, 0, 0), (LineKind.Mine, 2, 0), (LineKind.Smelt, 1, 1), (LineKind.Process, 1, 2), (LineKind.Assemble, 1, 3));
+            var links = LineBoardOps.SameStageLinks(s);
+            Assert.Single(links);
+            // 離れた採掘は接していない
+            var apart = Factory((LineKind.Mine, 0, 0), (LineKind.Mine, 3, 0), (LineKind.Smelt, 1, 1), (LineKind.Process, 1, 2), (LineKind.Assemble, 1, 3));
+            Assert.Empty(LineBoardOps.SameStageLinks(apart));
+        }
+
+        [Fact]
+        public void SameStageLinksIgnoresStoppedPieces()
+        {
+            // 組立が無い = 全部止まっている (大域判定)。接していても橋はかけない
+            var s = Factory((LineKind.Mine, 0, 0), (LineKind.Mine, 2, 0), (LineKind.Smelt, 0, 1));
+            Assert.Empty(LineBoardOps.SameStageLinks(s));
+        }
+
+        [Fact]
         public void EmptyShapeHasNoLayout() => Assert.Null(LineMachineLayout.Build(new LineCell[0]));
     }
 }

@@ -41,7 +41,10 @@ namespace WakuseiKojocho.UnitySide
         private readonly List<Image> _pressCells = new List<Image>();
         // 押し始めたマスと、そこにあった設備 (0 = 無し)。長押しが決まったときは、押し始めの設備を選ぶ (指が少しずれても取り違えない)
         private int _pressCx = -1, _pressCy = -1, _pressPieceId;
-        private readonly List<Image> _linkDots = new List<Image>();
+        // つなぎの橋の矢印 (点滅)。流れる点 (機械の絵の配管を、材料が本体へ向かって動く)
+        private readonly List<TextMeshProUGUI> _linkArrows = new List<TextMeshProUGUI>();
+        private struct FlowDot { public Image Img; public Vector2 From, To; public float Phase; }
+        private readonly List<FlowDot> _flowDots = new List<FlowDot>();
         private readonly Dictionary<int, TileView> _pieceViews = new Dictionary<int, TileView>();
         // 選んだ設備が置けるマス (y * 1000 + x)
         private readonly HashSet<int> _validCells = new HashSet<int>();
@@ -221,7 +224,8 @@ namespace WakuseiKojocho.UnitySide
         {
             for (int i = _pieceLayer.childCount - 1; i >= 0; i--) Destroy(_pieceLayer.GetChild(i).gameObject);
             for (int i = _linkLayer.childCount - 1; i >= 0; i--) Destroy(_linkLayer.GetChild(i).gameObject);
-            _linkDots.Clear();
+            _linkArrows.Clear();
+            _flowDots.Clear();
             _pieceViews.Clear();
             foreach (var v in _blocks.Values) v.Tiles.Clear();
 
@@ -264,18 +268,85 @@ namespace WakuseiKojocho.UnitySide
                 }
             }
 
-            // つながり: 前の工程と後ろの工程が接している辺に印を置く
+            // つながり: 接している辺に、辺をまたぐ短い配管の橋をかける (両方が稼働している辺だけ)。
+            // 工程どうし (前 → 後ろ) は流れの向きの矢印つき、同じ工程どうしは矢印なし (どちらが上流でもない) でフランジを足す
             foreach (var lk in map.Links)
             {
                 var a = board.Find(lk.from);
                 var b = board.Find(lk.to);
-                if (a == null || b == null || !EdgeMid(a, b, out var mid)) continue;
-                var dot = S.Image(_linkLayer, "Link", S.Cut(4), S.Teal);
-                S.Place(dot.rectTransform, mid.x - 8, mid.y - 8, 16, 16);
-                dot.rectTransform.localRotation = Quaternion.Euler(0, 0, 45); // 菱形 (仮)
-                _linkDots.Add(dot);
+                if (a != null && b != null) BuildBridge(a, b, a.Equipment.Kind, true);
+            }
+            foreach (var (ia, ib) in LineBoardOps.SameStageLinks(_s))
+            {
+                var a = board.Find(ia);
+                var b = board.Find(ib);
+                if (a != null && b != null) BuildBridge(a, b, a.Equipment.Kind, false);
             }
         }
+
+        /// <summary>辺をまたぐ橋 (Issue #343): 短い配管・両端の接続口・(工程どうしだけ) 流れの向きの矢印。a → b が上流 → 下流。</summary>
+        private void BuildBridge(LinePiece a, LinePiece b, LineKind kind, bool arrow)
+        {
+            if (!LineMachineLayout.EdgeBetween(a.Cells(), b.Cells(), out var ca, out var cb)) return;
+            int dx = cb.X - ca.X, dy = cb.Y - ca.Y;
+            float mx = (ca.X + cb.X + 1) * 0.5f * _cell, my = (ca.Y + cb.Y + 1) * 0.5f * _cell;
+            float len = _cell * 0.34f, thick = PipeWidth[(int)kind] * _cell / 100f;
+            float w = dx != 0 ? len : thick, h = dx != 0 ? thick : len;
+            var ink = S.Image(_linkLayer, "Bridge", null, S.MachineInk, false);
+            CenterRect(ink.rectTransform, mx, my, w + 6, h + 6);
+            var body = S.Image(_linkLayer, "BridgeBody", null, S.MachineIron, false);
+            CenterRect(body.rectTransform, mx, my, w, h);
+            AddCollar(_linkLayer, mx, my, dx, dy, 0.17f, kind);
+            AddCollar(_linkLayer, mx, my, dx, dy, -0.17f, kind);
+            if (!arrow) { AddCollar(_linkLayer, mx, my, dx, dy, 0f, kind); return; } // 同じ工程どうし: フランジを辺の上に
+            var t = L(_linkLayer, "Arrow", "→", 24, S.Teal, TextAlignmentOptions.Center, false);
+            CenterRect(t.rectTransform, mx, my, 36, 36);
+            t.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(-dy, dx) * Mathf.Rad2Deg); // 画面の y は下向き
+            _linkArrows.Add(t);
+        }
+
+        // 配管の太さ (1 マス = 100。採掘・精錬・加工・組立の順。モックと同じ)
+        private static readonly float[] PipeWidth = { 18f, 15f, 12f, 18f };
+        // 本体の縁までの距離 (1 マス = 100。[横, 上, 下]) と、部品 (端・つなぎ) の縁までの距離。モックの PORT_HERO / PORT_END / PORT_LINK
+        private static readonly float[][] PortHero = { new[] { 32f, 40f, 38f }, new[] { 27f, 39f, 35f }, new[] { 33f, 37f, 38f }, new[] { 36f, 24f, 38f } };
+        private static readonly float[] PortEnd = { 20f, 17f, 19f, 20f }, PortLink = { 16f, 19f, 15f, 17f };
+
+        /// <summary>中心を指定して置く (S.Place は左上基準)。回しても中心のまま回るように、枢軸も中心にする。</summary>
+        private static void CenterRect(RectTransform rt, float cx, float cy, float w, float h)
+        {
+            S.Place(rt, cx - w / 2f, cy - h / 2f, w, h);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(cx, -cy);
+        }
+
+        /// <summary>
+        /// 接続口の金具 (Issue #343): 配管が部品・本体に入る縁にまたがる短い金具。鉄の板に工程のアクセント (採掘・精錬＝オレンジ、加工・組立＝ティール) の帯。
+        /// 中心 (cx, cy) から向き (dx, dy) へ r マスぶん (負で逆) の位置。部品・本体は金具の上に重ねる。
+        /// </summary>
+        private void AddCollar(Transform parent, float cx, float cy, int dx, int dy, float r, LineKind kind)
+        {
+            float th = 9f / 100f * _cell, wd = (PipeWidth[(int)kind] + 9f) / 100f * _cell;
+            float px = cx + dx * r * _cell, py = cy + dy * r * _cell;
+            float rw = dx != 0 ? th : wd, rh = dx != 0 ? wd : th;
+            var ink = S.Image(parent, "Collar", null, S.MachineInk, false);
+            CenterRect(ink.rectTransform, px, py, rw + 4, rh + 4);
+            var body = S.Image(parent, "CollarBody", null, S.MachineIron, false);
+            CenterRect(body.rectTransform, px, py, rw, rh);
+            float iw = dx != 0 ? th * 0.34f : wd * 0.7f, ih = dx != 0 ? wd * 0.7f : th * 0.34f;
+            var acc = S.Image(parent, "CollarAccent", null, kind == LineKind.Mine || kind == LineKind.Smelt ? S.Orange : S.Teal, false);
+            CenterRect(acc.rectTransform, px, py, iw, ih);
+        }
+
+        /// <summary>工程の色と、左上の札の字 (モックの「採・精・加・組」)。色が見えなくても字で分かる。</summary>
+        private static Color StageColor(LineKind k) => k switch
+        {
+            LineKind.Mine => S.StageMine,
+            LineKind.Smelt => S.StageSmelt,
+            LineKind.Process => S.StageProcess,
+            _ => S.StageAssemble,
+        };
+
+        private static string StageGlyph(LineKind k) => k switch { LineKind.Mine => "採", LineKind.Smelt => "精", LineKind.Process => "加", _ => "組" };
 
         private LineStageDef StageDefOf(LineKind kind)
         {
@@ -284,20 +355,6 @@ namespace WakuseiKojocho.UnitySide
         }
 
         private string StageOfKind(LineKind kind) => StageDefOf(kind)?.Id;
-
-        /// <summary>2台の接している辺の中点 (盤の絵の座標)。接していなければ false。</summary>
-        private bool EdgeMid(LinePiece a, LinePiece b, out Vector2 mid)
-        {
-            foreach (var ca in a.Cells())
-                foreach (var cb in b.Cells())
-                    if (Mathf.Abs(ca.X - cb.X) + Mathf.Abs(ca.Y - cb.Y) == 1)
-                    {
-                        mid = new Vector2((ca.X + cb.X + 1) * 0.5f * _cell, (ca.Y + cb.Y + 1) * 0.5f * _cell);
-                        return true;
-                    }
-            mid = Vector2.zero;
-            return false;
-        }
 
         /// <summary>
         /// 設備1台の絵。マスごとに塗り、形の外周にだけ枠線を引く (中の継ぎ目は線なし)。
@@ -321,8 +378,9 @@ namespace WakuseiKojocho.UnitySide
             var tv = new TileView { Rect = root, Tier = eq.Tier, Rainbow = look.Rainbow, Index = index };
             tv.Group = root.gameObject.AddComponent<CanvasGroup>();
 
-            Color fill = Color.Lerp(look.FillTop, look.FillBottom, 0.45f);
-            if (!active) fill = Color.Lerp(fill, S.Bg, 0.45f); // つながっていない設備は暗く
+            // 面は工程の色 (薄く)、Lv は枠と札の色 (Issue #343。モックの役割分け)
+            Color fill = Color.Lerp(S.Well, StageColor(def.Kind), 0.26f);
+            if (!active) fill = Color.Lerp(fill, S.Bg, 0.55f); // つながっていない設備は暗く (変更前 0.45)
             bool plainFrame = !selected && active && eq.Rarity <= 0;
             Color frame = selected ? S.Teal : !active ? S.SlowRed : eq.Rarity > 0 ? S.Gold : look.Frame;
             float thick = selected ? EdgeThick : EdgeThin;
@@ -356,7 +414,7 @@ namespace WakuseiKojocho.UnitySide
             }
             float bx = (lab.X - minX) * _cell, by = (lab.Y - minY) * _cell;
 
-            if (!BuildMachine(root, layout, def, minX, minY, active))
+            if (!BuildMachine(root, layout, def, minX, minY, active, index))
             {
                 // 機械の絵が無いとき (取り込み前) は、本体のマスに設備の絵 1 枚 (今までの見た目)
                 var icon = MachineIcon(root, def, _cell * 0.6f);
@@ -371,10 +429,19 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(badgeText, 12);
             if (look.Rainbow) badge.gameObject.AddComponent<RainbowTint>().Phase = 0.3f;
 
+            // 工程の札 (先頭のマス = 上・左の左上。形を回しても札の位置は変わらない)
+            var first = cells[0];
+            float sx = (first.X - minX) * _cell + 4, sy = (first.Y - minY) * _cell + 4;
+            var plate = S.Image(root, "Stage", S.Cut(4), active ? StageColor(def.Kind) : Color.Lerp(StageColor(def.Kind), S.Bg, 0.45f));
+            S.Place(plate.rectTransform, sx, sy, 28, 28);
+            var plateText = L(plate.transform, "G", StageGlyph(def.Kind), 24, S.Bg, TextAlignmentOptions.Center);
+            S.Stretch(plateText.rectTransform);
+
             if (eq.Rarity > 0)
             {
+                bool sameCell = first.X == lab.X && first.Y == lab.Y; // 札と同じマスなら、◆ を札の右へずらす
                 var dia = L(root, "Rare", LineUnit.Diamonds(eq.Rarity), 20, S.Gold, TextAlignmentOptions.Left);
-                S.Place(dia.rectTransform, bx + 6, by + 2, 72, 26);
+                S.Place(dia.rectTransform, bx + (sameCell ? 36 : 6), by + 2, 72, 26);
             }
 
             if (neighbors > 0)
@@ -404,7 +471,7 @@ namespace WakuseiKojocho.UnitySide
         /// 設備 1 台の機械の絵 (Issue #343)。下から: 配管 → 部品 (端・つなぎ) → 本体。形ぜんたいがひとつの機械に見える。
         /// 機械は回さない (配管と部品の並びだけが向きで変わる)。つながっていない設備は、枠や地と同じように暗くする。絵が無いときは false。
         /// </summary>
-        private bool BuildMachine(RectTransform root, LineMachineLayout layout, LineStageDef def, int minX, int minY, bool active)
+        private bool BuildMachine(RectTransform root, LineMachineLayout layout, LineStageDef def, int minX, int minY, bool active, int index)
         {
             var kind = LineScreen.Machine(def);
             var hero = IconLibrary.Machine("hero", kind);
@@ -416,14 +483,53 @@ namespace WakuseiKojocho.UnitySide
             if (pipe != null)
                 foreach (var cd in layout.Conduits)
                 {
-                    // 中心から中心までが 1 マス。絵は横向きなので、縦につなぐときは 90 度回す
+                    // 中心から中心までが 1 マス。絵は横向きなので、縦につなぐときは回す (中心を軸に)
                     Vector2 a = Center(cd.From), b = Center(cd.To), mid = (a + b) * 0.5f;
                     var img = S.Image(root, "Pipe", pipe, tint, false);
                     img.preserveAspect = false;
-                    S.Place(img.rectTransform, mid.x - _cell / 2f, mid.y - _cell / 2f, _cell, _cell);
-                    if (!Mathf.Approximately(a.x, b.x)) continue;
-                    img.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+                    CenterRect(img.rectTransform, mid.x, mid.y, _cell, _cell);
+                    if (Mathf.Approximately(a.x, b.x))
+                    {
+                        // 縦: 上下を反転してから時計回りに 90 度 (モックの縦の配管と画素まで一致する。反時計回りに回すだけだと、鉄管の光の筋が逆側に出る)
+                        img.rectTransform.localScale = new Vector3(1, -1, 1);
+                        img.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
+                    }
                 }
+
+            // 接続口の金具: 配管が部品・本体に入る縁ごと (部品・本体はこの上に重ねる)
+            int t = (int)def.Kind;
+            float heroCy = (HeroTop + HeroScale / 2f) * _cell;
+            foreach (var cd in layout.Conduits)
+                for (int side = 0; side < 2; side++)
+                {
+                    var self = side == 0 ? cd.From : cd.To;
+                    var other = side == 0 ? cd.To : cd.From;
+                    int dx = other.X - self.X, dy = other.Y - self.Y;
+                    var ctr = Center(self);
+                    float r, cy = ctr.y;
+                    if (self.Equals(layout.Hero))
+                    {
+                        var port = PortHero[t];
+                        r = (dx != 0 ? port[0] : dy < 0 ? port[1] : port[2]) / 100f * HeroScale / 0.78f;
+                        cy = (self.Y - minY) * _cell + heroCy;
+                    }
+                    else r = (layout.PartAt(self) == LineMachinePart.Link ? PortLink[t] : PortEnd[t]) / 100f * PartScale / 0.56f;
+                    AddCollar(root, ctr.x, cy, dx, dy, r, def.Kind);
+                }
+
+            // 流れる点 (稼働中だけ。遠い方 → 近い方 = 本体へ集まる向き)
+            if (active)
+            {
+                Color dotColor = def.Kind == LineKind.Smelt ? Color.Lerp(S.Orange, Color.white, 0.4f) : def.Kind == LineKind.Process ? S.Teal : S.Orange;
+                float ds = Mathf.Max(4f, _cell * 0.07f);
+                for (int i = 0; i < layout.Conduits.Count; i++)
+                {
+                    var cd = layout.Conduits[i];
+                    var dot = S.Image(root, "Flow", null, dotColor, false);
+                    CenterRect(dot.rectTransform, 0, 0, ds, ds);
+                    _flowDots.Add(new FlowDot { Img = dot, From = Center(cd.From), To = Center(cd.To), Phase = (i * 0.37f + index * 0.11f) % 1f });
+                }
+            }
 
             float ps = _cell * PartScale;
             foreach (var c in layout.Cells)
@@ -452,8 +558,9 @@ namespace WakuseiKojocho.UnitySide
         /// </summary>
         private string MachineProbeJson()
         {
-            int eHero = 0, eEnd = 0, eLink = 0, ePipe = 0, fHero = 0, fEnd = 0, fLink = 0, fPipe = 0;
+            int eHero = 0, eEnd = 0, eLink = 0, ePipe = 0, fHero = 0, fEnd = 0, fLink = 0, fPipe = 0, fCollar = 0, eBridge = 0, fBridge = 0, fStage = 0;
             if (_s != null)
+            {
                 foreach (var p in _s.Board.Pieces)
                 {
                     var l = LineMachineLayout.Build(p.Cells());
@@ -467,6 +574,8 @@ namespace WakuseiKojocho.UnitySide
                         else if (part == LineMachinePart.Link) eLink++;
                     }
                 }
+                eBridge = LineAdjacency.Of(_s).Links.Count + LineBoardOps.SameStageLinks(_s).Count;
+            }
             if (_pieceLayer != null)
                 foreach (Transform piece in _pieceLayer)
                     foreach (Transform t in piece)
@@ -476,9 +585,14 @@ namespace WakuseiKojocho.UnitySide
                             case "End": fEnd++; break;
                             case "Link": fLink++; break;
                             case "Pipe": fPipe++; break;
+                            case "Collar": fCollar++; break;
+                            case "Stage": fStage++; break;
                         }
-            return "{\"expect\":{\"hero\":" + eHero + ",\"end\":" + eEnd + ",\"link\":" + eLink + ",\"pipe\":" + ePipe
-                 + "},\"found\":{\"hero\":" + fHero + ",\"end\":" + fEnd + ",\"link\":" + fLink + ",\"pipe\":" + fPipe + "}}";
+            if (_linkLayer != null)
+                foreach (Transform t in _linkLayer) if (t.name == "Bridge") fBridge++;
+            // 接続口の金具 = 配管 1 本につき 2 つ (両端)。橋 = 接している辺ごとに 1 本 (橋の金具は設備の中には数えない)
+            return "{\"expect\":{\"hero\":" + eHero + ",\"end\":" + eEnd + ",\"link\":" + eLink + ",\"pipe\":" + ePipe + ",\"collar\":" + (ePipe * 2) + ",\"stage\":" + eHero + ",\"bridge\":" + eBridge
+                 + "},\"found\":{\"hero\":" + fHero + ",\"end\":" + fEnd + ",\"link\":" + fLink + ",\"pipe\":" + fPipe + ",\"collar\":" + fCollar + ",\"stage\":" + fStage + ",\"bridge\":" + fBridge + "}}";
         }
 
         private void PieceEdge(Transform parent, float x, float y, float w, float h, Color color, bool rainbow, float phase)
@@ -506,8 +620,24 @@ namespace WakuseiKojocho.UnitySide
             float time = Time.unscaledTime;
             bool fast = time < _linkFastUntil; // マージ・購入・スキルのあと、しばらく速く点滅 (LineGame.Fx.cs)
             float a = MotionPrefs.Reduced ? 0.9f : 0.7f + 0.3f * Mathf.Sin(time * (fast ? 14f : 4f)); // 演出の動き「控えめ」(Issue #60) は点滅しない
-            foreach (var d in _linkDots) d.color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, a);
+            foreach (var d in _linkArrows) d.color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, a);
+            AnimateFlow(time);
             UpdateBoardInput();
+        }
+
+        /// <summary>流れる点: 稼働中の設備の配管で、材料が本体へ集まる向き (遠い方 → 本体) に小さな点が動く。動きを減らす設定のときは出さない。</summary>
+        private void AnimateFlow(float time)
+        {
+            bool show = !MotionPrefs.Reduced;
+            foreach (var f in _flowDots)
+            {
+                if (f.Img == null) continue;
+                if (f.Img.gameObject.activeSelf != show) f.Img.gameObject.SetActive(show);
+                if (!show) continue;
+                float k = (time * 0.6f + f.Phase) % 1f;
+                var pos = Vector2.Lerp(f.From, f.To, k);
+                f.Img.rectTransform.anchoredPosition = new Vector2(pos.x, -pos.y);
+            }
         }
 
         private void UpdateBoardInput()
