@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace WakuseiKojocho.Core.Line
 {
@@ -10,23 +11,27 @@ namespace WakuseiKojocho.Core.Line
     }
 
     /// <summary>
-    /// 新核の最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。9 つの手順:
-    /// 着陸プロトコル → ショップ → Cr → マージ → 施設ブースト → 酸素タイマー → 障害 → 災害 (悪い天気) → 特殊イベント。初回だけ・スキップ可。
+    /// 新核の最初の案内 (Issue #72。作り直しのモック Tools/design-mock-tutorial)。11 の手順 (Issue #294 でパズル配置の手順を足した):
+    /// 着陸プロトコル → ショップ → 置く・回す・つなぐ → 隣接ボーナス → マージ → Cr → 施設ブースト → 酸素タイマー → 障害 → 災害 (悪い天気) → 特殊イベント。初回だけ・スキップ可。
     /// 案内のあいだは酸素タイマーを止める (画面の側)。終わったら 3 秒数えてから動き出す。
-    /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜9 = その手順の途中、
-    /// 10 = 終わった、-1 = スキップした (どちらも二度と出さない)。施設ブーストを足す前 (8 手順) の番号は FromEightSteps で読み替える。
-    /// 1・2・4 はゲームの状態で進み (プロトコルを選んだ・ショップで買って閉じた・マージした)、ほかは「次へ」。
-    /// Issue #167: 手順3 は「ラインと律速」(つながりと、オレンジ枠の律速を直すと全体が速くなること)。
-    /// 障害 (7)・災害 (8) は起きたときにトーストで説明が出るので見せない (番号は端末に覚えた値のために残し、Shown で飛ばす)。
-    /// 見せる手順は 7 つ (ShownCount)。「案内 n / 7」の n は DisplayIndex。
+    /// 手順の番号は端末に覚えておく (セーブの形は変えない)。0 = まだ決めていない、1〜11 = その手順の途中、
+    /// 12 = 終わった、-1 = スキップした (どちらも二度と出さない)。手順を足すたびに、覚えた番号は FromEightSteps / FromNineSteps で読み替える。
+    /// 1・2・5 はゲームの状態で進み (プロトコルを選んだ・ショップで買って閉じた・マージした)、
+    /// 3・4 は条件が済むと「次へ」が出て (置いてつながっている・同じ工程が接している)、ほかは「次へ」。
+    /// Issue #167: 手順6 は「ラインと律速」(つながりと、オレンジ枠の律速を直すと全体が速くなること)。
+    /// 障害 (9)・災害 (10) は起きたときにトーストで説明が出るので見せない (番号は端末に覚えた値のために残し、Shown で飛ばす)。
+    /// 見せる手順は 9 (ShownCount)。「案内 n / 9」の n は DisplayIndex。
+    /// 手順の数と順番はユーザーが決めた (PR #353 の相談 1・2): 「置く・回す・つなぐ」は 1 つの対話型にまとめて 9 手順、最初の盤面は
+    /// プロトコル → ショップ → つなぐ。「隣接ボーナス → マージ」の順は、マージで 2 台が 1 台になると隣接を試す相手がいなくなるため (仮)。
     /// </summary>
     public static class LineTutorial
     {
-        public const int Undecided = 0, Protocol = 1, Shop = 2, Credits = 3, Merge = 4, Boost = 5, Oxygen = 6, Fault = 7, Weather = 8, Special = 9,
-            Done = 10, Skipped = -1;
-        public const int StepCount = 9;
-        /// <summary>見せる手順の数 (障害・災害を除く。Issue #167)。</summary>
-        public const int ShownCount = 7;
+        public const int Undecided = 0, Protocol = 1, Shop = 2, Connect = 3, Adjacency = 4, Merge = 5,
+            Credits = 6, Boost = 7, Oxygen = 8, Fault = 9, Weather = 10, Special = 11,
+            Done = 12, Skipped = -1;
+        public const int StepCount = 11;
+        /// <summary>見せる手順の数 (障害・災害を除く。Issue #167・#294)。</summary>
+        public const int ShownCount = 9;
 
         /// <summary>この手順を見せるか (障害・災害は起きたときの説明に任せる。Issue #167)。</summary>
         public static bool Shown(int step) => Active(step) && step != Fault && step != Weather;
@@ -39,7 +44,7 @@ namespace WakuseiKojocho.Core.Line
             return n > Special ? Done : n;
         }
 
-        /// <summary>「案内 n / 7」の n (1 から)。見せない手順は直前の手順の番号。</summary>
+        /// <summary>「案内 n / 9」の n (1 から)。見せない手順は直前の手順の番号。</summary>
         public static int DisplayIndex(int step)
         {
             int k = 0;
@@ -47,16 +52,38 @@ namespace WakuseiKojocho.Core.Line
             return Math.Max(1, k);
         }
 
+        // ================= 保存した番号の読み替え (端末のデータを壊さない) =================
+
+        // 手順を足す前の番号 (読み替えの元)。今の番号とは別なので定数は使わず、ここに写しておく
+        private const int NineMerge = 4, NineDone = 10, EightDoneFrom = 9;
+
         /// <summary>
-        /// 施設ブーストを足す前 (8 手順: 5 = 酸素 … 8 = 特殊イベント、9 = 終わった) に覚えた番号を今の番号にする。
-        /// 終えた・スキップしたはそのまま (施設ブーストの手順は見せない)。途中だった 5〜8 は 1 つ後ろへ。
+        /// パズル配置の手順を足す前 (9 手順: 1 = プロトコル、2 = ショップ、3 = Cr、4 = マージ、5 = 施設ブースト、6 = 酸素、7 = 障害、8 = 災害、
+        /// 9 = 特殊イベント、10 = 終わった) に覚えた番号を、今の番号にする (Issue #294)。
+        /// 終えた (10 以上)・スキップした (-1)・まだ決めていない (0) はそのまま (終えた人に新しい手順は出さない)。
+        /// 途中だった 1・2 は同じ手順。3 (Cr)・4 (マージ) は、どちらも「置く・回す・つなぐ」から (旧い案内は買った設備を自動で置いていたので、
+        /// 置き終えてつながっていればすぐ「次へ」が出る)。5〜9 は 2 つ後ろへ。
+        /// </summary>
+        public static int FromNineSteps(int v)
+        {
+            if (v == Skipped || v <= Shop) return v;
+            if (v >= NineDone) return Done;
+            if (v <= NineMerge) return Connect;
+            return v + 2;
+        }
+
+        /// <summary>
+        /// 施設ブーストを足す前 (8 手順: 5 = 酸素 … 8 = 特殊イベント、9 = 終わった) に覚えた番号を、今の番号にする。
+        /// 終えた・スキップしたはそのまま (施設ブーストの手順は見せない)。途中だった 5〜8 は 1 つ後ろ (9 手順の番号) にしてから FromNineSteps で読み替える。
+        /// (変更前は 9 手順の番号を返していた。手順を足したので、今の番号まで一度で読み替える)
         /// </summary>
         public static int FromEightSteps(int v)
         {
-            if (v == Skipped || v <= Merge) return v;
-            if (v >= 9) return Done;
-            return v + 1;
+            if (v == Skipped || v <= NineMerge) return FromNineSteps(v);
+            if (v >= EightDoneFrom) return Done;
+            return FromNineSteps(v + 1);
         }
+
         /// <summary>案内が終わってから酸素が動き出すまでの秒数。</summary>
         public const float StartDelay = 3f;
         /// <summary>見本の障害に出す残り秒数 (案内のあいだは酸素が止まっているので減らない)。</summary>
@@ -65,10 +92,10 @@ namespace WakuseiKojocho.Core.Line
         public const double SampleWeatherSeconds = 10;
         public const LineWeather SampleWeather = LineWeather.Sandstorm;
 
-        /// <summary>案内を出しているか (1〜9)。</summary>
+        /// <summary>案内を出しているか (1〜11)。</summary>
         public static bool Active(int step) => step >= Protocol && step <= Special;
 
-        /// <summary>手順2・4で使う工程: 一番安い工程 (同じ値段なら先の工程。惑星0 では採掘)。</summary>
+        /// <summary>手順2〜5で使う工程: 一番安い工程 (同じ値段なら先の工程。惑星0 では採掘)。</summary>
         public static string TargetStage(LineState s)
         {
             if (s?.Layout == null) return null;
@@ -78,16 +105,33 @@ namespace WakuseiKojocho.Core.Line
             return best?.Id;
         }
 
-        /// <summary>始めたばかりのデータか (どの工程も Lv1 が1台だけ・何も買っていない・マージしていない)。</summary>
+        /// <summary>
+        /// 始めたばかりのデータか (Issue #294: 盤の初期配置に合わせた)。LineState.NewGame の始め方そのもの:
+        /// どの工程も Lv1 が1台だけで、盤にはその4台 (工程ごとに1台の Lv1。レアでない) だけが置いてあり、全工程が前の工程につながっていて、
+        /// 手持ちは空・何も買っていない・マージしていない。
+        /// なぜ盤も見るか: 設備を持ち運んだり置き直したりしたデータに「はじめから」の案内を出さないため (台数だけでは置き方が分からない)。
+        /// </summary>
         public static bool IsFresh(LineState s)
         {
-            if (s?.Layout == null || s.Merges > 0) return false;
+            if (s?.Layout == null || s.Merges > 0 || s.Hand.Count > 0) return false;
             foreach (var def in s.Layout.Stages)
             {
                 if (!s.Units.TryGetValue(def.Id, out var u) || u.Count != 1 || u[0] != 1) return false;
                 if (s.Bought.TryGetValue(def.Id, out var b) && b > 0) return false;
             }
-            return true;
+            if (s.Board.Pieces.Count != s.Layout.Stages.Count) return false; // 盤にあるのは工程ごとの1台だけ
+            foreach (var def in s.Layout.Stages)
+            {
+                int n = 0;
+                foreach (var p in s.Board.Pieces)
+                {
+                    if (p.Equipment.Kind != def.Kind) continue;
+                    if (p.Equipment.Unit != 1) return false;
+                    n++;
+                }
+                if (n != 1) return false;
+            }
+            return LineAdjacency.FirstBreak(s) == null; // 始めはつながっている (つなぐの手順で見せる)
         }
 
         /// <summary>
@@ -150,15 +194,62 @@ namespace WakuseiKojocho.Core.Line
             return o == null || LineStore.StateOf(s, o) != LineOfferState.CanBuy;
         }
 
-        /// <summary>手順4: 目標の工程に同じ設備 (Lv とレア度) が2台あるか (無ければ「次へ」で進める。詰まらせない)。</summary>
+        // ================= 置く・回す・つなぐ (手順3) =================
+
+        /// <summary>手順3: 買った設備を盤に置き終えたか (目標の工程の手持ちが空で、盤に2台ある。またはもうマージした)。</summary>
+        public static bool Placed(LineState s)
+        {
+            string stage = TargetStage(s);
+            if (stage == null) return false;
+            return MaxTier(s, stage) >= 2 || (LineBoardOps.HandCount(s, stage) == 0 && LineBoardOps.PlacedCount(s, stage) >= 2);
+        }
+
+        /// <summary>手順3: 置ける設備がある (目標の工程の手持ちがあり、その形を置く場所が盤にある)。無ければ置くことは求めない (詰まらせない)。</summary>
+        public static bool CanPlace(LineState s)
+        {
+            string stage = TargetStage(s);
+            if (s == null || stage == null || !LineBoardOps.TryKindOf(s, stage, out var kind)) return false;
+            foreach (var eq in s.Hand)
+                if (eq.Kind == kind && LineBoardOps.CanPlaceAnywhere(s, eq.Shape)) return true;
+            return false;
+        }
+
+                /// <summary>手順3: 全部の工程が前の工程につながっているか (切れている工程があれば、その工程の Id を FirstBreak で見る)。</summary>
+        public static bool IsConnected(LineState s) => s != null && LineAdjacency.FirstBreak(s) == null;
+
+        // ================= 隣接ボーナス (手順4) =================
+
+        /// <summary>手順4: 目標の工程の設備が盤に2台以上あるか (無ければ接しようがないので「次へ」で進める)。</summary>
+        public static bool CanTouch(LineState s) => TargetPieces(s).Count >= 2;
+
+        /// <summary>手順4: 目標の工程の設備のどれか2台が辺で接しているか (つながっているかは問わない。教えたいのは「接する」こと)。</summary>
+        public static bool HasTouchingPair(LineState s)
+        {
+            var list = TargetPieces(s);
+            for (int i = 0; i < list.Count; i++)
+                for (int j = i + 1; j < list.Count; j++)
+                    if (LineAdjacency.Touches(list[i], list[j])) return true;
+            return false;
+        }
+
+        private static List<LinePiece> TargetPieces(LineState s)
+        {
+            var list = new List<LinePiece>();
+            if (s == null || !LineBoardOps.TryKindOf(s, TargetStage(s), out var kind)) return list;
+            foreach (var p in s.Board.Pieces) if (p.Equipment.Kind == kind) list.Add(p);
+            return list;
+        }
+
+        // ================= マージ (手順5) =================
+
+        /// <summary>
+        /// 手順7: 目標の工程に、同じ形・同じ種類の設備が盤に2台あるか (Issue #294。変更前は同じ値の台があるかだけ見ていた。
+        /// マージは同じ形どうしだけなので、形が違うと押せずに詰まるため、本当にマージできる組で見る)。無ければ「次へ」で進める。
+        /// </summary>
         public static bool CanMerge(LineState s)
         {
             string stage = TargetStage(s);
-            if (s == null || stage == null || !s.Units.TryGetValue(stage, out var u)) return false;
-            for (int i = 0; i < u.Count; i++)
-                for (int j = i + 1; j < u.Count; j++)
-                    if (u[i] == u[j]) return true;
-            return false;
+            return stage != null && LineShop.CanMerge(s, stage);
         }
 
         /// <summary>ゲームの状態で済んだ手順を進める (プロトコルを選んだ・買ってショップを閉じた・マージした)。</summary>
@@ -166,8 +257,8 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null) return step;
             if (step == Protocol && !LineProtocols.IsPicking(s)) step = Shop;
-            if (step == Shop && Bought(s) && !LineStore.IsOpen(s)) step = Credits;
-            if (step == Merge && MaxTier(s, TargetStage(s)) >= 2) step = Boost;
+            if (step == Shop && Bought(s) && !LineStore.IsOpen(s)) step = Connect;
+            if (step == Merge && MaxTier(s, TargetStage(s)) >= 2) step = Credits;
             if (step == Fault || step == Weather) step = Special; // 見せなくなった手順の途中で閉じていた (Issue #167)
             return step;
         }
@@ -181,20 +272,26 @@ namespace WakuseiKojocho.Core.Line
 
         // ================= ショップ (手順2) =================
 
-        /// <summary>手順2のショップを開く (案内のための 1 回。閉じたあと、最初のショップはいつもどおり 1 分後に来る)。</summary>
+        /// <summary>
+        /// 手順2のショップを開く (案内のための 1 回。閉じたあと、最初のショップはいつもどおり 1 分後に来る)。
+        /// 目標の工程の設備が盤にあれば、このショップのあいだだけ買う形をその形にそろえる (後でマージできるように。仮)。
+        /// </summary>
         public static void OpenShop(LineState s)
         {
             if (s == null || LineStore.IsOpen(s)) return;
+            foreach (var p in TargetPieces(s)) { s.TutorialShape = p.Equipment.Shape; break; }
             LineStore.Open(s);
         }
 
-        /// <summary>手順2のショップを閉じたとき: 案内のための回は数えない (酸素がまだ減っていなければ)。</summary>
+        /// <summary>手順2のショップを閉じたとき: 案内のための回は数えない (酸素がまだ減っていなければ)。形のそろえも解く。</summary>
         public static void ShopClosed(LineState s)
         {
-            if (s != null && s.OxygenLeft > LineStore.FirstShopLeft(s) + 1e-6) s.ShopVisits = 0;
+            if (s == null) return;
+            s.TutorialShape = null;
+            if (s.OxygenLeft > LineStore.FirstShopLeft(s) + 1e-6) s.ShopVisits = 0;
         }
 
-        // ================= 見本の障害・悪い天気 (手順6・7) =================
+        // ================= 見本の障害・悪い天気 (手順9・10) =================
 
         /// <summary>見本の障害を出す工程 (2つ目の工程。惑星0 では精錬)。</summary>
         public static string SampleFaultStage(LineState s)
@@ -233,12 +330,13 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>
         /// 手順の文 (モックどおり。1手順に見出し・2行までの説明・やってみること)。
         /// replay は設定の「案内をもう一度見る」(全部「次へ」で進む)。mergeReady はマージの確認が出ているとき。
+        /// 手順3・4は、条件が済むまで「やってみること」を出し、済むと「次へ」に変わる。
         /// </summary>
         public static LineTutorialText Text(int step, LineState s, bool replay = false, bool mergeReady = false)
         {
             string stage = TargetStage(s);
             string name = s?.Layout?.Get(stage)?.Name ?? "工程";
-            const string merge = "同じ Lv の設備を 2 台タップすると、1 段上の 1 台になって速くなる。";
+            const string merge = "同じ形・同じ種類の設備を 2 台選ぶと、1 台になって 1 段上がる。";
             switch (step)
             {
                 case Protocol:
@@ -250,12 +348,26 @@ namespace WakuseiKojocho.Core.Line
                     if (CanCloseShop(s)) return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く。Lv1 は空き枠を押すと割高で直接買える。", "ショップを閉じると次へ");
                     return new LineTutorialText("ショップ", "設備やスキルはショップで買う。ショップは 1 分ごとに開く（いまは案内のために開いている）。",
                         $"「{name}」のカードを買ってみよう");
+                case Connect:
+                {
+                    // 操作は Issue #342 の決まり: 長押し (かタップ) で選ぶ → 置きたい場所をタップ → もう一度タップで置く
+                    // 置くのは「置ける設備があるとき」だけ求める。置いたあと切れていれば、つなぐまで求める。
+                    string broken = replay || s == null ? null : LineAdjacency.FirstBreak(s);
+                    string action = null;
+                    if (!replay && !Placed(s) && CanPlace(s)) action = "長押し（かタップ）で選び、場所をタップ→もう一度で置こう";
+                    else if (broken != null) action = $"切れている「{s.Layout.Get(broken)?.Name ?? broken}」を前の工程につなごう";
+                    return new LineTutorialText("置く・回す・つなぐ", "設備は選んで置き、「回す」で向きを変える。前の工程と辺で接していないと動かない（斜めは不可）。", action);
+                }
+                case Adjacency:
+                    return new LineTutorialText("隣接ボーナス",
+                        $"同じ工程の設備が接すると、接した 1 台ごとに +{LineDefs.AdjacencyBonusPerNeighbor * 100:0}%（最大 +{LineDefs.AdjacencyBonusMax * 100:0}%）速くなる。つながっている設備だけ効く。",
+                        replay || !CanTouch(s) || HasTouchingPair(s) ? null : $"「{name}」の設備を 2 台、くっつけてみよう");
                 case Credits:
                     // Issue #167: いちばん大事な「ラインのつながり」と「律速」をここで見せる (Cr の説明もいっしょに)
                     return new LineTutorialText("ラインと律速", "原料は左から右へ流れ、出荷すると Cr がたまる。オレンジ枠の「律速」(いちばん遅い工程) を速くすると全体が速くなる。", null);
                 case Merge:
                     if (replay || !CanMerge(s)) return new LineTutorialText("マージ", merge, null);
-                    return new LineTutorialText("マージ", merge, mergeReady ? "「マージ」を押してみよう" : $"{name}の 2 台をタップしてみよう");
+                    return new LineTutorialText("マージ", merge, mergeReady ? "「マージ」を押してみよう" : $"同じ形の{name}の 2 台をタップしてみよう");
                 case Boost:
                     return new LineTutorialText("施設ブースト",
                         $"1 分のラウンドで 1 回、設備の右上の稲妻からミニゲームに挑戦。クリアで選んだ設備 1 台が {LineFacilityBoost.Seconds:0} 秒間 ×{LineFacilityBoost.Multiplier:0} 速。",
