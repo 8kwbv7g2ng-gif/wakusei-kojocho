@@ -27,6 +27,12 @@ namespace WakuseiKojocho.UnitySide
 
         public static Sprite Facility(FacilityKind kind) => LoadSprite(IconFolder + "facility_" + ToSnake(kind.ToString()));
 
+        /// <summary>
+        /// 盤の設備の「機械の絵」の部品 (Issue #343): Resources/Icons/machine_{hero|end|link|pipe}_{miner|smelter|processor|assembler}.png。
+        /// hero = 本体 / end = 端の部品 / link = つなぎの部品 / pipe = 配管 (横向き。マスの中心から中心まで 1 マスぶん)。デザインのモックの絵を書き出したもの。
+        /// </summary>
+        public static Sprite Machine(string part, FacilityKind kind) => LoadSprite(IconFolder + "machine_" + part + "_" + ToSnake(kind.ToString()));
+
         public static Sprite Resource(ResourceId id) => LoadSprite(IconFolder + "res_" + ToSnake(id.ToString()));
 
         /// <summary>装飾品: Resources/Icons/orn_{normal|rare|epic}_{generic|miner|smelter|processor|assembler}.png</summary>

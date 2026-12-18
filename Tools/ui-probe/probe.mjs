@@ -615,6 +615,13 @@ async function core2Check(page, view, out) {
       const cellCss = +((st.board.cellScreen * rect.width) / f.screen[0]).toFixed(1);
       r.board = { ...st.board, cellCss };
       r.taps.push({ stage: '盤', label: `マスの大きさ ${cellCss}px (${st.board.cols}×${st.board.rows})`, ok: cellCss >= 32 || st.board.cols * st.board.rows > 100, before: st.board.pieces, after: st.board.hand });
+      // 設備の見た目 (Issue #343): 機械の絵 (本体・端の部品・つなぎの部品・配管) が、占めるマスぶんそろって作られているか。
+      // expect は Core の配置 (LineMachineLayout) から数えた数、found は実際に作った絵の数。絵 (Resources/Icons/machine_*.png) が無いと found が 0 になって落ちる
+      if (st.board.machine && st.board.pieces > 0) {
+        const m = st.board.machine;
+        const same = ['hero', 'end', 'link', 'pipe', 'collar', 'stage', 'bridge'].every((k) => m.expect[k] === m.found[k]);
+        r.taps.push({ stage: '盤', label: `設備の機械の絵 (本体${m.found.hero}・端${m.found.end}・つなぎ${m.found.link}・配管${m.found.pipe}・金具${m.found.collar}・工程札${m.found.stage}・橋${m.found.bridge}。期待 ${m.expect.hero}/${m.expect.end}/${m.expect.link}/${m.expect.pipe}/${m.expect.collar}/${m.expect.stage}/${m.expect.bridge})`, ok: same && m.found.hero === st.board.pieces, before: m.expect.hero, after: m.found.hero });
+      }
       // 盤の設備を1台選んだところ (ゴースト・操作の帯・置ける場所の色が崩れないか)
       if (st.board.firstPiece > 0) {
         await cmd(page, 'board:piece:' + st.board.firstPiece, 4);

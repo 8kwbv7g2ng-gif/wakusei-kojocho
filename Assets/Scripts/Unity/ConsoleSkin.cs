@@ -27,6 +27,14 @@ namespace WakuseiKojocho.UnitySide
         public static readonly Color SlowFill = new Color(1f, 0.561f, 0.518f, 0.10f);
         public static readonly Color Line = Hex(0x1E4850);
         public static readonly Color Cell = Hex(0x0B1F27);
+        // 工程の色 (Issue #343。デザインのモック design-mock-puzzle-board で追加、ユーザー承認済み)。設備の面と左上の札だけに使う。Lv の色 (枠・Lv の札) とは役割を分ける
+        public static readonly Color StageMine = Hex(0x7FE0A8);
+        public static readonly Color StageSmelt = Hex(0xD9A066);
+        public static readonly Color StageProcess = Hex(0x7FC8FF);
+        public static readonly Color StageAssemble = Hex(0xB59BFF);
+        // 機械の絵の配管・接続口の金具 (モックの機械の絵と同じ。暗い縁と鉄色)
+        public static readonly Color MachineInk = Hex(0x0A1418);
+        public static readonly Color MachineIron = Hex(0x5F6E74);
         public static readonly Color Well = Hex(0x0A1A22);
         public static readonly Color WaitFill = Hex(0x1A343B);
         public static readonly Color PanelFill = new Color(8 / 255f, 24 / 255f, 32 / 255f, 0.86f);
