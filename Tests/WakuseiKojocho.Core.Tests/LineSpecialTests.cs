@@ -183,7 +183,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(18, LineSpecial.ActiveOf(s, LineSpecial.Find("freeze")), 6);
             Assert.Equal(20, LineSpecial.ActiveOf(s, LineSpecial.Find("debris")), 6);
             Assert.Equal(20 / 0.6, LineSpecial.QuakeGapOf(s), 6);
-            Assert.Equal(0.07 / 0.6, LineSpecial.BlackoutTapOf(s), 6);
+            Assert.Equal(4.8, LineSpecial.BlackoutLapsOf(s), 6); // 予備電源 2 段: 8 周 × (1 − 0.4) (変更前: 連打 1 回 0.07 ÷ 0.6)
             Assert.Equal(System.Math.Floor(s.Credits * 0.1875), LineSpecial.RaidToll(s));
             Assert.True(LineSpecial.RaidToll(s) < toll);
             Assert.Equal(raidW * 0.75, LineSpecial.WeightOf(s, LineSpecial.Find("raid")), 6);

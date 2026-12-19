@@ -99,7 +99,20 @@ namespace WakuseiKojocho.Core.Line
         public const double GambleShare = 0.5, GambleShareBig = 0.6;
         // ---- 開拓ツリー「守り」方向・宝箱の鍵 ----
         public const double GuardPerLevel = 0.2, CleanerPerLevel = 5, TollCut = 0.25, AvoidShare = 0.75;
-        public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, ChestRarePerLevel = 0.15;
+        public const double RaidShieldHit = 0.15, ChestRarePerLevel = 0.15;
+        // ---- 停電「発電機のクランク」(Issue #237・#250)。数値は Tools/design-mock-blackout/spec.md の仮置きのまま (実機で決める) ----
+        /// <summary>停電の前兆の長さ (秒)。札は出さず工場も動いたまま、画面だけ暗くなっていく (変更前 0 = 前兆なしですぐ効いた)。</summary>
+        public const double BlackoutOmenSeconds = 6;
+        /// <summary>満タンまでに回す周数 (予備電源 0 段)。変更前は 1 回 7% (BlackoutTap 0.07) の連打 ≒ 14.3 回。</summary>
+        public const double BlackoutLaps = 8;
+        /// <summary>手を止めている (回す速さが <see cref="BlackoutIdleSpeed"/> より遅い) あいだに、1 秒で逃げる電気の割合。</summary>
+        public const double BlackoutLeakPerSecond = 0.03;
+        /// <summary>これより遅い回しかたは「止めている」とみなして電気が逃げる (ラジアン/秒)。</summary>
+        public const double BlackoutIdleSpeed = 0.8;
+        /// <summary>1 回の動きでこの角度 (ラジアン。約 69°) を超えて飛んだ動きは数えない (反対側をつつくだけでは増やさない)。</summary>
+        public const double BlackoutMaxJump = 1.2;
+        /// <summary>触ってから、向きを決めるまでに動く角度 (ラジアン)。細かい震えで向きが決まらないように。</summary>
+        public const double BlackoutDecideAngle = 0.5;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -129,7 +142,7 @@ namespace WakuseiKojocho.Core.Line
             // ---- マイナス系 (#108〜#117) ----
             D("gravity", "重力異常", 108, false, LineSpecialKind.Timed, 5, 30, "まもなく 30 秒のあいだ、全工程の速さ −30%"),
             D("raid", "宇宙海賊団襲来", 109, false, LineSpecialKind.Game, 8, 0, "ミニゲームで迎え撃つ。破られると持っている Cr の 25% を持っていかれる"),
-            D("blackout", "停電", 110, false, LineSpecialKind.Tap, 0, 20, "全工程が止まった。予備電源をつなげば早く復旧できる"),
+            D("blackout", "停電", 110, false, LineSpecialKind.Tap, BlackoutOmenSeconds, 20, "全工程が止まった。予備電源をつなげば早く復旧できる"),
             D("quake", "地震", 111, false, LineSpecialKind.Timed, 0, 60, "揺れのあと 60 秒、設備が故障しやすい"),
             D("blackhole", "ブラックホール", 112, false, LineSpecialKind.Game, 5, 0, "設備が引き寄せられている。守れなかったら吸い込まれる"),
             D("freeze", "凍結", 113, false, LineSpecialKind.Timed, 0, 30, "設備が凍った。30 秒のあいだマージできない (生産はそのまま)"),
@@ -251,8 +264,11 @@ namespace WakuseiKojocho.Core.Line
         public static double GravitySpeedOf(LineState s) => GravitySpeed;
         /// <summary>地震のあいだ、障害が直ってから次までの秒数 (耐震で故障 −20%／段 = 間が 1/(1−0.2×段))。</summary>
         public static double QuakeGapOf(LineState s) => QuakeFaultGap / (1 - GuardPerLevel * LineFrontier.Level(s, "gd_quake"));
-        /// <summary>停電の予備電源 1 回でたまる分 (予備電源で連打 −20%／段)。</summary>
-        public static double BlackoutTapOf(LineState s) => BlackoutTap / (1 - GuardPerLevel * LineFrontier.Level(s, "gd_power"));
+        /// <summary>
+        /// 停電を満タンにするのに回す周数 (予備電源 −20%／段 = 8 → 6.4 → 4.8 周)。
+        /// 変更前は 1 回でたまる分を ÷(1−0.2×段) していた連打。同じ割合を周数に読み替えた。
+        /// </summary>
+        public static double BlackoutLapsOf(LineState s) => BlackoutLaps * (1 - GuardPerLevel * LineFrontier.Level(s, "gd_power"));
         /// <summary>海賊船 1 隻に通り抜けられたときのシールドの減り (迎撃の照準 −20%／段)。</summary>
         public static double RaidShieldHitOf(LineState s) => RaidShieldHit;
         /// <summary>ブラックホールの引っぱりの強さの倍率 (重力の綱 −15%／段)。</summary>
@@ -365,6 +381,7 @@ namespace WakuseiKojocho.Core.Line
                         return true;
                 }
             }
+            if (def.Id == "blackout") s.LastResult = $"電気が戻った（{ActiveOf(s, def):0} 秒たったので自然に復旧）"; // 満タンにならなかった (Issue #237。ボーナスなし)
             End(s); // Active の時間が切れた
             return true;
         }
@@ -789,14 +806,47 @@ namespace WakuseiKojocho.Core.Line
             End(s);
         }
 
-        /// <summary>停電の予備電源 (0..1 をためる)。100% で復旧して true。</summary>
+        /// <summary>停電の前兆のあいだか (札は出さず、工場は動いたまま。効いたら全工程が止まる)。</summary>
+        public static bool IsBlackoutOmen(LineState s) => s != null && s.SpecialId == "blackout" && s.SpecialPhase == LineSpecialPhase.Notice;
+
+        /// <summary>停電の予備電源 (0..1 をためる)。100% で復旧して true。割合で足す入口 (確かめ用・読み替え前の呼び名)。</summary>
         public static bool BlackoutCharge(LineState s, double add)
         {
             if (!IsActive(s, "blackout")) return false;
             s.SpecialScore = Math.Min(1.0, s.SpecialScore + Math.Max(0, add));
+            return BlackoutFinishIfFull(s);
+        }
+
+        /// <summary>
+        /// 停電の発電機を回した角度 (ラジアン。<see cref="BlackoutCrank.Move"/> が返す、向きをそろえた値) を電気に変える。
+        /// 1 周 = 1 / <see cref="BlackoutLapsOf"/>。負 (逆回し) なら減る。0〜1 に収める。100% で復旧して true。
+        /// </summary>
+        public static bool BlackoutTurn(LineState s, double radians)
+        {
+            if (!IsActive(s, "blackout") || double.IsNaN(radians) || double.IsInfinity(radians)) return false;
+            s.SpecialScore = Math.Max(0, Math.Min(1.0, s.SpecialScore + radians / (2 * Math.PI) / BlackoutLapsOf(s)));
+            return BlackoutFinishIfFull(s);
+        }
+
+        /// <summary>
+        /// 手を止めているあいだの電気の逃げ。回す速さ speed (ラジアン/秒) が <see cref="BlackoutIdleSpeed"/> より遅いとき、
+        /// 1 秒で <see cref="BlackoutLeakPerSecond"/> 減る。0 のまま・満タンのときは何もしない。
+        /// </summary>
+        public static void BlackoutLeak(LineState s, double dt, double speed)
+        {
+            if (!IsActive(s, "blackout") || dt <= 0 || speed >= BlackoutIdleSpeed) return;
+            if (s.SpecialScore <= 0 || s.SpecialScore >= 1.0 - 1e-9) return;
+            s.SpecialScore = Math.Max(0, s.SpecialScore - BlackoutLeakPerSecond * dt);
+        }
+
+        /// <summary>電気が満タンになった周の数 (0〜必要周数。1 周ごとの音・震えを鳴らす目印)。</summary>
+        public static int BlackoutLapIndex(LineState s) => s == null ? 0 : (int)Math.Floor(Math.Min(1.0, s.SpecialScore) * BlackoutLapsOf(s) + 1e-9);
+
+        private static bool BlackoutFinishIfFull(LineState s)
+        {
             if (s.SpecialScore < 1.0 - 1e-9) return false;
-            var d = Find("blackout");
-            s.LastResult = $"電気が戻った (予備電源で {Math.Max(0, s.SpecialLeft):0} 秒はやく復旧)";
+            s.SpecialScore = 1.0;
+            s.LastResult = $"電気が戻った（予備電源で {Math.Max(0, s.SpecialLeft):0.0} 秒はやく復旧）";
             End(s);
             return true;
         }

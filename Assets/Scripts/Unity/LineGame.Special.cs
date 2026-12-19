@@ -732,7 +732,7 @@ namespace WakuseiKojocho.UnitySide
             }
             if (!LineSpecial.IsActive(_s, "blackout")) return;
             Sound(Sfx.Tap);
-            if (LineSpecial.BlackoutCharge(_s, LineSpecial.BlackoutTapOf(_s))) Sound(Sfx.Boost);
+            if (LineSpecial.BlackoutCharge(_s, 0.07 * LineSpecial.BlackoutLaps / LineSpecial.BlackoutLapsOf(_s))) Sound(Sfx.Boost); // 発電機のパネルに置き換えるまでの仮 (1 回 7%÷(1−0.2×段)。変更前と同じ手ざわり。Issue #237)
         }
 
         private void OnSpecialShopClose()
