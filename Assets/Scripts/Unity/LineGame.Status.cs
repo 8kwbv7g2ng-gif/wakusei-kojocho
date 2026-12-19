@@ -275,7 +275,7 @@ namespace WakuseiKojocho.UnitySide
             v.Icon.color = row.Bad ? S.SlowRed : EffectIconColor(row.Icon);
             v.Badge.text = row.Badge;
             v.Name.text = (MotionPrefs.ColorAssist ? (row.Bad ? "▲ " : "＋ ") : "") + row.Name; // 設定「色を見分けるサポート」: 色のほかに記号でも分ける
-            v.Time.text = ShopClock(row.Left);
+            v.Time.text = row.LeftText ?? ShopClock(row.Left); // 闇市の行は「惑星中」(Issue #271)
             v.Time.color = row.Bad ? S.SlowRed : S.Teal;
             v.Detail.text = row.Detail;
             double total = Math.Max(row.Total, _fxMax.TryGetValue(row.Key, out var m) ? m : row.Left);

@@ -31,6 +31,7 @@ namespace WakuseiKojocho.UnitySide
             _spFxTone = S.Image(_spFxRoot, "Tone", null, new Color(0, 0, 0, 0), false);
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
+            BuildBlackmarketFx(); // 闇市の専用演出 (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
@@ -119,6 +120,9 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "blackhole":
                     BlackholeEntranceFx(); // 共通の角・走査線と、核から広がる輪 (核そのものは UpdateBlackholeFx。Issue #272)
+                    break;
+                case "blackmarket":
+                    BlackmarketEntranceFx(); // 角・走査線・砂嵐の筋 (近づく商人は UpdateBlackmarketFx。Issue #271)
                     break;
                 case "gamble":
                     GambleEntranceFx(); // 共通の角・走査線と、カードを配る扇 (卓の線とチップは UpdateGambleFx。Issue #259)

@@ -198,6 +198,9 @@ namespace WakuseiKojocho.Core.Line
         public double SpecialTotal;
         /// <summary>終わったイベントの結果の文 (画面のお知らせ用。セーブしない)。</summary>
         [NonSerialized] public string LastResult;
+        /// <summary>前兆のあいだ (Issue #271): 来ると決まった種類と、前ぶれが始まるまでの残り秒 (セーブしない。読み直したら前兆は飛ばして、次の抽選に戻る)。</summary>
+        [NonSerialized] public string OmenId;
+        [NonSerialized] public double OmenLeft;
         /// <summary>この店で買った品 (セーブしない)。</summary>
         [NonSerialized] public HashSet<string> SpecialSold = new HashSet<string>();
         /// <summary>レア設備ショップの品 (開いたときに並べる。セーブしない)。</summary>
@@ -306,6 +309,7 @@ namespace WakuseiKojocho.Core.Line
             c.TowerDone = TowerDone; c.TowerStart = TowerStart; c.TowerGoal = TowerGoal; c.TowerTier = TowerTier;
             foreach (var kv in Debris) c.Debris[kv.Key] = kv.Value;
             c.Black.AddRange(Black); c.BlackStage = BlackStage; c.BlackPaid = BlackPaid;
+            c.OmenId = OmenId; c.OmenLeft = OmenLeft;
             c.SpecialSold.UnionWith(SpecialSold); c.RareGoods.AddRange(RareGoods);
             foreach (var kv in Protocols) c.Protocols[kv.Key] = kv.Value;
             c.ProtocolOrder.AddRange(ProtocolOrder);
