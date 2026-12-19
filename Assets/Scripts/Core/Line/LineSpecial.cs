@@ -13,6 +13,12 @@ namespace WakuseiKojocho.Core.Line
         Active = 2,
         /// <summary>店・ミニゲームを開いている (画面が工場と酸素を止める)。</summary>
         Open = 3,
+        /// <summary>
+        /// 前兆 (商船団。Issue #266)。選ぶ窓 (Notice) の前に付く数秒で、工場は動いている。終わったら Notice (ポップアップ → 札) へ進む。
+        /// 流星群・惑星の歌・日食の前兆は Notice の数秒を使うが、店のイベントは Notice が「選ぶ窓」なので別の段階にした。
+        /// セーブの形は変えていない (specialPhase の値 4 を足しただけ。古い版は 0〜3 しか書かない)。
+        /// </summary>
+        Omen = 4,
     }
 
     /// <summary>何をするイベントか (画面の出し方)。</summary>
@@ -40,6 +46,8 @@ namespace WakuseiKojocho.Core.Line
         public LineSpecialKind Kind;
         /// <summary>前ぶれ (Timed / Instant)、または選ぶまで待つ秒数 (Game / Shop / Tap)。</summary>
         public double Notice;
+        /// <summary>Notice の前に付く前兆の秒数 (店のイベントの専用演出。0 なら前兆なし。商船団 = ConvoyOmenSeconds)。Issue #266。</summary>
+        public double Omen;
         /// <summary>効いている秒数 (Timed・Tap)。</summary>
         public double Active;
         /// <summary>来たときの説明 (1行)。</summary>
@@ -102,6 +110,8 @@ namespace WakuseiKojocho.Core.Line
         public const double BlackoutTap = 0.07, RaidShieldHit = 0.15, ChestRarePerLevel = 0.15;
         /// <summary>惑星の歌の前兆 (秒)。専用演出 (Issue #264) の長さに合わせる。変更前 0 (前兆なしですぐ効いた)。</summary>
         public const double SongNoticeSeconds = 6;
+        /// <summary>商船団の前兆 (秒)。専用演出 (Issue #266) の長さに合わせる。変更前 0 (前兆なしで、すぐ「来た」ポップアップが出た)。</summary>
+        public const double ConvoyOmenSeconds = 6;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -123,7 +133,7 @@ namespace WakuseiKojocho.Core.Line
             D("warp", "時空のゆがみ", 100, true, LineSpecialKind.Instant, 3, 0, "生産が 60 秒ぶん、一瞬で進む (酸素は減らない)"),
             D("pirate", "海賊の落とし物", 101, true, LineSpecialKind.Tap, 12, 0, "海賊船が宝箱を落としていった。タップで開けよう"),
             D("gamble", "宇宙人の賭博師", 102, true, LineSpecialKind.Game, 20, 0, "コインを投げて、賭けた Cr が 2 倍か 0。1 回だけ勝負できる", 0.7),
-            D("convoy", "商船団", 103, true, LineSpecialKind.Shop, 30, 0, "効果アイテム (すぐ効く・時間つき) を売っている"),
+            WithOmen(D("convoy", "商船団", 103, true, LineSpecialKind.Shop, 30, 0, "効果アイテム (すぐ効く・時間つき) を売っている"), ConvoyOmenSeconds),
             D("rareshop", "レア設備ショップ", 104, true, LineSpecialKind.Shop, 30, 0, "レア設備だけを並べた専門店。選んで買える", 0.7),
             D("crystal", "結晶の雨", 105, true, LineSpecialKind.Game, 20, 0, "受け皿を動かして結晶を集めると Cr になる (10 秒)"),
             D("tower", "古代の信号塔", 106, true, LineSpecialKind.Timed, 0, 60, "出荷するたびに塔にエネルギーがたまる。60 秒で開拓データ +1〜3", 0.6),
@@ -144,6 +154,12 @@ namespace WakuseiKojocho.Core.Line
         private static LineSpecialDef D(string id, string name, int issue, bool plus, LineSpecialKind kind, double notice, double active, string summary, double weight = 1)
             => new LineSpecialDef { Id = id, Name = name, Issue = issue, Plus = plus, Kind = kind, Notice = notice, Active = active, Summary = summary, Weight = weight };
 
+        private static LineSpecialDef WithOmen(LineSpecialDef d, double seconds)
+        {
+            d.Omen = seconds;
+            return d;
+        }
+
         public static LineSpecialDef Find(string id)
         {
             if (id == null) return null;
@@ -154,6 +170,8 @@ namespace WakuseiKojocho.Core.Line
         public static LineSpecialDef Current(LineState s) => s == null || s.SpecialPhase == LineSpecialPhase.None ? null : Find(s.SpecialId);
         public static bool IsActive(LineState s, string id) => s != null && s.SpecialId == id && s.SpecialPhase == LineSpecialPhase.Active;
         public static bool IsOpen(LineState s) => s != null && s.SpecialPhase == LineSpecialPhase.Open;
+        /// <summary>前兆の最中か (商船団。Issue #266)。</summary>
+        public static bool IsOmen(LineState s, string id) => s != null && s.SpecialId == id && s.SpecialPhase == LineSpecialPhase.Omen;
 
         // ================= 予定 =================
 
@@ -351,6 +369,13 @@ namespace WakuseiKojocho.Core.Line
             if (IsActive(s, "tower")) TowerTick(s);
             s.SpecialLeft -= dt;
             if (s.SpecialLeft > 1e-9) return false;
+            if (s.SpecialPhase == LineSpecialPhase.Omen)
+            {
+                // 前兆が終わった: 今までの流れ (ポップアップ → 選ぶ窓) へ。窓の秒数は来たときから数える (Issue #266)
+                s.SpecialPhase = LineSpecialPhase.Notice;
+                s.SpecialLeft = def.Notice;
+                return true;
+            }
             if (s.SpecialPhase == LineSpecialPhase.Notice)
             {
                 switch (def.Kind)
@@ -379,7 +404,8 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialId = d.Id;
             s.LastResult = null;
             s.SpecialScore = 0;
-            if (d.Notice > 0) { s.SpecialPhase = LineSpecialPhase.Notice; s.SpecialLeft = d.Notice; }
+            if (d.Omen > 0) { s.SpecialPhase = LineSpecialPhase.Omen; s.SpecialLeft = d.Omen; }
+            else if (d.Notice > 0) { s.SpecialPhase = LineSpecialPhase.Notice; s.SpecialLeft = d.Notice; }
             else if (d.Kind == LineSpecialKind.Instant) { ApplyInstant(s, d); End(s); }
             else Activate(s, d);
         }

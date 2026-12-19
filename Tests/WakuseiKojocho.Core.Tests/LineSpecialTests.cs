@@ -28,6 +28,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Mid(planet);
             LineSpecial.Start(s, id);
+            if (s.SpecialPhase == LineSpecialPhase.Omen) LineSpecial.Advance(s, LineSpecial.ConvoyOmenSeconds); // 商船団は前兆 6 秒のあとで選べる (Issue #266)
             Assert.True(LineSpecial.Accept(s));
             Assert.Equal(LineSpecialPhase.Open, s.SpecialPhase);
             return s;
