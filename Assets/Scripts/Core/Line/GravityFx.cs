@@ -37,6 +37,14 @@ namespace WakuseiKojocho.Core.Line
     /// </summary>
     public static class GravityFxDefs
     {
+        // ---- 未決の選び方 (spec「決めてほしいこと」。決まるまではモックの既定。変えるときはここだけ) ----
+        /// <summary>前ぶれの頭のポップアップ (閉じるまで時間が止まる) を出すか。モックの既定 = 出さない (未決 3)。</summary>
+        public static readonly bool ShowIntroPopup = false;
+        /// <summary>Active の頭のお知らせ (トースト 2.6 秒) を出すか。モックの既定 = 出さない (未決 4。帯と同じ内容で帯を隠すため)。</summary>
+        public static readonly bool ShowArriveToast = false;
+        /// <summary>画面のゆれの強さ (<c>MotionPrefs.ShakeScale</c>) を層 1 の沈みに掛けるか。モックの案 = 掛ける (未決 8)。</summary>
+        public static readonly bool ChainSagFollowsShake = true;
+
         // ---- 時間割 (時計は 1 本。秒) ----
         /// <summary>前兆の長さ (= 今の前ぶれ <c>Notice</c>)。</summary>
         public const double OmenSeconds = 5;
@@ -114,6 +122,18 @@ namespace WakuseiKojocho.Core.Line
 
         // ---- 重力の井戸・力線・衝撃の輪・降り積もる砂 ----
         public const int WellRings = 7, ForceLines = 9, ShockMax = 9, SandMaxRows = 4;
+        /// <summary>井戸・力線・砂ぼこりの縦線を描く箱 (工程の枠)。上 y100・下はひとこと (y976 = 下から 104)・右はステータスの手前 (右から 420)。</summary>
+        public const float BoxTop = 100f, BoxBottom = 104f, BoxRight = 420f;
+        /// <summary>井戸の中心 (箱の左から 750px・箱の上から 990px = 画面の外の下)。輪の大きさ (横の半径)・濃さ。</summary>
+        public const float WellX = 750f, WellYFromBoxTop = 990f, WellRadius = 900f, WellAlpha = 0.40f;
+        /// <summary>力線 (太さ 2px の破線。秒速 90px で下へ。濃さ 0.13、小節の頭に +0.10)。</summary>
+        public const float ForceThick = 2f, ForceSpeed = 90f, ForceAlpha = 0.13f, ForceHeadAdd = 0.10f;
+        /// <summary>衝撃の輪 (画面の下の中央から広がる。小節の頭ごと 0.7 秒。来たときは大きい 2 重)。</summary>
+        public const float ShockSeconds = 0.7f, ShockRadius = 1100f, ShockAlpha = 0.55f;
+        public const float ArriveShockSeconds = 0.9f, ArriveShockAlpha1 = 0.8f, ArriveShockAlpha2 = 0.5f;
+        /// <summary>前兆の「ずん」ごとの小さい輪 (半径 420〜660・濃さ 0.16〜0.36) と ∨ の波 (濃さ 0.18 から)。</summary>
+        public const float OmenRingFrom = 420f, OmenRingTo = 660f, OmenRingAlphaFrom = 0.16f, OmenRingAlphaTo = 0.36f, OmenWaveAlpha = 0.18f, OmenWaveStep = 0.07f;
+        public const float WaveSeconds = 0.9f;
         public const double SandRowEvery = 8;
         public const float SandRowHeight = 6f, SandCellWidth = 22f, SandMaxHeight = 24f;
         public const double SandOmenFrom = 2.8;
