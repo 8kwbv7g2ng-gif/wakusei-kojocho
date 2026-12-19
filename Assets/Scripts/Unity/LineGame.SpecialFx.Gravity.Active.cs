@@ -312,6 +312,7 @@ namespace WakuseiKojocho.UnitySide
         {
             _gvBarDone = -1;
             _gvNextDust = 0f;
+            _gvLandDone = false;
             if (MotionPrefs.Reduced) return;
             for (int i = 0; i < _gvOmenDust.Length; i++)
             {
@@ -343,6 +344,12 @@ namespace WakuseiKojocho.UnitySide
                     if (bar > 0 && GravityFx.BarTime(t) < 0.5) GvBarHead(bar, flash, now, half);
                 }
                 GvSpawnDust(t, flash, now);
+                // 来たとき: 浮いていた部品が落ちて着地するころ (0.45 秒) に、ブロックの底から砂ぼこりが飛ぶ
+                if (!_gvLandDone && t >= 0.45)
+                {
+                    _gvLandDone = true;
+                    if (t < 1.5) GvBlockPuffs(flash);
+                }
             }
             GvTickParts(now);
             GvTickExtras(now, half);
@@ -355,6 +362,7 @@ namespace WakuseiKojocho.UnitySide
             GvSpawnShock(160f, GravityFxDefs.ShockRadius, GravityFxDefs.ShockAlpha, GravityFxDefs.ShockSeconds);
             _gvSlipAt = now;
             _gvSlipBar = bar;
+            GvBlockPuffs(flash); // ブロックは叩きつけられるたびに砂ぼこり
             for (int i = 0; i < GravityFxDefs.DustHeadExtra; i++) GvSpawnDustLine(now, 330f, 530f, flash);
             // ▼: 小節に 3 つ。ゆっくり落ちる (BGM の低い音に合わせる)
             var rng = new System.Random(2361 + bar);
