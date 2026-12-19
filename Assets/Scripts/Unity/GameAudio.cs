@@ -1061,7 +1061,7 @@ namespace WakuseiKojocho.UnitySide
         // ---- 重力異常の曲 (Issue #236。Core の GravitySound) ----
         private AudioSource _gravOmen, _gravMain; // 前兆の曲 (余韻は本編の頭に重なる) と本編の曲。別の口にして重ねられるようにする
         private bool _gravDuckOn;
-        private float _gravDuckCur = 1f;
+        private float _gravDuckCur = 1f, _gravSyncAt = -10f;
         /// <summary>確かめ用: 重力異常の曲を鳴らしはじめた名前 (新しい順に 8 つまで)。</summary>
         public readonly List<string> GravityLog = new List<string>();
 
@@ -1082,6 +1082,7 @@ namespace WakuseiKojocho.UnitySide
             bool want = omenPos >= 0 || mainPos >= 0;
             if (!want && _gravOmen == null && _gravMain == null) { _gravDuckOn = false; return; }
             _gravDuckOn = want;
+            _gravSyncAt = Time.unscaledTime;
             SyncGravityTrack(ref _gravOmen, WakuseiKojocho.Core.Line.GravitySound.Omen, omenPos);
             SyncGravityTrack(ref _gravMain, WakuseiKojocho.Core.Line.GravitySound.Main, mainPos);
         }
@@ -1116,6 +1117,13 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>重力異常の曲の大きさと、ふだんの曲を小さくする動き (Update から)。</summary>
         private void UpdateGravitySound()
         {
+            // 画面から時計が来なくなったら (ゲーム画面が閉じたなど)、曲を止めて、ふだんの曲を戻す
+            if (_gravDuckOn && Time.unscaledTime - _gravSyncAt > 0.5f)
+            {
+                _gravDuckOn = false;
+                if (_gravOmen != null && _gravOmen.isPlaying) _gravOmen.Stop();
+                if (_gravMain != null && _gravMain.isPlaying) _gravMain.Stop();
+            }
             float target = _gravDuckOn ? WakuseiKojocho.Core.Line.GravitySound.DuckLevel : 1f;
             float seconds = _gravDuckOn ? WakuseiKojocho.Core.Line.GravitySound.DuckSeconds : WakuseiKojocho.Core.Line.GravitySound.RestoreSeconds;
             _gravDuckCur = Mathf.MoveTowards(_gravDuckCur, target, Time.unscaledDeltaTime / seconds);
