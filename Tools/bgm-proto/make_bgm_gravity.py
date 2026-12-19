@@ -49,7 +49,6 @@ CH_D = (38, [38, 45, 50, 53])      # D  (D A D F)
 CH_B = (34, [34, 41, 46, 50])      # Bb (Bb F Bb D)
 CH_C = (36, [36, 43, 48, 51])      # C  (C G C Eb)
 CHORDS = [CH_D, CH_D, CH_B, CH_B, CH_C, CH_C, CH_D, CH_D]
-IMPACTS = ['weight', 'crate', 'beam', 'rock', 'weight', 'crate', 'beam', 'rock']   # 画面の重い物と同じ順 (小節 0 は来たの大きな重り)
 # 「おもり」の下りる 4 音 (小節の頭からの秒, MIDI)。偶数小節 = 長め・奇数小節 = Eb の寄り道
 MOTIF_A = [(BEAT * 1.0, 69), (BEAT * 2.0, 67), (BEAT * 2.5, 65), (BEAT * 3.0, 62)]
 MOTIF_B = [(BEAT * 1.0, 67), (BEAT * 2.0, 65), (BEAT * 2.5, 63), (BEAT * 3.0, 62)]
@@ -211,52 +210,39 @@ def ease_np(u):
 
 
 
-def ring(partials, dur, decays, seed=0):
-    """金属の鳴り: 整数でない倍音をいくつか重ねる (重り・鉄骨がぶつかった音)。"""
-    t = np.arange(int(dur * SR)) / SR
-    out = np.zeros(len(t))
-    for (f, g), dc in zip(partials, decays):
-        out += g * np.sin(2 * np.pi * f * t + seed) * np.exp(-t * dc)
-    return out * np.minimum(1, t / 0.002)
-
-
 def put(x, sig, i=0):
     m = min(len(sig), len(x) - i)
     if m > 0:
         x[i:i + m] += sig[:m]
 
 
-def impact(kind, scale=1.0, seed=0):
-    """物が落ちて着地した音 (画面の重い物と同じ時刻・同じ種類)。
-    weight=低い鐘のような金属音 / crate=木の鈍い音 / beam=長く鳴る金属音 / rock=砕ける音"""
-    if kind == 'weight':
-        n = int(1.6 * SR)
-        x = ring([(118, 1.0), (233, 0.6), (371, 0.45), (690, 0.25)], 1.6, [2.4, 3.2, 4.5, 7.0], seed)
-        put(x, 0.9 * boom(95, 38, 1.0, decay=4.5))
-        x[:int(0.25 * SR)] += bandpass(noise(int(0.25 * SR), seed + 1), 300, 3500) * np.exp(-np.arange(int(0.25 * SR)) / SR * 18) * 0.7
-    elif kind == 'crate':
-        n = int(0.9 * SR)
-        x = np.zeros(n)
-        put(x, 0.9 * boom(150, 62, 0.5, decay=9.0))
-        x[:int(0.35 * SR)] += bandpass(noise(int(0.35 * SR), seed + 2), 160, 1100) * np.exp(-np.arange(int(0.35 * SR)) / SR * 14) * 1.2
-        for k, d in enumerate((0.11, 0.19)):                    # 板のきしみ (小さな 2 回)
-            i = int(d * SR)
-            m = int(0.09 * SR)
-            x[i:i + m] += bandpass(noise(m, seed + 3 + k), 500, 2200) * np.exp(-np.arange(m) / SR * 40) * 0.4
-    elif kind == 'beam':
-        n = int(2.2 * SR)
-        x = ring([(262, 1.0), (703, 0.7), (1312, 0.45), (2050, 0.28), (3180, 0.15)], 2.2, [1.7, 2.2, 3.0, 4.4, 7.0], seed)
-        x[:int(0.12 * SR)] += highpass(noise(int(0.12 * SR), seed + 4), 1500) * np.exp(-np.arange(int(0.12 * SR)) / SR * 40) * 0.8
-        put(x, 0.8 * boom(110, 48, 0.8, decay=6.0))
-    else:  # rock
-        n = int(1.2 * SR)
-        x = np.zeros(n)
-        put(x, 1.0 * boom(120, 46, 0.7, decay=7.0))
-        for k, d in enumerate((0.0, 0.05, 0.09, 0.15, 0.22, 0.31)):      # 砕ける小さな音
-            i = int(d * SR)
-            m = int(0.12 * SR)
-            x[i:i + m] += lowpass(noise(m, seed + 10 + k), 3500 - 350 * k) * np.exp(-np.arange(m) / SR * (22 + 6 * k)) * (0.9 - 0.1 * k)
-    return x * scale
+
+def clatter(n, span, seed, metal=0.5):
+    """まわりの物がいっせいに叩きつけられる音: 短いカタカタを span 秒のあいだに n 回 (木・金属・樹脂が混ざる。画面の部品が 1 つずつ落ちる順番と同じ)。"""
+    rg = np.random.default_rng(seed)
+    out = np.zeros(int((span + 0.25) * SR))
+    for k in range(n):
+        t0 = rg.random() * span
+        m = int(0.1 * SR)
+        tt = np.arange(m) / SR
+        lo, hi = rg.choice([(250, 1400), (600, 2600), (1200, 4200)])
+        tick = bandpass(noise(m, seed * 31 + k), lo, hi) * np.exp(-tt * (28 + 20 * rg.random()))
+        if rg.random() < metal:
+            f0 = rg.choice([520, 740, 910, 1330, 1710])
+            tick = tick + 0.5 * np.sin(2 * np.pi * f0 * tt) * np.exp(-tt * 30)
+        put(out, tick * (0.5 + 0.5 * rg.random()), int(t0 * SR))
+    return out
+
+
+def float_up(dur, f_from, f_to, seed=0):
+    """ふわっと浮く音: やわらかい音がゆっくり上へ昇る (重力が抜けて物が浮く)。落ちる音 (引き込み) と逆向き。"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = f_from * (f_to / f_from) ** (t / dur)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    s = np.sin(ph) + 0.35 * np.sin(2 * ph) + 0.12 * np.sin(3.01 * ph)
+    s *= 0.7 + 0.3 * np.sin(2 * np.pi * 4.5 * t)                       # ゆらぎ
+    return s * np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.5
 
 
 def reverb(buf, sec=1.8, wet=0.28, seed=236):
@@ -287,8 +273,9 @@ def omen_track():
     for k, t0 in enumerate(OM_PULSES):
         add(buf, t0, boom(90 - 3 * k, 46, 0.75, decay=5.5), 0.13 + 0.04 * k)
         add(buf, t0, highpass(noise(int(0.12 * SR), 50 + k), 2500) * np.exp(-np.arange(int(0.12 * SR)) / SR * 38), 0.07 + 0.02 * k, pan=0.3 if k % 2 else -0.3)  # 砂ぼこりの小さな粒
-    for k, (t0, sc) in enumerate([(3.7, 0.7), (4.3, 0.85), (4.7, 1.0)]):      # 前兆の最後に落ちる小さな岩 (画面と同じ時刻)
-        add(buf, t0, impact('rock', 1.0, seed=60 + k), 0.10 * sc, pan=(-0.3, 0.3, 0.0)[k])
+    for k, t0 in enumerate(OM_PULSES):                                       # 前兆の「ずん」で、浮いた物が小さくカタッと鳴る
+        add(buf, t0, clatter(2 + k, 0.12, 60 + k, metal=0.3), 0.05 + 0.03 * k, pan=(-0.3, 0.3, 0.0, -0.2, 0.2)[k])
+    add(buf, 0.6, float_up(4.2, 150, 300), 0.05)                              # ふわっと浮きはじめる (画面の浮きと同じ向き)
     # 3.0〜5.0 秒: 音程が下へ沈んでいく筋 (低い風と合わせて、5.0 秒で切れる。切れた所が「来た」の衝撃)
     n = int(2.0 * SR)
     tt = np.arange(n) / SR
@@ -323,8 +310,10 @@ def add_bar(buf, base, bar):
     # 小節の頭の低い一打 (画面の「沈み」と同じ時刻)。3 拍目に小さな一打
     add(buf, base, boom(100, 44, 0.95, decay=5.0), 0.40)
     add(buf, base + BEAT * 2, boom(80, 46, 0.6, decay=7.0), 0.11)
-    # 画面の重い物が着地した音 (小節ごとに 重り・箱・鉄骨・岩 の順)
-    add(buf, base, impact(IMPACTS[bar], 1.0, seed=bar * 13), (0.20, 0.30, 0.18, 0.26, 0.20, 0.30, 0.18, 0.26)[bar], pan=(0.0, 0.2, -0.2, 0.15, 0.0, 0.2, -0.2, 0.15)[bar])
+    # まわりの物が 1 つずつ叩きつけられる音 (画面の部品が頭から 0〜0.4 秒のあいだに順に落ちる)。ふわっと浮く音は次の頭へ向けて
+    add(buf, base, clatter(10, 0.40, bar * 17 + 3, metal=0.5), 0.17, pan=(0.0, 0.2, -0.2, 0.1)[bar % 4])
+    if base + 0.5 < RELEASE:
+        add(buf, base + 0.5, float_up(min(2.6, RELEASE - base - 0.5), 196 * 2 ** ((bar % 3) / 12), 392 * 2 ** ((bar % 3) / 12)), 0.045, pan=(-0.3, 0.3, 0.0)[bar % 3])
     # 暗いパッド (小節をまたいでつなぐ)
     add(buf, base - 0.15, pad(root, BAR + 0.9, attack=0.7, release=1.1, bright=0.6, seed=bar), 0.07)
     for k, m in enumerate(notes):
@@ -351,8 +340,8 @@ def main_track():
         add(buf, t0, fall(900 - 90 * k, 170, 0.95 - 0.1 * k, decay=3.0), 0.15 - 0.03 * k, pan=(-0.3, 0.3, 0.0)[k])
         add(buf, t0, fall(905 - 90 * k, 172, 0.95 - 0.1 * k, decay=3.0), 0.06, pan=(0.3, -0.3, 0.0)[k])
     add(buf, 0.0, boom(150, 36, 1.9, decay=2.8, k=10.0), 0.56)
-    add(buf, 0.0, impact('weight', 1.0, seed=5), 0.42)                  # 来た: 大きな重りの着地
-    add(buf, 0.02, ring([(74, 1.0), (151, 0.7), (247, 0.5), (470, 0.3)], 2.6, [1.3, 1.8, 2.6, 4.0]), 0.20)
+    add(buf, 0.20, clatter(22, 0.45, 77, metal=0.55), 0.26, pan=0.0)      # 来た: 浮いていたまわりの物がいっせいに落ちて叩きつけられる
+    add(buf, 0.28, clatter(14, 0.45, 78, metal=0.4), 0.16, pan=0.3)
     add(buf, 0.0, crash(2.2, 1500, 2.6, 11), 0.40)
     add(buf, 0.0, crash(0.5, 5200, 9.0, 12) * 0.5, 0.08, pan=0.2)
     for k, m in enumerate([50, 57, 62, 63, 69]):             # D A D Eb A (Eb が重さ)。1 オクターブ上げて、スマホでも聞こえるように
