@@ -1469,6 +1469,7 @@ namespace WakuseiKojocho.UnitySide
             PumpRender();
             UpdateBlackholeSound();
             UpdateEventBgm();
+            UpdateConvoyBgm(); // 商船団の曲 (Issue #266)
             PumpWarp();
             if (_previewId != null)
             {
@@ -1481,7 +1482,7 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _evDuckCur; // 惑星の歌が鳴る間は下げる (Issue #358)
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _evDuckCur * _cvDuckCur; // 惑星の歌・商船団の曲が鳴る間は下げる (Issue #358・#266)
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
