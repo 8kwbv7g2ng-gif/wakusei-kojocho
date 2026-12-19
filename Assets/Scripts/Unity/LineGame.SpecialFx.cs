@@ -32,6 +32,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            BuildEclipseFx(); // 日食の専用演出と前兆 (LineGame.SpecialFx.Eclipse.cs。Issue #234)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);

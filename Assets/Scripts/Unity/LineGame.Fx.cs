@@ -76,7 +76,8 @@ namespace WakuseiKojocho.UnitySide
                 bool shake = now < _shakeUntil && amp > 0;
                 float k = shake ? (_shakeUntil - now) / 0.3f * amp : 0;
                 _chain.anchoredPosition = (shake ? new Vector2(Mathf.Sin(now * 90f) * 6f * k, Mathf.Cos(now * 70f) * 4f * k) : Vector2.zero)
-                                          + _bhChainOffset; // ブラックホールの沈み込みとゆれ (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+                                          + _bhChainOffset // ブラックホールの沈み込みとゆれ (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+                                          + _ecChainOffset; // 日食の皆既のふるえ (LineGame.SpecialFx.Eclipse.cs。Issue #234)
             }
             if (_fxQueue.Count > 0 && !ShopOpen && (_treePanel == null || !_treePanel.activeSelf))
             {
