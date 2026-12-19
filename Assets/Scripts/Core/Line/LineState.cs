@@ -198,6 +198,8 @@ namespace WakuseiKojocho.Core.Line
         public double SpecialTotal;
         /// <summary>終わったイベントの結果の文 (画面のお知らせ用。セーブしない)。</summary>
         [NonSerialized] public string LastResult;
+        /// <summary>停電から電気が戻ってからの秒 (遊んだ時間。工程の速さを戻す間だけ数える。セーブしない: 読み直したら戻りきったことにする)。</summary>
+        [NonSerialized] public double BlackoutRestoreT = double.MaxValue;
         /// <summary>この店で買った品 (セーブしない)。</summary>
         [NonSerialized] public HashSet<string> SpecialSold = new HashSet<string>();
         /// <summary>レア設備ショップの品 (開いたときに並べる。セーブしない)。</summary>
@@ -301,7 +303,7 @@ namespace WakuseiKojocho.Core.Line
             c.Achievements.UnionWith(Achievements);
             c.PastMerges = PastMerges; c.PlanetRetries = PlanetRetries; c.BestPlanet = BestPlanet; c.RunOver = RunOver;
             c.SpecialId = SpecialId; c.SpecialPhase = SpecialPhase; c.SpecialLeft = SpecialLeft; c.SpecialNextAt = SpecialNextAt;
-            c.SpecialCount = SpecialCount; c.SpecialScore = SpecialScore; c.SpecialTotal = SpecialTotal; c.LastResult = LastResult;
+            c.SpecialCount = SpecialCount; c.SpecialScore = SpecialScore; c.SpecialTotal = SpecialTotal; c.LastResult = LastResult; c.BlackoutRestoreT = BlackoutRestoreT;
             c.Aurora = Aurora; c.ShopCardBonus = ShopCardBonus; c.ShopCardsNow = ShopCardsNow; c.SongNext = SongNext; c.SongNow = SongNow;
             c.TowerDone = TowerDone; c.TowerStart = TowerStart; c.TowerGoal = TowerGoal; c.TowerTier = TowerTier;
             foreach (var kv in Debris) c.Debris[kv.Key] = kv.Value;

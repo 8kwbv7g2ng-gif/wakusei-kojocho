@@ -113,6 +113,8 @@ namespace WakuseiKojocho.Core.Line
         public const double BlackoutMaxJump = 1.2;
         /// <summary>触ってから、向きを決めるまでに動く角度 (ラジアン)。細かい震えで向きが決まらないように。</summary>
         public const double BlackoutDecideAngle = 0.5;
+        /// <summary>電気が戻ってから工程が止まったままの秒 (数字は 0 のまま)。そのあと <see cref="BlackoutRestoreRamp"/> 秒かけて元の速さへ戻る (モックの 0.55〜1.05 秒)。</summary>
+        public const double BlackoutRestoreHold = 0.55, BlackoutRestoreRamp = 0.5;
         public const int SignalCards = 2, ShadyCardLoss = 2;
         public const double WhaleBubbleRate = 0.004, WhaleBigTimes = 5;
         public const int WhaleBubbles = 8;
@@ -349,6 +351,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool Advance(LineState s, double dt)
         {
             if (s == null || dt < 0) return false;
+            if (s.BlackoutRestoreT < BlackoutRestoreHold + BlackoutRestoreRamp) s.BlackoutRestoreT += dt; // 停電から戻った工程の速さ (止まらずに数える)
             if (s.SpecialPhase == LineSpecialPhase.None)
             {
                 int slot = (int)Math.Floor(s.OxygenLeft);
@@ -381,7 +384,11 @@ namespace WakuseiKojocho.Core.Line
                         return true;
                 }
             }
-            if (def.Id == "blackout") s.LastResult = $"電気が戻った（{ActiveOf(s, def):0} 秒たったので自然に復旧）"; // 満タンにならなかった (Issue #237。ボーナスなし)
+            if (def.Id == "blackout")
+            {
+                s.LastResult = $"電気が戻った（{ActiveOf(s, def):0} 秒たったので自然に復旧）"; // 満タンにならなかった (Issue #237。ボーナスなし)
+                s.BlackoutRestoreT = 0;
+            }
             End(s); // Active の時間が切れた
             return true;
         }
@@ -497,7 +504,7 @@ namespace WakuseiKojocho.Core.Line
         public static double SpeedMultiplier(LineState s, string stage)
         {
             if (s == null) return 1.0;
-            double m = 1.0;
+            double m = BlackoutRestoreFactor(s);
             if (IsActive(s, "comet")) m *= CometSpeedOf(s);
             if (IsActive(s, "gravity")) m *= GravitySpeedOf(s);
             if (IsActive(s, "blackout")) return 0;
@@ -514,6 +521,16 @@ namespace WakuseiKojocho.Core.Line
             }
             if (s.Black.Count > 0) m *= BlackSpeed(s, stage);
             return m;
+        }
+
+        /// <summary>
+        /// 停電から戻った直後の工程の速さの倍率 (0 → 1)。電気が戻ってから <see cref="BlackoutRestoreHold"/> 秒は 0 のまま、
+        /// そこから <see cref="BlackoutRestoreRamp"/> 秒で元の速さへ (いきなり全速で動きだして画面と合わなくならないように)。
+        /// </summary>
+        public static double BlackoutRestoreFactor(LineState s)
+        {
+            if (s == null || s.BlackoutRestoreT >= BlackoutRestoreHold + BlackoutRestoreRamp) return 1.0;
+            return Math.Max(0, Math.Min(1.0, (s.BlackoutRestoreT - BlackoutRestoreHold) / BlackoutRestoreRamp));
         }
 
         /// <summary>出荷の売値に掛ける倍率 (日食・商船団・裏取引・闇市)。</summary>
@@ -847,6 +864,7 @@ namespace WakuseiKojocho.Core.Line
             if (s.SpecialScore < 1.0 - 1e-9) return false;
             s.SpecialScore = 1.0;
             s.LastResult = $"電気が戻った（予備電源で {Math.Max(0, s.SpecialLeft):0.0} 秒はやく復旧）";
+            s.BlackoutRestoreT = 0;
             End(s);
             return true;
         }

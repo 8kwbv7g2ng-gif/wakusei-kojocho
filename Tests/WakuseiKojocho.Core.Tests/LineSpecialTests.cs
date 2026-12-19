@@ -408,6 +408,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.False(LineSpecial.BlackoutCharge(s, 0.6));
             Assert.True(LineSpecial.BlackoutCharge(s, 0.6));
             Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            LineSpecial.Advance(s, 1.1); // 戻った直後は 0.55 秒止まったまま、そこから速さが戻る (Issue #237)
             Assert.True(LineSim.Capacity(s, s.Layout.Stages[0].Id) > 0);
         }
 

@@ -89,6 +89,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.True(LineSpecial.BlackoutTurn(s, TwoPi * 0.2));
             Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
             Assert.Equal("電気が戻った（予備電源で 14.6 秒はやく復旧）", s.LastResult);
+            LineSpecial.Advance(s, 1.1); // 戻った直後は 0.55 秒止まったまま、そこから速さが戻る
             Assert.True(LineSim.Capacity(s, s.Layout.Stages[0].Id) > 0);
         }
 
@@ -279,6 +280,37 @@ namespace WakuseiKojocho.Core.Tests
             LineSpecial.Advance(s, 1.1);
             Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
             Assert.Equal("電気が戻った（20 秒たったので自然に復旧）", s.LastResult);
+        }
+
+        // ================= 復旧のあとの速さ =================
+
+        [Fact]
+        public void AfterTheRestore_FactoryStaysStopped_ThenRampsBackToFullSpeed()
+        {
+            var s = Active();
+            string stage = s.Layout.Stages[0].Id;
+            double normal = LineSim.Capacity(LineDemo.MidGame(1), stage);
+            Assert.True(LineSpecial.BlackoutTurn(s, TwoPi * 8));
+            Assert.Equal(0, LineSim.Capacity(s, stage));            // 0.00 秒: まだ止まったまま
+            LineSpecial.Advance(s, 0.5);
+            Assert.Equal(0, LineSim.Capacity(s, stage));            // 0.50 秒
+            LineSpecial.Advance(s, 0.30);                           // 0.80 秒: (0.80−0.55)/0.5 = 半分
+            Assert.Equal(normal * 0.5, LineSim.Capacity(s, stage), 6);
+            LineSpecial.Advance(s, 0.30);                           // 1.10 秒: 元の速さ
+            Assert.Equal(normal, LineSim.Capacity(s, stage), 6);
+        }
+
+        [Fact]
+        public void NaturalRestore_RampsTheSameWay_AndAFreshStateHasNoRamp()
+        {
+            var fresh = LineDemo.MidGame(1);
+            Assert.Equal(1.0, LineSpecial.BlackoutRestoreFactor(fresh));
+            var s = Active();
+            LineSpecial.Advance(s, 20.5);
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            Assert.Equal(0, LineSpecial.BlackoutRestoreFactor(s));
+            LineSpecial.Advance(s, 1.1);
+            Assert.Equal(1.0, LineSpecial.BlackoutRestoreFactor(s), 6);
         }
     }
 }
