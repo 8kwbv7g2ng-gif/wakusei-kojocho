@@ -134,6 +134,10 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>前兆の「ずん」ごとの小さい輪 (半径 420〜660・濃さ 0.16〜0.36) と ∨ の波 (濃さ 0.18 から)。</summary>
         public const float OmenRingFrom = 420f, OmenRingTo = 660f, OmenRingAlphaFrom = 0.16f, OmenRingAlphaTo = 0.36f, OmenWaveAlpha = 0.18f, OmenWaveStep = 0.07f;
         public const float WaveSeconds = 0.9f;
+        /// <summary>動きを減らすときの静止した ∨ の線 (頂点は画面の下から 220px・濃さ 0.20)。</summary>
+        public const float ReducedWaveApexY = 220f, ReducedWaveAlpha = 0.20f;
+        /// <summary>終わり: ∨ の波が中心へ縮む秒と、終わりのティールの ∧ (幅 1040px・太さ 3px・濃さ 0.34・1 秒)。</summary>
+        public const float ShrinkSeconds = 0.9f, ShrinkAlpha = 0.40f, UpWidth = 1040f, UpThick = 3f, UpAlpha = 0.34f, UpSeconds = 1f;
         public const double SandRowEvery = 8;
         public const float SandRowHeight = 6f, SandCellWidth = 22f, SandMaxHeight = 24f;
         public const double SandOmenFrom = 2.8;

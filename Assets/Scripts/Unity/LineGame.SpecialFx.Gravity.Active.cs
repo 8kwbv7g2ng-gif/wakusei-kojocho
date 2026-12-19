@@ -18,6 +18,8 @@ namespace WakuseiKojocho.UnitySide
         {
             public Image A, B;
             public float Start = -1f, Dur, From, To, W0, W1, Thick, Alpha, Pow = 1f;
+            /// <summary>true = ∧ (頂点が上。終わりのティールの波)。</summary>
+            public bool Up;
             public Color Color;
             public bool Live => Start > -0.5f;
         }
@@ -134,13 +136,13 @@ namespace WakuseiKojocho.UnitySide
         // ================= 部品を出す =================
 
         /// <summary>∨ の波を 1 本出す (空きがなければ出さない)。頂点が from → to (中心からの y) へ動き、幅が w0 → w1 になる。pow &gt; 1 は加速。</summary>
-        private void GvSpawnChevron(float from, float to, float w0, float w1, float thick, Color color, float alpha, float dur, float pow = 1f, float delay = 0f)
+        private void GvSpawnChevron(float from, float to, float w0, float w1, float thick, Color color, float alpha, float dur, float pow = 1f, float delay = 0f, bool up = false)
         {
             foreach (var c in _gvChev)
             {
                 if (c.Live) continue;
                 c.Start = Time.unscaledTime + delay;
-                c.Dur = dur; c.From = from; c.To = to; c.W0 = w0; c.W1 = w1; c.Thick = thick; c.Alpha = alpha; c.Color = color; c.Pow = pow;
+                c.Dur = dur; c.From = from; c.To = to; c.W0 = w0; c.W1 = w1; c.Thick = thick; c.Alpha = alpha; c.Color = color; c.Pow = pow; c.Up = up;
                 return;
             }
         }
@@ -174,8 +176,9 @@ namespace WakuseiKojocho.UnitySide
         {
             float h = width * 0.5f;
             float arm = h * 1.41421f;
-            GvPlace(c.A, new Vector2(-h * 0.5f, apexY + h * 0.5f), new Vector2(arm, c.Thick), -45f);
-            GvPlace(c.B, new Vector2(h * 0.5f, apexY + h * 0.5f), new Vector2(arm, c.Thick), 45f);
+            float dir = c.Up ? -1f : 1f; // ∨ は頂点から上へ開く、∧ は下へ開く
+            GvPlace(c.A, new Vector2(-h * 0.5f, apexY + dir * h * 0.5f), new Vector2(arm, c.Thick), -45f * dir);
+            GvPlace(c.B, new Vector2(h * 0.5f, apexY + dir * h * 0.5f), new Vector2(arm, c.Thick), 45f * dir);
             c.A.color = color;
             c.B.color = color;
         }
@@ -230,6 +233,34 @@ namespace WakuseiKojocho.UnitySide
                 Mathf.Lerp(GravityFxDefs.EdgeAlphaFrom, GravityFxDefs.EdgeAlphaTo, k) * flash, GravityFxDefs.EdgeSeconds);
             GvSpawnShock(160f, Mathf.Lerp(GravityFxDefs.OmenRingFrom, GravityFxDefs.OmenRingTo, k),
                 Mathf.Lerp(GravityFxDefs.OmenRingAlphaFrom, GravityFxDefs.OmenRingAlphaTo, k), GravityFxDefs.ShockSeconds);
+        }
+
+        /// <summary>出している波・粒・輪が、まだ残っているか (終わりの絵を出しきるまで、根を閉じない)。</summary>
+        private bool GvAnyLive()
+        {
+            foreach (var c in _gvChev) if (c.Live) return true;
+            foreach (var b in _gvBits) if (b.On) return true;
+            foreach (var s in _gvShocks) if (s.Live) return true;
+            foreach (var b in _gvDustBits) if (b.On) return true;
+            return false;
+        }
+
+        // ================= 終わり =================
+
+        /// <summary>
+        /// 28.8 秒: ∨ の波が画面の中心へ縮む (0.9 秒。重さが抜ける。BGM の昇る音と同じ時刻)。沈み・覆い・砂ぼこり・浮きは、同じ 1.2 秒で
+        /// 元へ戻る (時計から計算している)。動きを減らすときは出さない。
+        /// </summary>
+        private void GvRelease()
+        {
+            GvSpawnChevron(0f, 0f, GravityFxDefs.WaveWidth, 0f, 3f, S.SlowRed, GravityFxDefs.ShrinkAlpha, GravityFxDefs.ShrinkSeconds);
+        }
+
+        /// <summary>30 秒: ティールの「∧」が下から 1 本昇る (情報の色。赤は警告だけ)。ひとことは NoticeSpecialChange が出す。</summary>
+        private void GvEnd()
+        {
+            var half = FxHalf;
+            GvSpawnChevron(-half.y, half.y + GravityFxDefs.UpWidth * 0.5f + 20f, GravityFxDefs.UpWidth, GravityFxDefs.UpWidth, GravityFxDefs.UpThick, S.Teal, GravityFxDefs.UpAlpha, GravityFxDefs.UpSeconds, 1f, 0f, true);
         }
 
         // ================= 来た (前ぶれが終わった瞬間) =================
@@ -336,6 +367,11 @@ namespace WakuseiKojocho.UnitySide
 
             if (!reduced)
             {
+                if (!_gvReleaseDone && t >= GravityFxDefs.ReleaseFrom)
+                {
+                    _gvReleaseDone = true;
+                    GvRelease();
+                }
                 // 小節の頭 (3.75 秒ごと。最初の頭は「来た」の演出がやる)
                 int bar = GravityFx.BarIndex(t);
                 if (bar > _gvBarDone)

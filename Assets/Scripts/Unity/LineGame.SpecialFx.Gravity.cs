@@ -44,7 +44,8 @@ namespace WakuseiKojocho.UnitySide
         private double _gvT;
         private int _gvBeatDone = -1;
         private int _gvSaid = -1;
-        private bool _gvShown;
+        private Image _gvStaticA, _gvStaticB; // 動きを減らすときの、静止した ∨ の線
+        private bool _gvReleaseDone;
         /// <summary>工場 (層 1) に掛ける沈み (LineGame.Fx.cs の AnimateFx が足す)。</summary>
         private Vector2 _gvChainOffset;
 
@@ -120,6 +121,8 @@ namespace WakuseiKojocho.UnitySide
             // 下の角の L 字 (「下へ引かれる」の目印)
             for (int i = 0; i < _gvLBars.Length; i++) _gvLBars[i] = GvImage(_gvRoot, "L", null, Color.clear);
 
+            _gvStaticA = GvImage(_gvRoot, "StaticL", null, Color.clear);
+            _gvStaticB = GvImage(_gvRoot, "StaticR", null, Color.clear);
             BuildGravityActive(); // 来た・効いている・終わりの部品 (LineGame.SpecialFx.Gravity.Active.cs)
             _gvRoot.gameObject.SetActive(false);
         }
@@ -229,12 +232,16 @@ namespace WakuseiKojocho.UnitySide
             _gvT = t;
 
             bool on = stage != GravityFxStage.None;
-            if (_gvRoot.gameObject.activeSelf != on) _gvRoot.gameObject.SetActive(on);
+            // 終わりの ∧ が昇っているあいだ (とほかの粒が消えるまで) は、絵だけ出しつづける
+            bool tail = !on && GvAnyLive();
+            if (_gvRoot.gameObject.activeSelf != (on || tail)) _gvRoot.gameObject.SetActive(on || tail);
             if (!on)
             {
                 _gvChainOffset = Vector2.zero;
                 _gvBeatDone = -1;
                 _gvSaid = -1;
+                GvUpdateParts(GravityFxStage.None, 0, false); // 動かしていた部品を元の位置へ戻す
+                if (tail) { GvTickParts(Time.unscaledTime); GvTickExtras(Time.unscaledTime, FxHalf); }
                 return;
             }
 
@@ -249,6 +256,7 @@ namespace WakuseiKojocho.UnitySide
             _gvChainOffset = new Vector2(0, -sag);
 
             GvDrawBase(stage, t, reduced, flash, half);
+            GvDrawStatic(reduced, half);
             if (stage == GravityFxStage.Omen) { GvUpdateOmen(t, reduced, flash, now, half); GvTickParts(now); }
             else GvUpdateActive(t, reduced, flash, now, half);
             GvUpdateParts(stage, t, reduced); // まわりの部品の浮き沈み (LineGame.SpecialFx.Gravity.Parts.cs)
@@ -400,6 +408,53 @@ namespace WakuseiKojocho.UnitySide
         {
             if (to == GravityFxStage.Omen) _gvBeatDone = -1;
             if (from == GravityFxStage.Omen && to == GravityFxStage.Active) GvArrive();
+            // 途中から読み直したときは、出し終えた演出は出さない (来た・小節の頭・抜ける波)
+            if (to == GravityFxStage.Active && from != GravityFxStage.Omen)
+            {
+                _gvLandDone = true;
+                _gvBarDone = GravityFx.BarIndex(t);
+            }
+            _gvReleaseDone = to == GravityFxStage.Active && t >= GravityFxDefs.ReleaseFrom;
+            if (to == GravityFxStage.None)
+            {
+                GvHideBase();
+                // 終わり: 30 秒まで効いて終わったとき (画面を開いただけで消えたときは出さない)、ティールの「∧」が下から 1 本昇る
+                bool ended = from == GravityFxStage.Active && (_s == null || _s.SpecialId != "gravity" || _s.SpecialPhase != LineSpecialPhase.Active);
+                if (ended && !MotionPrefs.Reduced) GvEnd();
+            }
+        }
+
+        /// <summary>前兆・本編の絵をぜんぶ隠す (段階が None になったとき)。</summary>
+        private void GvHideBase()
+        {
+            _gvVeil.color = Color.clear;
+            _gvFloor.gameObject.SetActive(false);
+            _gvEdgeL.color = Color.clear;
+            _gvEdgeR.color = Color.clear;
+            foreach (var l in _gvLBars) GvShow(l, false);
+            foreach (var s in _gvSand) GvShow(s, false);
+            foreach (var d in _gvOmenDust) GvShow(d, false);
+            foreach (var w in _gvWell) GvShow(w, false);
+            foreach (var f in _gvForce) f.gameObject.SetActive(false);
+            GvShow(_gvStaticA, false);
+            GvShow(_gvStaticB, false);
+        }
+
+        /// <summary>
+        /// 動きを減らす: 静止した ∨ の線だけ (前兆・効いている間。惑星の歌の「動かない・光を弱める」と同じ扱い。重さの線と ▼ は出さない)。
+        /// 28.8 秒からは濃さを引く。
+        /// </summary>
+        private void GvDrawStatic(bool reduced, Vector2 half)
+        {
+            GvShow(_gvStaticA, reduced);
+            GvShow(_gvStaticB, reduced);
+            if (!reduced) return;
+            float a = GravityFxDefs.ReducedWaveAlpha * (_gvStage == GravityFxStage.Active ? (float)(1 - GravityFx.Release(_gvT)) : 1f);
+            float h = GravityFxDefs.WaveWidth * 0.5f;
+            GvPlace(_gvStaticA, new Vector2(-h * 0.5f, -half.y + GravityFxDefs.ReducedWaveApexY + h * 0.5f), new Vector2(h * 1.41421f, 2f), -45f);
+            GvPlace(_gvStaticB, new Vector2(h * 0.5f, -half.y + GravityFxDefs.ReducedWaveApexY + h * 0.5f), new Vector2(h * 1.41421f, 2f), 45f);
+            _gvStaticA.color = Alpha(S.SlowRed, a);
+            _gvStaticB.color = Alpha(S.SlowRed, a);
         }
 
         /// <summary>ひとこと (下の欄)。同じ番号は 1 度だけ。</summary>
