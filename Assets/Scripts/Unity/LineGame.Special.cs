@@ -525,7 +525,10 @@ namespace WakuseiKojocho.UnitySide
             var def = LineSpecial.Find(id ?? was);
             if (def == null) return;
             Color tone = def.Plus ? S.Teal : S.SlowRed;
-            if (id != null && was != id)
+            // 前兆 (日食。Issue #234) のあいだは「来た」のポップアップも音も出さない (時間を止めず、空の兆しだけ。LineGame.SpecialFx.Eclipse.cs)。
+            // 前兆が終わって前ぶれ (Notice) になったところで、ほかのイベントの「来た」と同じ流れを始める
+            if (phase == LineSpecialPhase.Omen) { Save(); Refresh(); return; }
+            if (id != null && (was != id || wasPhase == LineSpecialPhase.Omen))
             {
                 ClearSelectionQuiet();
                 if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)

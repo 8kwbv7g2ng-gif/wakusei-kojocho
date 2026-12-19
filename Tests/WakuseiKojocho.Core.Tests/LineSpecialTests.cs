@@ -19,7 +19,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Mid(planet);
             LineSpecial.Start(s, id);
-            while (s.SpecialPhase == LineSpecialPhase.Notice && LineSpecial.Current(s).Kind is LineSpecialKind.Timed or LineSpecialKind.Tap)
+            while ((s.SpecialPhase == LineSpecialPhase.Notice || s.SpecialPhase == LineSpecialPhase.Omen) && LineSpecial.Current(s).Kind is LineSpecialKind.Timed or LineSpecialKind.Tap)
                 LineSpecial.Advance(s, 1);
             return s;
         }
@@ -345,8 +345,125 @@ namespace WakuseiKojocho.Core.Tests
             var s = Mid();
             double p = LineSim.SalePrice(s);
             LineSpecial.Start(s, "eclipse");
-            for (int i = 0; i < 5; i++) LineSpecial.Advance(s, 1);
+            for (int i = 0; i < 10; i++) LineSpecial.Advance(s, 1); // 前兆 6 秒 + 前ぶれ 4 秒 (Issue #234): まだ効かない
+            Assert.Equal(p, LineSim.SalePrice(s), 6);
+            LineSpecial.Advance(s, 1);
             Assert.Equal(p * 1.5, LineSim.SalePrice(s), 6);
+        }
+
+        // ---- 日食の前兆 (Issue #234) ----
+
+        [Fact]
+        public void Eclipse_OmenSixSeconds_ThenNoticeFive_ThenActiveForty_NumbersUnchanged()
+        {
+            var d = LineSpecial.Find("eclipse");
+            Assert.Equal(6, d.Omen, 6);
+            Assert.Equal(5, d.Notice, 6);
+            Assert.Equal(40, d.Active, 6);
+            Assert.Equal(1.5, LineSpecial.EclipseSale, 6); // 効き目の数値は変えていない
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.IsOmen(s));
+            Assert.Equal(6, s.SpecialLeft, 6);
+            for (int i = 0; i < 5; i++) Assert.False(LineSpecial.Advance(s, 1)); // 前兆のあいだは段階が変わらない
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.Advance(s, 1)); // 6 秒目で前ぶれへ
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Equal(5, s.SpecialLeft, 6);
+            for (int i = 0; i < 4; i++) Assert.False(LineSpecial.Advance(s, 1));
+            Assert.True(LineSpecial.Advance(s, 1));
+            Assert.Equal(LineSpecialPhase.Active, s.SpecialPhase);
+            Assert.Equal(40, s.SpecialLeft, 6);
+        }
+
+        [Fact]
+        public void Eclipse_Omen_HasNoEffect_AndDoesNotStopTheFactory()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            Assert.Equal(1.0, LineSpecial.SaleMultiplier(s), 6); // 前兆・前ぶれのあいだは売値が上がらない
+            double credits = s.Credits;
+            for (int i = 0; i < 6; i++) { LineSim.Tick(s, 1.0); LineSpecial.Advance(s, 1); }
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.True(s.Credits >= credits); // 前兆のあいだも工場は動いている (止めるのは店・ミニゲームだけ)
+            Assert.False(LineSpecial.IsOpen(s)); // 前兆は画面を開かない
+        }
+
+        [Fact]
+        public void OnlyEclipse_HasAnOmen_OthersGoStraightToTheNotice()
+        {
+            foreach (var d in LineSpecial.All) Assert.Equal(d.Id == "eclipse" ? 6 : 0, d.Omen, 6);
+            var s = Mid();
+            LineSpecial.Start(s, "comet");
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase); // 彗星 #232 の前兆は、彗星の実装を入れるときに Omen を足す
+            Assert.False(LineSpecial.IsOmen(s));
+        }
+
+        [Fact]
+        public void Omen_CannotBeAccepted_ButCanBeDismissed()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            Assert.False(LineSpecial.Accept(s)); // 日食は選ぶものではない (前兆のあいだはなおさら)
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            LineSpecial.Dismiss(s);
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+        }
+
+        [Fact]
+        public void EventAmpProtocol_DoesNotStretchTheOmen()
+        {
+            // 着陸プロトコル P25 (イベント増幅) は効き目だけ。前兆は 6 秒のまま
+            var s = Mid();
+            s.Protocols[LineProtocols.EventAmp] = 1;
+            LineSpecial.Start(s, "eclipse");
+            Assert.Equal(6, s.SpecialLeft, 6);
+        }
+
+        [Fact]
+        public void Omen_SurvivesSaveAndLoad_WithTheRemainingSeconds()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            for (int i = 0; i < 2; i++) LineSpecial.Advance(s, 1);
+            var d = LineSave.ToData(s);
+            Assert.Equal((int)LineSpecialPhase.Omen, d.specialPhase);
+            Assert.Equal(LineSave.CurrentVersion, d.version); // 版は上げない (形は変わらない。理由は LineSave.CurrentVersion のコメント)
+            var back = LineSave.FromData(d);
+            Assert.Equal(LineSpecialPhase.Omen, back.SpecialPhase);
+            Assert.Equal("eclipse", back.SpecialId);
+            Assert.Equal(4, back.SpecialLeft, 6);
+            for (int i = 0; i < 4; i++) LineSpecial.Advance(back, 1);
+            Assert.Equal(LineSpecialPhase.Notice, back.SpecialPhase);
+        }
+
+        [Fact]
+        public void Save_OlderPhases_AndBrokenOmen_StillLoad()
+        {
+            // 前兆より前の版10のセーブ (前ぶれ・効いている) は今までどおり
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            for (int i = 0; i < 6; i++) LineSpecial.Advance(s, 1);
+            Assert.Equal(LineSpecialPhase.Notice, LineSave.FromData(LineSave.ToData(s)).SpecialPhase);
+            for (int i = 0; i < 5; i++) LineSpecial.Advance(s, 1);
+            Assert.Equal(LineSpecialPhase.Active, LineSave.FromData(LineSave.ToData(s)).SpecialPhase);
+            // 前兆を持たないイベントに 4 が書いてあったら前ぶれへ。範囲外 (5 以上) は「なし」
+            var c = Mid();
+            LineSpecial.Start(c, "comet");
+            var d = LineSave.ToData(c);
+            d.specialPhase = 4;
+            Assert.Equal(LineSpecialPhase.Notice, LineSave.FromData(d).SpecialPhase);
+            d.specialPhase = 5;
+            Assert.Equal(LineSpecialPhase.None, LineSave.FromData(d).SpecialPhase);
+            // 前兆の残りが 0 以下なら前兆の秒数に戻す
+            var e = Mid();
+            LineSpecial.Start(e, "eclipse");
+            var de = LineSave.ToData(e);
+            de.specialLeft = 0;
+            var r = LineSave.FromData(de);
+            Assert.Equal(LineSpecialPhase.Omen, r.SpecialPhase);
+            Assert.Equal(6, r.SpecialLeft, 6);
         }
 
         [Fact]
