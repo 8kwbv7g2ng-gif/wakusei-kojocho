@@ -870,5 +870,159 @@ namespace WakuseiKojocho.Core.Tests
             s.Protocols[p.Id] = 1;
             for (int k = 0; k < 40; k++) { s.SpecialCount = k; Assert.True(LineSpecial.Pick(s).Plus); }
         }
+
+        // ---- 闇市の専用演出 (Issue #271): 前兆・逆手の段・止まる残り秒 ----
+
+        [Fact]
+        public void BlackMarket_OmenIsSixSeconds_OnlyTheBlackMarketHasOne()
+        {
+            Assert.Equal(6, LineSpecial.BlackmarketOmen);
+            Assert.Equal(6, LineSpecial.Find("blackmarket").Omen);
+            Assert.Equal(24, LineSpecial.Find("blackmarket").Notice); // 前ぶれ 24 秒は今までどおり
+            Assert.Equal(new[] { "blackmarket" }, LineSpecial.All.Where(d => d.Omen > 0).Select(d => d.Id));
+        }
+
+        [Fact]
+        public void BlackMarket_Omen_KeepsThePhaseNone_ThenStartsTheNoticeWithTheFullTime()
+        {
+            var s = Mid(1);
+            s.OmenId = "blackmarket";
+            s.OmenLeft = 6;
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            Assert.Null(LineSpecial.Current(s)); // ほかの処理には何も見えない
+            var omen = LineSpecial.OmenOf(s);
+            Assert.Equal("blackmarket", omen.Value.def.Id);
+            Assert.Equal(6, omen.Value.left, 6);
+            Assert.False(LineSpecial.Advance(s, 4));
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+            Assert.Equal(2, LineSpecial.OmenOf(s).Value.left, 6);
+            Assert.True(LineSpecial.Advance(s, 2)); // 前兆が終わった = 前ぶれが始まった
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Equal("blackmarket", s.SpecialId);
+            Assert.Equal(24, s.SpecialLeft, 6);
+            Assert.Null(LineSpecial.OmenOf(s));
+        }
+
+        [Fact]
+        public void BlackMarket_Start_SkipsTheOmen_AndPlanClearsIt()
+        {
+            var s = Mid(1);
+            LineSpecial.Start(s, "blackmarket");
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Null(LineSpecial.OmenOf(s));
+            s.OmenId = "blackmarket";
+            s.OmenLeft = 3;
+            LineSpecial.Plan(s);
+            Assert.Null(s.OmenId);
+            Assert.Equal(0, s.OmenLeft);
+        }
+
+        [Fact]
+        public void BlackMarket_Omen_IsNotSaved_AndIsCopiedByClone()
+        {
+            var s = Mid(1);
+            s.OmenId = "blackmarket";
+            s.OmenLeft = 3;
+            var c = s.Clone();
+            Assert.Equal("blackmarket", c.OmenId);
+            Assert.Equal(3, c.OmenLeft, 6);
+            var r = LineSave.FromData(LineSave.ToData(s));
+            Assert.Null(r.OmenId);
+            Assert.Equal(0, r.OmenLeft);
+        }
+
+        [Fact]
+        public void BlackMarket_ReversalLevel_IsOneForTwoOfTheSameTag_TwoForThree()
+        {
+            Assert.Equal(0, LineSpecial.ReversalLevel(new string[0]));
+            Assert.Equal(0, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_fan", "bm_press" })); // 違う困りごと
+            Assert.Equal(1, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_crane" }));
+            Assert.Equal(1, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_fan", "bm_crane" }));
+            Assert.Equal(2, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_crane", "bm_crane" }));
+            // 先頭から count 個だけ数える (据え付けの演出で、1 つずつ当たるたびに段が上がる)
+            var all = new[] { "bm_crane", "bm_crane", "bm_crane" };
+            Assert.Equal(0, LineSpecial.ReversalLevel(all, 1));
+            Assert.Equal(1, LineSpecial.ReversalLevel(all, 2));
+            Assert.Equal(2, LineSpecial.ReversalLevel(all, 3));
+            var s = Mid(1);
+            s.Black.AddRange(all);
+            Assert.Equal(2, LineSpecial.ReversalLevel(s));
+            Assert.True(LineSpecial.HasReversal(s, "故障", 3)); // 効き目の側と同じ数え方
+        }
+
+        private static LineState DrillOn(out long stoppedSlot, out long runSlot)
+        {
+            var s = Mid(1);
+            s.Black.Add("bm_drill");
+            s.BlackStage = s.Layout.Stages[1].Id;
+            stoppedSlot = -1; runSlot = -1;
+            // 止まる 10 秒枠を探す (止まる確率 20%。枠ごとに決まった乱数)
+            for (long k = 1; k < 400 && (stoppedSlot < 0 || runSlot < 0); k++)
+            {
+                s.PlaySeconds = k * 10 + 1;
+                if (LineSpecial.BlackStopLeft(s) > 0) { if (stoppedSlot < 0) stoppedSlot = k; }
+                else if (runSlot < 0) runSlot = k;
+            }
+            return s;
+        }
+
+        [Fact]
+        public void BlackMarket_StopLeft_CountsDownTheStoppedTenSecondSlot()
+        {
+            var s = DrillOn(out long stopped, out long run);
+            Assert.True(stopped > 0 && run > 0);
+            s.PlaySeconds = stopped * 10 + 1;
+            Assert.Equal(9, LineSpecial.BlackStopLeft(s), 6);
+            s.PlaySeconds = stopped * 10 + 7.5;
+            Assert.Equal(2.5, LineSpecial.BlackStopLeft(s), 6);
+            // 速さの側 (SpeedMultiplier) と同じ答え: 止まっている間は置いた工程が 0
+            Assert.Equal(0, LineSpecial.SpeedMultiplier(s, s.BlackStage), 6);
+            s.PlaySeconds = run * 10 + 1;
+            Assert.Equal(0, LineSpecial.BlackStopLeft(s), 6);
+            Assert.True(LineSpecial.SpeedMultiplier(s, s.BlackStage) > 0);
+        }
+
+        [Fact]
+        public void BlackMarket_StopLeft_IsZeroWithoutAStoppingGood_OrWithTheGamblingReversal()
+        {
+            var s = Mid(1);
+            s.BlackStage = s.Layout.Stages[1].Id;
+            s.Black.Add("bm_crane");
+            for (int k = 1; k < 60; k++) { s.PlaySeconds = k * 10 + 1; Assert.Equal(0, LineSpecial.BlackStopLeft(s), 6); }
+            Assert.Equal(0, LineSpecial.BlackStopLeft(null), 6);
+            // くじ引き炉 3 つ = 博打の逆手で、止まる確率が 0 に
+            var t = Mid(1);
+            t.BlackStage = t.Layout.Stages[1].Id;
+            t.Black.AddRange(new[] { "bm_lottery", "bm_lottery", "bm_lottery" });
+            for (int k = 1; k < 60; k++) { t.PlaySeconds = k * 10 + 1; Assert.Equal(0, LineSpecial.BlackStopLeft(t), 6); }
+        }
+
+        [Fact]
+        public void BlackMarket_BoostLeft_IsTheRestOfTheEightSecondsAfterAStop_OnlyWithTheStopReversal()
+        {
+            var s = Mid(1);
+            s.BlackStage = s.Layout.Stages[1].Id;
+            s.Black.AddRange(new[] { "bm_drill", "bm_drill" }); // 停止 2 つ = 逆手 I
+            long after = -1;
+            for (long k = 2; k < 400 && after < 0; k++)
+            {
+                s.PlaySeconds = (k - 1) * 10 + 1;
+                bool prevStopped = LineSpecial.BlackStopLeft(s) > 0;
+                s.PlaySeconds = k * 10 + 1;
+                if (prevStopped && LineSpecial.BlackStopLeft(s) <= 0) after = k;
+            }
+            Assert.True(after > 0);
+            s.PlaySeconds = after * 10 + 1;
+            Assert.Equal(7, LineSpecial.BlackBoostLeft(s), 6);
+            double boosted = LineSpecial.SpeedMultiplier(s, s.BlackStage);
+            s.PlaySeconds = after * 10 + 8.5;
+            Assert.Equal(3, boosted / LineSpecial.SpeedMultiplier(s, s.BlackStage), 6); // 画面の「×3」と速さの側が同じ
+            s.PlaySeconds = after * 10 + 8.5;
+            Assert.Equal(0, LineSpecial.BlackBoostLeft(s), 6); // 8 秒を過ぎたら終わり
+            // 逆手がなければ出ない
+            s.Black.RemoveAt(1);
+            s.PlaySeconds = after * 10 + 1;
+            Assert.Equal(0, LineSpecial.BlackBoostLeft(s), 6);
+        }
     }
 }
