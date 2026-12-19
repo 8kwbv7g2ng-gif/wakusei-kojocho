@@ -354,7 +354,7 @@ var CV_ITEMS={
 };
 var cvPick='cv_boost',cvBuy=null,cvLeave=null,cvItem=null,cvDealPlayed=false;  // cvBuy・cvLeave は G の時刻
 // ---- 船団：ドット絵（第 2 版。1 ドット＝2px。第 1 版は 3px。設計図を 1.5 倍に細かく描き直し、輪郭線・面ごとの陰・パネルの継ぎ目・リベット・手すり・窓の縁・クレーンを足した。色は同じ UiSkin の色だけ）----
-var CPX=2,SC=1.5,PK={sub:'#9BB6B4',gry:'#8A9AA4',dim:'#5D7A7B',line:'#1E4850',teal:'#46D6C8',tealD:'#3A9C98',tealF:'#11605D',txt:'#E8F3F1',cell:'#0B1F27',blue:'#5C9CFF',purp:'#B07CFF'};
+var CPX=1,SC=3,PK={sub:'#9BB6B4',gry:'#8A9AA4',dim:'#5D7A7B',line:'#1E4850',teal:'#46D6C8',tealD:'#3A9C98',tealF:'#11605D',txt:'#E8F3F1',cell:'#0B1F27',blue:'#5C9CFF',purp:'#B07CFF'};
 function hx(h){var n=parseInt(h.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255]}
 function shd(h,k){var q=hx(h);return 'rgb('+Math.round(q[0]*k)+','+Math.round(q[1]*k)+','+Math.round(q[2]*k)+')'}
 function ltn(h,k){var q=hx(h);return 'rgb('+Math.round(q[0]+(255-q[0])*k)+','+Math.round(q[1]+(255-q[1])*k)+','+Math.round(q[2]+(255-q[2])*k)+')'}
@@ -439,7 +439,7 @@ function cvLeaveE(){return cvLeave==null?CV.dep:cvLeave-OMEN}
 function shipPos(i,P){var f=FLEET[i],L=cvLeaveE();
  if(reduced)return {x:40+f.ox,y:f.y,a:P>L?1-cl((P-L)/1):1}; // 動きを減らす：止まったまま、出発は 1 秒で消える
  return {x:Math.round(LANE_CLIP-cvDist(P,L)+f.ox),y:Math.round(f.y+2*Math.sin(P*1.1+i*1.7)),a:1}}
-function cvFlame(x,y,len,a){var u=CPX;len=Math.max(0,Math.round(len/u)*u);if(len<u)return;
+function cvFlame(x,y,len,a){var u=2;len=Math.max(0,Math.round(len/u)*u);if(len<u)return;
  rect(x,y-u*3,len,u*7,TEAL,.35*a);rect(x,y-u*2,len*.8,u*5,TEAL,.8*a);rect(x,y-u,len*.5,u*3,WHITE,.95*a)}
 function drawFleet(P){
  if(P<0)return;var L=cvLeaveE();
@@ -455,15 +455,15 @@ function drawFleet(P){
   // 先頭の灯り：1 拍ごとに前から後ろへ順に光る（BGM の拍と同じ）
   var on=(beat%FLEET.length)===i&&P>=CV.intro&&P<L,I=reduced?.6:.55+(on?.45:0)*flash,bx=p.x+sp.bea[0]*CPX,by=p.y+sp.bea[1]*CPX;
   if(P>=L&&!reduced)I=1;
-  rect(bx-CPX,by-CPX,CPX*3,CPX*3,f.lt,(.35+.65*I)*p.a);
-  if(I>.9&&!reduced){rect(bx-CPX*3,by-CPX,CPX*2,CPX*3,f.lt,.8);rect(bx+CPX*2,by-CPX,CPX*2,CPX*3,f.lt,.8);rect(bx-CPX,by-CPX*3,CPX*3,CPX*2,f.lt,.8);rect(bx-CPX,by+CPX*2,CPX*3,CPX*2,f.lt,.8)}
+  rect(bx-2,by-2,6,6,f.lt,(.35+.65*I)*p.a);
+  if(I>.9&&!reduced){rect(bx-6,by-2,4,6,f.lt,.8);rect(bx+4,by-2,4,6,f.lt,.8);rect(bx-2,by-6,6,4,f.lt,.8);rect(bx-2,by+4,6,4,f.lt,.8)}
   if(!reduced){var v=(cvDist(P,L)-cvDist(Math.max(0,P-.04),L))/.04,fl=Math.min(420,24+v*.26);
    sp.eng.forEach(function(e,ei){var ex=p.x+e[0]*CPX,ey=p.y+e[1]*CPX;cvFlame(ex,ey,fl*(.85+.15*Math.sin(P*40+e[1])),1);
     for(var k=0;k<5;k++){var u=(P*1.7+k*.2+i*.37+ei*.11)%1,sx=Math.round(ex+fl*(.5+1.1*u)),sy=Math.round(ey+((k*37+i*11+ei*7)%17-8)*(1+u)*1.2);rect(sx,sy,k%2?4:6,k%2?4:6,k%3?TEAL:WHITE,.9*(1-u))}})}
  }
  c.globalAlpha=1;c.restore();
 }
-function shipTop(i,P,fr){var f=FLEET[i],p=shipPos(i,P);return {x:p.x+f.w*fr,y:p.y+(f.s.top-8)*CPX}}
+function shipTop(i,P,fr){var f=FLEET[i],p=shipPos(i,P);return {x:p.x+f.w*fr,y:p.y+(f.s.top-8)*SC*CPX}}
 
 // ---- 衝撃演出（第 2 版）：画面の揺れ・衝撃波の輪・枠のフラッシュ・速度の筋。揺れは「動きを減らす」と ?shake=0 で止まる ----
 var SHAKE=Q.get('shake')!=='0';
