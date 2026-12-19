@@ -206,6 +206,9 @@ namespace WakuseiKojocho.Core.Line
         /// 買った台数 (値段の伸び) も足す。旧「出荷」設備は買値の100%を Cr で返す。盤が無いので、工程の順に段位の高い台から、つながる場所を優先して並べ、置けない台は手持ちへ
         /// (上限を超えてよい)。旧版の図鑑 Port:* は捨てる (実績はそのまま)。ショップのカード・故障・闇市・宇宙ゴミの工程も同じ対応表で読み替える。
         /// 宇宙ゴミ・闇市は工程単位 (設備の Id では指さない) なので、保存の形は変えない。
+        /// 版10 のまま (Issue #234): 特殊イベントの段階 specialPhase に「前兆 (Omen = 4)」を足した。項目は増えず、取りうる値が 1 つ増えただけで、版9以前・
+        /// 前兆より前の版10のセーブ (0〜3) は今までどおり読める。版は、ほかの保存の変更とまとめて上げる決まり (最重要ルール 4) なので、ここでは上げない。
+        /// 前兆を知らない古いアプリが 4 を読むと「イベントなし」になる (新しい版を古いアプリで読むのは、もともと分かる項目だけ読む扱い)。
         /// </summary>
         public const int CurrentVersion = 10;
         /// <summary>1工程に読み込む台数・段位の上限 (壊れたファイルで巨大な値を読まないため)。</summary>
@@ -629,13 +632,17 @@ namespace WakuseiKojocho.Core.Line
         private static void ReadSpecial(LineSaveData d, LineState s)
         {
             var def = LineSpecial.Find(d.specialId);
-            var phase = d.specialPhase >= 0 && d.specialPhase <= 3 ? (LineSpecialPhase)d.specialPhase : LineSpecialPhase.None;
+            var phase = d.specialPhase >= 0 && d.specialPhase <= (int)LineSpecialPhase.Omen ? (LineSpecialPhase)d.specialPhase : LineSpecialPhase.None;
             if (def != null && phase != LineSpecialPhase.None)
             {
                 s.SpecialId = def.Id;
                 // 開いていた画面 (ミニゲーム・店) は、読み直したら知らせの状態に戻す (途中から再開しない)
                 s.SpecialPhase = phase == LineSpecialPhase.Open ? LineSpecialPhase.Notice : phase;
+                // 前兆 (Issue #234。値 4。形は変えない: 既存の specialPhase の取りうる値が 1 つ増えただけ) は、前兆を持つイベントだけ。
+                // 持たないイベントに 4 が書いてあったら (壊れたデータ) 知らせの状態へ。前兆の残りが 0 なら前兆の秒数に戻す (Notice と同じ扱い)
+                if (s.SpecialPhase == LineSpecialPhase.Omen && def.Omen <= 0) s.SpecialPhase = LineSpecialPhase.Notice;
                 s.SpecialLeft = Math.Max(0, Math.Min(600, Finite(d.specialLeft)));
+                if (s.SpecialPhase == LineSpecialPhase.Omen && s.SpecialLeft <= 0) s.SpecialLeft = def.Omen;
                 if (s.SpecialPhase == LineSpecialPhase.Notice && s.SpecialLeft <= 0 && def.Id != "blackhole") s.SpecialLeft = Math.Max(5, def.Notice);
             }
             else { s.SpecialId = null; s.SpecialPhase = LineSpecialPhase.None; s.SpecialLeft = 0; }
