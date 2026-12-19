@@ -43,6 +43,36 @@ namespace WakuseiKojocho.Core.Bgm
     }
 
     /// <summary>
+    /// 特殊イベントの専用 BGM 1つ分 (Issue #267。古代の信号塔から)。設定の曲リストには出ない (<see cref="BgmCatalog.All"/> とは別)。
+    /// 波形は Design の Tools/bgm-proto の曲を WAV (.bytes) にして Resources/Sounds に置いたもの (ブラックホールの音と同じ道)。
+    /// </summary>
+    public sealed class EventBgmTrack
+    {
+        /// <summary>Resources/Sounds のファイル名 (拡張子なし)。</summary>
+        public string Cue { get; }
+        /// <summary>曲番号 (仮。決めるのはマックス。Issue #267 の「決めてほしいこと」5)。</summary>
+        public string Number { get; }
+        public string Name { get; }
+        /// <summary>1周の長さ (秒)。ループ曲は <see cref="LoopEnd"/> と同じ。</summary>
+        public double Seconds { get; }
+        /// <summary>ループの開始と終わり (秒)。ループしない曲は 0 と 0。頭から LoopStart までが入場、そこから LoopEnd までを繰り返す。</summary>
+        public double LoopStart { get; }
+        public double LoopEnd { get; }
+        /// <summary>音の大きさ (0〜1。BGM の音量に掛ける。モックの仮の値)。</summary>
+        public float Level { get; }
+        /// <summary>true なら本編の BGM に重ねて鳴らす (BGM を止めない)。</summary>
+        public bool Overlay { get; }
+        public bool Loops => LoopEnd > LoopStart;
+
+        public EventBgmTrack(string cue, string number, string name, double seconds, double loopStart, double loopEnd, float level, bool overlay)
+        {
+            Cue = cue; Number = number; Name = name; Seconds = seconds; LoopStart = loopStart; LoopEnd = loopEnd; Level = level; Overlay = overlay;
+        }
+
+        public string Label => Number + " " + Name;
+    }
+
+    /// <summary>
     /// 曲の一覧 (Issue #60 の「BGM 曲の割り当て」2026-12-11 決定)。曲データは Tools/bgm-proto/make_bgm.py・make_bgm2.py の試作。
     /// 05 はタイトル専用、10 は脱出のとき1回だけ、残り8曲が設定→サウンドで選べる。曲名は番号＋名前の表記のまま。
     /// 長さは試作のテンポと小節数から (bar = 240 / bpm 秒)。
@@ -72,6 +102,27 @@ namespace WakuseiKojocho.Core.Bgm
             new BgmTrack("09", "Space Ambient", BgmUse.Selectable, true, Bars(56, 8), 0),
             new BgmTrack("10", "Escape Clear", BgmUse.Escape, false, Bars(132, 20), 0),
         };
+
+        // ---- 特殊イベントの専用 BGM (Issue #267。番号・重なったときの優先は仮。決めるのはマックス) ----
+        public const string TowerOmen = "tower_omen", TowerMain = "tower_main", TowerSend = "tower_send";
+
+        /// <summary>
+        /// 特殊イベントの専用 BGM。設定の曲リストには出さず、<see cref="All"/> とも別 (All の曲は BgmSynth が作るが、これは作ってある波形を読む)。
+        /// 曲番号の 11〜13 は仮 (モック (Tools/design-mock-event-fx) の曲名に合わせた)。
+        /// 前兆は 6.0 秒＋余韻 1.2 秒。本体は 20.0 秒で、頭 4.0 秒が入場、4.0〜20.0 秒をループ。送った音は 2.4 秒で BGM に重ねる。
+        /// </summary>
+        public static readonly IReadOnlyList<EventBgmTrack> Events = new[]
+        {
+            new EventBgmTrack(TowerOmen, "11", "古代の信号塔（前兆）", 7.2, 0, 0, 0.9f, false),
+            new EventBgmTrack(TowerMain, "12", "古代の信号塔", 20.0, 4.0, 20.0, 0.9f, false),
+            new EventBgmTrack(TowerSend, "13", "信号を送った音", 2.4, 0, 0, 0.9f, true),
+        };
+
+        public static EventBgmTrack FindEvent(string cue)
+        {
+            foreach (var t in Events) if (t.Cue == cue) return t;
+            return null;
+        }
 
         /// <summary>設定の曲リスト (選べる曲だけ、番号順)。</summary>
         public static IReadOnlyList<BgmTrack> Selectable { get; } = FilterSelectable();
