@@ -53,7 +53,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(BgmUse.Title, BgmCatalog.Find(BgmCatalog.TitleId).Use);
             Assert.Equal(BgmUse.Escape, BgmCatalog.Find(BgmCatalog.EscapeId).Use);
             Assert.False(BgmCatalog.Find(BgmCatalog.EscapeId).Loop);
-            Assert.All(BgmCatalog.All.Where(t => t.Id != BgmCatalog.EscapeId), t => Assert.True(t.Loop));
+            Assert.All(BgmCatalog.All.Where(t => t.Id != BgmCatalog.EscapeId && t.Id != BgmCatalog.BlackmarketApproachId), t => Assert.True(t.Loop));
             Assert.Equal("01 MERGELINE Main（プロメテウス）", BgmCatalog.Find("01").Label);
         }
 
@@ -149,6 +149,106 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("0:12", BgmCatalog.Clock(12.9));
             Assert.Equal("1:05", BgmCatalog.Clock(65));
             Assert.Equal("0:19", BgmCatalog.Find("01").LengthText);
+        }
+
+        // ---- 闇市の曲 (Issue #271) ----
+
+        [Fact]
+        public void BlackmarketSongsAreEventOnly_NotInTheSettingsList()
+        {
+            var a = BgmCatalog.Find(BgmCatalog.BlackmarketApproachId);
+            var b = BgmCatalog.Find(BgmCatalog.BlackmarketShopId);
+            Assert.Equal(("11", "12"), (a.Id, b.Id));
+            Assert.Equal(BgmUse.Event, a.Use);
+            Assert.Equal(BgmUse.Event, b.Use);
+            Assert.False(a.Loop); // 前兆 + 前ぶれは 1 回だけ
+            Assert.True(b.Loop);  // 店の中はループ
+            Assert.Equal(30, a.Seconds, 6);
+            Assert.Equal(16, b.Seconds, 6);
+            Assert.DoesNotContain(BgmCatalog.Selectable, t => t.Id == "11" || t.Id == "12");
+            Assert.Equal("01", BgmCatalog.SanitizeSelection("11")); // 保存された選択が 11・12 でも、既定の曲に戻る
+            Assert.Equal("01", BgmCatalog.SanitizeSelection("12"));
+        }
+
+        [Fact]
+        public void BlackmarketSongs_NeverGetTheUrgentSpeedUp()
+        {
+            // 酸素ラスト 1 分の急ぎ版 (1.25 倍) は闇市の曲に掛けない (決定 10。6.0 秒の一撃がずれるため)
+            var a = BgmCatalog.Find("11");
+            var u = BgmCatalog.Urgent(a);
+            Assert.Equal(1, u.Tempo);
+            Assert.Equal(30, u.Seconds, 6);
+            Assert.Equal("11", u.Key);
+        }
+
+        [Fact]
+        public void BlackmarketBeat_MatchesTheScreenAndTheLineSpecialNumbers()
+        {
+            Assert.Equal(WakuseiKojocho.Core.Line.LineSpecial.BlackmarketOmen, BlackmarketBeat.Omen);
+            Assert.Equal(BlackmarketBeat.Notice, WakuseiKojocho.Core.Line.LineSpecial.Find("blackmarket").Notice);
+            Assert.Equal(30, BlackmarketBeat.ApproachSeconds);
+            // 照明のちらつきは 1 秒に 3 回以下 (どの 1 秒の窓でも)
+            var f = BlackmarketBeat.Flicker;
+            foreach (double t0 in f) Assert.True(f.Count(x => x >= t0 && x < t0 + 1) <= 3);
+            // 心音: 3.0 秒から。間隔 1.5 → 0.028 ずつ短く、0.74 が下限
+            var hb = BlackmarketBeat.HeartTimes(30);
+            Assert.Equal(3.0, hb[0], 6);
+            Assert.Equal(1.5, hb[1] - hb[0], 6);
+            Assert.Equal(1.5 - 0.028 * 1.5, hb[2] - hb[1], 6);
+            for (int i = 1; i < hb.Count; i++) Assert.True(hb[i] - hb[i - 1] >= 0.74 - 1e-9);
+            Assert.Equal(99, BlackmarketBeat.HeartSince(2.9), 6);
+            Assert.Equal(0.1, BlackmarketBeat.HeartSince(3.1), 6);
+            Assert.True(BlackmarketBeat.Pulse(3.0) > BlackmarketBeat.Pulse(3.15)); // ドクンで立ち上がり、下がる
+            // 近さ: 前兆の 6 秒で 0.30、前ぶれの 18 秒で 0.85、残り 6 秒で 1
+            Assert.Equal(0.30, BlackmarketBeat.Approach(6), 6);
+            Assert.Equal(0.85, BlackmarketBeat.Approach(24), 6);
+            Assert.Equal(1.0, BlackmarketBeat.Approach(30), 6);
+        }
+
+        [Theory]
+        [InlineData("11", 1323000, false)]
+        [InlineData("12", 705600, true)]
+        public void BlackmarketSongsRenderToTheRightLength_QuietEnoughNotToClip(string id, int frames, bool loop)
+        {
+            var wave = BgmSynth.RenderAll(BgmCatalog.Find(id));
+            Assert.Equal(frames, wave.Length / 2);
+            double peak = 0, sum = 0;
+            foreach (float x in wave) { peak = Math.Max(peak, Math.Abs(x)); sum += x * x; }
+            Assert.InRange(peak, 0.3, 0.8);              // tanh で丸めてあるので 0.8 を超えない
+            Assert.InRange(Math.Sqrt(sum / wave.Length), 0.09, 0.12); // 試作の rms 0.106・0.107 に近い
+            if (!loop)
+            {
+                Assert.True(Math.Abs(wave[wave.Length - 2]) < 0.02); // 1 回だけの曲は尾で静かになる
+                Assert.True(Math.Abs(wave[0]) < 0.02);
+            }
+        }
+
+        [Fact]
+        public void BlackmarketShop_LoopSeamHasNoJump()
+        {
+            var wave = BgmSynth.RenderAll(BgmCatalog.Find("12"));
+            int n = wave.Length / 2;
+            // 継ぎ目 (最後 → 最初) の差が、ふつうの隣り合う音の差の範囲内
+            double maxStep = 0;
+            for (int i = 1; i < 44100; i++) maxStep = Math.Max(maxStep, Math.Abs(wave[2 * i] - wave[2 * (i - 1)]));
+            double seam = Math.Abs(wave[0] - wave[2 * (n - 1)]);
+            Assert.True(seam <= Math.Max(maxStep, 0.02), $"seam {seam} maxStep {maxStep}");
+        }
+
+        [Fact]
+        public void BlackmarketApproach_TheHitAtSixSecondsIsTheLoudestMoment()
+        {
+            // 6.0 秒 (来た) の低い一撃は、前兆のどの 0.1 秒より大きい
+            var wave = BgmSynth.RenderAll(BgmCatalog.Find("11"));
+            double Rms(double t0, double t1)
+            {
+                int a = (int)(t0 * 44100), b = (int)(t1 * 44100);
+                double s = 0;
+                for (int i = a; i < b; i++) s += wave[2 * i] * wave[2 * i];
+                return Math.Sqrt(s / (b - a));
+            }
+            double hit = Rms(6.0, 6.3);
+            for (double t = 0; t + 0.3 <= 5.9; t += 0.3) Assert.True(hit > Rms(t, t + 0.3) * 1.5, $"t={t}");
         }
     }
 }
