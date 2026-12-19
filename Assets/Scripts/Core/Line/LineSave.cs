@@ -629,13 +629,19 @@ namespace WakuseiKojocho.Core.Line
         private static void ReadSpecial(LineSaveData d, LineState s)
         {
             var def = LineSpecial.Find(d.specialId);
-            var phase = d.specialPhase >= 0 && d.specialPhase <= 3 ? (LineSpecialPhase)d.specialPhase : LineSpecialPhase.None;
+            var phase = d.specialPhase >= 0 && d.specialPhase <= 4 ? (LineSpecialPhase)d.specialPhase : LineSpecialPhase.None;
             if (def != null && phase != LineSpecialPhase.None)
             {
                 s.SpecialId = def.Id;
                 // 開いていた画面 (ミニゲーム・店) は、読み直したら知らせの状態に戻す (途中から再開しない)
                 s.SpecialPhase = phase == LineSpecialPhase.Open ? LineSpecialPhase.Notice : phase;
                 s.SpecialLeft = Math.Max(0, Math.Min(600, Finite(d.specialLeft)));
+                if (s.SpecialPhase == LineSpecialPhase.Omen)
+                {
+                    // 前兆の途中で閉じたら、前兆の残りから再開する (Issue #266)。前兆の無い種類・残りが 0 や長すぎるときは、窓の始めに寄せる
+                    if (def.Omen <= 0) { s.SpecialPhase = LineSpecialPhase.Notice; s.SpecialLeft = Math.Max(5, def.Notice); }
+                    else s.SpecialLeft = s.SpecialLeft <= 0 || s.SpecialLeft > def.Omen ? def.Omen : s.SpecialLeft;
+                }
                 if (s.SpecialPhase == LineSpecialPhase.Notice && s.SpecialLeft <= 0 && def.Id != "blackhole") s.SpecialLeft = Math.Max(5, def.Notice);
             }
             else { s.SpecialId = null; s.SpecialPhase = LineSpecialPhase.None; s.SpecialLeft = 0; }

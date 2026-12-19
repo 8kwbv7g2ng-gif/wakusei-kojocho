@@ -32,6 +32,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
             BuildPlanetSongFx(); // 惑星の歌の専用演出 (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
+            BuildConvoyFx(); // 商船団の専用演出 (LineGame.SpecialFx.Convoy.cs。Issue #266)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
@@ -123,6 +124,9 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "song":
                     PlanetSongEntranceFx(); // 共通のティールの角・走査線 (金の波・音符・粒は UpdatePlanetSongFx。Issue #358)
+                    break;
+                case "convoy":
+                    PlanetSongEntranceFx(); // 共通のティールの角・走査線 (船・汽笛・航路は UpdateConvoyFx。Issue #266)
                     break;
                 case "gamble":
                     GambleEntranceFx(); // 共通の角・走査線と、カードを配る扇 (卓の線とチップは UpdateGambleFx。Issue #259)
