@@ -69,6 +69,11 @@ namespace WakuseiKojocho.UnitySide
         BhSurge,
         /// <summary>アウト (下降音とドスッ)。</summary>
         BhOut,
+        // ---- 停電の発電機のクランク (Issue #237。モック Tools/design-mock-blackout の A.click・A.lap) ----
+        /// <summary>発電機を 30° 回すごとのラチェットの「カチッ」(回す速さで高さが変わる。<see cref="GameAudio.PlayBlackoutClick"/>)。</summary>
+        BoClick,
+        /// <summary>発電機を 1 周回した「ピッピ」(上がる 2 音)。</summary>
+        BoLap,
     }
 
     /// <summary>
@@ -123,6 +128,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhWarn: return 0.6;
                 case Sfx.BhSurge: return 1.3;
                 case Sfx.BhOut: return 1.3;
+                case Sfx.BoClick: return 0.05;
+                case Sfx.BoLap: return 0.3;
                 default: return 0.2;
             }
         }
@@ -148,6 +155,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhReady: return 0.5f;
                 case Sfx.BhJet: return 0.5f;
                 case Sfx.BhDanger: return 0.4f;
+                case Sfx.BoClick: return 0.4f;
+                case Sfx.BoLap: return 0.5f;
                 default: return 0.7f;
             }
         }
@@ -352,6 +361,14 @@ namespace WakuseiKojocho.UnitySide
                     AddNote(buf, rate, 0, 0.5, 55, 0.5, Wave.Sine, 0.5, 0.7, decayTau: 0.4, hzEnd: 120);
                     AddSweepNoise(buf, rate, 0, 1.2, 0.22, 0.5, 0.5, 304, 200, 900);
                     break;
+                case Sfx.BoClick:
+                    RenderBoClick(buf, rate, 1000);
+                    break;
+                case Sfx.BoLap:
+                    // ピッピ: 上がる 2 音 (A5 → D6)。モックの A.lap と同じ高さ・間
+                    AddNote(buf, rate, 0, 0.09, 880, 0.9, Wave.Triangle, 0.01, 0.09, decayTau: 0.06);
+                    AddNote(buf, rate, 0.07, 0.09, 1175, 0.9, Wave.Triangle, 0.01, 0.1, decayTau: 0.06);
+                    break;
                 case Sfx.BhOut:
                     // 下降音 + 少しあとにドスッ
                     AddNote(buf, rate, 0, 0.7, 620, 0.45, Wave.Sine, 0.005, 0.1, decayTau: 0.25, hzEnd: 55);
@@ -364,6 +381,18 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>設備が軌道に乗る音 (index が 1 つ上がるごとに高くなる。8 台で 1 周)。</summary>
+        /// <summary>発電機のラチェットの「カチッ」。hz が高いほど速く回している (モックの 900Hz + 速さ×60Hz)。</summary>
+        public static float[] RenderBoClick(double hz, int rate = SfxRate)
+        {
+            var buf = new float[Math.Max(1, (int)Math.Round(SfxSeconds(Sfx.BoClick) * rate))];
+            RenderBoClick(buf, rate, hz);
+            Normalize(buf, SfxPeak(Sfx.BoClick));
+            return buf;
+        }
+
+        private static void RenderBoClick(float[] buf, int rate, double hz)
+            => AddNote(buf, rate, 0, 0.012, hz, 0.9, Wave.Soft, 0.0008, 0.03, decayTau: 0.012);
+
         public static float[] RenderBhLand(int index, int rate = SfxRate)
         {
             var buf = new float[Math.Max(1, (int)Math.Round(SfxSeconds(Sfx.BhLand) * rate))];
@@ -588,6 +617,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhLand: return 0.05f; // 12 台が 0.07 秒ずつ着地する
                 case Sfx.BhJet: return 0.08f;  // タップは毎秒 4〜5 回
                 case Sfx.BhDanger: return 0.4f; // 同時に何台入っても 0.4 秒に 1 回 (モックと同じ)
+                case Sfx.BoClick: return 0.04f; // 30° ごと。速く回すと毎秒 20 回ほど
+                case Sfx.BoLap: return 0.2f;
                 default: return 0.4f; // ファンファーレ・ブースト
             }
         }
@@ -997,6 +1028,197 @@ namespace WakuseiKojocho.UnitySide
             if (_seSource == null || SeVolume <= 0f || !SeEnabled) return;
             var clip = WavClip(cue);
             if (clip != null) _seSource.PlayOneShot(clip, 1f);
+        }
+
+        // ---- 停電の BGM と発電機の音 (Issue #237) ----
+        /// <summary>停電の BGM の名前 (Resources/Sounds の ogg。Tools/bgm-proto/make_bgm_blackout.py で作った試作)。</summary>
+        public const string BlackoutOmen = "blackout_omen", BlackoutMain = "blackout_main", BlackoutRestore = "blackout_restore";
+        /// <summary>停電の BGM の音の大きさ (BGM の音量に掛ける。曲の山は 0.62〜0.66 で、ふだんの曲 0.82 より小さいので上げすぎない)。耳で決める仮の値。</summary>
+        public const float BlackoutBgmLevel = 1f;
+
+        /// <summary>停電の BGM 1 本ぶんの口。前の曲を消しながら次の曲を鳴らせるよう 2 つ使う (早く復旧したとき、main を 0.4 秒で消して restore を鳴らす)。</summary>
+        private sealed class OutageVoice
+        {
+            public AudioSource Src;
+            public string Cue;
+            public float FadeLeft, FadeTotal;
+            public bool Paused;
+        }
+
+        private readonly OutageVoice[] _outage = { new OutageVoice(), new OutageVoice() };
+        private int _outageCur;
+        private AudioSource _humSource;
+        private readonly Dictionary<string, AudioClip> _outageClips = new Dictionary<string, AudioClip>();
+        private AudioClip _humClip;
+        private bool _outageHold;
+        private float _outageDuck = 1f;
+        /// <summary>確かめ用: 鳴らした停電の BGM の名前 (新しい順に 8 つまで。音量 0 でも記録する)。</summary>
+        public readonly List<string> BlackoutLog = new List<string>();
+        /// <summary>停電のあいだ、ふだんの BGM を消しておくか (前兆のはじまり〜復旧の音が終わるまで)。</summary>
+        public bool BlackoutHold => _outageHold;
+        /// <summary>いま鳴っている停電の BGM (無ければ null)。</summary>
+        public string BlackoutPlaying => _outage[_outageCur].Src != null && _outage[_outageCur].Src.isPlaying ? _outage[_outageCur].Cue : null;
+
+        /// <summary>停電の BGM を先に読んでおく (鳴らす瞬間に止まらないように。前兆のはじまりで呼ぶ)。</summary>
+        public void PrepareBlackoutBgm()
+        {
+            OutageClip(BlackoutOmen);
+            OutageClip(BlackoutMain);
+            OutageClip(BlackoutRestore);
+        }
+
+        private AudioClip OutageClip(string cue)
+        {
+            if (_outageClips.TryGetValue(cue, out var clip)) return clip;
+            clip = Resources.Load<AudioClip>("Sounds/" + cue); // 無ければ null (BGM は鳴らさず、画面だけ進む)
+            _outageClips[cue] = clip;
+            return clip;
+        }
+
+        /// <summary>ふだんの BGM を消す / 戻す。前兆のはじまりで true、復旧の音が終わったら false (消すときは約 0.25 秒、戻すときは約 1 秒かけて)。</summary>
+        public void SetBlackoutHold(bool on)
+        {
+            Setup();
+            _outageHold = on;
+        }
+
+        /// <summary>
+        /// 停電の BGM を鳴らす。鳴っている前の曲は fadeOld 秒で消えて切り替わる (0 ならすぐ)。BGM の音量に従う。
+        /// startAt は曲の頭からの秒 (途中から読み直したとき)。
+        /// </summary>
+        public void PlayBlackoutBgm(string cue, float startAt = 0f, float fadeOld = 0.3f)
+        {
+            Setup();
+            StartBgm();
+            BlackoutLog.Insert(0, cue);
+            if (BlackoutLog.Count > 8) BlackoutLog.RemoveAt(BlackoutLog.Count - 1);
+            _outageHold = true;
+            StopBlackoutBgm(fadeOld);
+            if (BgmVolume <= 0f) return;
+            var clip = OutageClip(cue);
+            if (clip == null) return;
+            _outageCur = 1 - _outageCur; // 前の曲は消えていく側に回し、新しい曲はもう一方の口で鳴らす
+            var v = _outage[_outageCur];
+            if (v.Src == null)
+            {
+                v.Src = gameObject.AddComponent<AudioSource>();
+                v.Src.playOnAwake = false;
+                v.Src.loop = false;
+                v.Src.spatialBlend = 0f;
+            }
+            v.Src.Stop();
+            v.Src.clip = clip;
+            v.Src.volume = Gain(BgmVolume) * MusicLevel * BlackoutBgmLevel;
+            v.Src.time = Mathf.Clamp(startAt, 0f, Mathf.Max(0f, clip.length - 0.05f));
+            v.Src.Play();
+            v.Cue = cue;
+            v.FadeLeft = 0f;
+            v.Paused = false;
+        }
+
+        /// <summary>鳴っている停電の BGM を止める。fadeSeconds が 0 ならすぐ、そうでなければその秒数で小さくして止める (早く復旧したら 0.4 秒)。</summary>
+        public void StopBlackoutBgm(float fadeSeconds)
+        {
+            var v = _outage[_outageCur];
+            if (v.Src == null || (!v.Src.isPlaying && !v.Paused)) { v.Cue = null; return; }
+            if (fadeSeconds <= 0f) { v.Src.Stop(); v.Cue = null; v.Paused = false; return; }
+            if (v.Paused) { v.Src.UnPause(); v.Paused = false; }
+            v.FadeLeft = v.FadeTotal = fadeSeconds;
+        }
+
+        /// <summary>
+        /// 画面の時刻 t (その場面の始まりから) に曲をそろえる。倍速や一時停止でずれた分を直す (run が false の間は止めておく)。
+        /// </summary>
+        public void SyncBlackoutBgm(float t, bool run)
+        {
+            var v = _outage[_outageCur];
+            if (v.Src == null || v.FadeLeft > 0f || (!v.Src.isPlaying && !v.Paused)) return;
+            if (!run)
+            {
+                if (!v.Paused) { v.Src.Pause(); v.Paused = true; }
+                return;
+            }
+            if (v.Paused) { v.Src.UnPause(); v.Paused = false; }
+            if (v.Src.clip != null && Mathf.Abs(v.Src.time - t) > 0.25f && t < v.Src.clip.length - 0.1f) v.Src.time = Mathf.Max(0f, t);
+        }
+
+        /// <summary>毎フレーム (Update から): 停電の BGM の音量と、ふだんの BGM の消し入れ。</summary>
+        private void UpdateBlackoutAudio()
+        {
+            float dt = Time.unscaledDeltaTime;
+            float target = _outageHold ? 0f : 1f;
+            _outageDuck += (target - _outageDuck) * Mathf.Min(1f, dt * (_outageHold ? 8f : 1.2f));
+            foreach (var v in _outage)
+            {
+                if (v.Src == null || !v.Src.isPlaying) continue;
+                float vol = Gain(BgmVolume) * MusicLevel * BlackoutBgmLevel;
+                if (v.FadeLeft > 0f)
+                {
+                    v.FadeLeft -= dt;
+                    if (v.FadeLeft <= 0f) { v.Src.Stop(); v.Cue = null; continue; }
+                    vol *= v.FadeLeft / v.FadeTotal;
+                }
+                v.Src.volume = vol;
+            }
+        }
+
+        /// <summary>発電機のラチェットの「カチッ」。speed = 回す速さ (ラジアン/秒)。速いほど高い (モックの 900Hz + 速さ×60Hz。6 段に丸める)。</summary>
+        public void PlayBlackoutClick(float speed)
+        {
+            Setup();
+            StartBgm();
+            if (_seSource == null || SeVolume <= 0f || !SeEnabled) return;
+            if (!_gate.Allow(Sfx.BoClick, Time.unscaledTime, Time.frameCount)) return;
+            int bucket = Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(speed, 12f) / 2.4f), 0, 5);
+            int key = 3000 + bucket;
+            if (!_clips.TryGetValue(key, out var clip))
+            {
+                var data = SoundSynth.RenderBoClick(900 + bucket * 2.4 * 60, SoundSynth.SfxRate);
+                clip = AudioClip.Create($"sfx_boclick{bucket}", data.Length, 1, SoundSynth.SfxRate, false);
+                if (clip != null) clip.SetData(data, 0);
+                _clips[key] = clip;
+            }
+            if (clip != null) _seSource.PlayOneShot(clip, 1f);
+        }
+
+        /// <summary>発電機を回している間の低い唸り (回す速さで高さと大きさが変わる)。毎フレーム呼んでよい。</summary>
+        public void SetBlackoutHum(float speed)
+        {
+            Setup();
+            StartBgm();
+            if (SeVolume <= 0f || !SeEnabled) { StopBlackoutHum(); return; }
+            if (_humSource == null)
+            {
+                _humSource = gameObject.AddComponent<AudioSource>();
+                _humSource.playOnAwake = false;
+                _humSource.loop = true;
+                _humSource.spatialBlend = 0f;
+            }
+            if (_humClip == null)
+            {
+                // 110Hz ののこぎり波を 1 秒ぶん、やわらかくなるようにならしたもの (ちょうど 110 周期なのでつなぎ目でプツッと鳴らない)
+                int n = SoundSynth.SfxRate;
+                var data = new float[n];
+                float lp = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    float ph = (i * 110f / n) % 1f;
+                    lp += (ph * 2f - 1f - lp) * 0.12f;
+                    data[i] = lp * 0.8f;
+                }
+                _humClip = AudioClip.Create("sfx_bohum", n, 1, SoundSynth.SfxRate, false);
+                if (_humClip != null) _humClip.SetData(data, 0);
+            }
+            if (_humClip == null) return;
+            float sp = Mathf.Clamp(speed, 0f, 14f);
+            if (!_humSource.isPlaying) { _humSource.clip = _humClip; _humSource.Play(); }
+            _humSource.pitch = Mathf.Min(3f, (110f + sp * 22f) / 110f); // モックの 110 + 速さ×22 Hz (Unity の pitch は 3 まで)
+            _humSource.volume = Gain(SeVolume) * Mathf.Min(sp / 14f, 1f) * 0.5f;
+        }
+
+        public void StopBlackoutHum()
+        {
+            if (_humSource != null && _humSource.isPlaying) _humSource.Stop();
         }
 
         // ---- ブラックホールの専用演出の音 (Issue #272。Core の BlackholeSound) ----
@@ -1468,6 +1690,7 @@ namespace WakuseiKojocho.UnitySide
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
             PumpRender();
             UpdateBlackholeSound();
+            UpdateBlackoutAudio();
             PumpWarp();
             if (_previewId != null)
             {
@@ -1480,7 +1703,7 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade;
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _outageDuck; // 停電のあいだはふだんの BGM を消す (Issue #237)
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
