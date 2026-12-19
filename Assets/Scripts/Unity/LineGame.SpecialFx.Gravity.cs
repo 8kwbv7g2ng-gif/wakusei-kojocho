@@ -230,6 +230,8 @@ namespace WakuseiKojocho.UnitySide
             if (stage != _gvStage) GvStageChanged(_gvStage, stage, t);
             _gvStage = stage;
             _gvT = t;
+            // 曲は画面の時計と同じ位置から (動きを減らす設定とは関係なく鳴る)。鳴らさない段階では止めて、ふだんの曲を戻す
+            if (_audio != null) _audio.SyncGravity(GravitySound.OmenPosition(stage, t), GravitySound.MainPosition(stage, t));
 
             bool on = stage != GravityFxStage.None;
             // 終わりの ∧ が昇っているあいだ (とほかの粒が消えるまで) は、絵だけ出しつづける
@@ -407,6 +409,7 @@ namespace WakuseiKojocho.UnitySide
         private void GvStageChanged(GravityFxStage from, GravityFxStage to, double t)
         {
             if (to == GravityFxStage.Omen) _gvBeatDone = -1;
+            if (to != GravityFxStage.None && _audio != null) _audio.PrepareGravity(); // 曲を先に読んでおく
             if (from == GravityFxStage.Omen && to == GravityFxStage.Active) GvArrive();
             // 途中から読み直したときは、出し終えた演出は出さない (来た・小節の頭・抜ける波)
             if (to == GravityFxStage.Active && from != GravityFxStage.Omen)

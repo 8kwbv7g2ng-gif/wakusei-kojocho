@@ -445,8 +445,10 @@ namespace WakuseiKojocho.Core.Line
 
     /// <summary>
     /// 重力異常の曲 2 つ (Issue #236。Design の Tools/bgm-proto/make_bgm_gravity.py の音。時刻は画面の演出と同じ)。
-    /// Resources/Sounds に WAV (.bytes。ブラックホールの音と同じ置き場・読み込み方) で置く。BGM の優先順位は決まっていない
-    /// (spec の「決めてほしいこと」9) ので、今ある扱い (ふだんの曲を小さくして、専用の曲を重ねる) に合わせた仮。
+    /// Resources/Sounds に WAV (.bytes。ブラックホールの音と同じ置き場・読み込み方) で置く。Design の gravity_omen.ogg・gravity_main.ogg を
+    /// <c>ffmpeg -i X.ogg -ac 1 -ar 22050 -c:a pcm_s16le X.wav</c> で変換したもの (ブラックホールの音と同じモノラル 22050Hz)。
+    /// BGM の優先順位は決まっていない (spec の「決めてほしいこと」9) ので、今ある扱い (前兆の頭でふだんの曲を 1.5 秒で消して専用の曲、
+    /// 終わったら 1.5 秒で戻す) に合わせた仮。ほかのイベントの専用の曲はまだ無く、特殊イベントは同時に 1 つしか来ないので、重なる場面は無い。
     /// </summary>
     public static class GravitySound
     {
@@ -458,21 +460,25 @@ namespace WakuseiKojocho.Core.Line
         /// <summary>前兆の曲は 5.0 秒 + 余韻 1.2 秒 (余韻は本編の頭に重ねる)。本編は 30.0 秒。</summary>
         public const double OmenSeconds = 5.0, OmenTailSeconds = 1.2, MainSeconds = 30.0;
 
-        /// <summary>前兆の頭で、ふだんの曲を小さくする秒と、終わって戻す秒 (spec: どちらも 1.5 秒)。</summary>
-        public const float DuckSeconds = 1.5f, RestoreSeconds = 1.5f;
-
-        /// <summary>音ごとの大きさ (0〜1。BGM の音量に掛ける。仮の値。モックの最大値は 前兆 0.46・本編 0.78 で、WAV にするとき音量を上げて詰めてある)。</summary>
-        public static float Level(string cue) => cue == Omen ? 0.9f : cue == Main ? 1f : 0f;
+        /// <summary>前兆の頭で、ふだんの曲を小さくする秒と、終わって戻す秒 (spec: どちらも 1.5 秒)。小さくしたときの大きさ (仮。0 = 消す)。</summary>
+        public const float DuckSeconds = 1.5f, RestoreSeconds = 1.5f, DuckLevel = 0f;
 
         /// <summary>
-        /// 画面の経過秒から、曲を鳴らす位置 (秒) を決める。前兆の曲 = 前兆の経過、本編の曲 = 本編の経過。
-        /// 途中から読み直したときも、画面と同じ位置から続ける。範囲の外は -1 (鳴らさない)。
+        /// 音ごとの大きさ (0〜1。BGM の音量と MusicLevel に掛ける)。Design の曲は最大 前兆 0.46・本編 0.78 で作ってあり、
+        /// ふだんの曲 (最大 0.82) と同じ尺度なので、そのまま 1。
         /// </summary>
-        public static double Position(GravityFxStage stage, double t)
+        public static float Level(string cue) => cue == Omen || cue == Main ? 1f : 0f;
+
+        /// <summary>前兆の曲を鳴らす位置 (秒)。前兆の経過 (0〜5) のあと、本編の頭の 1.2 秒は余韻 (5.0〜6.2)。鳴らさないとき -1。</summary>
+        public static double OmenPosition(GravityFxStage stage, double t)
         {
-            if (stage == GravityFxStage.Omen) return t >= 0 && t < OmenSeconds + OmenTailSeconds ? t : -1;
-            if (stage == GravityFxStage.Active) return t >= 0 && t < MainSeconds ? t : -1;
+            if (stage == GravityFxStage.Omen) return t >= 0 && t < OmenSeconds ? t : -1;
+            if (stage == GravityFxStage.Active) return t >= 0 && t < OmenTailSeconds ? OmenSeconds + t : -1;
             return -1;
         }
+
+        /// <summary>本編の曲を鳴らす位置 (秒)。本編の経過と同じ (30 秒で終わり)。鳴らさないとき -1。画面の「ずん」と同じ時刻に聞こえる。</summary>
+        public static double MainPosition(GravityFxStage stage, double t)
+            => stage == GravityFxStage.Active && t >= 0 && t < MainSeconds ? t : -1;
     }
 }

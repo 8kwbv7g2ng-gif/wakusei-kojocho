@@ -202,13 +202,53 @@ namespace WakuseiKojocho.Core.Tests
         [Fact]
         public void Sound_PositionFollowsTheScreenClock()
         {
-            Assert.Equal(0, GravitySound.Position(GravityFxStage.Omen, 0), 6);
-            Assert.Equal(1.6, GravitySound.Position(GravityFxStage.Omen, 1.6), 6);   // 画面の最初の「ずん」と同じ位置
-            Assert.Equal(3.75, GravitySound.Position(GravityFxStage.Active, 3.75), 6); // 本編の小節の頭
-            Assert.Equal(-1, GravitySound.Position(GravityFxStage.Active, 30), 6);   // 30 秒で止まる
-            Assert.Equal(-1, GravitySound.Position(GravityFxStage.None, 1), 6);
+            // 前兆の曲: 画面の「ずん」(1.6 秒など) と同じ位置
+            Assert.Equal(0, GravitySound.OmenPosition(GravityFxStage.Omen, 0), 6);
+            Assert.Equal(1.6, GravitySound.OmenPosition(GravityFxStage.Omen, 1.6), 6);
+            Assert.Equal(-1, GravitySound.OmenPosition(GravityFxStage.None, 1), 6);
+            // 前兆の曲の余韻 (5.0〜6.2 秒) は、本編の頭の 1.2 秒に重なる
+            Assert.Equal(5.0, GravitySound.OmenPosition(GravityFxStage.Active, 0), 6);
+            Assert.Equal(5.6, GravitySound.OmenPosition(GravityFxStage.Active, 0.6), 6);
+            Assert.Equal(-1, GravitySound.OmenPosition(GravityFxStage.Active, 1.2), 6);
+            // 本編の曲: 小節の頭 (3.75 秒) の一打と画面が同じ時刻、30 秒で止まる
+            Assert.Equal(0, GravitySound.MainPosition(GravityFxStage.Active, 0), 6);
+            Assert.Equal(3.75, GravitySound.MainPosition(GravityFxStage.Active, 3.75), 6);
+            Assert.Equal(28.8, GravitySound.MainPosition(GravityFxStage.Active, 28.8), 6); // 昇る音 = 画面が抜けはじめる時刻
+            Assert.Equal(-1, GravitySound.MainPosition(GravityFxStage.Active, 30), 6);
+            Assert.Equal(-1, GravitySound.MainPosition(GravityFxStage.Omen, 2), 6);
             Assert.Equal(6.2, GravitySound.OmenSeconds + GravitySound.OmenTailSeconds, 6);
             Assert.Equal(GravityFxDefs.ActiveSeconds, GravitySound.MainSeconds, 6);
+        }
+
+        private static string Root()
+        {
+            var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "Assets", "Resources"))) dir = dir.Parent;
+            return dir?.FullName ?? throw new System.IO.DirectoryNotFoundException("リポジトリの場所が見つからない");
+        }
+
+        [Theory]
+        [InlineData("gravity_omen", 6.2)]  // 前兆 5.0 秒 + 余韻 1.2 秒
+        [InlineData("gravity_main", 30.0)] // 本編 30 秒 (Active と同じ長さ)
+        public void SoundFiles_AreMono16bit_WithTheSpecLength(string name, double seconds)
+        {
+            var bytes = System.IO.File.ReadAllBytes(System.IO.Path.Combine(Root(), "Assets", "Resources", CountdownSound.Folder, name + ".bytes"));
+            Assert.True(WavPcm.TryDecode(bytes, out var s, out int ch, out int rate));
+            Assert.Equal(1, ch);
+            Assert.Equal(22050, rate);
+            Assert.Equal(seconds, s.Length / (double)rate, 2);
+            float peak = 0;
+            foreach (var v in s) peak = Math.Max(peak, Math.Abs(v));
+            Assert.InRange(peak, 0.2f, 1f);                       // 無音ではない・はみ出していない
+            Assert.True(Math.Abs(s[0]) < 0.01f);                  // 先頭は 0 (つなぎ目の段差なし)
+            Assert.True(Math.Abs(s[s.Length - 1]) < 0.01f);       // 末尾も 0
+        }
+
+        [Fact]
+        public void EverySound_HasALevel()
+        {
+            foreach (var name in GravitySound.All) Assert.InRange(GravitySound.Level(name), 0.1f, 1f);
+            Assert.Equal(0f, GravitySound.Level("nothing"));
         }
     }
 }
