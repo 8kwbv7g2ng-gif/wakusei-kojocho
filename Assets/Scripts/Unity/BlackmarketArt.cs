@@ -62,7 +62,7 @@ namespace WakuseiKojocho.UnitySide
         public const float StopWindow = 10f;
 
         // ---- 札の置き場所 (工程の枠の中。ステータスの札・チップとかぶらない行) ----
-        public const float TagX = 176f, TagY = 44f, TagW = 176f, TagH = 36f;
+        public const float TagX = 172f, TagY = 44f, TagW = 196f, TagH = 36f;
     }
 
     /// <summary>

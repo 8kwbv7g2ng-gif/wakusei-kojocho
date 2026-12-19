@@ -45,6 +45,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly SpCardView[] _spCards = new SpCardView[4];
         private Button _spShopClose;
         private bool _spHeldOpen;
+        private Image _bmShopBackdrop; // 闇市の店の背景 (Issue #271)
 
         // ---- 来たときのポップアップ (時間を止めて見せる) ----
         private GameObject _spIntro;
@@ -343,6 +344,11 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_spShopOx, 14);
             var hr = S.Image(t, "Line", null, S.Line);
             S.Place(hr.rectTransform, 32, 110, SpShopW - 64, 2);
+            // 闇市だけの裏路地の背景 (波板の壁・赤いハザード帯・吊りの裸電球。Issue #271。ほかの店は出さない)
+            _bmShopBackdrop = S.Image(t, "BmBackdrop", BlackmarketArt.ShopBackdrop((int)(SpShopW / 4), (int)(SpShopH / 4)), Color.white, false);
+            S.Stretch(_bmShopBackdrop.rectTransform);
+            _bmShopBackdrop.transform.SetSiblingIndex(0);
+            _bmShopBackdrop.gameObject.SetActive(false);
             _spShopSay = L(t, "Say", "", 24, S.Gold);
             _spShopSay.textWrappingMode = TextWrappingModes.Normal;
             S.Place(_spShopSay.rectTransform, 40, 126, SpShopW - 80, 70);
@@ -469,6 +475,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialForecast(!blocked && !modal, chip);
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
+            UpdateBlackmarketFx(!blocked, playing); // 闇市の前兆・前ぶれ・据え付け (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
@@ -740,6 +747,7 @@ namespace WakuseiKojocho.UnitySide
             Sound(Sfx.Click);
             if (_spHeldOpen) { _spHeldOpen = false; return; }
             var d = LineSpecial.Current(_s);
+            if (d != null && d.Id == "blackmarket") BmStartInstall(); // 買った品を置いた工程へ飛ばす (Issue #271)
             LineSpecial.Dismiss(_s);
             if (d != null) Say($"{d.Name}は去っていった");
             _spSeenId = null;
@@ -767,6 +775,8 @@ namespace WakuseiKojocho.UnitySide
             bool held = _spHeldOpen;
             bool minus = held || (d != null && !d.Plus);
             Color tone = minus ? S.SlowRed : S.Gold;
+            bool bmShop = !held && d != null && d.Id == "blackmarket";
+            if (_bmShopBackdrop != null && _bmShopBackdrop.gameObject.activeSelf != bmShop) _bmShopBackdrop.gameObject.SetActive(bmShop);
             _spShopEdge.color = tone;
             _spShopTitle.text = held ? "<color=#FF8F84>●</color> 持っている怪しい品" : $"<color=#{(minus ? "FF8F84" : "FFD36B")}>◆</color> {d?.Name ?? ""}";
             _spShopCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
@@ -777,7 +787,7 @@ namespace WakuseiKojocho.UnitySide
                 "rareshop" => "レア設備だけの専門店。ショップの 1.5 倍の値段（形が大きいほど高い）。買った設備は手持ちへ入る",
                 "shady" => "「ヒヒ… よく効くよ。ちょっとクセがあるけどね」　買った品は持っておいて、あとで使える",
                 "shadyfleet" => "よく効くけど副作用つき。重ねて買うと効く時間だけのびる (副作用は 1 回分)",
-                "blackmarket" => $"困りもの付きの設備。この惑星のあいだ効く ({(_s.BlackStage == null ? "律速の工程に置く" : StageName(_s.BlackStage) + "に置く")})。同じ困りごとを 2 つそろえると逆手でプラスに",
+                "blackmarket" => $"「ここだけの話だ……」　困りもの付きの設備。この惑星のあいだ効く ({(_s.BlackStage == null ? "律速の工程に置く" : StageName(_s.BlackStage) + "に置く")})。同じ困りごとを 2 つそろえると逆手でプラスに",
                 _ => d?.Summary ?? "",
             };
             _spShopHint.text = held ? "工場は止まっている。閉じると再開する" : "店を出ると、この店は去る。開いているあいだは工場も酸素も止まる";
@@ -813,7 +823,7 @@ namespace WakuseiKojocho.UnitySide
                 int count = d?.Id == "shady" ? LineSpecial.ShadyCount(_s, g.Id) : d?.Id == "blackmarket" ? LineSpecial.BlackCount(_s, g.Id) : 0;
                 double left = _s.Boosts.TryGetValue(g.Id, out var bl) ? bl : 0;
                 v.Own.text = count > 0 ? $"持っている ×{count}" : left > 0 ? $"効いている あと {ShopClock(left)}" : "";
-                v.Edge.color = can ? (minus ? S.SlowRed : S.Gold) : sold ? S.Teal : S.Line;
+                v.Edge.color = can ? (bmShop && g.Tag != null && LineSpecial.TagCount(_s, g.Tag) >= 1 ? S.Teal : minus ? S.SlowRed : S.Gold) : sold ? S.Teal : S.Line;
                 v.Root.color = sold && !can ? S.Hex(0x0C2229) : S.Hex(0x0F2A33);
                 string label;
                 if (can) label = $"{Num(price)} Cr で買う";
