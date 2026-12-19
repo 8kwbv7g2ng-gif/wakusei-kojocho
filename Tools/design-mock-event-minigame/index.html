@@ -125,7 +125,7 @@ body{font-family:'PM','PixelMplus12','Hiragino Sans','Noto Sans JP',monospace;co
   <div class="foot"><div id="msg"></div><div class="btn g" id="bRetry">もういちど</div><div class="btn" id="bGo">はじめる</div></div>
  </div>
  <div class="kept cutL" id="kept" style="display:none"></div>
- <div id="wl"><div id="bub"></div>
+ <div id="wl"><div id="bub"></div><canvas id="col" width="1920" height="1080" style="position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:26;touch-action:none"></canvas>
   <div id="band" style="display:block"><div class="t" id="bn">宇宙クジラ</div><div class="tm num" id="bt"></div><div class="b" id="bb"></div><div class="tk"><i id="bf"></i></div></div>
   <div id="wres"><div class="t" id="wrt"></div><div class="cr num" id="wrc"></div><div class="d" id="wrd"></div></div></div>
 </div></div>
@@ -217,6 +217,65 @@ function wbMake(layer,opt){
   popFirst:function(){for(var i=0;i<WB.n;i++)if(els[i]){pop(i);return true}return false}
  }}
 
+// ---------- 光の粒を集める（宇宙クジラのもう一つのミニゲーム。数は仮。Cr の合計は光の泡と同じ 120 にそろえた） ----------
+// 流れてくる光の粒を、指（マウスならカーソル）でなぞって集める。クジラの潮の流れに乗って右から左へ流れる。
+var WC={n:40,first:.4,gap:.34,gold:[7,15,23,31,38],cr:2,crG:10,rad:84,radG:104,vmin:190,vmax:300,ymin:300,ymax:930};
+function wcMake(cv,opt){
+ var g=cv.getContext('2d'),pts,got,tot,trail,fx,txts,cx,cy,tx,ty,have,down,lastGot,chain,lastE,auto;
+ function reset(){var R=rng(31);pts=[];for(var i=0;i<WC.n;i++)pts.push({t0:WC.first+WC.gap*i,y:Math.round(WC.ymin+R()*(WC.ymax-WC.ymin)),v:WC.vmin+R()*(WC.vmax-WC.vmin),ph:R()*6.28,gold:WC.gold.indexOf(i)>=0,st:0,x:0,yy:0});
+  got=0;tot=0;trail=[];fx=[];txts=[];cx=tx=1500;cy=ty=620;have=false;down=false;lastGot=-9;chain=0;lastE=0;auto=false;g.clearRect(0,0,1920,1080)}
+ function xy(e){var r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*1920,(e.clientY-r.top)/r.height*1080]}
+ cv.onpointerdown=function(e){var q=xy(e);tx=q[0];ty=q[1];have=true;down=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}};
+ cv.onpointermove=function(e){var q=xy(e);if(e.pointerType==='mouse'||down){tx=q[0];ty=q[1];have=true}};
+ cv.onpointerup=function(e){down=false;if(e.pointerType!=='mouse')have=false};
+ cv.onpointerleave=function(e){if(e.pointerType==='mouse')have=false};
+ function collect(p,E){p.st=2;var cr=p.gold?WC.crG:WC.cr;got++;tot+=cr;chain=(E-lastGot<.9)?chain+1:1;lastGot=E;
+  var col=p.gold?'255,211,107':'70,214,200',mo=opt.reduced&&opt.reduced();
+  txts.push({x:p.x,y:p.yy,t0:E,s:'+'+cr,gold:p.gold});
+  if(!mo){var N=p.gold?16:8;for(var k=0;k<N;k++){var a=k/N*6.283+.3,sp=(p.gold?420:280)*(.7+.5*((k*5)%3)/2);fx.push({x:p.x,y:p.yy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,t0:E,d:k%2,col:k%2?'232,243,241':col,s:p.gold?7:5})}
+   fx.push({x:p.x,y:p.yy,t0:E,ring:1,col:col,gold:p.gold})}
+  if(opt.onGet)opt.onGet(p.gold,cr)}
+ function rhomb(x,y,r,th,col,a){g.strokeStyle='rgba('+col+','+a+')';g.lineWidth=th;g.lineJoin='miter';g.beginPath();g.moveTo(x-r*1.6,y);g.lineTo(x,y-r);g.lineTo(x+r*1.6,y);g.lineTo(x,y+r);g.closePath();g.stroke()}
+ function dia(x,y,s,col,a){g.fillStyle='rgba('+col+','+a+')';g.beginPath();g.moveTo(x,y-s);g.lineTo(x+s,y);g.lineTo(x,y+s);g.lineTo(x-s,y);g.closePath();g.fill()}
+ function update(E,on){
+  var dt=Math.min(.05,Math.max(0,E-lastE));lastE=E;g.clearRect(0,0,1920,1080);cv.style.pointerEvents=on?'auto':'none';
+  if(!on)return;var mo=opt.reduced&&opt.reduced();
+  // 粒の位置
+  var best=null,bd=1e9;
+  pts.forEach(function(p){if(p.st===2||p.st===3)return;if(E<p.t0){p.st=0;return}p.st=1;p.x=1990-p.v*(E-p.t0);p.yy=p.y+(mo?0:38*Math.sin(E*1.6+p.ph));if(p.x<-60){p.st=3;return}
+   if(p.x<1880){var d=Math.hypot(p.x-cx,p.yy-cy);if(d<bd){bd=d;best=p}}});
+  // 自動：いちばん近い粒へ向かう
+  if(auto){if(best){tx=best.x;ty=best.yy;have=true}else have=false}
+  // 集める手
+  if(have){cx+=(tx-cx)*Math.min(1,dt*18);cy+=(ty-cy)*Math.min(1,dt*18)}
+  if(have&&!mo){trail.push({x:cx,y:cy,t:E});}
+  while(trail.length&&E-trail[0].t>.35)trail.shift();
+  if(have)pts.forEach(function(p){if(p.st!==1)return;var r=p.gold?WC.radG:WC.rad;if(Math.hypot((p.x-cx)/1.6,p.yy-cy)<r)collect(p,E)});
+  // 軌跡（直線のつなぎ。細い白と太いティール）
+  if(trail.length>1){for(var i=1;i<trail.length;i++){var a=1-(E-trail[i].t)/.35;g.strokeStyle='rgba(70,214,200,'+(.5*a)+')';g.lineWidth=10*a+2;g.beginPath();g.moveTo(trail[i-1].x,trail[i-1].y);g.lineTo(trail[i].x,trail[i].y);g.stroke();
+   g.strokeStyle='rgba(232,243,241,'+(.8*a)+')';g.lineWidth=2;g.stroke()}}
+  // 粒（ひし形。ゴールドは大きく外側にもう一重）
+  pts.forEach(function(p){if(p.st!==1)return;var tw=mo?1:.7+.3*Math.sin(E*6+p.ph);
+   if(p.gold){dia(p.x,p.yy,26,'255,211,107',.9*tw);dia(p.x,p.yy,14,'255,243,200',1);rhomb(p.x,p.yy,34+(mo?0:4*Math.sin(E*5)),3,'255,211,107',.7)}
+   else{dia(p.x,p.yy,15,'70,214,200',.9*tw);dia(p.x,p.yy,7,'232,243,241',1)}
+   // 後ろへ流れる細い尾（右へ伸びる四角の列）
+   for(var k=1;k<=4;k++){g.fillStyle='rgba('+(p.gold?'255,211,107':'70,214,200')+','+(.4-.09*k)+')';g.fillRect(p.x+16+k*14,p.yy-2,8,4)}});
+  // はじけ（四角とひし形の粒、八角形の輪）
+  fx=fx.filter(function(f){var u=(E-f.t0)/(f.ring?.45:.6);if(u>=1)return false;
+   if(f.ring){var s=1+2.2*(1-Math.pow(1-u,3)),r=(f.gold?60:44)*s;g.strokeStyle='rgba('+f.col+','+(.9*(1-u))+')';g.lineWidth=5*(1-u)+1;g.beginPath();var c8=r*.4142,pp=[[-c8,-r],[c8,-r],[r,-c8],[r,c8],[c8,r],[-c8,r],[-r,c8],[-r,-c8]];pp.forEach(function(q,i){i?g.lineTo(f.x+q[0],f.y+q[1]):g.moveTo(f.x+q[0],f.y+q[1])});g.closePath();g.stroke();return true}
+   var tt=E-f.t0,x=f.x+f.vx*tt*(1-u*.5),y=f.y+f.vy*tt*(1-u*.5);if(f.d)dia(x,y,f.s*(1-u*.5),f.col,1-u);else{g.fillStyle='rgba('+f.col+','+(1-u)+')';g.fillRect(x-f.s/2,y-f.s/2,f.s,f.s)}return true});
+  // 手（ひし形＋四隅のブラケット。粒を集めた直後は大きく光る）
+  var pulse=mo?0:Math.max(0,1-(E-lastGot)/.25);
+  var r0=62+10*pulse;rhomb(cx,cy,r0,have?5:3,'232,243,241',have?.95:.45);rhomb(cx,cy,r0-18,2,'70,214,200',have?.8:.35);dia(cx,cy,6,'232,243,241',1);
+  g.fillStyle='rgba(70,214,200,'+(have?.9:.4)+')';[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(q){var bx=cx+q[0]*(r0*1.6+22),by=cy+q[1]*(r0+22);g.fillRect(bx-(q[0]>0?20:0),by-(q[1]>0?4:0),20,4);g.fillRect(bx-(q[0]>0?4:0),by-(q[1]>0?20:0),4,20)});
+  // 加算の数字と「つながり」
+  g.font='24px PM';g.textAlign='center';
+  txts=txts.filter(function(t){var u=(E-t.t0)/.9;if(u>=1)return false;g.font=(t.gold?36:24)+'px PM';g.fillStyle='rgba('+(t.gold?'255,211,107':'232,243,241')+','+(1-u*u)+')';g.fillText(t.s,t.x,t.y-30-60*u);return true});
+  if(chain>=3&&E-lastGot<1.2){g.font='36px PM';g.fillStyle='rgba(232,243,241,'+(1-(E-lastGot)/1.2)+')';g.fillText('つながり ×'+chain,cx,cy-r0-44)}
+ }
+ reset();
+ return{reset:reset,update:update,count:function(){return got},total:function(){return tot},setAuto:function(v){auto=v},popFirst:function(){}}}
+
 
 const area=$('area');
 let cur=null,timerId=0,raf=0;
@@ -237,29 +296,35 @@ function pt(e){const r=area.getBoundingClientRect();return[(e.clientX-r.left)/r.
 
 // ===== 0 宇宙クジラ: 光の泡をタップ（作り直し。クジラの演出は Tools/design-mock-event-fx） =====
 G.whale={plus:1,name:'宇宙クジラ'};
-const W={running:false,E:0,done:false,reduced:false,bub:null,raf:0,hintT:0};
+const W={running:false,E:0,done:false,reduced:false,bub:null,col:null,mode:'tap',raf:0,hintT:0};
 W.bub=wbMake($('bub'),{reduced:()=>W.reduced,onPop:(i,big,cr)=>{upd()}});
+W.col=wcMake($('col'),{reduced:()=>W.reduced,onGet:()=>{upd()}});
+function wcur(){return W.mode==='tap'?W.bub:W.col}
+function wN(){return W.mode==='tap'?WB.n:WC.n}
+function wLabel(){return W.mode==='tap'?'泡をタップ':'光の粒を集める'}
 function wHintSet(t){$('hint').textContent=t}
-function upd(){const n=W.bub.count(),tc=W.bub.total();$('crbox').textContent=(1280+tc).toLocaleString('en-US');
- $('bb').innerHTML='泡をタップ　'+n+' / '+WB.n+'　<span class="cg">+'+tc+' Cr</span>';
+function upd(){const n=wcur().count(),tc=wcur().total();$('crbox').textContent=(1280+tc).toLocaleString('en-US');
+ $('bb').innerHTML=wLabel()+'　'+n+' / '+wN()+'　<span class="cg">+'+tc+' Cr</span>';
  $('bt').innerHTML='<span class="c2">のこり</span> '+fmt(Math.max(0,15-W.E));$('bf').style.width=(812*cl((15-W.E)/15))+'px'}
-function wReset(){cancelAnimationFrame(W.raf);W.running=false;W.done=false;W.E=0;W.bub.reset();W.bub.update(0,false);$('wres').style.display='none';$('crbox').textContent='1,280';
- $('band').style.display='none';wHintSet('特殊イベント「宇宙クジラ」がもうすぐ来る。「はじめる」で泡が出はじめる')}
-function finish(){if(W.done)return;W.done=true;W.running=false;const n=W.bub.count(),tc=W.bub.total();W.bub.update(0,false);
+function wReset(){cancelAnimationFrame(W.raf);W.running=false;W.done=false;W.E=0;W.bub.reset();W.bub.update(0,false);W.col.reset();W.col.update(0,false);$('wres').style.display='none';$('crbox').textContent='1,280';
+ $('band').style.display='none';wHintSet('特殊イベント「宇宙クジラ」がもうすぐ来る。「はじめる」で'+(W.mode==='tap'?'泡':'光の粒')+'が出はじめる')}
+function finish(){if(W.done)return;W.done=true;W.running=false;const n=wcur().count(),tc=wcur().total();W.bub.update(0,false);W.col.update(0,false);
  upd();$('bf').style.width='0px';
- $('wrt').textContent='宇宙クジラ　泡 '+n+' / '+WB.n;$('wrc').textContent='+'+tc+' Cr';
- $('wrd').textContent=n>=WB.n?'ぜんぶ弾けた！　大きな泡は ×5':(n===0?'泡は 1 つも弾けなかった':'のこりの泡は消えた');
- $('wres').style.display='block';wHintSet('光の泡 '+n+' / '+WB.n+'　+'+tc+' Cr をもらった');
+ $('wrt').textContent='宇宙クジラ　'+(W.mode==='tap'?'泡 ':'光の粒 ')+n+' / '+wN();$('wrc').textContent='+'+tc+' Cr';
+ $('wrd').textContent=W.mode==='tap'?(n>=WB.n?'ぜんぶ弾けた！　大きな泡は ×5':(n===0?'泡は 1 つも弾けなかった':'のこりの泡は消えた')):(n>=WC.n?'ぜんぶ集めた！　金の粒は ×5':(n===0?'光の粒は 1 つも集まらなかった':'集めそこねた粒は流れていった'));
+ $('wres').style.display='block';wHintSet((W.mode==='tap'?'光の泡 ':'光の粒 ')+n+' / '+wN()+'　+'+tc+' Cr をもらった');
  $('band').style.display='none';setTimeout(()=>{if(W.done)$('wres').style.display='none'},4200)}
-function wStart(){wReset();W.running=true;$('band').style.display='block';wHintSet('宇宙クジラが来た！　光の泡をタップすると Cr がもらえる');upd();
+function wStart(){wReset();W.running=true;$('band').style.display='block';wHintSet(W.mode==='tap'?'宇宙クジラが来た！　光の泡をタップすると Cr がもらえる':'宇宙クジラが来た！　流れる光の粒を指でなぞって集めると Cr がもらえる');upd();
  let last=performance.now();const f=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(!W.running)return;W.E+=dt;
-  W.bub.update(W.E,true);upd();if(W.E>=15){finish();return}W.raf=requestAnimationFrame(f)};W.raf=requestAnimationFrame(f)}
+  if(W.mode==='tap')W.bub.update(W.E,true);else W.col.update(W.E,true);upd();if(W.E>=15){finish();return}W.raf=requestAnimationFrame(f)};W.raf=requestAnimationFrame(f)}
 function showWhale(){stopAll();cur='whale';$('modal').style.display='none';$('kept').style.display='none';$('scrim').style.display='none';$('wl').style.display='block';
  for(const b of document.querySelectorAll('#tabs button'))b.classList.toggle('on',b.dataset.id==='whale');$('wc').style.display='flex';wReset()}
 function bindW(){
 $('wGo').onclick=wStart;$('wRe').onclick=wStart;
-$('wRed').onclick=function(){W.reduced=!W.reduced;this.textContent='動きを減らす: '+(W.reduced?'入':'切');this.classList.toggle('on',W.reduced);W.bub.update(W.E,W.running)};
-$('wAuto').onclick=()=>{if(!W.running)wStart();const id=setInterval(()=>{if(!W.running){clearInterval(id);return}W.bub.popFirst()},900)};
+$('wRed').onclick=function(){W.reduced=!W.reduced;this.textContent='動きを減らす: '+(W.reduced?'入':'切');this.classList.toggle('on',W.reduced);if(W.mode==='tap')W.bub.update(W.E,W.running)};
+function setMode(m){W.mode=m;$('wMT').classList.toggle('on',m==='tap');$('wMC').classList.toggle('on',m==='col');$('wAuto').textContent=m==='tap'?'自動で弾く':'自動で集める';wReset()}
+$('wAuto').onclick=()=>{if(!W.running)wStart();if(W.mode==='col'){W.col.setAuto(true);return}const id=setInterval(()=>{if(!W.running){clearInterval(id);return}W.bub.popFirst()},900)};
+$('wMT').onclick=()=>setMode('tap');$('wMC').onclick=()=>setMode('col');
 
 }
 
@@ -361,7 +426,7 @@ const tabs=$('tabs');
 for(const id of ['signal','gamble','blackhole','blackout']){const b=document.createElement('button');b.dataset.id=id;b.textContent=G[id].name+(G[id].plus?'（＋）':'（−）');b.onclick=()=>show(id);tabs.appendChild(b)}
 const bk=document.createElement('button');bk.dataset.id='keep';bk.textContent='そのまま残すもの';bk.onclick=showKept;tabs.appendChild(bk);
 const sp=document.createElement('span');sp.className='c2';sp.textContent='マウスまたはタッチで遊べる。「はじめる」で開始';tabs.appendChild(sp);
-const wc=document.createElement('span');wc.id='wc';wc.className='wc';wc.innerHTML='<button id="wGo">はじめる</button><button id="wRe">もういちど</button><button id="wRed">動きを減らす: 切</button><button id="wAuto">自動で弾く</button>';tabs.appendChild(wc);bindW();
+const wc=document.createElement('span');wc.id='wc';wc.className='wc';wc.innerHTML='<button id="wMT" class="on">タップ</button><button id="wMC">集める</button><button id="wGo">はじめる</button><button id="wRe">もういちど</button><button id="wRed">動きを減らす: 切</button><button id="wAuto">自動で弾く</button>';tabs.appendChild(wc);bindW();
 function fit(){const w=$('wrap'),s=Math.min(w.clientWidth/1920,w.clientHeight/1080);$('stage').style.transform='scale('+s+')'}
 addEventListener('resize',fit);fit();
 // pt() は scale 済みの area の矩形で割るので、そのまま使える

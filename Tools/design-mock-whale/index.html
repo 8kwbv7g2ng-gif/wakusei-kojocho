@@ -483,11 +483,54 @@ function wring(t0,t,dur,H,r1,th0,th1,a0,echo){var u=(t-t0)/dur;if(u<0||u>1)retur
 function wcurrents(t,amp){if(amp<=.01)return;WCUR.forEach(function(s){var span=W+s.len,x=(((s.x0-s.sp*t)%span)+span)%span-s.len;rect(Math.round(x),s.y,s.len,2,TEAL,s.a*amp)})}
 // 潮吹き（背の穴から縦の筋 3 本と菱形）
 function wspout(P,age){if(age<0||age>1.6)return;var u=age/1.6,B=wLocal(P,.30,-.14),a=.7*Math.pow(1-u,1.3)*Math.min(1,age/.06);
- for(var k=-1;k<=1;k++){var h=(k?.7:1)*(80+170*eo(u)),xx=Math.round(B.x+k*14*P.sc);rect(xx-1,Math.round(B.y-h),3,Math.round(h*(1-.45*u)),k?TEAL:WHITE,a);dia(xx,Math.round(B.y-h-8),k?4:6,WHITE,a*.9)}}
+ for(var k=-2;k<=2;k++){var ak=Math.abs(k),h=(1-.22*ak)*(140+330*eo(u)),xx=Math.round(B.x+k*20*P.sc);rect(xx-2,Math.round(B.y-h),ak?3:5,Math.round(h*(1-.45*u)),ak?TEAL:WHITE,a);dia(xx,Math.round(B.y-h-10),ak?5:8,WHITE,a*.9);if(u<.5)glint(xx,Math.round(B.y-h*.5),10-3*ak,WHITE,a*.7)}
+ rect(Math.round(B.x-90*P.sc),Math.round(B.y-4),Math.round(180*P.sc),3,TEAL,a*.8);}
 // 光の泡の粒（菱形が昇る。タップする泡ではない：小さく薄い。大きさ 6 以下）
 function wplip(t0,m,E,Gt0,sz,rise,life){var age=E-t0;if(age<0||age>life)return;var u=age/life,P0=wPose(Gt0),x0=P0.cx+(m-84)*55*P0.sc+((m*7)%5-2)*18*P0.sc,y0=P0.cy-.13*WL*P0.sc;
  var a=.8*Math.pow(1-u,1.2)*Math.min(1,age/.08);dia(Math.round(x0+8*Math.sin(age*3+m)),Math.round(y0-rise*eo(u)),sz,TEAL,a);
  if(age<.2)glint(Math.round(x0),Math.round(y0-rise*eo(u)),5,WHITE,a*.8)}
+
+// ---------- 派手にする追加分（宇宙クジラ）。色はティールと白だけ。形は直線の帯・ひし形・四角のみ ----------
+var WFR=rng(4242),WSTK=[];for(var wsi=0;wsi<46;wsi++)WSTK.push({y:Math.round(60+WFR()*960),len:Math.round(380+WFR()*1100),sp:2600+WFR()*2600,d:WFR()*.5,th:2+Math.round(WFR()*3),w:WFR()<.3});
+var WRISE=[];for(var wri=0;wri<70;wri++)WRISE.push({x:Math.round(WFR()*1920),y0:WFR()*1200,sp:30+WFR()*90,s:3+Math.round(WFR()*3),d:WFR()<.4,w:WFR()<.2,ph:WFR()*6.28});
+var WTRAIL=[];for(var wti=0;wti<60;wti++)WTRAIL.push({ph:WFR(),dy:(WFR()-.5)*.16,s:4+Math.round(WFR()*4),d:WFR()<.5});
+// 来たときの爆発的な見せ場：白いフラッシュ→縦の光柱→全幅の速度線→画面を渡る衝撃のひし形→四隅のブラケットが外へ走る
+function wburst(E){
+ if(E<0||E>2.6)return;
+ var f=Math.max(0,flash||1);
+ // 1) フラッシュ（0.28 秒。白 .55 → 0。点滅は 1 回だけ）
+ rect(0,0,W,H,WHITE,.55*f*Math.pow(1-cl(E/.28),2));
+ // 2) 縦の光柱（左右の端と中央寄りに 7 本。上から下へ伸びて消える）
+ var pil=[120,420,780,960,1140,1500,1800];
+ pil.forEach(function(x,k){var u=(E-k*.03)/1.1;if(u<0||u>1)return;var a=.55*Math.pow(1-u,1.6),h=H*eo(u*1.6),w=k%2?4:8;rect(x-w/2,0,w,Math.round(h),k%3?TEAL:WHITE,a*f);rect(x-w/2-10,0,2,Math.round(h*.8),TEAL,a*.5*f)});
+ // 3) 全幅の速度線（右へ走る。長さ 380〜1500、太さ 2〜5）
+ WSTK.forEach(function(s){var u=(E-s.d*.5)/1.4;if(u<0||u>1)return;var x=-s.len+(W+s.len)*eo(u),a=.7*Math.pow(1-u,1.2);rect(Math.round(x),s.y,s.len,s.th,s.w?WHITE:TEAL,a*f);if(s.th>3)rect(Math.round(x+s.len*.55),s.y+s.th+3,Math.round(s.len*.4),1,WHITE,a*.6*f)});
+ // 4) 衝撃のひし形（画面全体より大きく広がる。3 重）
+ var H0=wHead(OMEN+E);for(var k=0;k<3;k++){var u=(E-k*.12)/1.5;if(u<0||u>1)continue;rhomb(H0.x,H0.y,60+2300*eo(u),9-6*u,k?TEAL:WHITE,.8*Math.pow(1-u,1.5)*f)}
+ // 5) 四隅のブラケットが外へ弾ける（共通の入りより大きい）
+ var u5=cl(E/.9),arm=60+260*eo(u5),a5=.9*(1-u5);
+ corner(24,24,1,1,arm,6,WHITE,a5*f);corner(W-24,24,-1,1,arm,6,WHITE,a5*f);corner(24,H-24,1,-1,arm,6,WHITE,a5*f);corner(W-24,H-24,-1,-1,arm,6,WHITE,a5*f);
+ // 6) 走査線の帯が上から下へ 2 本通る（全幅。体の走査と同じ縞）
+ for(var b=0;b<2;b++){var ub=(E-.05-b*.35)/.9;if(ub<0||ub>1)continue;var yy=Math.round(H*ub);for(var j=-5;j<=0;j++)rect(0,yy+j*10,W,2,b?TEAL:WHITE,.45*(1+j/6)*f)}
+}
+// 効いている間の見せ場：オーロラの帯・昇る粒・尾の航跡・呼び声ごとの全幅スイープ
+function wlive(Gt,E,fo,P){
+ var f=Math.max(0,flash||1);
+ // オーロラ（横長の帯 3 本。走査線の縞で塗る。ゆっくり上下）
+ for(var b=0;b<3;b++){var by=300+b*230+Math.sin(Gt*.5+b*2)*50,al=(.17+.06*Math.sin(Gt*.9+b))*fo;
+  for(var y=0;y<120;y+=6){var e=1-Math.abs(y-60)/60;rect(0,Math.round(by+y),W,3,b==1?WHITE:TEAL,al*e*.9)}}
+ // 昇る粒（四角・ひし形。画面全体。ゆっくり上へ）
+ WRISE.forEach(function(p,k){var y=((p.y0-p.sp*Gt)%1200+1200)%1200-60,tw=.5+.5*Math.sin(Gt*2+p.ph);
+  if(p.d)dia(p.x,Math.round(y),p.s,p.w?WHITE:TEAL,(.35+.5*tw)*fo);else rect(p.x,Math.round(y),p.s,p.s,p.w?WHITE:TEAL,(.3+.5*tw)*fo)});
+ // 尾の航跡（尾の付け根から左へ流れる四角とひし形。体の速さと同じで左へ）
+ if(!P)return;
+ var T=wLocal(P,-.40,0);
+ WTRAIL.forEach(function(p,k){var u=((Gt*.55+p.ph)%1),x=T.x-u*620*P.sc,y=T.y+p.dy*WL*P.sc*(1+u*1.6),a=.85*Math.pow(1-u,1.4)*fo;
+  if(p.d)dia(Math.round(x),Math.round(y),p.s,k%3?TEAL:WHITE,a);else rect(Math.round(x),Math.round(y),p.s,p.s,k%3?TEAL:WHITE,a)});
+ // 呼び声ごとの全幅スイープ：白い縦の筋が左から右へ 0.9 秒で走り、通った後に薄い帯が残る
+ for(var it=Math.max(0,Math.floor((E-INTRO-1.2)/LOOPS));it<=Math.floor((E-INTRO)/LOOPS);it++)WCALLS.forEach(function(c0){var t0=INTRO+it*LOOPS+c0,u=(E-t0)/.9;if(u<0||u>1)return;
+  var x=Math.round(W*eo(u));rect(x,0,5,H,WHITE,.6*(1-u)*fo*f);rect(Math.max(0,x-260),0,Math.min(260,x),H,TEAL,.10*(1-u)*fo*f);rect(x-14,0,2,H,TEAL,.5*(1-u)*fo*f)})
+}
 function whaleOmen(t){
  var pe=ease(t/OMEN),P=reduced?{cx:260,cy:880,sc:.28,rot:-.04,a:.3}:wPose(t);
  if(!reduced){
@@ -495,6 +538,9 @@ function whaleOmen(t){
   var arm=44+56*pe,ba=.55*ease(cl((t-1)/2.5));corner(18,300,1,1,arm,3,TEAL,ba);corner(18,780,1,-1,arm,3,TEAL,ba);
   wcurrents(t,.6*ease(t/2));
   twinkles(t,1,TEAL);
+  // 前兆の高まり：画面の縁が呼び声ごとに明滅し、速度線が薄く走る（4 秒以降ほど強い）
+  var ho=ease((t-2)/4);if(ho>0){WSTK.forEach(function(q,k){if(k%3)return;var u=((t*q.sp/6000+q.d)%1);rect(Math.round(-q.len+(W+q.len)*u),q.y,q.len,2,TEAL,.14*ho)});
+   WOM_RINGS.forEach(function(t0){var d=t-t0;if(d<0||d>.5)return;var a=.28*(1-d/.5);rect(0,0,W,10,TEAL,a);rect(0,H-10,W,10,TEAL,a);rect(0,0,10,H,TEAL,a);rect(W-10,0,10,H,TEAL,a)})}
  }
  drawWhale(P,t,!reduced,1);
  if(reduced)return;
@@ -507,6 +553,7 @@ function whaleMain(E,Ee){
  if(!reduced){
   var fo=Ee<0?1:1-ease(Ee/2.4);
   wcurrents(Gt,.9*fo);
+  wlive(Gt,E,fo,P);
   WARR.forEach(function(t0,k){wring(t0,E,2.4,wHead(OMEN+t0),1250,6-k,2,.6-.1*k,true)});
   WPL_AR.forEach(function(p){wplip(p[0],p[1],E,OMEN+p[0],5,150,2.0)});
   var lim=Ee>=0?endAt-OMEN:E,i0=Math.max(0,Math.floor((E-INTRO-3.0)/LOOPS)),i1=Math.floor((E-INTRO)/LOOPS);
@@ -517,6 +564,7 @@ function whaleMain(E,Ee){
   if(Ee>=0){wring(0,Ee,3.0,wHead(endAt),1300,6,1.6,.34,true);wspout(P,Ee)}
  }
  drawWhale(P,Gt,!reduced,flash);
+ if(!reduced&&Ee<0)wburst(E);
 }
 function wHint(G){
  var E=G-OMEN;
