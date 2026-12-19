@@ -1329,6 +1329,11 @@ async function core2SpecialCheck(browser, view, out) {
     await sp('sp:ship:0.5', 3, 'core2-sp-tower');
     await sp('sp:start:whale;sp:tick:3', 5, 'core2-sp-whale');
     await sp('sp:start:eclipse;sp:tick:5', 3, 'core2-sp-eclipse');
+    // 重力異常 (Issue #236): 前兆 (前ぶれの 2.5 秒) → 来た (Active の 0.4 秒) → 効いている (3.9 秒 = 2 小節目の頭のすぐあと。沈みが濃い)。
+    // 下の沈みと浮いた部品が文字を隠さないか・はみ出さないかを写真で見る (写真は 16:9・21:9・1280x800)
+    await sp('sp:end;sp:start:gravity;sp:tick:2.5', 3, 'core2-sp-gravity-omen');
+    await sp('sp:tick:2.9', 3, 'core2-sp-gravity-arrive');
+    await sp('sp:tick:3.5', 3, 'core2-sp-gravity-active');
     // 宇宙ゴミ: 帯の「ゴミを片付ける」で 1 つ片付けると Cr (Issue #114 の答え)
     await sp('sp:end;sp:start:debris;sp:tick:1', 3);
     const cr0 = await page.evaluate(() => (window.__wkProbe && window.__wkProbe.credits) || 0);
