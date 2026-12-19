@@ -531,8 +531,9 @@ var TU = (function () {
 //  0 前兆（6 秒）→ ① 来た（UFO が飛んできて出荷の上で止まり、光の柱を下ろす）→ ② いる間（90 秒。交易できる）→ ③ 去る（時間切れ／交易を終えた）
 //  BGM の時刻（STOP・BEAM・PINGS・BEEPS）は下の TU の表をそのまま使う＝画面と音がずれない
 // ======================================================================
-var UF={OMEN:6,STOP:TU.STOP,BEAM:TU.BEAM,BANNER:1.6,LATER:7,STAY:90,SOON:10,LEAVE:1.4};
-var HOV={x:1381,y:476};                 // 止まる位置: 出荷の枠の中央 x、来たときの札（y128〜428）の下
+var UFS=1.9;                            // 船体の大きさ（設計 224 幅 × 1.9 ＝ 約 426px。前は 168px）
+var UF={OMEN:6,STOP:TU.STOP,BEAM:TU.BEAM,BANNER:2.4,LATER:7,STAY:90,SOON:10,LEAVE:1.4};
+var HOV={x:1300,y:470};                 // 止まる位置: 出荷の枠の中央 x、来たときの札（y128〜428）の下
 var OM_A={x:1800,y:60},OM_B={x:1640,y:190}; // 前兆の信号が右上からゆっくり近づく（前兆の 6 秒で A→B）
 var EXIT={x:2000,y:-80};                // 去るときの出口（右上の外）
 var PORT={x:bxOf(4),y:120,w:238,h:836}; // 出荷の枠（光の柱の下の端）
@@ -543,41 +544,69 @@ var UR=rng(268),GLINT=[];for(var gi=0;gi<6;gi++)GLINT.push({side:gi%2?1:-1,dy:70
 function lerp(a,b,u){return a+(b-a)*u}
 function shape(pts,fill,fa,stroke,sa,lw){c.beginPath();pts.forEach(function(p,i){i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])});c.closePath();
  if(fa>.004){c.fillStyle=rgba(fill,fa);c.fill()}if(sa>.004){c.strokeStyle=rgba(stroke,sa);c.lineWidth=lw;c.lineJoin='miter';c.stroke()}}
-// UFO の船体（直線と斜めだけ。丸は使わない）。lit: 3 つの灯り（四角）の明るさ 0〜1
-function hull(x,y,s,a,lit){
+// UFO の船体（直線・斜め・四角だけ。設計は幅 224・中心 (0,0)、s 倍して描く）。lit: 灯り 3 組の明るさ。t: 時刻（アンテナの点滅）
+function hull(x,y,s,a,lit,t){
  if(a<=.004)return;c.save();c.translate(Math.round(x),Math.round(y));c.scale(s,s);
- shape([[-30,-10],[-18,-34],[18,-34],[30,-10]],TEAL,.22*a,TEAL,.85*a,2/s);              // 窓（台形）
- shape([[-84,2],[-58,-10],[58,-10],[84,2],[50,14],[-50,14]],'6,18,26',.72*a,GOLD,.95*a,3/s); // 船体（六角）
- c.fillStyle=rgba(GOLD,.5*a);c.fillRect(-80,1,160,2);
- for(var i=0;i<3;i++){var l=lit?lit[i]:.3;c.fillStyle=rgba(l>.8?WHITE:GOLD,a*(.25+.75*l));c.fillRect(-46+i*42,-3,8,8)}
+ function lw(px){return px/s}
+ function lin(x0,y0,x1,y1,col,al,px){c.strokeStyle=rgba(col,al*a);c.lineWidth=lw(px);c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke()}
+ function fg(pts,y0,y1,c0,a0,c1,a1,sc,sa,px){var g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,rgba(c0,a0*a));g.addColorStop(1,rgba(c1,a1*a));
+  c.beginPath();pts.forEach(function(p,i){i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])});c.closePath();c.fillStyle=g;c.fill();
+  if(sa>0){c.strokeStyle=rgba(sc,sa*a);c.lineWidth=lw(px);c.lineJoin='miter';c.stroke()}}
+ var DK='8,24,31',MD='15,42,51';
+ // アンテナ（先の菱形が 1 秒ごとに光る）
+ lin(32,-44,40,-74,GOLD,.8,2);var bl=reduced?.7:(Math.sin(6.283*(t||0)/1.0)>.3?1:.35);dia(40,-77,5,bl>.9?WHITE:GOLD,.9*bl);
+ // 窓（ドーム）: ティールのガラス。中に行商人の影（頭と、四角い目）
+ fg([[-46,-12],[-32,-46],[32,-46],[46,-12]],-46,-12,DK,.92,DK,.92,DK,0,1);
+ fg([[-46,-12],[-32,-46],[32,-46],[46,-12]],-46,-12,TEAL,.42,TEAL,.10,TEAL,.9,2);
+ fg([[-10,-12],[-12,-24],[-6,-33],[6,-33],[12,-24],[10,-12]],-33,-12,DK,.85,DK,.85,TEAL,.5,1);
+ c.fillStyle=rgba(GOLD,.95*a);c.fillRect(-7,-26,4,4);c.fillRect(3,-26,4,4);
+ lin(-16,-46,-24,-12,TEAL,.35,1);lin(16,-46,24,-12,TEAL,.35,1);
+ lin(-36,-38,-24,-38,WHITE,.75,2);lin(-38,-31,-33,-31,WHITE,.45,2);
+ // 上の板
+ fg([[-98,-4],[-62,-16],[62,-16],[98,-4]],-16,-4,MD,.98,DK,.98,TEAL,.55,1);
+ lin(-62,-16,62,-16,TEAL,.5,2);
+ // 縁（金の帯。灯りの窓が 7 つ。窓の間に継ぎ目）
+ fg([[-112,8],[-98,-4],[98,-4],[112,8],[98,19],[-98,19]],-4,19,MD,.98,DK,.98,GOLD,.95,3);
+ lin(-98,-4,98,-4,GOLD,1,3);lin(-110,8,110,8,GOLD,.3,1);
+ for(var i=-3;i<=3;i++){var l=lit?lit[(i+3)%3]:.3,wx=i*28;
+  c.fillStyle=rgba('4,12,16',.9*a);c.fillRect(wx-7,2,14,12);
+  c.fillStyle=rgba(l>.8?WHITE:GOLD,a*(.25+.75*l));c.fillRect(wx-5,4,10,8);
+  if(i<3)lin(wx+14,-2,wx+14,18,GOLD,.25,1)}
+ // 底（暗い板。ティールの縁）と、光の柱を出す口
+ fg([[-82,19],[-50,31],[50,31],[82,19]],19,31,DK,.98,'6,16,22',.98,GOLD,.6,2);
+ lin(-50,31,50,31,TEAL,.75,2);lin(-66,25,-34,25,TEAL,.3,1);lin(34,25,66,25,TEAL,.3,1);
+ fg([[-30,31],[-22,41],[22,41],[30,31]],31,41,TEAL,.9,TEAL,.35,TEAL,1,1);
  c.restore();
- rect(Math.round(x-60*s),Math.round(y+19*s),Math.round(120*s),2,GOLD,.35*a);
 }
 // 光の柱（台形）。open 0〜1 で下へ伸びる。top0: 船の下の端
 function beamShape(y0,open){var yb=y0+(PORT.y+PORT.h-8-y0)*open;return {y0:y0,yb:yb,
- xl:function(y){var u=(y-y0)/Math.max(1,PORT.y+PORT.h-8-y0);return lerp(HOV.x-30,PORT.x+10,u)},
- xr:function(y){var u=(y-y0)/Math.max(1,PORT.y+PORT.h-8-y0);return lerp(HOV.x+30,PORT.x+PORT.w-10,u)}}}
+ xl:function(y){var u=(y-y0)/Math.max(1,PORT.y+PORT.h-8-y0);return lerp(HOV.x-38,PORT.x+10,u)},
+ xr:function(y){var u=(y-y0)/Math.max(1,PORT.y+PORT.h-8-y0);return lerp(HOV.x+38,PORT.x+PORT.w-10,u)}}}
 function beam(y0,open,a,E,scan){
  if(open<=.01||a<=.004)return;var b=beamShape(y0,open);
- var g=c.createLinearGradient(0,y0,0,b.yb);g.addColorStop(0,rgba(TEAL,.13*a));g.addColorStop(1,rgba(TEAL,.03*a));c.fillStyle=g;
+ var g=c.createLinearGradient(0,y0,0,b.yb);g.addColorStop(0,rgba(TEAL,.22*a));g.addColorStop(1,rgba(TEAL,.05*a));c.fillStyle=g;
  c.beginPath();c.moveTo(b.xl(y0),y0);c.lineTo(b.xr(y0),y0);c.lineTo(b.xr(b.yb),b.yb);c.lineTo(b.xl(b.yb),b.yb);c.closePath();c.fill();
  c.strokeStyle=rgba(TEAL,.45*a);c.lineWidth=2;c.beginPath();c.moveTo(b.xl(y0),y0);c.lineTo(b.xl(b.yb),b.yb);c.moveTo(b.xr(y0),y0);c.lineTo(b.xr(b.yb),b.yb);c.stroke();
+ var xm=function(y,k){return HOV.x+(b.xl(y)-HOV.x)*k},xm2=function(y,k){return HOV.x+(b.xr(y)-HOV.x)*k};
+ c.fillStyle=rgba(TEAL,.07*a);c.beginPath();c.moveTo(xm(y0,.4),y0);c.lineTo(xm2(y0,.4),y0);c.lineTo(xm2(b.yb,.4),b.yb);c.lineTo(xm(b.yb,.4),b.yb);c.closePath();c.fill();
+ var pg=c.createLinearGradient(0,b.yb-150,0,b.yb);pg.addColorStop(0,rgba(TEAL,0));pg.addColorStop(1,rgba(TEAL,.16*a*open));c.fillStyle=pg;c.fillRect(b.xl(b.yb-150),b.yb-150,b.xr(b.yb)-b.xl(b.yb-150),150);
  if(!scan)return;
+ for(var q=0;q<8;q++){var uu=((E*.8)+q/8)%1,yy=lerp(y0+6,b.yb,uu),al=.8*a*Math.min(1,uu/.08)*Math.min(1,(1-uu)/.1);rect(Math.round(b.xl(yy)-1),Math.round(yy-3),6,6,TEAL,al);rect(Math.round(b.xr(yy)-5),Math.round(yy-3),6,6,TEAL,al)}
  // 走査線: 1 拍ごとに 1 本、柱の中を上から下へ（BGM の拍と同じ）
  var k1=Math.floor(E/TU.BEAT);for(var k=k1-1;k<=k1;k++){var u=(E-k*TU.BEAT)/(TU.BEAT*1.6);if(u<0||u>1)continue;var y=lerp(y0+8,b.yb,u);if(y>b.yb)continue;
-  rect(Math.round(b.xl(y)+2),Math.round(y),Math.round(b.xr(y)-b.xl(y)-4),2,TEAL,.38*a*(1-u))}
+  rect(Math.round(b.xl(y)+2),Math.round(y),Math.round(b.xr(y)-b.xl(y)-4),3,TEAL,.5*a*(1-u))}
 }
 // 品物の行き来: 小節の頭に金の菱形（Cr）が上へ、小節の半ばにティールの四角（品物）が下へ。柱の中だけ
 function cargo(y0,a,E){
  if(a<=.004)return;var yb=PORT.y+PORT.h-40;
  var k1=Math.floor(E/TU.BAR);for(var k=k1-1;k<=k1;k++){
-  var u=(E-k*TU.BAR)/1.4;if(u>=0&&u<=1){var y=lerp(yb,y0+24,ease(u));dia(HOV.x,Math.round(y),7,GOLD,.8*a*Math.min(1,u/.1)*Math.min(1,(1-u)/.15))}
-  var v=(E-k*TU.BAR-TU.BAR/2)/1.4;if(v>=0&&v<=1){var y2=lerp(y0+24,yb,ease(v)),q=12,al=.8*a*Math.min(1,v/.1)*Math.min(1,(1-v)/.15);
+  var u=(E-k*TU.BAR)/1.4;if(u>=0&&u<=1){var y=lerp(yb,y0+24,ease(u));dia(HOV.x,Math.round(y),11,GOLD,.8*a*Math.min(1,u/.1)*Math.min(1,(1-u)/.15))}
+  var v=(E-k*TU.BAR-TU.BAR/2)/1.4;if(v>=0&&v<=1){var y2=lerp(y0+24,yb,ease(v)),q=18,al=.8*a*Math.min(1,v/.1)*Math.min(1,(1-v)/.15);
    rect(HOV.x-q/2,Math.round(y2-q/2),q,q,TEAL,al*.35);bracket(HOV.x-q/2,Math.round(y2-q/2),q,q,4,2,TEAL,al)}}
 }
 // 四角い信号の輪（丸い波紋の代わり。角ブラケットで描く）
 function ping(x,y,t0,t,dur,s0,s1,col,a0){var u=(t-t0)/dur;if(u<0||u>1)return;var s=lerp(s0,s1,eo(u)),a=a0*Math.pow(1-u,1.3)*Math.min(1,u/.05);
- bracket(Math.round(x-s),Math.round(y-s),Math.round(s*2),Math.round(s*2),Math.max(6,Math.round(s*.4)),2,col,a)}
+ bracket(Math.round(x-s),Math.round(y-s),Math.round(s*2),Math.round(s*2),Math.max(6,Math.round(s*.4)),s>150?3:2,col,a)}
 // 灯り: 8 分音符ごとに左→右へ順に光る。ピポ（BGM の BEEPS）で 3 つとも白く光る
 function lights(E,fast){
  var st=Math.floor(E/(TU.BEAT/(fast?4:2)))%3,l=[.2,.2,.2];l[st]=.9;
@@ -589,12 +618,12 @@ function lights(E,fast){
 function ufoPos(E,Ee){
  // 来た: B → 止まる位置（0〜STOP 秒、だんだん遅く）。去る: 光の柱をたたんでから右上へ（だんだん速く）
  if(Ee>=.35){var u=cl((Ee-.35)/(UF.LEAVE-.35));return {x:lerp(HOV.x,EXIT.x,u*u),y:lerp(HOV.y,EXIT.y,u*u),s:1-.6*u,u:u,leaving:1}}
- if(E<UF.STOP){var v=eo(E/UF.STOP);return {x:lerp(OM_B.x,HOV.x,v),y:lerp(OM_B.y,HOV.y,v),s:.25+.75*v,u:E/UF.STOP,flying:1}}
+ if(E<UF.STOP){var v=eo(E/UF.STOP);return {x:lerp(OM_B.x,HOV.x,v),y:lerp(OM_B.y,HOV.y,v),s:.1+.9*v,u:E/UF.STOP,flying:1}}
  var bob=reduced?0:3*Math.sin(6.283*(E-UF.STOP)/TU.BAR);return {x:HOV.x,y:HOV.y+bob,s:1};
 }
 function trail(p,from,len,a){ // 進む向きの逆に金の筋 3 本
  var dx=p.x-from.x,dy=p.y-from.y,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d;
- [[0,4,1],[14,2,.6],[-14,2,.6]].forEach(function(q){var ox=-ny*q[0],oy=nx*q[0],x=p.x+ox-nx*40,y=p.y+oy-ny*40;
+ [[0,8,1],[30,4,.6],[-30,4,.6],[60,2,.4],[-60,2,.4]].forEach(function(q){var ox=-ny*q[0]*p.s,oy=nx*q[0]*p.s,x=p.x+ox-nx*90*p.s,y=p.y+oy-ny*90*p.s;
   var g=c.createLinearGradient(x,y,x-nx*len,y-ny*len);g.addColorStop(0,rgba(GOLD,.75*a*q[2]));g.addColorStop(1,rgba(GOLD,0));
   c.strokeStyle=g;c.lineWidth=q[1];c.beginPath();c.moveTo(x,y);c.lineTo(x-nx*len,y-ny*len);c.stroke()})}
 function ufoOmen(t){
@@ -603,6 +632,7 @@ function ufoOmen(t){
  // 信号（金の菱形）。輪が出た直後だけ明るい
  var since=99;TU.PINGS.forEach(function(t0){if(t>=t0)since=Math.min(since,t-t0)});
  var ba=(.35+.55*Math.exp(-since*3)*(.4+.6*flash))*ease(t/.8)+.2*cl((t-5.4)/.6);
+ hull(x,y,.12+.08*pe,ease(cl((t-2.5)/3))*.8,[.3,.3,.3],t);
  dia(Math.round(x),Math.round(y),5+3*pe,GOLD,Math.min(1,ba));
  // 狙いの角（ティール。だんだん寄って、しっかり捕まえる）
  var r=lerp(40,22,pe),la=.6*ease(cl((t-1.0)/2.0));
@@ -613,14 +643,21 @@ function ufoOmen(t){
   var u=(t-t0)/.3;if(u>=0&&u<=1)for(var j=0;j<3;j++){var yy=Math.round(110+((k*97+j*131)%260));rect(0,yy,W,2,TEAL,.22*(1-u)*(.5+.5*flash))}
  });
 }
+function orbit(p,E){ // 船の底のまわりを左右にまわる金の菱形 6 つ（奥は暗く小さい）
+ if(reduced)return;for(var k=0;k<6;k++){var ph=E*1.6+k/6*6.283,sn=Math.sin(ph),cs=Math.cos(ph);dia(Math.round(p.x+cs*170*p.s*UFS/1.9),Math.round(p.y+(36+sn*12)*p.s*UFS),sn>0?5:3,GOLD,sn>0?.85:.35)}}
 function ufoArrive(E){
  // 光の柱が開くときの鈴（BGM の SHIMMER と同じ 0.1 秒おき）: 柱の中に十字のきらめき
  GLINT.forEach(function(g,k){var age=E-(UF.BEAM+.1*k);if(age<0||age>.7)return;var a=.85*Math.pow(1-age/.7,1.4);
   glint(HOV.x+g.side*(24+g.jx+k*6),HOV.y+g.dy,8+k,WHITE,a*(.5+.5*flash))});
  // 止まった瞬間: 左右へ金のブレーキの筋・船のまわりに角ブラケット
- var b=E-UF.STOP;if(b>=0&&b<.6){var u=b/.6,len=220*eo(cl(b/.35)),a=.8*(1-u);
-  rect(HOV.x-90-len,HOV.y+4,len,3,GOLD,a);rect(HOV.x+90,HOV.y+4,len,3,GOLD,a);
-  bracket(HOV.x-104,HOV.y-48,208,76,18,3,GOLD,.9*(1-u))}
+ var b=E-UF.STOP;
+ if(b>=0&&b<.6){var u=b/.6,len=420*eo(cl(b/.35)),a=.85*(1-u);
+  rect(HOV.x-225-len,HOV.y+6,len,5,GOLD,a);rect(HOV.x+225,HOV.y+6,len,5,GOLD,a);
+  rect(HOV.x-200-len*.7,HOV.y-30,len*.7,3,GOLD,a*.6);rect(HOV.x+200,HOV.y-30,len*.7,3,GOLD,a*.6);
+  bracket(HOV.x-250,HOV.y-140,500,200,32,4,GOLD,.95*(1-u))}
+ // 衝撃: 四角い輪が 3 つ、船の位置から画面いっぱいへ（金・ティール・白）。全面の閃光（光の点滅の設定にしたがう）
+ ping(HOV.x,HOV.y,UF.STOP,E,.9,80,900,GOLD,.75);ping(HOV.x,HOV.y,UF.STOP+.08,E,.85,60,700,TEAL,.55);ping(HOV.x,HOV.y,UF.STOP+.16,E,.8,40,500,WHITE,.4);
+ if(b>=0&&b<.3)rect(0,0,W,H,WHITE,.22*flash*Math.pow(1-b/.3,2));
  // 柱が下まで届いたら、出荷の枠にティールの角ブラケット（ここで交易する）
  var pb=E-(UF.BEAM+.5);if(pb>=0&&pb<.9)bracket(PORT.x-6,PORT.y-6,PORT.w+12,PORT.h+12,40,3,TEAL,.8*(1-pb/.9));
 }
@@ -641,6 +678,8 @@ function ufoHint(G){
 function ufoStep(){
  var E=G-UF.OMEN;
  if(endAt==null&&E>=UF.STAY){endAt=UF.OMEN+UF.STAY;ufLeave='time'}
+ var tb=E-UF.STOP,thump=(!reduced&&fxOn&&tb>=0&&tb<.45)?10*Math.pow(1-tb/.45,2)*Math.sin(tb*60):0; // 止まったときのどん（層 1 だけ。0.45 秒）
+ ui.style.transform=thump?'translate(0px,'+thump.toFixed(2)+'px)':'';
  var Ee=endAt==null?-1:G-endAt;
  var ta=0;if(omenOn&&G<UF.OMEN)ta=reduced?.04:.05*ease(G/UF.OMEN);else if(omenOn&&E>=0&&E<1)ta=reduced?0:.05*(1-E);
  tone.style.background='#000';tone.style.opacity=fxOn?ta.toFixed(3):0;
@@ -652,17 +691,18 @@ function ufoStep(){
    if(Ee<0)entrance(E);
    if(reduced){
     var ra=Ee<0?ease(E/.4):1-gone;
-    if(E>UF.BEAM)beam(HOV.y+14,1,.5*ra,E,false);hull(HOV.x,HOV.y,1,ra,lights(E,false));
+    if(E>UF.BEAM)beam(HOV.y+41*UFS,1,.5*ra,E,false);hull(HOV.x,HOV.y,UFS,ra,lights(E,false),E);
    }else{
     // 光の柱: 開く（BEAM から 0.5 秒）→ いる間 → 去る前はちらつく → 去るときはたたむ（0.35 秒）
     var open=Ee>=0?1-cl(Ee/.35):eo(cl((E-UF.BEAM)/.5));
     var ba=soon?.75+.25*flash*Math.sign(Math.sin(E*19)*Math.sin(E*5.3)+.6):1;
-    if(!p.leaving)beam(p.y+14,open,ba,E,E>UF.BEAM+.5&&Ee<0);
-    if(E>UF.BEAM+.5&&Ee<0)cargo(p.y+14,1,E);
-    if(p.flying)trail(p,OM_B,320*(1-.4*p.u),1-p.u*.3);
-    if(p.leaving&&p.u>0)trail(p,HOV,300,1-p.u*.5);
+    if(!p.leaving)beam(p.y+41*p.s*UFS,open,ba,E,E>UF.BEAM+.5&&Ee<0);
+    if(E>UF.BEAM+.5&&Ee<0)cargo(p.y+41*p.s*UFS,1,E);
+    if(p.flying)trail(p,OM_B,620*(1-.4*p.u),1-p.u*.3);
+    if(p.leaving&&p.u>0)trail(p,HOV,520,1-p.u*.5);
     var bye=Ee>=0&&Ee<.35&&Math.floor(Ee/.09)%2===0;
-    hull(p.x,p.y,p.s,1,bye?[1,1,1]:lights(E,soon));
+    hull(p.x,p.y,p.s*UFS,1,bye?[1,1,1]:lights(E,soon),E);
+    if(Ee<0&&E>UF.STOP)orbit(p,E);
     if(Ee<0)ufoArrive(E);
    }
    if(Ee<0)chipBracket(E,Ee);
