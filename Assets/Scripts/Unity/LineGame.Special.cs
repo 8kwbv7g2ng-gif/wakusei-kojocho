@@ -433,7 +433,8 @@ namespace WakuseiKojocho.UnitySide
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
             bool modal = wantGame || wantShop || SpecialIntroOpen || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
-            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice;
+            // 停電の前兆 (6 秒) は札を出さず、工場は動いたまま。画面と音だけが変わっていく (Issue #237。LineGame.SpecialFx.Blackout.cs)
+            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice && def.Id != "blackout";
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
             if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))
             {
@@ -470,6 +471,7 @@ namespace WakuseiKojocho.UnitySide
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            UpdateBlackoutFx(!blocked, playing ? dt : 0f); // 停電の前兆・来た・効いている間・復旧と、発電機のパネル (LineGame.SpecialFx.Blackout.cs。Issue #237)
         }
 
         /// <summary>イベントの予報の札: 30 秒以内に来る特殊イベントを出す (酸素の秒が変わったときだけ計算し直す)。</summary>
@@ -528,19 +530,40 @@ namespace WakuseiKojocho.UnitySide
             if (id != null && was != id)
             {
                 ClearSelectionQuiet();
-                if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)
-                // ポップアップで時間を止めて知らせ、閉じたら画面の演出 (LineGame.SpecialFx.cs。Issue #194) とお知らせを始める。
-                // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせも出す
-                bool active0 = phase == LineSpecialPhase.Active;
-                OpenSpecialIntro(def, () =>
+                if (def.Id == "blackout" && phase == LineSpecialPhase.Notice)
                 {
-                    SpecialEntranceFx(def);
-                    if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
-                });
+                    // 停電の前兆: 札も警告音もお知らせも出さない。札と時間止めは前兆が終わって「来た」ときに出す (Issue #237)
+                }
+                else
+                {
+                    if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)
+                    // ポップアップで時間を止めて知らせ、閉じたら画面の演出 (LineGame.SpecialFx.cs。Issue #194) とお知らせを始める。
+                    // 前ぶれなしで始まるもの (流星群・凍結など) はお知らせも出す
+                    bool active0 = phase == LineSpecialPhase.Active;
+                    OpenSpecialIntro(def, () =>
+                    {
+                        SpecialEntranceFx(def);
+                        if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
+                    });
+                }
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
-                ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
-            if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
+            {
+                if (def.Id == "blackout")
+                {
+                    // 前兆が終わって停電が来た: 警告音と、時間を止める札 (閉じたら「ブツッ」と赤の入場が始まる。お知らせは出さない)
+                    Alarm(Sfx.Countdown);
+                    OpenSpecialIntro(def, null);
+                }
+                else ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+            }
+            if (id == null && was == "blackout" && _spGame == null)
+            {
+                // 停電が終わった: 結果は復旧の札 (帯と同じ場所) に出す。音は復旧の BGM (LineGame.SpecialFx.Blackout.cs。Issue #237)
+                BoOnEnded(_s.LastResult);
+                _s.LastResult = null;
+            }
+            else if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 if (def.Id != "blackhole") Sound(def.Plus ? Sfx.Collect : Sfx.Fail); // ブラックホールは専用の結果の音 (Issue #272)
                 ShowToast(def.Name, _s.LastResult, null, tone, 3.4f);

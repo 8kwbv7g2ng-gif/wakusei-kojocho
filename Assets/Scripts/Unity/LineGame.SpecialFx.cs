@@ -32,6 +32,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            BuildBlackoutFx(); // 停電の専用演出 (LineGame.SpecialFx.Blackout.cs。Issue #237)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
@@ -61,7 +62,7 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>来たとき: 色の閃光と、イベントごとの1回きりの演出 (NoticeSpecialChange から)。</summary>
         private void SpecialEntranceFx(LineSpecialDef def)
         {
-            if (def == null || _spFxRoot == null) return;
+            if (def == null || _spFxRoot == null || def.Id == "blackout") return; // 停電の入場 (赤の閃光・角・走査線とブツッ) は LineGame.SpecialFx.Blackout.cs (Issue #237)
             bool reduced = MotionPrefs.Reduced;
             float flash = MotionPrefs.FlashScale;
             Color tone = def.Plus ? S.Teal : S.SlowRed;
@@ -144,17 +145,13 @@ namespace WakuseiKojocho.UnitySide
             // 地震の揺れ: 画面のゆれの強さで、LineGame.Fx.cs の揺らし (_shakeUntil) を押し続ける
             if (now < _spFxQuakeUntil && !reduced) _shakeUntil = Mathf.Max(_shakeUntil, now + 0.12f);
 
-            // 色の覆い (凍結・停電・重力異常は効いている間ずっと。動かないので「動きを減らす」でも弱く残す)
+            // 色の覆い (凍結・重力異常は効いている間ずっと。動かないので「動きを減らす」でも弱く残す。停電は LineGame.SpecialFx.Blackout.cs)
             Color target = new Color(0, 0, 0, 0);
             string id = active && def != null ? def.Id : null;
             switch (id)
             {
                 case "freeze": target = new Color(0.55f, 0.82f, 1f, reduced ? 0.10f : 0.16f); break;
-                case "blackout":
-                    float dim = 0.46f;
-                    if (!reduced && flash > 0f) dim -= 0.10f * flash * Mathf.Clamp01(Mathf.Sin(now * 23f) * Mathf.Sin(now * 7.3f) + 0.3f); // ちらつき
-                    target = new Color(0.01f, 0.02f, 0.05f, dim);
-                    break;
+                // 停電の覆い (変更前: 0.46 のまま -0.10 のちらつき) は LineGame.SpecialFx.Blackout.cs に移した (Issue #237。0.82・非常灯の明暗つき)
                 case "gravity": target = new Color(0.35f, 0.05f, 0.1f, 0.10f + (reduced ? 0f : 0.04f * Mathf.Sin(now * 2f))); break;
             }
             _spFxTone.color = Color.Lerp(_spFxTone.color, target, Mathf.Clamp01(Time.unscaledDeltaTime * 6f));
