@@ -413,25 +413,69 @@ function wPose(Gt){
   if(Ee>=0){var x=cl(Ee/WEXIT);P.cx+=2900*x*x;P.cy-=130*x*x;P.rot-=.10*cl(Ee/1.2)}}
  return P}
 function wHead(Gt){return wLocal(wPose(Gt),.5,.02)}
+// クジラの輪郭（上と下の線。x は長さを 1 とした位置。直線でつないで角のある面にする）
+var WTP=[[-.40,-.04],[-.32,-.065],[-.20,-.11],[-.05,-.15],[.10,-.165],[.22,-.16],[.34,-.13],[.42,-.09],[.47,-.05],[.50,.0]];
+var WBP=[[-.40,.04],[-.32,.06],[-.20,.095],[-.05,.13],[.10,.15],[.22,.155],[.34,.14],[.42,.11],[.47,.075],[.50,.04]];
+function wprof(T,x){for(var i=1;i<T.length;i++){if(x<=T[i][0]){var a=T[i-1],b=T[i];return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])}}return T[T.length-1][1]}
 function drawWhale(P,t,mov,fl){
- c.save();c.translate(P.cx,P.cy);c.rotate(P.rot);var sc=P.sc,L=WL;c.scale(sc,sc);
- c.beginPath();WP.forEach(function(p,i){i?c.lineTo(p[0]*L,p[1]*L):c.moveTo(p[0]*L,p[1]*L)});c.closePath();
- c.fillStyle=rgba(TEAL,.05*P.a/.5);c.fill();
- c.save();c.clip();
- // 走査線の体：横の細い筋を 10px おきに（体の中だけ）
- for(var y=-.2*L;y<.2*L;y+=10)c.fillStyle=rgba(TEAL,.11*P.a/.5),c.fillRect(-.56*L,y,1.1*L,2);
- // 喉のひだ（腹の縦の筋）
- for(var i=0;i<9;i++){var x=(-.02+i*.045)*L;c.fillStyle=rgba(TEAL,.20*P.a/.5);c.fillRect(x,.05*L,2,.08*L)}
- // 体の上を右へ走る明るい走査（縦の筋と後ろの尾）
- if(mov){var xs=(-.56+((t*.20)%1.1))*L,g=c.createLinearGradient(xs-.2*L,0,xs,0);g.addColorStop(0,rgba(WHITE,0));g.addColorStop(1,rgba(WHITE,.16*flash*P.a/.5));c.fillStyle=g;c.fillRect(xs-.2*L,-.2*L,.2*L,.4*L);c.fillStyle=rgba(WHITE,.4*flash*P.a/.5);c.fillRect(xs,-.2*L,4,.4*L)}
- // 背の光の点（四角。ゆっくりまたたく）
- for(var j=0;j<14;j++){var fx0=-.32+j*.052,xx=fx0*L,yy=(wtop(fx0)+.04)*L,tw=mov?(.45+.55*(.5+.5*Math.sin(t*2.2+j*1.3))):.7;c.fillStyle=rgba(j%3?TEAL:WHITE,.55*tw*P.a/.5*(fl||1));c.fillRect(xx,yy,7,7)}
+ var L=WL,sc=P.sc,k=P.a/.5,N=30,x0=-.40,x1=.50,i,j;
+ fl=fl||1;
+ // 泳ぐ波（尾ほど大きく上下する。止めた絵では 0）
+ function wv(x){return mov?.035*Math.sin(6.283*(x*1.1)-t*2.4)*Math.pow((x1-x)/.9,2):0}
+ var xs=[],tp=[],bt=[];
+ for(i=0;i<=N;i++){var x=x0+(x1-x0)*i/N;xs.push(x);var d=wv(x);tp.push(wprof(WTP,x)+d);bt.push(wprof(WBP,x)+d)}
+ c.save();c.translate(P.cx,P.cy);c.rotate(P.rot);c.scale(sc,sc);
+ function body(){c.beginPath();c.moveTo(xs[0]*L,tp[0]*L);for(i=1;i<=N;i++)c.lineTo(xs[i]*L,tp[i]*L);for(i=N;i>=0;i--)c.lineTo(xs[i]*L,bt[i]*L);c.closePath()}
+ // 面の濃さ：背（暗め）・横腹（明るめ）・腹（やや明るい）を 3 本の帯に分けて塗る（直線の面）
+ var bands=[[0,.34,.05],[.34,.66,.10],[.66,1,.15]];
+ bands.forEach(function(b){c.beginPath();
+  for(i=0;i<=N;i++){var y=tp[i]+(bt[i]-tp[i])*b[0];i?c.lineTo(xs[i]*L,y*L):c.moveTo(xs[i]*L,y*L)}
+  for(i=N;i>=0;i--){var y2=tp[i]+(bt[i]-tp[i])*b[1];c.lineTo(xs[i]*L,y2*L)}
+  c.closePath();c.fillStyle=rgba(TEAL,b[2]*k);c.fill()});
+ // 面の継ぎ目（体を横切る斜めの筋。低ポリゴンの見た目）
+ c.lineWidth=1.5/sc;c.strokeStyle=rgba(TEAL,.20*k);
+ for(i=2;i<N;i+=3){c.beginPath();c.moveTo(xs[i]*L,tp[i]*L);c.lineTo(xs[i+1]*L,(tp[i+1]*.4+bt[i+1]*.6)*L);c.lineTo(xs[i]*L,bt[i]*L);c.stroke()}
+ c.save();body();c.clip();
+ // 走査線の体：横の細い筋（体の中だけ）
+ for(var y=-.2*L;y<.2*L;y+=8){c.fillStyle=rgba(TEAL,.13*k);c.fillRect(-.56*L,y,1.1*L,2)}
+ // 喉のひだ（あごから胸びれへ斜めの筋 14 本）
+ c.strokeStyle=rgba(WHITE,.26*k);c.lineWidth=1.5/sc;
+ for(j=0;j<14;j++){var gx=.46-j*.024,gi=Math.max(0,Math.min(N,Math.round((gx-x0)/(x1-x0)*N)));
+  c.beginPath();c.moveTo(gx*L,(bt[gi]+.004)*L);c.lineTo((gx-.045)*L,(bt[gi]-.045-.004*j)*L);c.stroke()}
+ // 体の上を右へ走る白い走査（縦の筋と尾）
+ if(mov){var sx=(-.56+((t*.20)%1.1))*L,g=c.createLinearGradient(sx-.2*L,0,sx,0);g.addColorStop(0,rgba(WHITE,0));g.addColorStop(1,rgba(WHITE,.16*flash*k));c.fillStyle=g;c.fillRect(sx-.2*L,-.2*L,.2*L,.4*L);c.fillStyle=rgba(WHITE,.4*flash*k);c.fillRect(sx,-.2*L,4,.4*L)}
+ // 体側線の光の点（頭から尾へ光が流れる）と背の点
+ for(j=0;j<26;j++){var fx=.44-j*.032,fi=Math.max(0,Math.min(N,Math.round((fx-x0)/(x1-x0)*N))),fy=(tp[fi]*.55+bt[fi]*.45)*L,
+   pulse=mov?Math.pow(.5+.5*Math.sin(6.283*(j/26)*1.0-t*3.0),3):.35;
+  c.fillStyle=rgba(j%4?TEAL:WHITE,(.25+.65*pulse*fl)*k);c.fillRect(fx*L-3,fy-3,6,6)}
+ for(j=0;j<12;j++){var bx=-.30+j*.05,bi=Math.max(0,Math.min(N,Math.round((bx-x0)/(x1-x0)*N))),tw=mov?(.45+.55*(.5+.5*Math.sin(t*2.2+j*1.3))):.7;
+  c.fillStyle=rgba(j%3?TEAL:WHITE,.55*tw*k*fl);c.fillRect(bx*L,(tp[bi]+.03)*L,7,7)}
  c.restore();
- // 輪郭（直線だけ。画面の上で 3px になる太さ）
- c.lineJoin='miter';c.lineWidth=3/sc;c.strokeStyle=rgba(TEAL,.75*P.a/.5);c.beginPath();WP.forEach(function(p,i){i?c.lineTo(p[0]*L,p[1]*L):c.moveTo(p[0]*L,p[1]*L)});c.closePath();c.stroke();
- c.beginPath();WF.forEach(function(p,i){i?c.lineTo(p[0]*L,p[1]*L):c.moveTo(p[0]*L,p[1]*L)});c.closePath();c.fillStyle=rgba(TEAL,.07*P.a/.5);c.fill();c.lineWidth=2.5/sc;c.strokeStyle=rgba(TEAL,.6*P.a/.5);c.stroke();
- // 目（小さな菱形）
- c.fillStyle=rgba(WHITE,.9*P.a/.5);c.beginPath();var ex=.37*L,ey=-.02*L,es=7/sc;c.moveTo(ex,ey-es);c.lineTo(ex+es,ey);c.lineTo(ex,ey+es);c.lineTo(ex-es,ey);c.closePath();c.fill();
+ // 背びれ（小さな三角）
+ var di=Math.round((-.20-x0)/(x1-x0)*N);c.beginPath();c.moveTo((xs[di]-.03)*L,tp[di]*L);c.lineTo((xs[di]+.005)*L,(tp[di]-.05)*L);c.lineTo((xs[di]+.04)*L,tp[di+1]*L);c.closePath();
+ c.fillStyle=rgba(TEAL,.10*k);c.fill();c.lineJoin='miter';c.lineWidth=2.5/sc;c.strokeStyle=rgba(TEAL,.6*k);c.stroke();
+ // 尾びれ（付け根から 2 枚の葉。体の波の先で少しひねる）
+ var ti=0,rt=mov?.16*Math.sin(-t*2.4+6.283*1.1*(x0)+.8):0,ox=x0*L,oy=((tp[0]+bt[0])/2)*L;
+ function fp(px,py){var cs=Math.cos(rt),sn=Math.sin(rt),dx=px*L-ox,dy=py*L-oy;return[ox+dx*cs-dy*sn,oy+dx*sn+dy*cs]}
+ var FL=[[-.015,-.035],[-.06,-.09],[-.12,-.16],[-.10,-.07],[-.065,-.012],[-.065,.012],[-.10,.07],[-.12,.16],[-.06,.09],[-.015,.035]];
+ c.beginPath();FL.forEach(function(p,q){var r=fp(x0+p[0],((tp[0]+bt[0])/2)+p[1]);q?c.lineTo(r[0],r[1]):c.moveTo(r[0],r[1])});c.closePath();
+ c.fillStyle=rgba(TEAL,.09*k);c.fill();c.lineWidth=3/sc;c.strokeStyle=rgba(TEAL,.75*k);c.stroke();
+ c.lineWidth=1.5/sc;c.strokeStyle=rgba(TEAL,.35*k);[[-.12,-.16],[-.09,-.11],[-.12,.16],[-.09,.11]].forEach(function(p){var a=fp(x0-.02,((tp[0]+bt[0])/2)),b=fp(x0+p[0],((tp[0]+bt[0])/2)+p[1]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()});
+ // 体の輪郭（直線だけ。画面の上で 3px）。背の縁は白に近い細い線を重ねる
+ c.lineWidth=3/sc;c.strokeStyle=rgba(TEAL,.78*k);body();c.stroke();
+ c.lineWidth=1.5/sc;c.strokeStyle=rgba(WHITE,.55*k);c.beginPath();for(i=0;i<=N;i++){i?c.lineTo(xs[i]*L,tp[i]*L):c.moveTo(xs[i]*L,tp[i]*L)}c.stroke();
+ // 口（鼻先から後ろへ長い線、端でかぎ形に曲がる）
+ var mi=N-1,my=(bt[N]*.75+tp[N]*.25);c.lineWidth=2/sc;c.strokeStyle=rgba(WHITE,.6*k);c.beginPath();c.moveTo(.495*L,my*L);c.lineTo(.30*L,(bt[Math.round((.30-x0)/(x1-x0)*N)]-.035)*L);c.lineTo(.275*L,(bt[Math.round((.275-x0)/(x1-x0)*N)]-.07)*L);c.stroke();
+ // 胸びれ（付け根を軸に、ゆっくり羽ばたく。3 本の骨）
+ var fa=mov?.14*Math.sin(t*1.1):0;c.save();c.translate(.16*L,.135*L);c.rotate(fa);
+ c.beginPath();c.moveTo(.02*L,0);c.lineTo(-.13*L,.12*L);c.lineTo(-.04*L,.125*L);c.lineTo(.10*L,.01*L);c.closePath();
+ c.fillStyle=rgba(TEAL,.12*k);c.fill();c.lineWidth=2.5/sc;c.strokeStyle=rgba(TEAL,.72*k);c.stroke();
+ c.lineWidth=1.5/sc;c.strokeStyle=rgba(TEAL,.4*k);[[-.11,.105],[-.075,.115],[-.03,.1]].forEach(function(p){c.beginPath();c.moveTo(.02*L,.003*L);c.lineTo(p[0]*L,p[1]*L);c.stroke()});
+ c.restore();
+ // 目（菱形＋四隅の小さなブラケット）
+ var ex=.385*L,ey=(tp[N-3]*.35+bt[N-3]*.65)*L,es=7/sc;
+ c.fillStyle=rgba(WHITE,.95*k);c.beginPath();c.moveTo(ex,ey-es);c.lineTo(ex+es,ey);c.lineTo(ex,ey+es);c.lineTo(ex-es,ey);c.closePath();c.fill();
+ c.fillStyle=rgba(TEAL,.7*k);var bq=16/sc,bt2=2.5/sc;[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(q){c.fillRect(ex+q[0]*bq-(q[0]>0?bq*.5:0),ey+q[1]*bq-(q[1]>0?bt2:0),bq*.5,bt2);c.fillRect(ex+q[0]*bq-(q[0]>0?bt2:0),ey+q[1]*bq-(q[1]>0?bq*.5:0),bt2,bq*.5)});
  c.restore();
 }
 // ひし形の輪（呼び声。中心から広がる。横に長い）
