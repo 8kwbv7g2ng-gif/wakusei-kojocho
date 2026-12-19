@@ -235,6 +235,7 @@ namespace WakuseiKojocho.UnitySide
             }
             _boLastT = _boT;
 
+            UpdateBlackoutGen(_boScene == BoScene.Active, real, _boScene == BoScene.Active ? dt : 0f);
             BoRender();
             if (_boScene == BoScene.None && _audio != null && _audio.BlackoutHold) _audio.SetBlackoutHold(false); // どの経路で終わっても、ふだんの BGM を戻す
         }

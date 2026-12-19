@@ -16,7 +16,7 @@ namespace WakuseiKojocho.UnitySide
     /// - 来たとき: まず画面の真ん中に「来たよ」のポップアップ (名前と、よいこと／悪いこと)。出ている間は工場も酸素も止まり、
     ///   タップ 1 回で閉じると時間が動き出して演出が始まる (倍速でも同じ。変更前は演出だけで、倍速だと気づきにくかった)
     /// - そのあと: 画面の上の中央に知らせの札 (名前・説明・残り時間・「集めに行く」「あとで」など)
-    /// - 効いている間: 小さな帯 (効き目・残り時間のバー。信号塔はエネルギー、停電は予備電源の連打、クジラは泡)
+    /// - 効いている間: 小さな帯 (効き目・残り時間のバー。信号塔はエネルギー、停電は予備電源の棒 (回すのは発電機のパネル。LineGame.BlackoutGen.cs)、クジラは泡)
     /// - ミニゲーム (信号・結晶・賭博師・海賊団・ブラックホール) と店 (商船団・レア設備・怪しい宇宙人・怪しい商船団・闇市) を
     ///   開いている間は、工場も酸素も止まる (信号の解読だけは工場を止めない。Issue #96 の答え)
     /// - 怪しい宇宙人の品は持っておけて、右上の札から使う
@@ -615,12 +615,12 @@ namespace WakuseiKojocho.UnitySide
         {
             Color tone = d.Plus ? S.Teal : S.SlowRed;
             _spBandEdge.color = tone;
-            _spBandFill.color = d.Id == "tower" ? S.Gold : tone;
+            _spBandFill.color = d.Id == "tower" ? S.Gold : d.Id == "blackout" ? S.Teal : tone; // 停電の電気の棒はティール (充電 = 情報。赤は警告だけ。Issue #237)
             _spBandTitle.text = (d.Plus ? "" : "<color=#FF8F84>▲</color> ") + d.Name;
-            bool btn = d.Id == "blackout" || d.Id == "debris";
+            bool btn = d.Id == "debris"; // 停電の「予備電源 連打！」は発電機のパネルに置き換えた (Issue #237。変更前: d.Id == "blackout" も)
             _spBandBtn.gameObject.SetActive(btn);
             _spBandTime.gameObject.SetActive(!btn);
-            if (btn) S.SetLabel(_spBandBtn, d.Id == "debris" ? "ゴミを片付ける" : "予備電源 連打！");
+            if (btn) S.SetLabel(_spBandBtn, "ゴミを片付ける");
             _spBubbleCount = 0;
             _spBubbleAt = 0.4f;
         }
@@ -637,7 +637,7 @@ namespace WakuseiKojocho.UnitySide
             else if (d.Id == "blackout")
             {
                 frac = (float)_s.SpecialScore;
-                body = $"予備電源 {frac * 100:0}%　<color=#9BB6B4>何もしなくても復旧まで {ShopClock(Math.Max(0, _s.SpecialLeft))}</color>";
+                body = "全工程が止まっている　予備の発電機で早く復旧"; // 電気の量は発電機のパネルと、この棒で見せる
             }
             else if (d.Id == "debris")
                 body = $"ゴミ のこり {LineSpecial.DebrisLeft(_s)} 個　1 個 +{Num(LineSpecial.DebrisCredits(_s))} Cr　<color=#FFD36B>+{Num(_s.SpecialTotal)} Cr</color>　<color=#9BB6B4>のこり {ShopClock(Math.Max(0, _s.SpecialLeft))}</color>";
@@ -753,9 +753,6 @@ namespace WakuseiKojocho.UnitySide
                 Refresh();
                 return;
             }
-            if (!LineSpecial.IsActive(_s, "blackout")) return;
-            Sound(Sfx.Tap);
-            if (LineSpecial.BlackoutCharge(_s, 0.07 * LineSpecial.BlackoutLaps / LineSpecial.BlackoutLapsOf(_s))) Sound(Sfx.Boost); // 発電機のパネルに置き換えるまでの仮 (1 回 7%÷(1−0.2×段)。変更前と同じ手ざわり。Issue #237)
         }
 
         private void OnSpecialShopClose()
