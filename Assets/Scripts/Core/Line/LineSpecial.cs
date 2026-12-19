@@ -124,7 +124,7 @@ namespace WakuseiKojocho.Core.Line
             D("convoy", "商船団", 103, true, LineSpecialKind.Shop, 30, 0, "効果アイテム (すぐ効く・時間つき) を売っている"),
             D("rareshop", "レア設備ショップ", 104, true, LineSpecialKind.Shop, 30, 0, "レア設備だけを並べた専門店。選んで買える", 0.7),
             D("crystal", "結晶の雨", 105, true, LineSpecialKind.Game, 20, 0, "受け皿を動かして結晶を集めると Cr になる (10 秒)"),
-            D("tower", "古代の信号塔", 106, true, LineSpecialKind.Timed, 0, 60, "出荷するたびに塔にエネルギーがたまる。60 秒で開拓データ +1〜3", 0.6),
+            D("tower", "古代の信号塔", 106, true, LineSpecialKind.Timed, 6, 60, "出荷するたびに塔にエネルギーがたまる。60 秒で開拓データ +1〜3", 0.6),
             D("song", "惑星の歌", 107, true, LineSpecialKind.Instant, 0, 0, "次のスキルショップの設備カードが全部レアになる (入れ替えると通常)", 0.7),
             // ---- マイナス系 (#108〜#117) ----
             D("gravity", "重力異常", 108, false, LineSpecialKind.Timed, 5, 30, "まもなく 30 秒のあいだ、全工程の速さ −30%"),

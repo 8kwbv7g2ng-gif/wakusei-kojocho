@@ -256,6 +256,7 @@ namespace WakuseiKojocho.Core.Tests
             // 信号塔は 1 段で開拓データ +2
             var tw = Mid(2); tw.Protocols[LineProtocols.EventAmp] = 1;
             LineSpecial.Start(tw, "tower");
+            LineSpecial.Advance(tw, 6); // 前兆 6 秒 (Issue #267)
             double fr = tw.Frontier;
             tw.Shipped = tw.TowerStart + tw.TowerGoal * 0.4;
             LineSpecial.Advance(tw, 0.01);
@@ -270,6 +271,7 @@ namespace WakuseiKojocho.Core.Tests
             var bs = Mid(2);
             bs.FrontierTree["ev_tower"] = 2;
             LineSpecial.Start(bs, "tower");
+            LineSpecial.Advance(bs, 6); // 前兆 6 秒 (Issue #267)
             Assert.True(LineSpecial.IsActive(bs, "tower"));
             Assert.True(bs.TowerGoal < a.TowerGoal, $"{a.TowerGoal} → {bs.TowerGoal}");
         }
@@ -534,6 +536,53 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(fr + 3, s.Frontier);
             LineSpecial.End(s);
             for (int k = 0; k < 40; k++) { s.SpecialCount = k; Assert.NotEqual("tower", LineSpecial.Pick(s)?.Id); }
+        }
+
+        [Fact]
+        public void Tower_HasASixSecondNotice_ThenTheTimedEffectStarts()
+        {
+            // 前兆 6 秒 (Issue #267。専用演出の前兆。変更前は 0 でいきなり始まった)
+            var d = LineSpecial.Find("tower");
+            Assert.Equal(6, d.Notice);
+            Assert.Equal(LineSpecialKind.Timed, d.Kind);
+            var s = Mid();
+            LineSpecial.Start(s, "tower");
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Equal(6, s.SpecialLeft, 6);
+            Assert.False(s.TowerDone);
+            Assert.Equal(0, s.TowerGoal);
+            for (int i = 0; i < 5; i++) LineSpecial.Advance(s, 1);
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            LineSpecial.Advance(s, 1);
+            Assert.True(LineSpecial.IsActive(s, "tower"));
+            Assert.Equal(60, s.SpecialLeft, 6);
+            Assert.True(s.TowerGoal > 0);
+        }
+
+        [Fact]
+        public void Tower_ShippingDuringTheNotice_DoesNotChargeTheTower()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "tower");
+            s.Shipped += 1000; // 前兆のあいだの出荷はエネルギーに入らない (起点は効き始めの出荷数)
+            for (int i = 0; i < 6; i++) LineSpecial.Advance(s, 1);
+            Assert.True(LineSpecial.IsActive(s, "tower"));
+            Assert.Equal(0, LineSpecial.TowerEnergy(s), 6);
+            Assert.Equal(0, s.TowerTier);
+        }
+
+        [Fact]
+        public void Tower_NoticeResumesWhereItLeftOff_AfterSaveAndLoad()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "tower");
+            LineSpecial.Advance(s, 2.5);
+            var r = LineSave.FromData(LineSave.ToData(s));
+            Assert.Equal("tower", r.SpecialId);
+            Assert.Equal(LineSpecialPhase.Notice, r.SpecialPhase);
+            Assert.Equal(3.5, r.SpecialLeft, 6); // 前兆の残りを再開する (セーブの形は変えていない)
+            LineSpecial.Advance(r, 3.5);
+            Assert.True(LineSpecial.IsActive(r, "tower"));
         }
 
         [Fact]
