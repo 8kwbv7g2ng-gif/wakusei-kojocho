@@ -151,8 +151,7 @@ namespace WakuseiKojocho.UnitySide
             _ufoBanner.anchoredPosition = new Vector2(0, -(ColumnTop + 24));
             _ufoBanner.sizeDelta = new Vector2(820, 300);
             var b = banner.transform;
-            var ufo = UfoGlyph(b, 140);
-            S.Place(ufo, 28, 40, 140, 100);
+            BuildUfoBannerBack(b); // 走査線の地模様・上の金のぼかし (LineGame.Ufo.Fx.cs。Issue #268)
             var kicker = L(b, "Kicker", "交易のお知らせ", 22, S.Gold);
             S.Place(kicker.rectTransform, 196, 24, 300, 32);
             _ufoBannerTime = L(b, "Time", "", 24, S.Text, TextAlignmentOptions.Right);
@@ -169,6 +168,7 @@ namespace WakuseiKojocho.UnitySide
             S.Place((RectTransform)later.transform, 196, 206, 260, 70);
             var go = S.Button(b, "UfoTrade", "交易する", S.ButtonKind.Primary, 26, OnUfoOpen, _font);
             S.Place((RectTransform)go.transform, 472, 206, 320, 70);
+            BuildUfoBannerFront(_ufoBanner); // 左の絵の枠・四隅のブラケット・見出しの線・残り時間の棒 (Issue #268)
             banner.gameObject.SetActive(false);
 
             // ---- 「あとで」のあと: 工程の並びの右上 (ステータスの列のすぐ左) ----
@@ -185,6 +185,7 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_ufoChipLabel, 12);
             _ufoChipLabel.raycastTarget = false;
             _ufoChip.gameObject.SetActive(false);
+            BuildTradeUfoFx(); // 前兆・来た・いる間・去るの演出 (LineGame.Ufo.Fx.cs。Issue #268)
 
             // ---- 交易の画面 ----
             _ufoPanel = Dim("Ufo");
@@ -296,6 +297,7 @@ namespace WakuseiKojocho.UnitySide
             if (playing && !OxygenPaused && LineUfo.Advance(_s))
             {
                 _ufoLater = false;
+                TradeUfoArrived();
                 ClearSelectionQuiet();
                 Sound(Sfx.Star);
                 Save();
@@ -311,7 +313,7 @@ namespace WakuseiKojocho.UnitySide
                 _ufoPanel.SetActive(trading);
                 if (trading) { _ufoPanel.transform.SetAsLastSibling(); RefreshUfo(); }
             }
-            bool banner = here && !trading && !_ufoLater && !ShopOpen && !CodexOpen;
+            bool banner = here && !trading && !_ufoLater && !ShopOpen && !CodexOpen && TradeUfoBannerReady;
             if (_ufoBanner.gameObject.activeSelf != banner)
             {
                 _ufoBanner.gameObject.SetActive(banner);
@@ -324,6 +326,7 @@ namespace WakuseiKojocho.UnitySide
             if (banner) _ufoBannerTime.text = $"<color=#9BB6B4>あと</color> {clock} <color=#9BB6B4>で去る</color>";
             if (chip) ((RectTransform)_ufoChip.transform).anchoredPosition = new Vector2(-(SideX + (_sidesCollapsed ? RailW : SideW) + 16), -(ColumnTop + 8));
             if (chip) _ufoChipLabel.text = $"<color=#FFD36B>◆</color> 交易UFO <color=#9BB6B4>あと</color> {clock}";
+            UpdateTradeUfoFx(playing); // 演出 (LineGame.Ufo.Fx.cs)
             if (trading)
             {
                 _ufoOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
@@ -437,8 +440,9 @@ namespace WakuseiKojocho.UnitySide
             if (!UfoTradeOpen) return;
             Sound(Sfx.Click);
             _ufoClosedByPlayer = true;
+            TradeUfoClosedByPlayer();
             LineUfo.Close(_s);
-            Say("交易を終えた。交易UFOは去っていった");
+            Say("交易を終えた。UFO が帰っていく"); // (変更前「交易を終えた。交易UFOは去っていった」。Design の案の文言。Issue #268)
             Save();
             Refresh();
         }
@@ -481,7 +485,8 @@ namespace WakuseiKojocho.UnitySide
         private void ProbeUfo(string[] p)
         {
             string a = p.Length > 1 ? p[1] : "";
-            if (a == "arrive") { LineUfo.ArriveNow(_s); _ufoLater = false; }
+            if (a == "arrive") { LineUfo.ArriveNow(_s); _ufoLater = false; TradeUfoArrived(); }
+            else if (a == "fx") ProbeUfoFx(p); // ufo:fx:omen|here|soon|leave[:秒] (LineGame.Ufo.Fx.cs)
             else if (a == "later") OnUfoLater();
             else if (a == "open") OnUfoOpen();
             else if (a == "buy" && p.Length > 2) OnUfoBuy(p[2]);
@@ -525,6 +530,7 @@ namespace WakuseiKojocho.UnitySide
             bool first = true;
             foreach (var id in _s.UfoSold) { if (!first) sb.Append(','); first = false; sb.Append('"').Append(id).Append('"'); }
             sb.Append("]}");
+            AppendTradeUfoFxJson(sb); // 演出の場面と時計 (LineGame.Ufo.Fx.cs)。"ufoFx" として "ufo" の外に出す
             sb.Append(",\"items\":{");
             first = true;
             foreach (var d in LineItems.All)

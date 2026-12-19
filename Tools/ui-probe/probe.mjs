@@ -785,6 +785,19 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-codex');
   out.layout['core2-codex'] = measureLayout(await full(page), rect);
   await press('', 'CodexClose', (a, b) => !b.codexOpen);
+  // 交易UFOの専用演出 (Issue #268): 前兆 → 止まる瞬間 → いる間 → 去る前 → 去る。船体・札・光の柱が崩れないか (16:9・21:9・PC)
+  await cmd(page, 'ufo:fx:omen:4.2', 3);
+  await shot(page, view, 'core2-ufo-fx-omen');
+  await cmd(page, 'ufo:fx:here:1.05', 3);
+  await shot(page, view, 'core2-ufo-fx-stop');
+  await cmd(page, 'ufo:fx:here:6', 3);
+  await shot(page, view, 'core2-ufo-fx-here');
+  out.layout['core2-ufo-fx-here'] = measureLayout(await full(page), rect);
+  await cmd(page, 'ufo:fx:soon', 3);
+  await shot(page, view, 'core2-ufo-fx-soon');
+  await cmd(page, 'ufo:fx:leave:time:0.9', 2);
+  await shot(page, view, 'core2-ufo-fx-leave');
+  await frames(page, 120);
   // 交易UFO (Issue #81): 来た札 → 「あとで」 → 右上の札 → 交易 (酸素が止まる) → 1つ買う → 終える
   await cmd(page, 'shop:in:1800;ufo:arrive', 4);
   await frames(page, 2);
