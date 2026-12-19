@@ -1,68 +1,59 @@
 """古代の信号塔 (tower) 用の BGM の試作 (Issue #267)。
 
-3 つ作る。make_bgm_planetsong.py と同じ作り方 (numpy で波形、リバーブは scipy。部品は make_bgm_planetsong.py から借りる)。
+3 つ作る。make_bgm_planetsong.py の部品 (声・撥弦・リバーブ) を借りる。電子音 (ピーというビープ) は使わない。
   tower_omen.wav ... 前兆の曲 (6 秒 + 余韻 1.2 秒、ループなし)。
-  tower_main.wav ... 来た〜効いている間の曲 (12.5 秒 = 来た 1 小節 2.5 秒 + ループ 4 小節 10.0 秒)。ループ点 2.5 → 12.5 秒。
-  tower_send.wav ... 信号を送った音 (1.8 秒)。エネルギーが 33% / 66% / 100% に届いた瞬間に 1 回ずつ。BGM の上に重ねて鳴らす。
+  tower_main.wav ... 来た〜効いている間の曲 (20.0 秒 = 来た 1 小節 4.0 秒 + ループ 4 小節 16.0 秒)。ループ点 4.0 → 20.0 秒。
+  tower_send.wav ... 信号を送った音 (2.4 秒)。エネルギーが 33% / 66% / 100% に届いた瞬間に 1 回ずつ。BGM の上に重ねて鳴らす。
 
-曲の作りの狙い (古代の信号塔 = 眠っていた古い機械が目を覚まし、宇宙へ規則正しい信号を送る):
-  - 音階: D のエオリア (D E F G A Bb C)。D と A の空虚 5 度の持続音 (古さ・石の重さ)
-  - 信号: 高い短いビープ (A6) の「トン・ツー」(モールス信号ふう)。画面の塔のてっぺんの菱形が同じ時刻に光る (下の BEEPS)
-  - 前兆: 持続音がゆっくり立ち上がり、ビープの間がつまっていく (遠くの塔が呼んでいる)。地の底の低い一打が 3 回
-  - 来た: 塔の 10 段が下から 0.08 秒ずつ灯る音 (昇るクリック) → 0.9 秒に灯台に火が入る (ベル＋低い一打)
-  - 本編: テンポ 96、1 小節 2.5 秒。Dm(add9) → B♭maj7 → C(add9) → Am7。金属のアルペジオ (FM のベル) が 8 分で刻む。
-          各拍の頭に小さな低い脈。小節ごとにモールスの句が 1 つ
+曲の作りの狙い (古代の信号塔 = 太古の石の塔が目を覚まし、神秘の光を空へ送る):
+  - 音階: D のドリア (D E F G A B C)。D と A の空虚 5 度の低い持続音 (石の重さ・古さ)
+  - 声: 言葉のない「うー」「おー」「あー」の合唱 (神殿の聖歌)。ゆっくり重なって広がる
+  - 打楽器: 大きな銅鑼・シンギングボウル (長い余韻、非整数倍音)、枠太鼓の低い一打 (鼓動)
+  - 弦: 古代のリラ (やわらかい撥弦)。遅い上昇のアルペジオ
+  - 空気: 風のような息の雑音 (ゆっくりふくらむ)
+  - テンポ 60、1 小節 4.0 秒。Dm(add9) → C(add9) → B♭(add9) → Asus2 の 4 小節がループ
 
 時刻の一覧 (画面と同じ数。Tools/design-mock-event-fx/index.html の TOWER と揃える):
-  前兆のビープ OMEN_BEEPS、地の一打 OMEN_THUD、来た: 段 0.00〜0.72 (0.08 秒ごと)、火 0.90、ループのビープ BEEPS (ループの頭から)
+  前兆: 灯台の光＝ボウルの音 OMEN_STRIKES、段が浮かぶ時刻＝リラの音 (0.7 + 0.5k 秒、10 回)、地の底の一打 OMEN_THUD
+  来た: 段 0.00〜0.72 (0.08 秒ごと。リラの上昇)、火 0.90 (銅鑼＋合唱)
+  ループ: 銅鑼 STRIKES (ループの頭からの秒)。灯台の光と同じ
 
 使い方: python3 make_bgm_tower.py [--check] → wav を書く。モック用の ogg (軽くするため 1ch・32kHz):
   ffmpeg -i tower_omen.wav -ac 1 -ar 32000 -c:a libvorbis -q:a 0 tower_omen.ogg   (main・send も同じ)
 """
 import numpy as np, os, sys
+from scipy.signal import fftconvolve
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_bgm_planetsong import SR, freq, add, env_ar, bell, thump, reverb, write_wav, band_power
+from make_bgm_planetsong import SR, freq, add, env_ar, pluck, thump, voice, reverb, write_wav, band_power
 
 OUT = os.path.dirname(os.path.abspath(__file__))
-BPM = 96
-BEAT = 60 / BPM            # 0.625 秒
-BAR = BEAT * 4             # 2.5 秒
-E8 = BEAT / 2              # 0.3125 秒
+BAR = 4.0
 OMEN_SEC, OMEN_TAIL = 6.0, 1.2
 INTRO_SEC = BAR
 LOOP_BARS = 4
-LOOP_SEC = BAR * LOOP_BARS  # 10.0 秒
-SEND_SEC = 1.8
-DOT, DASH = 0.10, 0.30
+LOOP_SEC = BAR * LOOP_BARS  # 16.0 秒
+SEND_SEC = 2.4
 
-OMEN_BEEPS = [0.8, 2.0, 3.0, 3.8, 4.4, 4.85, 5.2, 5.45, 5.65, 5.82]
+OMEN_STRIKES = [0.7, 2.2, 3.6, 4.8, 5.6]
 OMEN_THUD = [1.5, 3.4, 4.9]
-ARR_SEG = [k * 0.08 for k in range(10)]   # 塔の 10 段が灯る
-ARR_FIRE = 0.9                            # 灯台に火が入る
-# ループのビープ [ループの頭からの秒, 長さ]。小節ごとに句が 1 つ
-BEEPS = [[0.0, DOT], [E8, DOT], [2 * E8, DASH],
-         [BAR, DASH], [BAR + 2 * E8, DOT],
-         [2 * BAR, DOT], [2 * BAR + E8, DOT], [2 * BAR + 2 * E8, DASH],
-         [3 * BAR, DOT], [3 * BAR + E8, DOT], [3 * BAR + 2 * E8, DOT], [3 * BAR + 4 * E8, 0.6]]
-CHORDS = [[50, 57, 64, 65], [46, 53, 62, 69], [48, 55, 64, 62], [45, 52, 60, 67]]  # Dm9 / B♭maj7 / C(add9) / Am7
-ARP = [[62, 65, 69, 76, 74, 69, 65, 69], [58, 62, 65, 69, 74, 69, 65, 62],
-       [60, 64, 67, 74, 72, 67, 64, 67], [57, 60, 64, 67, 72, 67, 64, 60]]
+SEG_RUN = [50, 57, 62, 65, 69, 72, 74, 77, 81, 84]   # 段が灯る・浮かぶ時の上昇 (D ドリアの音)
+ARR_FIRE = 0.9
+STRIKES = [0, 4, 6, 8, 12, 14]                        # ループの頭からの秒。画面の灯台の光と同じ
+CHORDS = [[62, 69, 74], [60, 67, 72], [58, 65, 70], [57, 64, 69]]     # 合唱 (Dm(add9) / C / B♭ / Asus2)
+BASS = [38, 36, 34, 33]
+ARP = [[62, 65, 69, 72], [60, 64, 67, 72], [58, 62, 65, 70], [57, 62, 64, 69]]
+MELODY = [(0.0, 74, 3.2), (4.0, 72, 3.2), (8.0, 70, 3.2), (12.0, 69, 3.8)]  # 合唱の長い旋律 (「あー」)
 
 
-def beep(dur, m=93):
-    """信号のビープ。サイン波を少しだけ歪ませた電子音。立ち上がり・消えは 5 ms (プチ音なし)。"""
-    n = int((dur + 0.02) * SR)
-    t = np.arange(n) / SR
-    s = np.tanh(1.6 * np.sin(2 * np.pi * freq(m) * t)) * 0.7
-    return s * env_ar(n, 0.005, 0.02)
-
-
-def fmbell(m, dur, decay=5.0, idx=2.2):
-    """金属のアルペジオ (FM。変調 3.5 倍で古い機械の鐘のような響き)。"""
+def bowl(m, dur, decay=1.1, bright=1.0):
+    """銅鑼・シンギングボウル。非整数倍音がゆっくり唸り、長く響く。"""
     t = np.arange(int(dur * SR)) / SR
     f = freq(m)
-    mod = idx * np.exp(-t * 7) * np.sin(2 * np.pi * 3.5 * f * t)
-    return np.sin(2 * np.pi * f * t + mod) * np.minimum(1, t / 0.003) * np.exp(-t * decay)
+    s = np.sin(2 * np.pi * f * t)
+    s += 0.55 * bright * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * decay * 1.6)
+    s += 0.32 * bright * np.sin(2 * np.pi * f * 5.40 * t) * np.exp(-t * decay * 2.4)
+    s += 0.20 * np.sin(2 * np.pi * f * 1.004 * t) * np.exp(-t * decay * .7)    # 唸り (うなり)
+    return s * np.minimum(1, t / 0.012) * np.exp(-t * decay * 0.6)
 
 
 def drone(ms, dur, attack=1.5, release=1.0):
@@ -78,57 +69,79 @@ def drone(ms, dur, attack=1.5, release=1.0):
     return out / (len(ms) * 4) * env_ar(n, attack, release)
 
 
-def click(m):
-    """段が灯るクリック (短いベル)。"""
-    return fmbell(m, 0.35, decay=14, idx=1.2)
+def breath(dur, seed=1):
+    """風のような息 (雑音をなめらかにしてゆっくりふくらます)。"""
+    n = int(dur * SR)
+    rng = np.random.default_rng(seed)
+    x = fftconvolve(rng.standard_normal(n), np.ones(90) / 90, mode='same')
+    t = np.arange(n) / SR
+    lfo = 0.6 + 0.4 * np.sin(2 * np.pi * t / 5.3 + seed)
+    return x * lfo * env_ar(n, 1.2, 1.2) * 3.0
+
+
+def lyre(m, dur=2.0, decay=2.4):
+    return pluck(m, dur, decay)
+
+
+def choir(ms, t0, dur, buf, gain=0.22, vowel='o', attack=1.0, release=1.2, seed=0):
+    for k, m in enumerate(ms):
+        v = voice(m, dur, vowel if k % 2 == 0 else 'u', attack=attack, release=release, seed=seed + k)
+        add(buf, t0, v, gain, pan=(-0.5, 0.5, 0.0, -0.25, 0.25)[k % 5])
 
 
 def omen_track():
     total = OMEN_SEC + OMEN_TAIL
     buf = np.zeros((int(total * SR), 2))
-    add(buf, 0.0, drone([50, 57], total, attack=4.5, release=OMEN_TAIL), 0.5)
-    for k, t0 in enumerate(OMEN_BEEPS):
-        add(buf, t0, beep(0.09), 0.10 + 0.012 * k, pan=0.15 * (-1) ** k)
-    for k, t0 in enumerate(OMEN_THUD):
-        add(buf, t0, thump(45, 1.0), 0.16 + 0.04 * k)
-    for k, m in enumerate([62, 69, 74]):                    # 終わりに薄い鐘 (塔が目を覚ます)
-        add(buf, 4.9 + 0.35 * k, fmbell(m, 2.0, decay=2.4, idx=1.6), 0.05 + 0.01 * k, pan=(-0.3, 0.3, 0)[k])
-    buf = reverb(buf, 2.4, 0.42, seed=267)
     t = np.arange(len(buf)) / SR
+    add(buf, 0.0, drone([50, 57], total, attack=4.5, release=OMEN_TAIL), 0.5)
+    add(buf, 0.0, breath(total, 1), 0.10)
+    choir([62], 0.5, 6.0, buf, 0.20, 'u', attack=2.4, release=1.4, seed=1)
+    choir([69], 2.0, 4.6, buf, 0.20, 'u', attack=2.0, release=1.4, seed=3)
+    choir([74, 81], 3.6, 3.4, buf, 0.18, 'o', attack=1.6, release=1.4, seed=5)
+    for k, t0 in enumerate([0.7 + 0.5 * i for i in range(10)]):          # 段が浮かぶたびに昇るリラ
+        add(buf, t0, lyre(SEG_RUN[k], 1.8, 2.6), 0.05 + 0.006 * k, pan=0.4 * (-1) ** k)
+    for k, t0 in enumerate(OMEN_STRIKES):                               # 灯台の光 = ボウル
+        add(buf, t0, bowl(62 if k < 4 else 69, 3.0, 1.0), 0.07 + 0.02 * k, pan=0.0)
+    for k, t0 in enumerate(OMEN_THUD):                                  # 地の底の枠太鼓
+        add(buf, t0, thump(43, 1.0), 0.16 + 0.04 * k)
+    buf = reverb(buf, 2.6, 0.45, seed=267)
     buf *= np.where(t > OMEN_SEC, np.clip(1 - (t - OMEN_SEC) / OMEN_TAIL, 0, 1), 1)[:, None]
     buf *= np.minimum(1, t / 0.004)[:, None]
     return buf / np.max(np.abs(buf)) * 0.5
 
 
 def add_bar(buf, base, b):
-    for k in range(4):                                       # 拍ごとの低い脈 (1 拍目は強く)
-        add(buf, base + k * BEAT, thump(CHORDS[b][0], 0.4), 0.12 if k == 0 else 0.05)
-    for k, m in enumerate(ARP[b]):                           # 8 分のアルペジオ
-        add(buf, base + k * E8, fmbell(m, 0.9), 0.09, pan=0.35 if k % 2 else -0.35)
-    for k, m in enumerate(CHORDS[b]):                        # 和音の持続 (やわらかい)
-        add(buf, base, drone([m + 12 if m < 52 else m], BAR + 0.4, attack=0.25, release=0.5), 0.12, pan=(-0.4, 0.4, -0.2, 0.2)[k])
+    add(buf, base, drone([BASS[b] + 12, BASS[b] + 19], BAR + 0.6, attack=0.4, release=0.8), 0.20)
+    choir(CHORDS[b], base, BAR + 1.0, buf, 0.14, 'o', attack=1.2, release=1.4, seed=10 + b * 3)
+    for k, m in enumerate(ARP[b]):                                      # 遅い上昇のアルペジオ (1 拍 = 1 音)
+        add(buf, base + k * 1.0, lyre(m + 12 if k == 3 else m, 2.2, 2.2), 0.07, pan=0.45 if k % 2 else -0.45)
+    add(buf, base, thump(43, 0.9), 0.14)                                # 枠太鼓の鼓動 (1 拍目と 3 拍目)
+    add(buf, base + 2.0, thump(40, 0.8), 0.07)
 
 
 def main_track():
     buf = np.zeros((int((INTRO_SEC + LOOP_SEC * 3 + 3.0) * SR), 2))
-    # ---- 来た: 段が下から灯る (昇るクリック) → 火が入る ----
-    for k, t0 in enumerate(ARR_SEG):
-        add(buf, t0, click(74 + [0, 2, 3, 5, 7, 8, 10, 12, 14, 15][k]), 0.07, pan=-0.4 + 0.08 * k)
-    add(buf, ARR_FIRE, thump(45, 1.2), 0.22)
-    for k, m in enumerate([62, 69, 74, 76, 81]):
-        add(buf, ARR_FIRE + 0.02 * k, bell(m, 2.0, decay=2.2), 0.06, pan=(-0.4, 0.4, -0.2, 0.2, 0)[k])
-    add(buf, 0.0, drone([50, 57], INTRO_SEC + 0.5, attack=0.6, release=0.4), 0.3)
-    for t0, d in [[1.875, DOT], [2.1875, DASH]]:
-        add(buf, t0, beep(d), 0.11)
+    # ---- 来た: 段が下から灯る (リラが昇る) → 0.9 秒に火が入る (銅鑼 + 合唱の大きな和音) ----
+    for k in range(10):
+        add(buf, 0.08 * k, lyre(SEG_RUN[k], 1.6, 3.0), 0.06, pan=-0.4 + 0.08 * k)
+    add(buf, 0.0, drone([50, 57], INTRO_SEC + 0.5, attack=0.5, release=0.5), 0.35)
+    add(buf, ARR_FIRE, bowl(50, 4.0, 0.7), 0.24)
+    add(buf, ARR_FIRE, bowl(62, 3.2, 0.9, 0.6), 0.10, pan=0.3)
+    add(buf, ARR_FIRE, thump(38, 1.4), 0.30)
+    choir([50, 57, 62, 66, 69, 74], ARR_FIRE - 0.1, INTRO_SEC + 0.4, buf, 0.22, 'a', attack=0.3, release=1.5, seed=40)
     # ---- ループ (3 コピー。2 コピー目を取り出す) ----
     for c in range(3):
         base = INTRO_SEC + c * LOOP_SEC
-        add(buf, base, drone([50, 57], LOOP_SEC + 1.0, attack=0.02, release=1.0), 0.22)
+        add(buf, base, breath(LOOP_SEC + 1.0, 2), 0.07)
         for b in range(LOOP_BARS):
             add_bar(buf, base + b * BAR, b)
-        for t0, d in BEEPS:
-            add(buf, base + t0, beep(d), 0.11)
-    buf = reverb(buf, 2.0, 0.34, seed=2670)
+        for t0, m, d in MELODY:                                          # 合唱の長い旋律
+            v = voice(m, d + 0.8, 'a', attack=0.8, release=1.0, seed=int(t0) + 70)
+            add(buf, base + t0, v, 0.17, pan=0.0)
+        for t0 in STRIKES:                                               # 銅鑼 (小節の頭) とボウル (3 拍目)
+            big = t0 % 4 == 0
+            add(buf, base + t0, bowl(50 if big else 62, 3.6, 0.9), 0.15 if big else 0.08)
+    buf = reverb(buf, 2.4, 0.40, seed=2670)
     intro = buf[:int(INTRO_SEC * SR)]
     s0 = int((INTRO_SEC + LOOP_SEC) * SR)
     n = int(LOOP_SEC * SR)
@@ -141,14 +154,14 @@ def main_track():
 
 def send_track():
     buf = np.zeros((int(SEND_SEC * SR), 2))
-    for k, t0 in enumerate([0.0, 0.07, 0.14]):              # 昇る 3 つのビープ
-        add(buf, t0, beep(0.05, 88 + 5 * k), 0.13)
-    add(buf, 0.24, thump(45, 1.0), 0.2)
-    for k, m in enumerate([74, 81, 86, 88]):
-        add(buf, 0.24 + 0.015 * k, fmbell(m, 1.5, decay=2.6, idx=1.8), 0.08, pan=(-0.4, 0.4, -0.2, 0.2)[k])
-    buf = reverb(buf, 1.4, 0.35, seed=2671)
+    for k, m in enumerate([62, 69, 74, 81]):                             # 昇るリラ
+        add(buf, 0.07 * k, lyre(m, 1.4, 3.0), 0.09, pan=-0.3 + 0.2 * k)
+    add(buf, 0.30, bowl(50, 2.2, 1.0), 0.22)
+    add(buf, 0.30, thump(40, 1.0), 0.22)
+    choir([62, 69, 74, 78], 0.2, 2.0, buf, 0.18, 'a', attack=0.15, release=0.9, seed=90)
+    buf = reverb(buf, 1.6, 0.38, seed=2671)
     t = np.arange(len(buf)) / SR
-    buf *= np.minimum(1, t / 0.004)[:, None] * np.clip((SEND_SEC - t) / 0.3, 0, 1)[:, None]
+    buf *= np.minimum(1, t / 0.004)[:, None] * np.clip((SEND_SEC - t) / 0.4, 0, 1)[:, None]
     return buf / np.max(np.abs(buf)) * 0.6
 
 
@@ -163,4 +176,4 @@ if __name__ == '__main__':
         for nm, b in (('omen', omen), ('main', main), ('send', send)):
             print('音域 (〜200Hz・200〜2k・2k〜) %s %s' % (nm, ['%.0f%%' % (100 * p) for p in band_power(b)]))
         print('ループ継ぎ目: 2 周目と 3 周目の頭の最大差 %.6f' % np.max(np.abs(loop[:4000] - loop_next[:4000])))
-        print('末尾と 2.5 秒の差 %.5f (1 サンプルの動き %.5f)' % (abs(main[-1, 0] - main[int(INTRO_SEC * SR), 0]), abs(main[-1, 0] - main[-2, 0])))
+        print('末尾と 4.0 秒の差 %.5f (1 サンプルの動き %.5f)' % (abs(main[-1, 0] - main[int(INTRO_SEC * SR), 0]), abs(main[-1, 0] - main[-2, 0])))
