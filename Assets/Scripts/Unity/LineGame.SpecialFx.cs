@@ -31,6 +31,7 @@ namespace WakuseiKojocho.UnitySide
             _spFxTone = S.Image(_spFxRoot, "Tone", null, new Color(0, 0, 0, 0), false);
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
+            BuildTowerFx(); // 古代の信号塔の専用演出 (LineGame.SpecialFx.Tower.cs。Issue #267)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
@@ -62,6 +63,7 @@ namespace WakuseiKojocho.UnitySide
         private void SpecialEntranceFx(LineSpecialDef def)
         {
             if (def == null || _spFxRoot == null) return;
+            if (def.Id == "tower") return; // 古代の信号塔は専用の演出 (LineGame.SpecialFx.Tower.cs。Issue #267)。共通の閃光・ブラケットは出さない
             bool reduced = MotionPrefs.Reduced;
             float flash = MotionPrefs.FlashScale;
             Color tone = def.Plus ? S.Teal : S.SlowRed;

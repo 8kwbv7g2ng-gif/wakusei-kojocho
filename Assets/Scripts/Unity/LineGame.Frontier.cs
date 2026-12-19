@@ -124,7 +124,7 @@ namespace WakuseiKojocho.UnitySide
                 _frBtnIcon.sprite = MaskSprite("fr-diamond", IconDiamond);
                 _frBtnIcon.color = S.Teal;
                 _frBtnEdge.color = S.Teal;
-                _frBtnLabel.text = $"<size=72%><color=#9BB6B4>開拓データ</color></size> {Num(_s.Frontier)}";
+                _frBtnLabel.text = $"<size=72%><color=#9BB6B4>開拓データ</color></size> {Num(_s.Frontier - TowerFrontierPending())}"; // 信号塔の菱形が届くまで、増えた分を表示に足さない (Issue #267)
             }
             else
             {

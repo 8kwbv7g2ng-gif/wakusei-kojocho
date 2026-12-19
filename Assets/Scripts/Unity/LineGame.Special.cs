@@ -469,6 +469,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialForecast(!blocked && !modal, chip);
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
+            UpdateTowerFx(!blocked && !modal); // 古代の信号塔の前兆・来たとき・信号・終わり (LineGame.SpecialFx.Tower.cs。Issue #267)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
         }
 
@@ -544,6 +545,7 @@ namespace WakuseiKojocho.UnitySide
             {
                 if (def.Id != "blackhole") Sound(def.Plus ? Sfx.Collect : Sfx.Fail); // ブラックホールは専用の結果の音 (Issue #272)
                 ShowToast(def.Name, _s.LastResult, null, tone, 3.4f);
+                if (def.Id == "tower") _endHint = _s.LastResult; // 終わりのひとこと (Core の文のまま。Issue #267)
                 _s.LastResult = null;
             }
             else if (id == null && was != null && _spGame == null)

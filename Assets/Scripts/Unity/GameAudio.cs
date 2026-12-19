@@ -633,7 +633,7 @@ namespace WakuseiKojocho.UnitySide
     ///   スライダーの値は耳の感じ方に合わせて2乗して掛ける (50% で聞こえ方がおおよそ半分)。0% は無音
     /// - 演出の ON/OFF (wk_fx_enabled) とは連動しない
     /// </summary>
-    public sealed class GameAudio : MonoBehaviour
+    public sealed partial class GameAudio : MonoBehaviour
     {
         public const string BgmVolumeKey = "wk_bgm_volume";
         public const string SeVolumeKey = "wk_se_volume";
@@ -1468,6 +1468,7 @@ namespace WakuseiKojocho.UnitySide
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
             PumpRender();
             UpdateBlackholeSound();
+            UpdateEventBgm(); // 特殊イベントの専用 BGM (GameAudio.EventBgm.cs。Issue #267)
             PumpWarp();
             if (_previewId != null)
             {
@@ -1480,7 +1481,7 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade;
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * EventDuck; // 専用 BGM が鳴るあいだは本編を下げる (Issue #267)
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
