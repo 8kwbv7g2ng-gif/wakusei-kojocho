@@ -15,7 +15,7 @@ namespace WakuseiKojocho.UnitySide
     /// 盤の絵 (Issue #290)。盤・つながり・隣接ボーナスの判定はすべて Core (LineBoard / LineAdjacency) にあり、ここは描くだけ。
     /// 盤の見た目はデザインのモック (Tools/design-mock-puzzle-board) に合わせる。設備の絵は #343: 機械の絵を形のマスぜんぶに広げる (BuildMachine)。
     ///
-    /// - マス: 空き (暗い) / 使えないマス (灰の地に「×」。宇宙ゴミ・一点集中の外周) / 置ける場所 (選んだ設備が置けるマスだけ、ティールの地)
+    /// - マス: 空き (暗い) / 使えないマス (灰色の斜線とがれき。宇宙ゴミ・一点集中の外周) / 置ける場所 (選んだ設備が置けるマスだけ、ティールの地)
     /// - 設備: ポリオミノの形のまま、マスごとに塗って外周だけ枠線を引く。枠はレベル色 (レアは金・選択中はティール・つながっていないものは赤)。
     ///   その上に機械の絵 (本体 + 部品 + 配管。形ぜんたいが 1 台の機械)、本体のマスに Lv の札、レアは◆。隣接ボーナスは「+10%」の札 (最大 +30% は金)、つながっていない設備は赤い「！」
     /// - つながり: 前の工程と接している辺に、ティールの菱形の印 (仮。ベルトの流れの見せ方は未定 #154)
@@ -35,7 +35,7 @@ namespace WakuseiKojocho.UnitySide
         // 盤の設備の絵を作り直す目印 (盤・つながり・選択が変わったとき)
         private string _boardSig = "";
         private readonly List<Image> _cellImgs = new List<Image>();
-        private readonly Dictionary<int, TextMeshProUGUI> _cellMarks = new Dictionary<int, TextMeshProUGUI>();
+        private readonly Dictionary<int, RectTransform> _cellMarks = new Dictionary<int, RectTransform>();
         private readonly List<Image> _ghostCells = new List<Image>();
         // 長押しの途中の印 (押している設備のマス)
         private readonly List<Image> _pressCells = new List<Image>();
@@ -60,7 +60,7 @@ namespace WakuseiKojocho.UnitySide
             _boardArea.anchorMin = Vector2.zero;
             _boardArea.anchorMax = Vector2.one;
             _boardArea.offsetMin = new Vector2(0, BoardReserve);
-            _boardArea.offsetMax = new Vector2(-(BandW + 20), 0);
+            _boardArea.offsetMax = new Vector2(-(BandW + 20 + ShipW + ShipGap), 0); // 右に出荷パネル (LineGame.BoardExtras.cs)
 
             // マスの並び (大きさは LayoutBoard で決める)。盤の外へはみ出す絵 (ゴースト) は切る
             _grid = S.Rect(_boardArea, "Grid");
@@ -166,9 +166,9 @@ namespace WakuseiKojocho.UnitySide
                     _cellImgs[idx].color = blocked ? S.WaitFill : _validCells.Contains(y * 1000 + x) ? S.TealFill : S.Cell;
                     if (blocked && !_cellMarks.ContainsKey(idx))
                     {
-                        float size = Mathf.Max(24f, Mathf.Round(_cell * 0.4f / 12f) * 12f);
-                        var mark = L(_cellLayer, "X", "×", size, S.Dim, TextAlignmentOptions.Center, false);
-                        S.Place(mark.rectTransform, x * _cell, y * _cell, _cell, _cell);
+                        // 使えないマスは灰色の斜線とがれき (LineGame.BoardExtras.cs。モックの「使えないマス」)
+                        var mark = BuildRubbleMark(_cellLayer, _cell);
+                        S.Place(mark, x * _cell + 2, y * _cell + 2, _cell - 4, _cell - 4);
                         _cellMarks[idx] = mark;
                     }
                     if (_cellMarks.TryGetValue(idx, out var m) && m.gameObject.activeSelf != blocked) m.gameObject.SetActive(blocked);
@@ -622,6 +622,7 @@ namespace WakuseiKojocho.UnitySide
             float a = MotionPrefs.Reduced ? 0.9f : 0.7f + 0.3f * Mathf.Sin(time * (fast ? 14f : 4f)); // 演出の動き「控えめ」(Issue #60) は点滅しない
             foreach (var d in _linkArrows) d.color = new Color(S.Teal.r, S.Teal.g, S.Teal.b, a);
             AnimateFlow(time);
+            AnimateShipPanel(time);
             UpdateBoardInput();
         }
 

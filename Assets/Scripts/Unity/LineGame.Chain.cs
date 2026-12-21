@@ -281,6 +281,7 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_chain);
 
             BuildBoard(); // 盤 (LineGame.BoardView.cs)
+            BuildShipPanel(_chain); // 盤の右の出荷パネル (LineGame.BoardExtras.cs)
 
             // 右の列: 上に工程の帯 (採掘 → 組立)、下に手持ち
             var col = S.Rect(_chain, "Bands");
@@ -464,6 +465,7 @@ namespace WakuseiKojocho.UnitySide
 
             _hdrCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
 
+            RefreshShipPanel(r.ShippedPerMin);
             RefreshBoard(); // 盤の絵・ゴースト (LineGame.BoardView.cs。工程の設備の絵 Tiles もここで作る)
             foreach (var sr in r.Stages) RefreshBlock(_blocks[sr.Id], r, sr);
             _tagRow = _jam && bnDef != null && _blocks.TryGetValue(bnDef.Id, out var bnBlock) ? bnBlock.ChipFill.rectTransform : null;
