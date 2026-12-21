@@ -129,6 +129,7 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "blackmarket":
                     BlackmarketEntranceFx(); // 角・走査線・砂嵐の筋 (近づく商人は UpdateBlackmarketFx。Issue #271)
+                    break;
                 case "song":
                     PlanetSongEntranceFx(); // 共通のティールの角・走査線 (金の波・音符・粒は UpdatePlanetSongFx。Issue #358)
                     break;
