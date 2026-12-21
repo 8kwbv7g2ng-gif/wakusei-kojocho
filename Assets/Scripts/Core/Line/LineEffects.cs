@@ -23,6 +23,8 @@ namespace WakuseiKojocho.Core.Line
         public bool Bad;
         /// <summary>残りの秒数の代わりに出す文字 (「惑星中」など。null なら Left を秒読みで出す)。Issue #271。</summary>
         public string LeftText;
+        /// <summary>時間で切れない効果 (惑星の歌: 次のスキルショップが開くまで。Issue #358)。時間も棒も出さない。</summary>
+        public bool Timeless;
     }
 
     /// <summary>
@@ -60,6 +62,13 @@ namespace WakuseiKojocho.Core.Line
             // ---- 闇市の困りもの・逆手 (この惑星のあいだ。時間では切れない。Issue #271) ----
             var black = BlackmarketRow(s);
             if (black != null) rows.Add(black);
+            // ---- 惑星の歌 (時間を持たない。次のスキルショップが開くまで効いている) ----
+            if (s.SongNext)
+                rows.Add(new LineEffectRow
+                {
+                    Key = "song", Name = "惑星の歌", Icon = "event", Timeless = true,
+                    Detail = LineSpecial.SongMinRarity(s) >= 2 ? "次のショップが全部エピック以上" : "次のショップが全部レア",
+                });
 
             // ---- フルライン・着陸プロトコル ----
             if (LineRank.FullActive(s))

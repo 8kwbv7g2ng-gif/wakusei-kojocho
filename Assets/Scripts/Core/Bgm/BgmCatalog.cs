@@ -45,6 +45,34 @@ namespace WakuseiKojocho.Core.Bgm
     }
 
     /// <summary>
+    /// イベントの専用曲 1 つ (Issue #268 の交易UFO から)。BgmTrack と違い、波形は BgmSynth で作らず、Design が作った WAV
+    /// (Resources/Sounds/〈Resource〉.bytes。16bit PCM) を読む。ループ点つき (LoopEnd &gt; LoopStart のとき、LoopEnd に来たら LoopStart へ戻る)。
+    /// </summary>
+    public sealed class BgmEventTrack
+    {
+        public string Id { get; }
+        public string Name { get; }
+        /// <summary>Resources/Sounds の中のファイル名 (拡張子なし)。</summary>
+        public string Resource { get; }
+        /// <summary>ファイルぜんたいの長さ (秒。余韻をふくむ)。</summary>
+        public double Seconds { get; }
+        /// <summary>ループの始まりと終わり (秒)。ループしない曲は 0・0。</summary>
+        public double LoopStart { get; }
+        public double LoopEnd { get; }
+        /// <summary>終わりの余韻 (秒)。次の曲を重ねて始める長さ。</summary>
+        public double TailSeconds { get; }
+
+        public bool Loops => LoopEnd > LoopStart;
+
+        public BgmEventTrack(string id, string name, string resource, double seconds, double loopStart, double loopEnd, double tailSeconds)
+        {
+            Id = id; Name = name; Resource = resource; Seconds = seconds; LoopStart = loopStart; LoopEnd = loopEnd; TailSeconds = tailSeconds;
+        }
+
+        public string Label => Id + " " + Name;
+    }
+
+    /// <summary>
     /// 曲の一覧 (Issue #60 の「BGM 曲の割り当て」2026-12-11 決定)。曲データは Tools/bgm-proto/make_bgm.py・make_bgm2.py の試作。
     /// 05 はタイトル専用、10 は脱出のとき1回だけ、11・12 は闇市のイベント専用 (Issue #271。急ぎ版 (1.25 倍) は掛けない)、残り8曲が設定→サウンドで選べる。曲名は番号＋名前の表記のまま。
     /// 長さは試作のテンポと小節数から (bar = 240 / bpm 秒)。
@@ -59,9 +87,31 @@ namespace WakuseiKojocho.Core.Bgm
         public const string TitleId = "05";
         public const string EscapeId = "10";
         /// <summary>闇市の曲 (Issue #271)。11＝前兆＋前ぶれ (30 秒・1 回だけ)、12＝店の中 (16 秒のループ)。</summary>
-        public const string BlackmarketApproachId = "11", BlackmarketShopId = "12";
+        public const string BlackmarketApproachId = "13", BlackmarketShopId = "14";
+
+        /// <summary>交易UFOの前兆の曲 (6.0 秒 + 余韻 1.2 秒。Issue #268)。</summary>
+        public const string TradeUfoOmenId = "11";
+        /// <summary>交易UFOが来た〜いる間の曲 (頭の 2.5 秒が「来た」、そのあと 2.5〜12.5 秒をループ。Issue #268)。</summary>
+        public const string TradeUfoMainId = "12";
 
         private static double Bars(double bpm, int bars) => 240.0 / bpm * bars;
+
+        /// <summary>
+        /// イベントの専用曲 (設定の曲リストには出さない。<see cref="All"/> にも入れない: All は BgmSynth で作る曲だけ)。
+        /// 11・12 は Tools/bgm-proto/make_bgm_tradeufo.js の wav をそのまま (ogg にすると、ループの継ぎ目に圧縮の余白が入るため)。
+        /// 曲番号は既存の 01〜10 の続き。ほかのイベントの曲が増えたら、続きの番号を使う。
+        /// </summary>
+        public static readonly IReadOnlyList<BgmEventTrack> Events = new[]
+        {
+            new BgmEventTrack(TradeUfoOmenId, "交易UFO 前兆", "tradeufo_omen", 7.2, 0, 0, 1.2),
+            new BgmEventTrack(TradeUfoMainId, "交易UFO 来た・いる間", "tradeufo_main", 12.5, 2.5, 12.5, 0),
+        };
+
+        public static BgmEventTrack FindEvent(string id)
+        {
+            foreach (var t in Events) if (t.Id == id) return t;
+            return null;
+        }
 
         public static readonly IReadOnlyList<BgmTrack> All = new[]
         {
@@ -75,8 +125,8 @@ namespace WakuseiKojocho.Core.Bgm
             new BgmTrack("08", "Jazz Workshop", BgmUse.Selectable, true, Bars(100, 16), 0),
             new BgmTrack("09", "Space Ambient", BgmUse.Selectable, true, Bars(56, 8), 0),
             new BgmTrack("10", "Escape Clear", BgmUse.Escape, false, Bars(132, 20), 0),
-            new BgmTrack("11", "闇市 前兆（近づく）", BgmUse.Event, false, BlackmarketBeat.ApproachSeconds, 0),
-            new BgmTrack("12", "闇市 店の中", BgmUse.Event, true, BlackmarketBeat.ShopSeconds, 0),
+            new BgmTrack("13", "闇市 前兆（近づく）", BgmUse.Event, false, BlackmarketBeat.ApproachSeconds, 0),
+            new BgmTrack("14", "闇市 店の中", BgmUse.Event, true, BlackmarketBeat.ShopSeconds, 0),
         };
 
         /// <summary>設定の曲リスト (選べる曲だけ、番号順)。</summary>

@@ -108,7 +108,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = With(12);
             LineSpecial.Start(s, "eclipse");
-            while (s.SpecialPhase == LineSpecialPhase.Notice) LineSpecial.Advance(s, 1);
+            while (s.SpecialPhase == LineSpecialPhase.Omen || s.SpecialPhase == LineSpecialPhase.Notice) LineSpecial.Advance(s, 1); // 前兆 (Issue #234) → 前ぶれ → 効いている
             Assert.Equal(LineSpecialPhase.Active, s.SpecialPhase);
             Assert.Equal(80, s.SpecialLeft); // 日食 40 秒 ×2
         }
@@ -145,8 +145,8 @@ namespace WakuseiKojocho.Core.Tests
             foreach (var id in new[] { "convoy", "shady", "shadyfleet", "blackmarket", "rareshop" })
             {
                 var p = Plain(2); var s = With(15, 2);
-                LineSpecial.Start(p, id); Assert.True(LineSpecial.Accept(p));
-                LineSpecial.Start(s, id); Assert.True(LineSpecial.Accept(s));
+                LineSpecial.Start(p, id); while (p.SpecialPhase == LineSpecialPhase.Omen) LineSpecial.Advance(p, 1); Assert.True(LineSpecial.Accept(p));
+                LineSpecial.Start(s, id); while (s.SpecialPhase == LineSpecialPhase.Omen) LineSpecial.Advance(s, 1); Assert.True(LineSpecial.Accept(s));
                 Assert.Equal(LineSpecial.GoodsOf(p).Count + 1, LineSpecial.GoodsOf(s).Count);
                 Assert.Equal(LineSpecial.GoodsOf(s).Count, LineSpecial.GoodsOf(s).Select(g => g.Id).Distinct().Count());
             }

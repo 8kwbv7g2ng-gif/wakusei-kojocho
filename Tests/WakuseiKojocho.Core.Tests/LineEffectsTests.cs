@@ -16,6 +16,20 @@ namespace WakuseiKojocho.Core.Tests
         }
 
         [Fact]
+        public void PlanetSong_ShowsATimelessRowWhileSongNextIsSet()
+        {
+            var s = Mid();
+            Assert.DoesNotContain(LineEffects.Active(s), r => r.Key == "song");
+            s.SongNext = true;
+            var row = LineEffects.Active(s).Single(r => r.Key == "song");
+            Assert.True(row.Timeless);
+            Assert.False(row.Bad);
+            Assert.Equal("次のショップが全部レア", row.Detail);
+            s.SongNext = false;
+            Assert.DoesNotContain(LineEffects.Active(s), r => r.Key == "song");
+        }
+
+        [Fact]
         public void NoTimedBoosts_NoBoostRows()
         {
             var s = Mid();

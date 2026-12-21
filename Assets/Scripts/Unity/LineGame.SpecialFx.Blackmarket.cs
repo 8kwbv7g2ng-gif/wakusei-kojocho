@@ -14,7 +14,7 @@ namespace WakuseiKojocho.UnitySide
     /// 買った品が置いた工程に飛んで据え付けられる。効いている間は、置いた工程に角の印と、残り時間の札が付く。
     ///
     /// - 画面はいつも触れる (raycastTarget = false)。数字は <see cref="BlackmarketFxDefs"/>
-    /// - 時刻は BlackmarketBeat (曲 11 と同じ。前兆の頭からの秒 tau)。前兆は Core の LineSpecial.OmenOf、前ぶれは SpecialLeft から出す
+    /// - 時刻は BlackmarketBeat (曲 13 と同じ。前兆の頭からの秒 tau)。前兆は Core の段階 (SpecialPhase.Omen・SpecialLeft)、前ぶれは SpecialLeft から出す
     /// - 動きを減らす: 近づき・ちらつき・流れる筋・火の粉は出さず、縁・規制線 (止まったまま)・札・工程の角だけ残す。光の点滅 0% は閃光を出さない
     /// - 工程の枠は右の帯 (縦に並ぶ)。仕様の「5 つの柱」と違うので、置き場所は帯の RectTransform から取る
     /// </summary>
@@ -127,13 +127,12 @@ namespace WakuseiKojocho.UnitySide
 
             // 時刻 tau (前兆の頭からの秒)。前兆でも前ぶれでもなければ -1
             float tau = -1f;
-            var omen = LineSpecial.OmenOf(_s);
-            if (allowed && omen.HasValue && omen.Value.def.Id == "blackmarket") tau = (float)(BlackmarketBeat.Omen - omen.Value.left);
+            if (allowed && _s.SpecialPhase == LineSpecialPhase.Omen && _s.SpecialId == "blackmarket") tau = (float)(BlackmarketBeat.Omen - _s.SpecialLeft);
             else if (allowed && _s.SpecialPhase == LineSpecialPhase.Notice && _s.SpecialId == "blackmarket") tau = (float)(BlackmarketBeat.Omen + (BlackmarketBeat.Notice - _s.SpecialLeft));
             if (tau >= 0 && !_bmOmenSaid) { _bmOmenSaid = true; if (tau < BlackmarketBeat.Omen) Say("照明が乱れている……"); }
             if (tau < 0) _bmOmenSaid = false;
 
-            // 曲 11・12 は遊び始めてから先に作る (作るのに数秒かかる)
+            // 曲 13・14 は遊び始めてから先に作る (作るのに数秒かかる)
             if (playing && !_bmPrepared && _s.Planet >= 1 && _audio != null) { _bmPrepared = true; _audio.PrepareBlackmarketBgm(); }
             bool shopNow = allowed && _spShopPanel != null && _spShopPanel.activeSelf && !_spHeldOpen && LineSpecial.IsOpen(_s) && _s.SpecialId == "blackmarket";
             if (shopNow && !_bmShopWas) _bmCountAtOpen = _s.Black.Count; // 店を開いた時点の数 (据え付けで飛ばすのは、これより後に買った分)

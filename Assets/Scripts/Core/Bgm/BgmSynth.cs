@@ -128,8 +128,8 @@ namespace WakuseiKojocho.Core.Bgm
                 case "08": JazzWork(); break;
                 case "09": SpaceAmbient(); break;
                 case "10": EscapeClear(); break;
-                case "11": BlackmarketApproach(); break; // 闇市 (Issue #271。BgmSynth.Blackmarket.cs)
-                case "12": BlackmarketShop(); break;
+                case "13": BlackmarketApproach(); break; // 闇市 (Issue #271。BgmSynth.Blackmarket.cs)
+                case "14": BlackmarketShop(); break;
                 default: throw new ArgumentException("知らない曲: " + _track.Id);
             }
         }
