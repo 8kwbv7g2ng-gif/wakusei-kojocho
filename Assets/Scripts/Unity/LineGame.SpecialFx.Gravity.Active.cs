@@ -273,6 +273,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var half = FxHalf;
             Color red = S.SlowRed;
+            float flash = MotionPrefs.FlashScale; // 落ちる粒の明るさに使う (共通の入場へ移したとき、この行が消えていた)
 
             // 角ブラケットと走査線は共通の入場 (LineGame.SpecialFx.Common.cs。SpecialEntranceFx が出す。Issue #384 の2)
 
