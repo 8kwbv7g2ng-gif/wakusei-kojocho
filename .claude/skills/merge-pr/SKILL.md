@@ -1,6 +1,6 @@
 ---
 name: merge-pr
-description: ユーザーが指定した PR の条件（CI・レビュー・Editor 確認）を確かめ、満たしていれば auto-merge（スカッシュ）を有効にする
+description: ユーザーが指定した PR の条件（CI・レビュー・Editor 確認）を確かめ、満たしていれば スカッシュでマージする
 disable-model-invocation: true
 ---
 
@@ -19,10 +19,11 @@ PR ごとに次を確認し、**1つでも満たさなければマージせず�
    gh api repos/8kwbv7g2ng-gif/wakusei-kojocho/pulls/<番号>/ccr/review_threads
    ```
 5. `Assets/Scripts/Unity` を変えた PR は、本文の「Editor で確かめてほしいこと」がユーザーに確認済みであること。**確認済みかどうかは、ユーザーがこのコマンドで明示したとき（例：`/merge-pr 12 Editor確認済み`）だけ「済み」とみなす**。引数に無ければ止めて聞く
-6. 満たしたら auto-merge を有効にする
+6. 満たしたら、スカッシュでマージする。このリポジトリは auto-merge が許可されていない（`Auto merge is not allowed`）ので、**手順3の CI 確認が済んだ直後に直接マージ**する
    ```bash
-   gh api -X PUT repos/8kwbv7g2ng-gif/wakusei-kojocho/pulls/<番号>/ccr/auto_merge -f merge_method=squash
+   gh api -X PUT repos/8kwbv7g2ng-gif/wakusei-kojocho/pulls/<番号>/merge -f merge_method=squash -f commit_title="<PR タイトル> (#<番号>)"
    ```
+   マージ後に `main` の CI（`core-tests`）が落ちたら、直さずユーザーに報告する
 7. 強制 push・履歴の書き換え・ブランチ保護の変更はしない
 
 報告は PR ごとに1行：`#番号 — 有効化した／止めた（理由）`。
