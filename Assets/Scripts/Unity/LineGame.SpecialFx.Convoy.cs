@@ -742,7 +742,7 @@ namespace WakuseiKojocho.UnitySide
                 float age = E - 0.75f - i * 0.03f;
                 if (age < 0 || age > 1.1f || _cvPartLeft <= 0) continue;
                 _cvPartLeft--;
-                var p = CvShipTop(2, E, 0.3f + 0.05f * i, ConvoyShow.DepartAt);
+                var p = CvShipTop(2, E, 0.3f + 0.05f * i, (float)ConvoyShow.DepartAt);
                 float u = age / 1.1f;
                 float sz = i % 3 != 0 ? 5f : 7f;
                 CvRect(_cvFront, Mathf.Round(p.x + (i - 5) * 14f * u), Mathf.Round(p.y + 120f * CvEo(u)), sz, sz, Alpha(i % 4 != 0 ? S.Teal : Color.white, 0.8f * (1 - u)));
@@ -875,7 +875,7 @@ namespace WakuseiKojocho.UnitySide
         {
             if (Gb < 0f || Gb > ConvoyFxDefs.DealSeconds) { if (_cvDealText.gameObject.activeSelf) _cvDealText.gameObject.SetActive(false); return; }
             float eBuy = _cvDepE0;
-            var p = CvShipTop(2, eBuy, 0.45f, ConvoyShow.DepartAt + 100f); // 買った瞬間の旗艦の位置 (出発の加速はまだ無い)
+            var p = CvShipTop(2, eBuy, 0.45f, (float)ConvoyShow.DepartAt + 100f); // 買った瞬間の旗艦の位置 (出発の加速はまだ無い)
             CvFrameFlash(ConvoyFxDefs.DealFlash * _cvFlash * Mathf.Pow(1 - CvCl(Gb / 0.5f), 2), Color.white);
             if (!_cvReduced)
             {

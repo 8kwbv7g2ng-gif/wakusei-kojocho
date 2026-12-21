@@ -1,6 +1,7 @@
 using UnityEngine;
 using WakuseiKojocho.Core;
 using WakuseiKojocho.Core.Bgm;
+using WakuseiKojocho.Core.Line;
 
 namespace WakuseiKojocho.UnitySide
 {
