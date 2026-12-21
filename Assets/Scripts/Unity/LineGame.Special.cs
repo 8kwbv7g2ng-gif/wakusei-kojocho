@@ -45,6 +45,7 @@ namespace WakuseiKojocho.UnitySide
         private readonly SpCardView[] _spCards = new SpCardView[4];
         private Button _spShopClose;
         private bool _spHeldOpen;
+        private Image _bmShopBackdrop; // 闇市の店の背景 (Issue #271)
 
         // ---- 来たときのポップアップ (時間を止めて見せる) ----
         private GameObject _spIntro;
@@ -113,7 +114,8 @@ namespace WakuseiKojocho.UnitySide
         private void BuildSpecialLayers()
         {
             // ---- 日食の暗がり (工程の上・画面の下) ----
-            _spTint = S.Image(_fxLayer, "EclipseTint", null, new Color(0.02f, 0f, 0.06f, 0.42f), false);
+            // 暗い茶 #281400 の最大 0.16 (変更前 0.42 の紫黒 rgb(5,0,15))。そのぶんの暗さは日食の「UI に落ちる影」が受け持つ。色と濃さは日食の演出が毎フレーム入れる (LineGame.SpecialFx.Eclipse.cs。Issue #234)
+            _spTint = S.Image(_fxLayer, "EclipseTint", null, EclipseFxDefs.ToneColor, false);
             S.Stretch(_spTint.rectTransform);
             _spTint.raycastTarget = false;
             _spTint.rectTransform.SetAsFirstSibling();
@@ -343,6 +345,11 @@ namespace WakuseiKojocho.UnitySide
             S.Fit(_spShopOx, 14);
             var hr = S.Image(t, "Line", null, S.Line);
             S.Place(hr.rectTransform, 32, 110, SpShopW - 64, 2);
+            // 闇市だけの裏路地の背景 (波板の壁・赤いハザード帯・吊りの裸電球。Issue #271。ほかの店は出さない)
+            _bmShopBackdrop = S.Image(t, "BmBackdrop", BlackmarketArt.ShopBackdrop((int)(SpShopW / 4), (int)(SpShopH / 4)), Color.white, false);
+            S.Stretch(_bmShopBackdrop.rectTransform);
+            _bmShopBackdrop.transform.SetSiblingIndex(0);
+            _bmShopBackdrop.gameObject.SetActive(false);
             _spShopSay = L(t, "Say", "", 24, S.Gold);
             _spShopSay.textWrappingMode = TextWrappingModes.Normal;
             S.Place(_spShopSay.rectTransform, 40, 126, SpShopW - 80, 70);
@@ -433,7 +440,7 @@ namespace WakuseiKojocho.UnitySide
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
             bool modal = wantGame || wantShop || SpecialIntroOpen || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
-            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice;
+            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice && def.Id != "song"; // 惑星の歌の前兆の札はヒントバーの右端 (Issue #358)
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
             if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))
             {
@@ -454,8 +461,7 @@ namespace WakuseiKojocho.UnitySide
             if (band) RefreshSpecialBand(def);
             UpdateWhaleBubbles(def != null && LineSpecial.IsActive(_s, "whale") && !modal && !blocked);
 
-            bool tint = LineSpecial.IsActive(_s, "eclipse") && !blocked;
-            if (_spTint.gameObject.activeSelf != tint) _spTint.gameObject.SetActive(tint);
+            UpdateEclipseFx(def, !blocked); // 日食の前兆・来た・効いている・終わりの絵と、全画面の茶の覆い (LineGame.SpecialFx.Eclipse.cs。Issue #234)
 
             int held = 0;
             foreach (var g in LineSpecial.ShadyGoods) held += LineSpecial.ShadyCount(_s, g.Id);
@@ -469,7 +475,10 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialForecast(!blocked && !modal, chip);
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
+            UpdateBlackmarketFx(!blocked, playing); // 闇市の前兆・前ぶれ・据え付け (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
+            UpdatePlanetSongFx(!blocked && !modal); // 惑星の歌の前兆・来たとき・効いている間・終わり (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            UpdateGravityFx(!blocked && !modal); // 重力異常の前兆・本編の演出 (LineGame.SpecialFx.Gravity.cs。Issue #236)
         }
 
         /// <summary>イベントの予報の札: 30 秒以内に来る特殊イベントを出す (酸素の秒が変わったときだけ計算し直す)。</summary>
@@ -525,21 +534,65 @@ namespace WakuseiKojocho.UnitySide
             var def = LineSpecial.Find(id ?? was);
             if (def == null) return;
             Color tone = def.Plus ? S.Teal : S.SlowRed;
-            if (id != null && was != id)
+            if (def.Id == "song" && id == null && wasPhase == LineSpecialPhase.Notice && _s.SongNext)
+            {
+                // 惑星の歌の前兆が終わって効いた (Issue #358): 「来た」ポップアップ → 閉じたら ① 来たときの演出と本編の曲
+                string res = _s.LastResult;
+                _s.LastResult = null;
+                PlanetSongArriving();
+                Sound(Sfx.Star);
+                OpenSpecialIntro(def, () =>
+                {
+                    PlanetSongArrived();
+                    SpecialEntranceFx(def);
+                    ShowToast(def.Name, string.IsNullOrEmpty(res) ? LineSpecial.SummaryOf(_s, def) : res, null, tone, 3.4f);
+                });
+                Save();
+                Refresh();
+                return;
+            }
+            // 前兆 (日食。Issue #234) のあいだは「来た」のポップアップも音も出さない (時間を止めず、空の兆しだけ。LineGame.SpecialFx.Eclipse.cs)。
+            // 前兆が終わって前ぶれ (Notice) になったところで、ほかのイベントの「来た」と同じ流れを始める
+            if (phase == LineSpecialPhase.Omen) { Save(); Refresh(); return; }
+            if (id != null && was != id && def.Id == "song")
+            {
+                // 惑星の歌の前兆: ポップアップも札 (中央の帯) も出さない。絵・札・前兆の曲は UpdatePlanetSongFx (ヒントバー右端の札)
+                ClearSelectionQuiet();
+                PlanetSongOmenStarted();
+                if (_audio != null) _audio.PreparePlanetSong();
+            }
+            else if (id != null && (was != id || wasPhase == LineSpecialPhase.Omen))
             {
                 ClearSelectionQuiet();
                 if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)
                 // ポップアップで時間を止めて知らせ、閉じたら画面の演出 (LineGame.SpecialFx.cs。Issue #194) とお知らせを始める。
                 // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせも出す
                 bool active0 = phase == LineSpecialPhase.Active;
-                OpenSpecialIntro(def, () =>
+                if (def.Id == "gravity")
                 {
-                    SpecialEntranceFx(def);
-                    if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
-                });
+                    // 重力異常: 前ぶれの頭の入場はやめて (赤の入場は前ぶれが終わって Active になる瞬間)、前兆の絵 (LineGame.SpecialFx.Gravity.cs) で知らせる。
+                    // ポップアップ・お知らせを出すかは未決 (Issue #236 の spec「決めてほしいこと」3・4。既定は出さない)
+                    if (GravityFxDefs.ShowIntroPopup)
+                        OpenSpecialIntro(def, () => { if (active0 && GravityFxDefs.ShowArriveToast) ShowToast("▲ " + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f); });
+                }
+                else
+                {
+                    OpenSpecialIntro(def, () =>
+                    {
+                        SpecialEntranceFx(def);
+                        if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
+                    });
+                }
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
-                ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+            {
+                if (def.Id == "gravity")
+                {
+                    SpecialEntranceFx(def); // 来た: 赤の入場 (閃光・角・走査線) と ∨ の筋。変更前は前ぶれの頭で出していた
+                    if (GravityFxDefs.ShowArriveToast) ShowToast("▲ " + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+                }
+                else ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+            }
             if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 if (def.Id != "blackhole") Sound(def.Plus ? Sfx.Collect : Sfx.Fail); // ブラックホールは専用の結果の音 (Issue #272)
@@ -547,7 +600,7 @@ namespace WakuseiKojocho.UnitySide
                 _s.LastResult = null;
             }
             else if (id == null && was != null && _spGame == null)
-                Say($"{def.Name}が終わった");
+                Say(def.Id == "gravity" ? "重力異常が終わった。工場が元の速さにもどった" : $"{def.Name}が終わった");
             Save();
             Refresh();
         }
@@ -570,6 +623,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_audio != null) _audio.PrepareBgmWarp(); // ゆがみ版の BGM を先に作っておく (Issue #253)
             }
             _spBody.text = body;
+            SetupEclipseBanner(d); // 日食は札に小さな絵 (LineGame.SpecialFx.Eclipse.cs)
             string go = d.Id switch
             {
                 "signal" => "解読する",
@@ -740,6 +794,7 @@ namespace WakuseiKojocho.UnitySide
             Sound(Sfx.Click);
             if (_spHeldOpen) { _spHeldOpen = false; return; }
             var d = LineSpecial.Current(_s);
+            if (d != null && d.Id == "blackmarket") BmStartInstall(); // 買った品を置いた工程へ飛ばす (Issue #271)
             LineSpecial.Dismiss(_s);
             if (d != null) Say($"{d.Name}は去っていった");
             _spSeenId = null;
@@ -767,6 +822,8 @@ namespace WakuseiKojocho.UnitySide
             bool held = _spHeldOpen;
             bool minus = held || (d != null && !d.Plus);
             Color tone = minus ? S.SlowRed : S.Gold;
+            bool bmShop = !held && d != null && d.Id == "blackmarket";
+            if (_bmShopBackdrop != null && _bmShopBackdrop.gameObject.activeSelf != bmShop) _bmShopBackdrop.gameObject.SetActive(bmShop);
             _spShopEdge.color = tone;
             _spShopTitle.text = held ? "<color=#FF8F84>●</color> 持っている怪しい品" : $"<color=#{(minus ? "FF8F84" : "FFD36B")}>◆</color> {d?.Name ?? ""}";
             _spShopCredits.text = Num(_s.Credits) + "<size=58%><color=#9BB6B4> Cr</color></size>";
@@ -777,7 +834,7 @@ namespace WakuseiKojocho.UnitySide
                 "rareshop" => "レア設備だけの専門店。ショップの 1.5 倍の値段（形が大きいほど高い）。買った設備は手持ちへ入る",
                 "shady" => "「ヒヒ… よく効くよ。ちょっとクセがあるけどね」　買った品は持っておいて、あとで使える",
                 "shadyfleet" => "よく効くけど副作用つき。重ねて買うと効く時間だけのびる (副作用は 1 回分)",
-                "blackmarket" => $"困りもの付きの設備。この惑星のあいだ効く ({(_s.BlackStage == null ? "律速の工程に置く" : StageName(_s.BlackStage) + "に置く")})。同じ困りごとを 2 つそろえると逆手でプラスに",
+                "blackmarket" => $"「ここだけの話だ……」　困りもの付きの設備。この惑星のあいだ効く ({(_s.BlackStage == null ? "律速の工程に置く" : StageName(_s.BlackStage) + "に置く")})。同じ困りごとを 2 つそろえると逆手でプラスに",
                 _ => d?.Summary ?? "",
             };
             _spShopHint.text = held ? "工場は止まっている。閉じると再開する" : "店を出ると、この店は去る。開いているあいだは工場も酸素も止まる";
@@ -813,7 +870,7 @@ namespace WakuseiKojocho.UnitySide
                 int count = d?.Id == "shady" ? LineSpecial.ShadyCount(_s, g.Id) : d?.Id == "blackmarket" ? LineSpecial.BlackCount(_s, g.Id) : 0;
                 double left = _s.Boosts.TryGetValue(g.Id, out var bl) ? bl : 0;
                 v.Own.text = count > 0 ? $"持っている ×{count}" : left > 0 ? $"効いている あと {ShopClock(left)}" : "";
-                v.Edge.color = can ? (minus ? S.SlowRed : S.Gold) : sold ? S.Teal : S.Line;
+                v.Edge.color = can ? (bmShop && g.Tag != null && LineSpecial.TagCount(_s, g.Tag) >= 1 ? S.Teal : minus ? S.SlowRed : S.Gold) : sold ? S.Teal : S.Line;
                 v.Root.color = sold && !can ? S.Hex(0x0C2229) : S.Hex(0x0F2A33);
                 string label;
                 if (can) label = $"{Num(price)} Cr で買う";

@@ -69,6 +69,11 @@ namespace WakuseiKojocho.UnitySide
         BhSurge,
         /// <summary>アウト (下降音とドスッ)。</summary>
         BhOut,
+        // ---- 闇市の専用演出 (Issue #271 の決定 6) ----
+        /// <summary>店を出たとき: 箱を閉じる「ゴトッ」→ 品が飛ぶ上昇の雑音 → 工程に当たる「ドスッ」。</summary>
+        BmLeave,
+        /// <summary>逆手になったとき: 赤から青緑へ反転する、明るい上がる 3 音。</summary>
+        BmReverse,
     }
 
     /// <summary>
@@ -123,6 +128,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhWarn: return 0.6;
                 case Sfx.BhSurge: return 1.3;
                 case Sfx.BhOut: return 1.3;
+                case Sfx.BmLeave: return 1.3;
+                case Sfx.BmReverse: return 0.9;
                 default: return 0.2;
             }
         }
@@ -148,6 +155,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhReady: return 0.5f;
                 case Sfx.BhJet: return 0.5f;
                 case Sfx.BhDanger: return 0.4f;
+                case Sfx.BmLeave: return 0.6f;
+                case Sfx.BmReverse: return 0.55f;
                 default: return 0.7f;
             }
         }
@@ -358,6 +367,29 @@ namespace WakuseiKojocho.UnitySide
                     AddSweepNoise(buf, rate, 0, 0.7, 0.4, 0.005, 0.25, 305, 3200, 180);
                     AddNote(buf, rate, 0.62, 0.5, 70, 0.9, Wave.Sine, 0.005, 0.1, decayTau: 0.15, hzEnd: 28);
                     break;
+                case Sfx.BmLeave:
+                    // 箱を閉じる「ゴトッ」→ 品が飛ぶ (雑音が 0.15〜0.9 秒で開いていく) → 0.9 秒で当たる「ドスッ」(画面の据え付けの 0.9 秒と同じ)
+                    AddNote(buf, rate, 0, 0.05, 130, 0.8, Wave.Sine, 0.002, 0.1, decayTau: 0.06, hzEnd: 72);
+                    AddNoise(buf, rate, 0, 0.02, 0.3, 0.008, seed: 411, smooth: 0.4);
+                    AddSweepNoise(buf, rate, 0.15, 0.75, 0.22, 0.5, 0.2, 412, 260, 3200);
+                    AddNote(buf, rate, 0.15, 0.75, 180, 0.12, Wave.Triangle, 0.5, 0.05, hzEnd: 900);
+                    AddNote(buf, rate, 0.9, 0.4, 96, 0.9, Wave.Sine, 0.003, 0.1, decayTau: 0.12, hzEnd: 38);
+                    AddSweepNoise(buf, rate, 0.9, 0.3, 0.35, 0.003, 0.07, 413, 2400, 200);
+                    break;
+                case Sfx.BmReverse:
+                {
+                    // 赤から青緑へ: 低い「ごん」のあと、上がる 3 音 (E5 → B5 → E6) と鐘のような倍音
+                    AddNote(buf, rate, 0, 0.3, 82, 0.5, Wave.Sine, 0.004, 0.1, decayTau: 0.12, hzEnd: 55);
+                    int[] notes = { 76, 83, 88 };
+                    for (int i = 0; i < notes.Length; i++)
+                    {
+                        double hz = MidiToHz(notes[i]);
+                        double t = 0.12 + 0.09 * i;
+                        AddNote(buf, rate, t, 0.03, hz, 0.7, Wave.Triangle, 0.003, 0.3, decayTau: 0.14);
+                        AddNote(buf, rate, t, 0.02, hz * 2.76, 0.16, Wave.Sine, 0.002, 0.14, decayTau: 0.05);
+                    }
+                    break;
+                }
             }
             Normalize(buf, SfxPeak(id));
             return buf;
@@ -633,7 +665,7 @@ namespace WakuseiKojocho.UnitySide
     ///   スライダーの値は耳の感じ方に合わせて2乗して掛ける (50% で聞こえ方がおおよそ半分)。0% は無音
     /// - 演出の ON/OFF (wk_fx_enabled) とは連動しない
     /// </summary>
-    public sealed class GameAudio : MonoBehaviour
+    public sealed partial class GameAudio : MonoBehaviour
     {
         public const string BgmVolumeKey = "wk_bgm_volume";
         public const string SeVolumeKey = "wk_se_volume";
@@ -1058,6 +1090,82 @@ namespace WakuseiKojocho.UnitySide
             else _holeSource.volume = Gain(SeVolume) * WakuseiKojocho.Core.BlackholeSound.Level(_holeCue);
         }
 
+        // ---- 重力異常の曲 (Issue #236。Core の GravitySound) ----
+        private AudioSource _gravOmen, _gravMain; // 前兆の曲 (余韻は本編の頭に重なる) と本編の曲。別の口にして重ねられるようにする
+        private bool _gravDuckOn;
+        private float _gravDuckCur = 1f, _gravSyncAt = -10f;
+        /// <summary>確かめ用: 重力異常の曲を鳴らしはじめた名前 (新しい順に 8 つまで)。</summary>
+        public readonly List<string> GravityLog = new List<string>();
+
+        /// <summary>重力異常の曲を先に読んでおく (前兆の頭に呼ぶ。本編の曲は 1.3MB あり、鳴らす瞬間に読むと引っかかるため)。</summary>
+        public void PrepareGravity()
+        {
+            Setup();
+            foreach (var name in WakuseiKojocho.Core.Line.GravitySound.All) WavClip(name);
+        }
+
+        /// <summary>
+        /// 重力異常の曲を画面の時計に合わせる (毎フレーム。位置は秒で、鳴らさないときは負)。曲は画面と同じ位置から鳴らし、0.25 秒以上ずれたら合わせ直す
+        /// (工場が止まる・倍速のあいだも画面の時計どおり)。鳴らしているあいだ、ふだんの曲は 1.5 秒で小さくなり、終わったら 1.5 秒で戻る。
+        /// 音は「動きを減らす」「光の点滅」とは関係なく鳴る。BGM の音量に従う (0 なら鳴らさない)。
+        /// </summary>
+        public void SyncGravity(double omenPos, double mainPos)
+        {
+            bool want = omenPos >= 0 || mainPos >= 0;
+            if (!want && _gravOmen == null && _gravMain == null) { _gravDuckOn = false; return; }
+            _gravDuckOn = want;
+            _gravSyncAt = Time.unscaledTime;
+            SyncGravityTrack(ref _gravOmen, WakuseiKojocho.Core.Line.GravitySound.Omen, omenPos);
+            SyncGravityTrack(ref _gravMain, WakuseiKojocho.Core.Line.GravitySound.Main, mainPos);
+        }
+
+        private void SyncGravityTrack(ref AudioSource src, string cue, double pos)
+        {
+            if (pos < 0) { if (src != null && src.isPlaying) src.Stop(); return; }
+            if (BgmVolume <= 0f) { if (src != null && src.isPlaying) src.Stop(); return; }
+            var clip = WavClip(cue);
+            if (clip == null || pos >= clip.length - 0.05) return;
+            if (src == null)
+            {
+                Setup();
+                src = gameObject.AddComponent<AudioSource>();
+                src.playOnAwake = false;
+                src.loop = false;
+                src.spatialBlend = 0f;
+            }
+            if (src.clip != clip) src.clip = clip;
+            if (!src.isPlaying)
+            {
+                StartBgm();
+                src.time = Mathf.Clamp((float)pos, 0f, clip.length - 0.05f);
+                src.volume = Gain(BgmVolume) * MusicLevel * WakuseiKojocho.Core.Line.GravitySound.Level(cue);
+                src.Play();
+                GravityLog.Insert(0, cue);
+                if (GravityLog.Count > 8) GravityLog.RemoveAt(GravityLog.Count - 1);
+            }
+            else if (Mathf.Abs(src.time - (float)pos) > 0.25f) src.time = Mathf.Clamp((float)pos, 0f, clip.length - 0.05f);
+        }
+
+        /// <summary>重力異常の曲の大きさと、ふだんの曲を小さくする動き (Update から)。</summary>
+        private void UpdateGravitySound()
+        {
+            // 画面から時計が来なくなったら (ゲーム画面が閉じたなど)、曲を止めて、ふだんの曲を戻す
+            if (_gravDuckOn && Time.unscaledTime - _gravSyncAt > 0.5f)
+            {
+                _gravDuckOn = false;
+                if (_gravOmen != null && _gravOmen.isPlaying) _gravOmen.Stop();
+                if (_gravMain != null && _gravMain.isPlaying) _gravMain.Stop();
+            }
+            float target = _gravDuckOn ? WakuseiKojocho.Core.Line.GravitySound.DuckLevel : 1f;
+            float seconds = _gravDuckOn ? WakuseiKojocho.Core.Line.GravitySound.DuckSeconds : WakuseiKojocho.Core.Line.GravitySound.RestoreSeconds;
+            _gravDuckCur = Mathf.MoveTowards(_gravDuckCur, target, Time.unscaledDeltaTime / seconds);
+            float held = _held ? 0f : 1f;
+            if (_gravOmen != null && _gravOmen.isPlaying)
+                _gravOmen.volume = Gain(BgmVolume) * MusicLevel * WakuseiKojocho.Core.Line.GravitySound.Level(WakuseiKojocho.Core.Line.GravitySound.Omen) * held;
+            if (_gravMain != null && _gravMain.isPlaying)
+                _gravMain.volume = Gain(BgmVolume) * MusicLevel * WakuseiKojocho.Core.Line.GravitySound.Level(WakuseiKojocho.Core.Line.GravitySound.Main) * held;
+        }
+
         /// <summary>Resources/Sounds の WAV (.bytes) を AudioClip にする (読めなければ null。1度作ったら覚えておく)。</summary>
         private AudioClip WavClip(string name)
         {
@@ -1369,7 +1477,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void Want(string id, bool front)
         {
-            if (string.IsNullOrEmpty(id) || _songClips.ContainsKey(id)) return;
+            if (string.IsNullOrEmpty(id) || _songClips.ContainsKey(id) || _eventClips.ContainsKey(id)) return;
             if (_render != null && _render.Track.Key == id) return;
             _renderWanted.Remove(id);
             if (front) _renderWanted.Insert(0, id); else _renderWanted.Add(id);
@@ -1383,7 +1491,7 @@ namespace WakuseiKojocho.UnitySide
                 // 最初の操作までは曲を作り始めない。起動直後に大きな配列をいくつも取ると、
                 // iPhone の Safari でメモリが足りず起動で止まる (Issue #68)。鳴らせるのも操作のあとなので待たせる時間は同じくらい
                 if (!_bgmStarted && _previewId == null) return;
-                while (_renderWanted.Count > 0 && _songClips.ContainsKey(_renderWanted[0])) _renderWanted.RemoveAt(0);
+                while (_renderWanted.Count > 0 && (_songClips.ContainsKey(_renderWanted[0]) || _eventClips.ContainsKey(_renderWanted[0]))) _renderWanted.RemoveAt(0);
                 if (_renderWanted.Count == 0) return;
                 var t = BgmCatalog.FindKey(_renderWanted[0]);
                 _renderWanted.RemoveAt(0);
@@ -1397,6 +1505,7 @@ namespace WakuseiKojocho.UnitySide
             var clip = AudioClip.Create("bgm_" + done.Track.Key, data.Length / 2, 2, BgmSynth.Rate, false);
             if (clip == null) return;
             clip.SetData(data, 0);
+            if (done.Track.Use == BgmUse.Event) { _eventClips[done.Track.Key] = clip; return; } // 闇市の曲は曲のキャッシュ (2 曲) に入れない (GameAudio.Blackmarket.cs)
             Remember(done.Track.Key, clip);
             TryStartPreview();
             SwitchMainIfReady();
@@ -1468,7 +1577,10 @@ namespace WakuseiKojocho.UnitySide
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
             PumpRender();
             UpdateBlackholeSound();
+            UpdateEventBgm();
+            UpdateGravitySound();
             PumpWarp();
+            UpdateUfoBgm(); // 交易UFOの専用曲 (GameAudio.TradeUfo.cs。Issue #268)
             if (_previewId != null)
             {
                 if (_previewPlaying && _previewSource != null) _previewSource.volume = Gain(BgmVolume) * MusicLevel;
@@ -1480,7 +1592,8 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade;
+            UpdateBlackmarketBgm(Time.unscaledDeltaTime); // 闇市の曲との入れ替え (GameAudio.Blackmarket.cs)
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _gravDuckCur * _ufoDuck; // 闇市・惑星の歌・重力異常・交易UFOの曲が鳴っている間は、ふだんの曲を下げる
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
@@ -1517,7 +1630,7 @@ namespace WakuseiKojocho.UnitySide
             BgmVolume = ClampVolume(v, DefaultBgmVolume);
             PlayerPrefs.SetFloat(BgmVolumeKey, BgmVolume);
             MarkVolumeChanged();
-            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade;
+            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _gravDuckCur * _ufoDuck;
             if (_previewSource != null && _previewPlaying) _previewSource.volume = Gain(BgmVolume) * MusicLevel; // 試聴中もすぐ効く
         }
 
