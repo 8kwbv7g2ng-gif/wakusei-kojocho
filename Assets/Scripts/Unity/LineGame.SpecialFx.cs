@@ -35,6 +35,7 @@ namespace WakuseiKojocho.UnitySide
             BuildPlanetSongFx(); // 惑星の歌の専用演出 (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             BuildGravityFx(); // 重力異常の専用演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236)
+            BuildEclipseFx(); // 日食の専用演出と前兆 (LineGame.SpecialFx.Eclipse.cs。Issue #234)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
