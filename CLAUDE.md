@@ -25,7 +25,7 @@
 - `Assets/Scripts/Core/`：ゲームのルール。UnityEngine を使わない純粋な C#（`WakuseiKojocho.Core`）。`Line/`＝新核（マージ＋ボトルネック最適化）、`Bgm/`＝BGM の定義
 - `Assets/Scripts/Unity/`：MonoBehaviour・画面・音（`WakuseiKojocho.UnitySide`）、`Assets/Resources/`：背景・アイコン・フォント・効果音など（`Resources.Load` で読む）、`Assets/Editor/`：ビルド用スクリプト（BuildWebGL.cs）
 - `Core/`：Core ビルド用 csproj（`Assets/Scripts/Core/*.cs` をリンク参照するだけ）、`Tests/`：xUnit テスト、`Tools/`：数値の試算（balance_sim.py・line_sim.py）、UI プローブ、デザインのモック、`docs/`：仕様と決定事項
-- **旧核**（Core 直下の `FactorySim`・`Board`・`TapSystem` など、グリッドとベルトの遊び）は凍結中。頼まれない限り直さない。新しい機能は `Core/Line/` と `Unity/LineGame.*.cs` に作る
+- **旧核**（Core 直下の `FactorySim`・`Board`・`TapSystem` など、グリッドとベルトの遊び）は凍結中。頼まれない限り直さない。新しい機能は `Core/Line/` と `Unity/LineGame.*.cs` に作る。旧核・新核・共用の見分け方は `docs/core-map.md`
 - 新核は URL に `?core=2` を付けたときだけ動く。旧核のセーブ・実績・プロフィールには触らない
 
 ## 最重要ルール
