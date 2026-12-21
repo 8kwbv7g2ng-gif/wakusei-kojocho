@@ -4,7 +4,7 @@ description: 統括の定期実行（毎日1回）を、このアカウントに
 disable-model-invocation: true
 ---
 
-引数：`<ID> [作る|止める|確認]`（ID は `A` か `B`。省略時の動作は「確認」）。定期実行は**ユーザーが打ったときだけ**作る・止める。
+引数：`<ID> [作る|止める|確認] [回数]`（ID は `A` か `B`。省略時の動作は「確認」。回数は 1日に何回か：`1` か `3`、省略時は `3`）。定期実行は**ユーザーが打ったときだけ**作る・止める。
 
 **前提を読む**：`docs/operations.md`（2アカウントのルール）と `docs/autonomy-policy.md`（許可と上限）。後者が無い、または許可が取り消されているときは作らない。
 
@@ -15,10 +15,10 @@ disable-model-invocation: true
 
 ## 作る
 1. 既に「統括」の定期実行があれば、作らずに報告する（重複させない）
-2. 時刻（日本時間）：`A` は 10:13、`B` は 11:43（片方だけに置くのがおすすめ。両方に置くなら、この差を保つ）
+2. 時刻（日本時間）：回数 `3` のとき、`A` は 10:13・14:13・18:13、`B` は 11:43・15:43・19:43。回数 `1` のとき、`A` は 10:13、`B` は 11:43（片方だけに置くのがおすすめ。両方に置くなら、この差を保つ）
 3. `create_trigger` で作る
    - `name`：`統括（待ちの無い Issue を子セッションで進める）`
-   - `cron_expression`：A は `CRON_TZ=Asia/Tokyo 13 10 * * *`、B は `CRON_TZ=Asia/Tokyo 43 11 * * *`
+   - `cron_expression`：回数3 は A が `CRON_TZ=Asia/Tokyo 13 10,14,18 * * *`、B が `CRON_TZ=Asia/Tokyo 43 11,15,19 * * *`。回数1 は A が `CRON_TZ=Asia/Tokyo 13 10 * * *`、B が `CRON_TZ=Asia/Tokyo 43 11 * * *`
    - `create_new_session_on_fire`：true
    - `environment_id`：`wakusei-kojocho` の環境（.NET 8 入り。`list_environments` で探す）
    - `notifications`：`{"push": true}`（メールは送らない）、`connectors`：`[]`
@@ -34,6 +34,9 @@ disable-model-invocation: true
      最後に短く報告：起こした子（Issue・セッション）、自動マージした PR、ユーザー待ちの一覧（決定・Editor・マージ）、今日の件数と上限。
      ```
 4. 作ったら、ID・時刻・次回の実行日時を報告する
+
+## 間隔を変える
+既に「統括」の定期実行があるときは、作り直さず `update_trigger` で `cron_expression` だけを上の表の値に変える。回数を増やしても、上限（同時 3 本・1日 3 件・自動マージ 3 件）は変わらない。上限を変えるのは `docs/autonomy-policy.md`（ユーザーが直す）。
 
 ## 止める
 1. 該当の「統括」の定期実行を見つけ、`update_trigger` で `enabled: false` にする（消さない。履歴を残す）
