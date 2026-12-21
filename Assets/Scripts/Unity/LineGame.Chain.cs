@@ -100,6 +100,9 @@ namespace WakuseiKojocho.UnitySide
             public readonly List<TileView> Tiles = new List<TileView>();
             public GameObject FaultTag; // 障害の札 (LineGame.Events.cs)
             public TextMeshProUGUI FaultText;
+            public GameObject BmTag; // 闇市の札 (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
+            public TextMeshProUGUI BmText;
+            public Image BmEdge;
             public TextMeshProUGUI Calm; // 「待ちなし」(フルライン。LineGame.Rank.cs)
             public float RateFlashUntil; // マージ・スキルのあと、見出しの速さを水色にしておく (LineGame.Fx.cs)
         }
@@ -381,6 +384,7 @@ namespace WakuseiKojocho.UnitySide
             brt.offsetMax = new Vector2(-12, 8 + pillH);
 
             BuildFaultTag(v, pillH); // 障害の札 (Issue #83。LineGame.Events.cs)
+            BuildBlackTag(v); // 闇市の札 (Issue #271。LineGame.SpecialFx.Blackmarket.cs)
             BuildCalmTag(v, pillH); // 「待ちなし」(Issue #129。LineGame.Rank.cs)
             _blocks[def.Id] = v;
         }

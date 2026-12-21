@@ -43,7 +43,7 @@ namespace WakuseiKojocho.Core.Line
         public int Issue;
         public bool Plus;
         public LineSpecialKind Kind;
-        /// <summary>前兆の秒数 (0 = 前兆なし。日食だけ 6 秒。Issue #234)。前兆 → 前ぶれ (Notice) → 効いている (Active) の順に進む。</summary>
+        /// <summary>前兆の秒数 (0 = 前兆なし。日食 (Issue #234)・闇市 (Issue #271) が 6 秒)。前兆 → 前ぶれ (Notice) → 効いている (Active) の順に進む。</summary>
         public double Omen;
         /// <summary>前ぶれ (Timed / Instant)、または選ぶまで待つ秒数 (Game / Shop / Tap)。</summary>
         public double Notice;
@@ -147,8 +147,11 @@ namespace WakuseiKojocho.Core.Line
             D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "盤のマスがゴミで使えなくなる。片付けると Cr になる (残りは 30 秒で流れていく)"),
             D("shady", "怪しい宇宙人", 115, false, LineSpecialKind.Shop, 25, 0, "強いけど副作用のある消費アイテムを売っている"),
             D("shadyfleet", "怪しい商船団", 116, false, LineSpecialKind.Shop, 30, 0, "よく効く効果アイテム。ただし副作用つき"),
-            D("blackmarket", "闇市", 117, false, LineSpecialKind.Shop, 24, 0, "困りもの (デメリット付き) の設備。そろえると逆手でプラスに"),
+            D("blackmarket", "闇市", 117, false, LineSpecialKind.Shop, 24, 0, "困りもの (デメリット付き) の設備。そろえると逆手でプラスに", omen: BlackmarketOmen),
         };
+
+        /// <summary>闇市の前兆 (秒。Issue #271 の決定 11。前ぶれ 24 秒の前に 6 秒。ブラックホールの前ぶれ 5 秒 (#275) と同じく、画面の演出の頭出しに使う)。</summary>
+        public const double BlackmarketOmen = 6;
 
         private static LineSpecialDef D(string id, string name, int issue, bool plus, LineSpecialKind kind, double notice, double active, string summary, double weight = 1, double omen = 0)
             => new LineSpecialDef { Id = id, Name = name, Issue = issue, Plus = plus, Kind = kind, Notice = notice, Active = active, Summary = summary, Weight = weight, Omen = omen };
@@ -387,7 +390,7 @@ namespace WakuseiKojocho.Core.Line
             return true;
         }
 
-        /// <summary>始める (確かめ用にいつでも呼べる)。</summary>
+        /// <summary>始める (確かめ用にいつでも呼べる)。前兆は挟まず、すぐ前ぶれから始める。</summary>
         public static void Start(LineState s, string id)
         {
             var d = Find(id);
@@ -395,7 +398,7 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialId = d.Id;
             s.LastResult = null;
             s.SpecialScore = 0;
-            if (d.Omen > 0) { s.SpecialPhase = LineSpecialPhase.Omen; s.SpecialLeft = d.Omen; } // 前兆 (日食。Issue #234) → 前ぶれ → 効いている
+            if (d.Omen > 0) { s.SpecialPhase = LineSpecialPhase.Omen; s.SpecialLeft = d.Omen; } // 前兆 (日食 #234・闇市 #271) → 前ぶれ → 効いている
             else BeginNotice(s, d);
         }
 
@@ -1212,6 +1215,58 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>逆手が発動しているか (同じ困りごとを need 個以上)。</summary>
         public static bool HasReversal(LineState s, string tag, int need) => TagCount(s, tag) >= need;
+
+        /// <summary>
+        /// 買った品 (先頭から count 個) で、いちばん多くそろった困りごとの数から決まる逆手の段: 0 = なし、1 = I (同じ困りごと 2 つ)、2 = II (3 つ以上)。
+        /// 画面の演出 (Issue #271) 用。品の効き目は <see cref="HasReversal"/> が決めるので、ここは表示の段だけ。count が長さより大きければ全部。
+        /// </summary>
+        public static int ReversalLevel(IReadOnlyList<string> black, int count = int.MaxValue)
+        {
+            if (black == null) return 0;
+            var counts = new Dictionary<string, int>();
+            int best = 0;
+            for (int i = 0; i < black.Count && i < count; i++)
+            {
+                string tag = null;
+                foreach (var g in BlackGoods) if (g.Id == black[i]) { tag = g.Tag; break; }
+                if (tag == null) continue;
+                counts.TryGetValue(tag, out int n);
+                counts[tag] = ++n;
+                if (n > best) best = n;
+            }
+            return best >= 3 ? 2 : best >= 2 ? 1 : 0;
+        }
+
+        /// <summary>いま持っている闇市の品の逆手の段 (0 / 1 = I / 2 = II)。</summary>
+        public static int ReversalLevel(LineState s) => s == null ? 0 : ReversalLevel(s.Black);
+
+        /// <summary>
+        /// 「止まる」(暴走ドリル・くじ引き炉。律速の工程が 10 秒ごとに 20% で止まる) の、いま止まっている残り秒 (Issue #271)。
+        /// 止まっていない・止まる品がない・逆手 (博打 3 つ) で止まらないときは 0。画面の「▲止まる 0:10」の秒読み用。
+        /// </summary>
+        public static double BlackStopLeft(LineState s)
+        {
+            if (s == null || s.BlackStage == null || !StopsBlackStage(s)) return 0;
+            long slot = (long)Math.Floor(s.PlaySeconds / 10);
+            return Stopped(s, slot) ? Math.Max(0, (slot + 1) * 10 - s.PlaySeconds) : 0;
+        }
+
+        /// <summary>
+        /// 停止の逆手 (止まっていた工程が動き出すと ×3 (8 秒)・II で ×4 (12 秒)) が効いている残り秒。効いていなければ 0 (Issue #271)。
+        /// 画面の「◆×3 0:08」の秒読み用。
+        /// </summary>
+        public static double BlackBoostLeft(LineState s)
+        {
+            if (s == null || s.BlackStage == null || !StopsBlackStage(s) || !HasReversal(s, "停止", 2)) return 0;
+            long slot = (long)Math.Floor(s.PlaySeconds / 10);
+            if (!Stopped(s, slot - 1) || Stopped(s, slot)) return 0;
+            double window = HasReversal(s, "停止", 3) ? 12 : 8;
+            return Math.Max(0, window - (s.PlaySeconds - slot * 10));
+        }
+
+        /// <summary>止まる品 (暴走ドリル・くじ引き炉) があり、止まりが逆手 (博打 3 つ) で消えていない = 置いた工程が止まることがある。</summary>
+        private static bool StopsBlackStage(LineState s)
+            => BlackCount(s, "bm_drill") + BlackCount(s, "bm_lottery") > 0 && !HasReversal(s, "博打", 3);
 
         /// <summary>悪い天気・障害・マイナス系のイベントの間か。</summary>
         public static bool BadTime(LineState s)

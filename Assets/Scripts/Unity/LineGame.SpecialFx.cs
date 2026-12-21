@@ -31,6 +31,7 @@ namespace WakuseiKojocho.UnitySide
             _spFxTone = S.Image(_spFxRoot, "Tone", null, new Color(0, 0, 0, 0), false);
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
+            BuildBlackmarketFx(); // 闇市の専用演出 (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
             BuildPlanetSongFx(); // 惑星の歌の専用演出 (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             BuildGravityFx(); // 重力異常の専用演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236)
@@ -126,6 +127,8 @@ namespace WakuseiKojocho.UnitySide
                 case "blackhole":
                     BlackholeEntranceFx(); // 共通の角・走査線と、核から広がる輪 (核そのものは UpdateBlackholeFx。Issue #272)
                     break;
+                case "blackmarket":
+                    BlackmarketEntranceFx(); // 角・走査線・砂嵐の筋 (近づく商人は UpdateBlackmarketFx。Issue #271)
                 case "song":
                     PlanetSongEntranceFx(); // 共通のティールの角・走査線 (金の波・音符・粒は UpdatePlanetSongFx。Issue #358)
                     break;

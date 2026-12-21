@@ -116,5 +116,53 @@ namespace WakuseiKojocho.Core.Tests
             Assert.DoesNotContain(rows, r => r.Key == "chain:unknown");
             Assert.Contains(rows, r => r.Key == "cv_guard");
         }
+
+        // ---- 闇市の行 (Issue #271 の決定 2) ----
+
+        [Fact]
+        public void BlackMarket_NothingBought_NoRow()
+        {
+            var s = LineDemo.MidGame(1);
+            Assert.DoesNotContain(LineEffects.Active(s), r => r.Key == "bm");
+        }
+
+        [Fact]
+        public void BlackMarket_OneGood_IsARedRowForThePlanet()
+        {
+            var s = LineDemo.MidGame(1);
+            s.Black.Add("bm_crane");
+            s.BlackStage = s.Layout.Stages[0].Id;
+            var row = LineEffects.Active(s).Single(r => r.Key == "bm");
+            Assert.True(row.Bad);
+            Assert.Equal("闇市の困りもの", row.Name);
+            Assert.Equal("惑星中", row.LeftText);
+            Assert.Equal("×1", row.Badge);
+            Assert.Contains(s.Layout.Stages[0].Name, row.Detail);
+        }
+
+        [Fact]
+        public void BlackMarket_TwoOfTheSameTag_FlipsToTealReversalOne_ThreeIsTwo()
+        {
+            var s = LineDemo.MidGame(1);
+            s.BlackStage = s.Layout.Stages[0].Id;
+            s.Black.AddRange(new[] { "bm_crane", "bm_fan", "bm_crane" });
+            var row = LineEffects.Active(s).Single(r => r.Key == "bm");
+            Assert.False(row.Bad);
+            Assert.Equal("逆手 I", row.Name);
+            Assert.Equal("I", row.Badge);
+            Assert.Contains("故障", row.Detail);
+            s.Black.Add("bm_crane");
+            row = LineEffects.Active(s).Single(r => r.Key == "bm");
+            Assert.Equal("逆手 II", row.Name);
+            Assert.Equal(LineSpecial.ReversalText("故障", 3), row.Detail.Substring(row.Detail.IndexOf('」') + 1));
+        }
+
+        [Fact]
+        public void NormalRows_HaveNoLeftText()
+        {
+            var s = LineDemo.MidGame(1);
+            s.Boosts[LineItems.LineBoost] = 30;
+            Assert.All(LineEffects.Active(s), r => Assert.Null(r.LeftText));
+        }
     }
 }

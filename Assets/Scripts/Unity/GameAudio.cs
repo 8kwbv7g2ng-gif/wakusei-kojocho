@@ -69,6 +69,11 @@ namespace WakuseiKojocho.UnitySide
         BhSurge,
         /// <summary>アウト (下降音とドスッ)。</summary>
         BhOut,
+        // ---- 闇市の専用演出 (Issue #271 の決定 6) ----
+        /// <summary>店を出たとき: 箱を閉じる「ゴトッ」→ 品が飛ぶ上昇の雑音 → 工程に当たる「ドスッ」。</summary>
+        BmLeave,
+        /// <summary>逆手になったとき: 赤から青緑へ反転する、明るい上がる 3 音。</summary>
+        BmReverse,
     }
 
     /// <summary>
@@ -123,6 +128,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhWarn: return 0.6;
                 case Sfx.BhSurge: return 1.3;
                 case Sfx.BhOut: return 1.3;
+                case Sfx.BmLeave: return 1.3;
+                case Sfx.BmReverse: return 0.9;
                 default: return 0.2;
             }
         }
@@ -148,6 +155,8 @@ namespace WakuseiKojocho.UnitySide
                 case Sfx.BhReady: return 0.5f;
                 case Sfx.BhJet: return 0.5f;
                 case Sfx.BhDanger: return 0.4f;
+                case Sfx.BmLeave: return 0.6f;
+                case Sfx.BmReverse: return 0.55f;
                 default: return 0.7f;
             }
         }
@@ -358,6 +367,29 @@ namespace WakuseiKojocho.UnitySide
                     AddSweepNoise(buf, rate, 0, 0.7, 0.4, 0.005, 0.25, 305, 3200, 180);
                     AddNote(buf, rate, 0.62, 0.5, 70, 0.9, Wave.Sine, 0.005, 0.1, decayTau: 0.15, hzEnd: 28);
                     break;
+                case Sfx.BmLeave:
+                    // 箱を閉じる「ゴトッ」→ 品が飛ぶ (雑音が 0.15〜0.9 秒で開いていく) → 0.9 秒で当たる「ドスッ」(画面の据え付けの 0.9 秒と同じ)
+                    AddNote(buf, rate, 0, 0.05, 130, 0.8, Wave.Sine, 0.002, 0.1, decayTau: 0.06, hzEnd: 72);
+                    AddNoise(buf, rate, 0, 0.02, 0.3, 0.008, seed: 411, smooth: 0.4);
+                    AddSweepNoise(buf, rate, 0.15, 0.75, 0.22, 0.5, 0.2, 412, 260, 3200);
+                    AddNote(buf, rate, 0.15, 0.75, 180, 0.12, Wave.Triangle, 0.5, 0.05, hzEnd: 900);
+                    AddNote(buf, rate, 0.9, 0.4, 96, 0.9, Wave.Sine, 0.003, 0.1, decayTau: 0.12, hzEnd: 38);
+                    AddSweepNoise(buf, rate, 0.9, 0.3, 0.35, 0.003, 0.07, 413, 2400, 200);
+                    break;
+                case Sfx.BmReverse:
+                {
+                    // 赤から青緑へ: 低い「ごん」のあと、上がる 3 音 (E5 → B5 → E6) と鐘のような倍音
+                    AddNote(buf, rate, 0, 0.3, 82, 0.5, Wave.Sine, 0.004, 0.1, decayTau: 0.12, hzEnd: 55);
+                    int[] notes = { 76, 83, 88 };
+                    for (int i = 0; i < notes.Length; i++)
+                    {
+                        double hz = MidiToHz(notes[i]);
+                        double t = 0.12 + 0.09 * i;
+                        AddNote(buf, rate, t, 0.03, hz, 0.7, Wave.Triangle, 0.003, 0.3, decayTau: 0.14);
+                        AddNote(buf, rate, t, 0.02, hz * 2.76, 0.16, Wave.Sine, 0.002, 0.14, decayTau: 0.05);
+                    }
+                    break;
+                }
             }
             Normalize(buf, SfxPeak(id));
             return buf;
@@ -1445,7 +1477,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void Want(string id, bool front)
         {
-            if (string.IsNullOrEmpty(id) || _songClips.ContainsKey(id)) return;
+            if (string.IsNullOrEmpty(id) || _songClips.ContainsKey(id) || _eventClips.ContainsKey(id)) return;
             if (_render != null && _render.Track.Key == id) return;
             _renderWanted.Remove(id);
             if (front) _renderWanted.Insert(0, id); else _renderWanted.Add(id);
@@ -1459,7 +1491,7 @@ namespace WakuseiKojocho.UnitySide
                 // 最初の操作までは曲を作り始めない。起動直後に大きな配列をいくつも取ると、
                 // iPhone の Safari でメモリが足りず起動で止まる (Issue #68)。鳴らせるのも操作のあとなので待たせる時間は同じくらい
                 if (!_bgmStarted && _previewId == null) return;
-                while (_renderWanted.Count > 0 && _songClips.ContainsKey(_renderWanted[0])) _renderWanted.RemoveAt(0);
+                while (_renderWanted.Count > 0 && (_songClips.ContainsKey(_renderWanted[0]) || _eventClips.ContainsKey(_renderWanted[0]))) _renderWanted.RemoveAt(0);
                 if (_renderWanted.Count == 0) return;
                 var t = BgmCatalog.FindKey(_renderWanted[0]);
                 _renderWanted.RemoveAt(0);
@@ -1473,6 +1505,7 @@ namespace WakuseiKojocho.UnitySide
             var clip = AudioClip.Create("bgm_" + done.Track.Key, data.Length / 2, 2, BgmSynth.Rate, false);
             if (clip == null) return;
             clip.SetData(data, 0);
+            if (done.Track.Use == BgmUse.Event) { _eventClips[done.Track.Key] = clip; return; } // 闇市の曲は曲のキャッシュ (2 曲) に入れない (GameAudio.Blackmarket.cs)
             Remember(done.Track.Key, clip);
             TryStartPreview();
             SwitchMainIfReady();
@@ -1559,7 +1592,8 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _evDuckCur * _gravDuckCur * _ufoDuck; // _evDuckCur: 惑星の歌が鳴る間は下げる (Issue #358) / _gravDuckCur: 重力異常の曲のあいだは小さく / _ufoDuck: 交易UFOの曲が鳴っている間は下げる (GameAudio.TradeUfo.cs)
+            UpdateBlackmarketBgm(Time.unscaledDeltaTime); // 闇市の曲との入れ替え (GameAudio.Blackmarket.cs)
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _gravDuckCur * _ufoDuck; // 闇市・惑星の歌・重力異常・交易UFOの曲が鳴っている間は、ふだんの曲を下げる
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
@@ -1596,7 +1630,7 @@ namespace WakuseiKojocho.UnitySide
             BgmVolume = ClampVolume(v, DefaultBgmVolume);
             PlayerPrefs.SetFloat(BgmVolumeKey, BgmVolume);
             MarkVolumeChanged();
-            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade * _gravDuckCur;
+            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _gravDuckCur * _ufoDuck;
             if (_previewSource != null && _previewPlaying) _previewSource.volume = Gain(BgmVolume) * MusicLevel; // 試聴中もすぐ効く
         }
 

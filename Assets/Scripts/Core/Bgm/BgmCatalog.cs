@@ -12,6 +12,8 @@ namespace WakuseiKojocho.Core.Bgm
         Title,
         /// <summary>脱出の演出で1回だけ鳴らす (リストに出さない)。</summary>
         Escape,
+        /// <summary>特殊イベントの最中だけ鳴らす (リストに出さない。闇市の 11・12。Issue #271)。</summary>
+        Event,
     }
 
     /// <summary>1曲の情報 (曲名・長さ・試聴の開始位置・ループするか)。波形は BgmSynth が作る。</summary>
@@ -72,7 +74,7 @@ namespace WakuseiKojocho.Core.Bgm
 
     /// <summary>
     /// 曲の一覧 (Issue #60 の「BGM 曲の割り当て」2026-12-11 決定)。曲データは Tools/bgm-proto/make_bgm.py・make_bgm2.py の試作。
-    /// 05 はタイトル専用、10 は脱出のとき1回だけ、残り8曲が設定→サウンドで選べる。曲名は番号＋名前の表記のまま。
+    /// 05 はタイトル専用、10 は脱出のとき1回だけ、11・12 は闇市のイベント専用 (Issue #271。急ぎ版 (1.25 倍) は掛けない)、残り8曲が設定→サウンドで選べる。曲名は番号＋名前の表記のまま。
     /// 長さは試作のテンポと小節数から (bar = 240 / bpm 秒)。
     /// 試聴の開始位置は、譜面で旋律が入ってくる所 (07 は2周目から主旋律が乗る)。ほかの曲は頭から同じ形を繰り返すので頭から。
     /// </summary>
@@ -84,6 +86,8 @@ namespace WakuseiKojocho.Core.Bgm
         public const string DefaultId = "01";
         public const string TitleId = "05";
         public const string EscapeId = "10";
+        /// <summary>闇市の曲 (Issue #271)。11＝前兆＋前ぶれ (30 秒・1 回だけ)、12＝店の中 (16 秒のループ)。</summary>
+        public const string BlackmarketApproachId = "13", BlackmarketShopId = "14";
 
         /// <summary>交易UFOの前兆の曲 (6.0 秒 + 余韻 1.2 秒。Issue #268)。</summary>
         public const string TradeUfoOmenId = "11";
@@ -121,6 +125,8 @@ namespace WakuseiKojocho.Core.Bgm
             new BgmTrack("08", "Jazz Workshop", BgmUse.Selectable, true, Bars(100, 16), 0),
             new BgmTrack("09", "Space Ambient", BgmUse.Selectable, true, Bars(56, 8), 0),
             new BgmTrack("10", "Escape Clear", BgmUse.Escape, false, Bars(132, 20), 0),
+            new BgmTrack("13", "闇市 前兆（近づく）", BgmUse.Event, false, BlackmarketBeat.ApproachSeconds, 0),
+            new BgmTrack("14", "闇市 店の中", BgmUse.Event, true, BlackmarketBeat.ShopSeconds, 0),
         };
 
         /// <summary>設定の曲リスト (選べる曲だけ、番号順)。</summary>
@@ -142,7 +148,7 @@ namespace WakuseiKojocho.Core.Bgm
 
         /// <summary>曲の急ぎ版 (同じ曲・同じ音程で、テンポだけ <see cref="UrgentTempo"/> 倍)。</summary>
         public static BgmTrack Urgent(BgmTrack t)
-            => t == null ? null : new BgmTrack(t.Id, t.Name, t.Use, t.Loop, t.Seconds / UrgentTempo, t.PreviewStart / UrgentTempo, UrgentTempo);
+            => t == null ? null : t.Use == BgmUse.Event ? t : new BgmTrack(t.Id, t.Name, t.Use, t.Loop, t.Seconds / UrgentTempo, t.PreviewStart / UrgentTempo, UrgentTempo);
 
         /// <summary><see cref="BgmTrack.Key"/> から曲を引く (急ぎ版も)。</summary>
         public static BgmTrack FindKey(string key)

@@ -275,7 +275,7 @@ namespace WakuseiKojocho.UnitySide
             v.Icon.color = row.Bad ? S.SlowRed : row.Timeless ? S.Gold : EffectIconColor(row.Icon);
             v.Badge.text = row.Badge;
             v.Name.text = (MotionPrefs.ColorAssist ? (row.Bad ? "▲ " : "＋ ") : "") + (row.Timeless ? "♪ " : "") + row.Name; // 設定「色を見分けるサポート」: 色のほかに記号でも分ける
-            v.Time.text = row.Timeless ? "" : ShopClock(row.Left); // 時間で切れない効果は時間も棒も出さない
+            v.Time.text = row.Timeless ? "" : (row.LeftText ?? ShopClock(row.Left)); // 時間で切れない効果は時間も棒も出さない。闇市の行は「惑星中」(Issue #271)
             v.Time.color = row.Bad ? S.SlowRed : S.Teal;
             v.Fill.gameObject.SetActive(!row.Timeless);
             v.Detail.text = row.Detail;
