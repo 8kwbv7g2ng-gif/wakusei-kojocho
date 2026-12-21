@@ -1544,6 +1544,7 @@ namespace WakuseiKojocho.UnitySide
             if (_volumeDirty && Time.unscaledTime - _volumeChangedAt >= VolumeSaveDelay) FlushVolumes();
             PumpRender();
             UpdateBlackholeSound();
+            UpdateEventBgm();
             UpdateGravitySound();
             PumpWarp();
             UpdateUfoBgm(); // 交易UFOの専用曲 (GameAudio.TradeUfo.cs。Issue #268)
@@ -1558,7 +1559,7 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _gravDuckCur * _ufoDuck; // _gravDuckCur: 重力異常の曲のあいだは小さく / _ufoDuck: 交易UFOの曲が鳴っている間は、ふだんの曲を下げる (GameAudio.TradeUfo.cs)
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _evDuckCur * _gravDuckCur * _ufoDuck; // _evDuckCur: 惑星の歌が鳴る間は下げる (Issue #358) / _gravDuckCur: 重力異常の曲のあいだは小さく / _ufoDuck: 交易UFOの曲が鳴っている間は下げる (GameAudio.TradeUfo.cs)
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }

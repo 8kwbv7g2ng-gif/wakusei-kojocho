@@ -21,6 +21,8 @@ namespace WakuseiKojocho.Core.Line
         public double Total;
         /// <summary>困る効果 (赤で出す)。</summary>
         public bool Bad;
+        /// <summary>時間で切れない効果 (惑星の歌: 次のスキルショップが開くまで。Issue #358)。時間も棒も出さない。</summary>
+        public bool Timeless;
     }
 
     /// <summary>
@@ -54,6 +56,14 @@ namespace WakuseiKojocho.Core.Line
                 var row = SpecialRow(s, d);
                 if (row != null) rows.Add(row);
             }
+
+            // ---- 惑星の歌 (時間を持たない。次のスキルショップが開くまで効いている) ----
+            if (s.SongNext)
+                rows.Add(new LineEffectRow
+                {
+                    Key = "song", Name = "惑星の歌", Icon = "event", Timeless = true,
+                    Detail = LineSpecial.SongMinRarity(s) >= 2 ? "次のショップが全部エピック以上" : "次のショップが全部レア",
+                });
 
             // ---- フルライン・着陸プロトコル ----
             if (LineRank.FullActive(s))

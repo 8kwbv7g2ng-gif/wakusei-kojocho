@@ -150,5 +150,16 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal("1:05", BgmCatalog.Clock(65));
             Assert.Equal("0:19", BgmCatalog.Find("01").LengthText);
         }
+
+        [Fact]
+        public void PlanetSong_MainPositionLoopsFrom3_2To16()
+        {
+            Assert.Equal(0, PlanetSongBgm.MainPosition(-1), 6);
+            Assert.Equal(2.0, PlanetSongBgm.MainPosition(2.0), 6);
+            Assert.Equal(15.9, PlanetSongBgm.MainPosition(15.9), 6);
+            Assert.Equal(PlanetSongBgm.LoopStart, PlanetSongBgm.MainPosition(PlanetSongBgm.LoopEnd), 6);
+            Assert.Equal(PlanetSongBgm.LoopStart + 1.0, PlanetSongBgm.MainPosition(PlanetSongBgm.LoopEnd + 1.0), 6);
+            Assert.Equal(PlanetSongBgm.LoopStart + 1.0, PlanetSongBgm.MainPosition(PlanetSongBgm.LoopEnd + 12.8 + 1.0), 6);
+        }
     }
 }

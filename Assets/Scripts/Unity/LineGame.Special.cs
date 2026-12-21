@@ -433,7 +433,7 @@ namespace WakuseiKojocho.UnitySide
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
             bool modal = wantGame || wantShop || SpecialIntroOpen || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
-            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice;
+            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice && def.Id != "song"; // 惑星の歌の前兆の札はヒントバーの右端 (Issue #358)
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
             if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))
             {
@@ -469,6 +469,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialForecast(!blocked && !modal, chip);
             // 効いている間 (と前ぶれ) の画面の様子。画面を開いている間・脱出中は出さない
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
+            UpdatePlanetSongFx(!blocked && !modal); // 惑星の歌の前兆・来たとき・効いている間・終わり (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             UpdateGravityFx(!blocked && !modal); // 重力異常の前兆・本編の演出 (LineGame.SpecialFx.Gravity.cs。Issue #236)
         }
@@ -526,10 +527,34 @@ namespace WakuseiKojocho.UnitySide
             var def = LineSpecial.Find(id ?? was);
             if (def == null) return;
             Color tone = def.Plus ? S.Teal : S.SlowRed;
+            if (def.Id == "song" && id == null && wasPhase == LineSpecialPhase.Notice && _s.SongNext)
+            {
+                // 惑星の歌の前兆が終わって効いた (Issue #358): 「来た」ポップアップ → 閉じたら ① 来たときの演出と本編の曲
+                string res = _s.LastResult;
+                _s.LastResult = null;
+                PlanetSongArriving();
+                Sound(Sfx.Star);
+                OpenSpecialIntro(def, () =>
+                {
+                    PlanetSongArrived();
+                    SpecialEntranceFx(def);
+                    ShowToast(def.Name, string.IsNullOrEmpty(res) ? LineSpecial.SummaryOf(_s, def) : res, null, tone, 3.4f);
+                });
+                Save();
+                Refresh();
+                return;
+            }
             // 前兆 (日食。Issue #234) のあいだは「来た」のポップアップも音も出さない (時間を止めず、空の兆しだけ。LineGame.SpecialFx.Eclipse.cs)。
             // 前兆が終わって前ぶれ (Notice) になったところで、ほかのイベントの「来た」と同じ流れを始める
             if (phase == LineSpecialPhase.Omen) { Save(); Refresh(); return; }
-            if (id != null && (was != id || wasPhase == LineSpecialPhase.Omen))
+            if (id != null && was != id && def.Id == "song")
+            {
+                // 惑星の歌の前兆: ポップアップも札 (中央の帯) も出さない。絵・札・前兆の曲は UpdatePlanetSongFx (ヒントバー右端の札)
+                ClearSelectionQuiet();
+                PlanetSongOmenStarted();
+                if (_audio != null) _audio.PreparePlanetSong();
+            }
+            else if (id != null && (was != id || wasPhase == LineSpecialPhase.Omen))
             {
                 ClearSelectionQuiet();
                 if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)

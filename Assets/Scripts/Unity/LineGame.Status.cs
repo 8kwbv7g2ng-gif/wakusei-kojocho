@@ -264,7 +264,7 @@ namespace WakuseiKojocho.UnitySide
 
         private void FillFxRow(FxRowView v, LineEffectRow row)
         {
-            Color tone = row.Bad ? BadRed : S.Teal;
+            Color tone = row.Bad ? BadRed : row.Timeless ? S.Gold : S.Teal; // 惑星の歌は金 (レアの色。Issue #358)
             v.Back.color = row.Bad ? FxRowFillBad : FxRowFill;
             v.Bar.color = tone;
             if (v.IconKey != row.Icon)
@@ -272,11 +272,12 @@ namespace WakuseiKojocho.UnitySide
                 v.IconKey = row.Icon;
                 v.Icon.sprite = MaskSprite("fr-" + row.Icon, FrontierIcon(row.Icon));
             }
-            v.Icon.color = row.Bad ? S.SlowRed : EffectIconColor(row.Icon);
+            v.Icon.color = row.Bad ? S.SlowRed : row.Timeless ? S.Gold : EffectIconColor(row.Icon);
             v.Badge.text = row.Badge;
-            v.Name.text = (MotionPrefs.ColorAssist ? (row.Bad ? "▲ " : "＋ ") : "") + row.Name; // 設定「色を見分けるサポート」: 色のほかに記号でも分ける
-            v.Time.text = ShopClock(row.Left);
+            v.Name.text = (MotionPrefs.ColorAssist ? (row.Bad ? "▲ " : "＋ ") : "") + (row.Timeless ? "♪ " : "") + row.Name; // 設定「色を見分けるサポート」: 色のほかに記号でも分ける
+            v.Time.text = row.Timeless ? "" : ShopClock(row.Left); // 時間で切れない効果は時間も棒も出さない
             v.Time.color = row.Bad ? S.SlowRed : S.Teal;
+            v.Fill.gameObject.SetActive(!row.Timeless);
             v.Detail.text = row.Detail;
             double total = Math.Max(row.Total, _fxMax.TryGetValue(row.Key, out var m) ? m : row.Left);
             var fill = (RectTransform)v.Fill.transform.GetChild(0);

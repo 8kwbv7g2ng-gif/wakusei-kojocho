@@ -594,7 +594,15 @@ namespace WakuseiKojocho.Core.Tests
 
             var t = Mid();
             LineSpecial.Start(t, "song");
+            // 前兆 6 秒のあとで効く (Issue #358。変更前は Start ですぐ SongNext が立った)
+            Assert.Equal(LineSpecialPhase.Notice, t.SpecialPhase);
+            Assert.Equal(LineSpecial.SongNoticeSeconds, t.SpecialLeft, 6);
+            Assert.False(t.SongNext);
+            LineSpecial.Advance(t, 5.9);
+            Assert.False(t.SongNext);
+            LineSpecial.Advance(t, 0.2);
             Assert.True(t.SongNext);
+            Assert.Equal(LineSpecialPhase.None, t.SpecialPhase);
             LineStore.Open(t);
             Assert.False(t.SongNext);
             Assert.All(t.Offers.Where(o => o.Kind == LineOfferKind.Unit), o => Assert.True(o.Rarity >= 1));
