@@ -90,52 +90,69 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// 四隅の角ブラケット。角の外側を斜めに切った L (横の腕・縦の腕・斜めの 3 本)。端から 18px。
-        /// 腕は 180 から 120 へしぼむ。濃さは 0.2 秒で立ち上がり、1.1 秒で消える。
+        /// 四隅の角ブラケット。角の外側を斜めに切った L (横の腕・縦の腕・斜めの 3 本 × 4 隅)。
+        /// 来たとき (CommonBracketFx) と前兆 (LineGame.SpecialFx.Omen.cs) で同じ形を使う。
         /// </summary>
-        private void CommonBracketFx(Color color, bool reduced)
+        private sealed class CornerSet
         {
-            var half = FxHalf;
-            float k = half.y / 540f;
-            var frame = S.Rect(_spFxRoot, "CommonBracket");
-            S.Stretch(frame);
-            var hBars = new Image[4];
-            var vBars = new Image[4];
-            var dBars = new Image[4];
-            for (int i = 0; i < 4; i++)
+            public readonly RectTransform Root;
+            private readonly Image[] _h = new Image[4], _v = new Image[4], _d = new Image[4];
+
+            public CornerSet(Transform parent, string name)
             {
-                hBars[i] = CommonBar(frame, "H");
-                vBars[i] = CommonBar(frame, "V");
-                dBars[i] = CommonBar(frame, "D");
+                Root = S.Rect(parent, name);
+                S.Stretch(Root);
+                for (int i = 0; i < 4; i++)
+                {
+                    _h[i] = CommonBar(Root, "H");
+                    _v[i] = CommonBar(Root, "V");
+                    _d[i] = CommonBar(Root, "D");
+                }
             }
-            float thick = SpecialFxDefs.BracketThick * k, cut = SpecialFxDefs.BracketCut * k, m = SpecialFxDefs.BracketInset * k;
-            AddFx(frame, SpecialFxDefs.BracketSeconds, u =>
+
+            /// <summary>half = 画面の半分の大きさ、k = 画面の高さ / 1080 の倍率 (基準 540 の半分)。arm = 腕の長さ (斜めの切り欠きを含む)。</summary>
+            public void Set(Vector2 half, float k, float inset, float cut, float arm, float thick, Color c)
             {
-                float arm = (reduced ? SpecialFxDefs.BracketArmTo : Mathf.Lerp(SpecialFxDefs.BracketArmFrom, SpecialFxDefs.BracketArmTo, EaseOut(u))) * k;
-                float a = reduced
-                    ? SpecialFxDefs.BracketReducedAlpha * (1 - u)
-                    : SpecialFxDefs.BracketAlpha * InHoldOut(u, SpecialFxDefs.BracketRise / SpecialFxDefs.BracketSeconds, 0.35f);
-                var c = Alpha(color, a);
-                float legLen = Mathf.Max(0f, arm - cut);
+                float t = thick * k, ct = cut * k, m = inset * k, a = arm * k;
+                float legLen = Mathf.Max(0f, a - ct);
                 for (int i = 0; i < 4; i++)
                 {
                     float sx = (i & 1) == 0 ? -1 : 1, sy = i < 2 ? 1 : -1;
                     var corner = new Vector2(sx * (half.x - m), sy * (half.y - m));
                     // 横の腕: 角から cut だけ内側を始点に、内向きへ legLen
-                    hBars[i].rectTransform.sizeDelta = new Vector2(legLen, thick);
-                    hBars[i].rectTransform.anchoredPosition = corner + new Vector2(-sx * (cut + legLen * 0.5f), 0);
+                    _h[i].rectTransform.sizeDelta = new Vector2(legLen, t);
+                    _h[i].rectTransform.anchoredPosition = corner + new Vector2(-sx * (ct + legLen * 0.5f), 0);
                     // 縦の腕
-                    vBars[i].rectTransform.sizeDelta = new Vector2(thick, legLen);
-                    vBars[i].rectTransform.anchoredPosition = corner + new Vector2(0, -sy * (cut + legLen * 0.5f));
+                    _v[i].rectTransform.sizeDelta = new Vector2(t, legLen);
+                    _v[i].rectTransform.anchoredPosition = corner + new Vector2(0, -sy * (ct + legLen * 0.5f));
                     // 斜め: 横の腕の始点 (cut, 0) と縦の腕の始点 (0, cut) を結ぶ
-                    var p0 = corner + new Vector2(-sx * cut, 0);
-                    var p1 = corner + new Vector2(0, -sy * cut);
+                    var p0 = corner + new Vector2(-sx * ct, 0);
+                    var p1 = corner + new Vector2(0, -sy * ct);
                     var d = p1 - p0;
-                    dBars[i].rectTransform.sizeDelta = new Vector2(d.magnitude + thick, thick);
-                    dBars[i].rectTransform.anchoredPosition = (p0 + p1) * 0.5f;
-                    dBars[i].rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-                    hBars[i].color = vBars[i].color = dBars[i].color = c;
+                    _d[i].rectTransform.sizeDelta = new Vector2(d.magnitude + t, t);
+                    _d[i].rectTransform.anchoredPosition = (p0 + p1) * 0.5f;
+                    _d[i].rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                    _h[i].color = _v[i].color = _d[i].color = c;
                 }
+            }
+        }
+
+        /// <summary>
+        /// 来たときの角ブラケット。端から 18px。腕は 180 から 120 へしぼむ。濃さは 0.2 秒で立ち上がり、1.1 秒で消える。
+        /// 動きを減らすときは、腕 120 のまま、濃さ 0.7 から 0 へゆっくり消える。
+        /// </summary>
+        private void CommonBracketFx(Color color, bool reduced)
+        {
+            var half = FxHalf;
+            float k = half.y / 540f;
+            var set = new CornerSet(_spFxRoot, "CommonBracket");
+            AddFx(set.Root, SpecialFxDefs.BracketSeconds, u =>
+            {
+                float arm = reduced ? SpecialFxDefs.BracketArmTo : Mathf.Lerp(SpecialFxDefs.BracketArmFrom, SpecialFxDefs.BracketArmTo, EaseOut(u));
+                float a = reduced
+                    ? SpecialFxDefs.BracketReducedAlpha * (1 - u)
+                    : SpecialFxDefs.BracketAlpha * InHoldOut(u, SpecialFxDefs.BracketRise / SpecialFxDefs.BracketSeconds, 0.35f);
+                set.Set(half, k, SpecialFxDefs.BracketInset, SpecialFxDefs.BracketCut, arm, SpecialFxDefs.BracketThick, Alpha(color, a));
             });
         }
 

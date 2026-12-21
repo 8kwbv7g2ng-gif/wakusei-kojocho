@@ -477,6 +477,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
             UpdateBlackmarketFx(!blocked, playing); // 闇市の前兆・前ぶれ・据え付け (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
             UpdatePlanetSongFx(!blocked && !modal); // 惑星の歌の前兆・来たとき・効いている間・終わり (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
+            UpdateCommonOmenFx(!blocked && !modal); // 共通の前兆 (オーロラ・時空のゆがみ・地震・凍結。LineGame.SpecialFx.Omen.cs。Issue #384 の3)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             UpdateGravityFx(!blocked && !modal); // 重力異常の前兆・本編の演出 (LineGame.SpecialFx.Gravity.cs。Issue #236)
         }
@@ -510,8 +511,8 @@ namespace WakuseiKojocho.UnitySide
         /// <summary>段階が変わったときの音とお知らせ。</summary>
         private void NoticeSpecialChange()
         {
-            // 前ぶれなしですぐ終わるもの (オーロラ・惑星の歌): 結果だけ残っている
-            if (_s.SpecialPhase == LineSpecialPhase.None && _spSeenId == null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
+            // 前ぶれなしですぐ終わるもの (オーロラ・惑星の歌): 結果だけ残っている。オーロラは前兆 (Issue #384 の3) のあとに終わるので、前兆の段階から来る場合も入れる
+            if (_s.SpecialPhase == LineSpecialPhase.None && (_spSeenId == null || _spSeenPhase == LineSpecialPhase.Omen) && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 var d0 = LineSpecial.Find(_s.SpecialId);
                 string res0 = _s.LastResult;

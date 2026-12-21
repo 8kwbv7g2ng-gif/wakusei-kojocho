@@ -36,6 +36,7 @@ namespace WakuseiKojocho.UnitySide
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             BuildGravityFx(); // 重力異常の専用演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236)
             BuildEclipseFx(); // 日食の専用演出と前兆 (LineGame.SpecialFx.Eclipse.cs。Issue #234)
+            BuildCommonOmenFx(); // 共通の前兆の絵 (LineGame.SpecialFx.Omen.cs。Issue #384 の3)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);

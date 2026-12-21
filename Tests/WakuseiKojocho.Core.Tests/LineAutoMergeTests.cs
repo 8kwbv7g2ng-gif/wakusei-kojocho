@@ -172,6 +172,7 @@ namespace WakuseiKojocho.Core.Tests
             f.AutoMergeOn = true;
             f.Units["Mine"].AddRange(new[] { 1, 1 });
             LineSpecial.Start(f, "freeze");
+            while (f.SpecialPhase == LineSpecialPhase.Omen) LineSpecial.Advance(f, 1); // 共通の前兆 (#384) を済ませる
             Assert.Equal(0, LineProtocols.Tick(f, 0.1)); // 凍結中は自動マージも止まる
         }
 
