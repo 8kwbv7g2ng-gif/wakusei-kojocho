@@ -41,7 +41,7 @@ namespace WakuseiKojocho.UnitySide
         // 来たとき
         public const float StaffSeconds = 1.3f;
         public const int Particles = 14;
-        public const float EntranceFlash = 0.22f, EntranceBracketSeconds = 1.1f, EntranceScanSeconds = 0.8f;
+        public const float EntranceFlash = 0.22f;
 
         // 効いている間
         public const float AmbientFrom = 2.0f, AmbientRamp = 1.2f, ShopBracketFrom = 0.25f, ShopBracketPulse = 1.6f;
@@ -525,40 +525,7 @@ namespace WakuseiKojocho.UnitySide
         private void PlanetSongEntranceFx()
         {
             if (MotionPrefs.Reduced) return;
-            var half = FxHalf;
-            var frame = S.Rect(_spFxRoot, "PsEntranceBracket");
-            S.Stretch(frame);
-            var bk = new BhBracket();
-            for (int i = 0; i < bk.Bars.Length; i++)
-            {
-                bk.Bars[i] = S.Image(frame, "Bar", null, Color.clear, false);
-                bk.Bars[i].raycastTarget = false;
-                var rt = bk.Bars[i].rectTransform;
-                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            }
-            AddFx(frame, PlanetSongFxDefs.EntranceBracketSeconds, u =>
-            {
-                float a = 0.9f * (1 - u);
-                bk.Set(Vector2.zero, half * 2f - new Vector2(24, 24), 120 + 60 * u, 4, Alpha(S.Teal, a));
-            });
-            var scan = S.Rect(_spFxRoot, "PsEntranceScan");
-            scan.anchorMin = scan.anchorMax = scan.pivot = new Vector2(0.5f, 0.5f);
-            scan.sizeDelta = new Vector2(half.x * 2f, 62);
-            var glow = S.Image(scan, "Glow", S.VerticalGradient(Alpha(S.Teal, 0f), Alpha(S.Teal, 1f)), Color.white, false);
-            S.Stretch(glow.rectTransform, 0, 0, 0, 2);
-            glow.raycastTarget = false;
-            var line = S.Image(scan, "Line", null, S.Teal, false);
-            line.rectTransform.anchorMin = new Vector2(0, 0);
-            line.rectTransform.anchorMax = new Vector2(1, 0);
-            line.rectTransform.pivot = new Vector2(0.5f, 0);
-            line.rectTransform.sizeDelta = new Vector2(0, 2);
-            line.raycastTarget = false;
-            AddFx(scan, PlanetSongFxDefs.EntranceScanSeconds, u =>
-            {
-                scan.anchoredPosition = new Vector2(0, half.y - u * half.y * 2f + 30f);
-                glow.color = new Color(1, 1, 1, 0.28f * (1 - u));
-                line.color = Alpha(S.Teal, 0.8f * (1 - u));
-            });
+            // 角ブラケットと走査線は共通の入場 (LineGame.SpecialFx.Common.cs。SpecialEntranceFx が出す。Issue #384 の2)
         }
 
         // ================= ヒント =================

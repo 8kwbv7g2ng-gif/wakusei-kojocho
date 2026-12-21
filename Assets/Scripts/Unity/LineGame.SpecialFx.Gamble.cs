@@ -11,7 +11,6 @@ namespace WakuseiKojocho.UnitySide
     internal static class GambleFxDefs
     {
         // ---- ① 来たとき (#194 の共通の入場 + カードを配る扇) ----
-        public const float BracketSeconds = 1.1f, ScanSeconds = 0.8f;
         public const int CardCount = 12;
         public const float CardW = 52f, CardH = 72f;
         public const float CardStagger = 0.04f;           // 1 枚ずつずらす間隔
@@ -72,52 +71,7 @@ namespace WakuseiKojocho.UnitySide
             float k = half.y / 540f;
             Color teal = S.Teal;
 
-            // 画面の四隅の角ブラケット (1.1 秒)
-            var frame = S.Rect(_spFxRoot, "GbEntranceBracket");
-            S.Stretch(frame);
-            var hBars = new Image[4];
-            var vBars = new Image[4];
-            for (int i = 0; i < 4; i++)
-            {
-                hBars[i] = GbBox(frame, "H", Color.clear, 1, 1);
-                vBars[i] = GbBox(frame, "V", Color.clear, 1, 1);
-            }
-            AddFx(frame, GambleFxDefs.BracketSeconds, u =>
-            {
-                float a = 0.9f * (1 - u);
-                float len = (120 + 60 * u) * k, thick = 4 * k, m = 24 * k;
-                for (int i = 0; i < 4; i++)
-                {
-                    float sx = (i & 1) == 0 ? -1 : 1, sy = i < 2 ? 1 : -1;
-                    var corner = new Vector2(sx * (half.x - m), sy * (half.y - m));
-                    hBars[i].rectTransform.sizeDelta = new Vector2(len, thick);
-                    hBars[i].rectTransform.anchoredPosition = corner + new Vector2(-sx * len * 0.5f, 0);
-                    hBars[i].color = Alpha(teal, a);
-                    vBars[i].rectTransform.sizeDelta = new Vector2(thick, len);
-                    vBars[i].rectTransform.anchoredPosition = corner + new Vector2(0, -sy * len * 0.5f);
-                    vBars[i].color = Alpha(teal, a);
-                }
-            });
-
-            // 上から下へ走る走査線 (0.8 秒)
-            var scan = S.Rect(_spFxRoot, "GbEntranceScan");
-            scan.anchorMin = scan.anchorMax = scan.pivot = new Vector2(0.5f, 0.5f);
-            scan.sizeDelta = new Vector2(half.x * 2f, 62);
-            var glow = S.Image(scan, "Glow", S.VerticalGradient(Alpha(teal, 0f), Alpha(teal, 1f)), Color.white, false);
-            S.Stretch(glow.rectTransform, 0, 0, 0, 2);
-            glow.raycastTarget = false;
-            var line = S.Image(scan, "Line", null, teal, false);
-            line.rectTransform.anchorMin = new Vector2(0, 0);
-            line.rectTransform.anchorMax = new Vector2(1, 0);
-            line.rectTransform.pivot = new Vector2(0.5f, 0);
-            line.rectTransform.sizeDelta = new Vector2(0, 2);
-            line.raycastTarget = false;
-            AddFx(scan, GambleFxDefs.ScanSeconds, u =>
-            {
-                scan.anchoredPosition = new Vector2(0, half.y - u * half.y * 2f + 30f);
-                glow.color = new Color(1, 1, 1, 0.35f * (1 - u));
-                line.color = Alpha(teal, 0.6f * (1 - u));
-            });
+            // 角ブラケットと走査線は共通の入場 (LineGame.SpecialFx.Common.cs。SpecialEntranceFx が出す。Issue #384 の2)
 
             // カードを配る扇 (下の中央から 12 枚。縁はティールと濃いティールが交互、中に菱形の印)
             for (int i = 0; i < GambleFxDefs.CardCount; i++)
