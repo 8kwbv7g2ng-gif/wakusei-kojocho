@@ -471,6 +471,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
             UpdatePlanetSongFx(!blocked && !modal); // 惑星の歌の前兆・来たとき・効いている間・終わり (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            UpdateGravityFx(!blocked && !modal); // 重力異常の前兆・本編の演出 (LineGame.SpecialFx.Gravity.cs。Issue #236)
         }
 
         /// <summary>イベントの予報の札: 30 秒以内に来る特殊イベントを出す (酸素の秒が変わったときだけ計算し直す)。</summary>
@@ -543,6 +544,9 @@ namespace WakuseiKojocho.UnitySide
                 Refresh();
                 return;
             }
+            // 前兆 (日食。Issue #234) のあいだは「来た」のポップアップも音も出さない (時間を止めず、空の兆しだけ。LineGame.SpecialFx.Eclipse.cs)。
+            // 前兆が終わって前ぶれ (Notice) になったところで、ほかのイベントの「来た」と同じ流れを始める
+            if (phase == LineSpecialPhase.Omen) { Save(); Refresh(); return; }
             if (id != null && was != id && def.Id == "song")
             {
                 // 惑星の歌の前兆: ポップアップも札 (中央の帯) も出さない。絵・札・前兆の曲は UpdatePlanetSongFx (ヒントバー右端の札)
@@ -550,21 +554,38 @@ namespace WakuseiKojocho.UnitySide
                 PlanetSongOmenStarted();
                 if (_audio != null) _audio.PreparePlanetSong();
             }
-            else if (id != null && was != id)
+            else if (id != null && (was != id || wasPhase == LineSpecialPhase.Omen))
             {
                 ClearSelectionQuiet();
                 if (def.Plus) Sound(Sfx.Star); else if (def.Id != "blackhole") Alarm(Sfx.Countdown); // 悪いものは警告音 (設定「警告音」の音量)。ブラックホールは専用の前ぶれの音 (Issue #272)
                 // ポップアップで時間を止めて知らせ、閉じたら画面の演出 (LineGame.SpecialFx.cs。Issue #194) とお知らせを始める。
                 // 前ぶれなしで始まるもの (流星群・停電・凍結など) はお知らせも出す
                 bool active0 = phase == LineSpecialPhase.Active;
-                OpenSpecialIntro(def, () =>
+                if (def.Id == "gravity")
                 {
-                    SpecialEntranceFx(def);
-                    if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
-                });
+                    // 重力異常: 前ぶれの頭の入場はやめて (赤の入場は前ぶれが終わって Active になる瞬間)、前兆の絵 (LineGame.SpecialFx.Gravity.cs) で知らせる。
+                    // ポップアップ・お知らせを出すかは未決 (Issue #236 の spec「決めてほしいこと」3・4。既定は出さない)
+                    if (GravityFxDefs.ShowIntroPopup)
+                        OpenSpecialIntro(def, () => { if (active0 && GravityFxDefs.ShowArriveToast) ShowToast("▲ " + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f); });
+                }
+                else
+                {
+                    OpenSpecialIntro(def, () =>
+                    {
+                        SpecialEntranceFx(def);
+                        if (active0) ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 3f);
+                    });
+                }
             }
             else if (id != null && wasPhase == LineSpecialPhase.Notice && phase == LineSpecialPhase.Active)
-                ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+            {
+                if (def.Id == "gravity")
+                {
+                    SpecialEntranceFx(def); // 来た: 赤の入場 (閃光・角・走査線) と ∨ の筋。変更前は前ぶれの頭で出していた
+                    if (GravityFxDefs.ShowArriveToast) ShowToast("▲ " + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+                }
+                else ShowToast((def.Plus ? "" : "▲ ") + def.Name, LineSpecial.SummaryOf(_s, def), null, tone, 2.6f);
+            }
             if (id == null && was != null && _spGame == null && !string.IsNullOrEmpty(_s.LastResult))
             {
                 if (def.Id != "blackhole") Sound(def.Plus ? Sfx.Collect : Sfx.Fail); // ブラックホールは専用の結果の音 (Issue #272)
@@ -572,7 +593,7 @@ namespace WakuseiKojocho.UnitySide
                 _s.LastResult = null;
             }
             else if (id == null && was != null && _spGame == null)
-                Say($"{def.Name}が終わった");
+                Say(def.Id == "gravity" ? "重力異常が終わった。工場が元の速さにもどった" : $"{def.Name}が終わった");
             Save();
             Refresh();
         }

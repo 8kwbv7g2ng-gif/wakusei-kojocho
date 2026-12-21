@@ -785,6 +785,19 @@ async function core2Check(page, view, out) {
   await shot(page, view, 'core2-codex');
   out.layout['core2-codex'] = measureLayout(await full(page), rect);
   await press('', 'CodexClose', (a, b) => !b.codexOpen);
+  // 交易UFOの専用演出 (Issue #268): 前兆 → 止まる瞬間 → いる間 → 去る前 → 去る。船体・札・光の柱が崩れないか (16:9・21:9・PC)
+  await cmd(page, 'ufo:fx:omen:4.2', 3);
+  await shot(page, view, 'core2-ufo-fx-omen');
+  await cmd(page, 'ufo:fx:here:1.05', 3);
+  await shot(page, view, 'core2-ufo-fx-stop');
+  await cmd(page, 'ufo:fx:here:6', 3);
+  await shot(page, view, 'core2-ufo-fx-here');
+  out.layout['core2-ufo-fx-here'] = measureLayout(await full(page), rect);
+  await cmd(page, 'ufo:fx:soon', 3);
+  await shot(page, view, 'core2-ufo-fx-soon');
+  await cmd(page, 'ufo:fx:leave:time:0.9', 2);
+  await shot(page, view, 'core2-ufo-fx-leave');
+  await frames(page, 120);
   // 交易UFO (Issue #81): 来た札 → 「あとで」 → 右上の札 → 交易 (酸素が止まる) → 1つ買う → 終える
   await cmd(page, 'shop:in:1800;ufo:arrive', 4);
   await frames(page, 2);
@@ -1329,6 +1342,11 @@ async function core2SpecialCheck(browser, view, out) {
     await sp('sp:ship:0.5', 3, 'core2-sp-tower');
     await sp('sp:start:whale;sp:tick:3', 5, 'core2-sp-whale');
     await sp('sp:start:eclipse;sp:tick:5', 3, 'core2-sp-eclipse');
+    // 重力異常 (Issue #236): 前兆 (前ぶれの 2.5 秒) → 来た (Active の 0.4 秒) → 効いている (3.9 秒 = 2 小節目の頭のすぐあと。沈みが濃い)。
+    // 下の沈みと浮いた部品が文字を隠さないか・はみ出さないかを写真で見る (写真は 16:9・21:9・1280x800)
+    await sp('sp:end;sp:start:gravity;sp:tick:2.5', 3, 'core2-sp-gravity-omen');
+    await sp('sp:tick:2.9', 3, 'core2-sp-gravity-arrive');
+    await sp('sp:tick:3.5', 3, 'core2-sp-gravity-active');
     // 宇宙ゴミ: 帯の「ゴミを片付ける」で 1 つ片付けると Cr (Issue #114 の答え)
     await sp('sp:end;sp:start:debris;sp:tick:1', 3);
     const cr0 = await page.evaluate(() => (window.__wkProbe && window.__wkProbe.credits) || 0);

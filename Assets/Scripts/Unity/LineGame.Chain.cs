@@ -773,6 +773,7 @@ namespace WakuseiKojocho.UnitySide
             if (acting) RefreshAction();
             string broken = LineAdjacency.FirstBreak(_s);
             _hintText.text = Time.unscaledTime < _messageUntil ? _message
+                : _tuHint != null ? _tuHint // 交易UFOのひとこと (前兆・来た・去る前。LineGame.Ufo.Fx.cs。Issue #268)
                 : !MotionPrefs.Hints ? "" // 設定「ヒントの表示: 出さない」(知らせのひとことは出す)
                 : PlanetSongHintText() != null ? PlanetSongHintText() // 惑星の歌の前兆〜終わり (Issue #358)
                 : broken != null ? $"<color=#FF8F84>！ 「{StageName(broken)}」が前の工程につながっていない</color>。工程どうしを盤で<color=#46D6C8>隣り合わせ</color>に置くと動く"

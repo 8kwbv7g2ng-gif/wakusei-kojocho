@@ -52,38 +52,104 @@ namespace WakuseiKojocho.Core.Line
         Rewind = 20,
     }
 
+    /// <summary>解放条件の種類 (Tools/design-mock-characters/spec.md「アンロックの考え方」)。</summary>
+    public enum LineUnlockKind
+    {
+        /// <summary>最初から持っている。</summary>
+        Start,
+        /// <summary>惑星を指定の番号までクリア (Value = 惑星番号 0 始まり。エリュシオン = 4 が初めての脱出)。</summary>
+        PlanetClear,
+        /// <summary>実績を Value 件解放。</summary>
+        Achievements,
+        /// <summary>図鑑を Value 枠うめる。</summary>
+        Codex,
+        /// <summary>脱出を Value 回。</summary>
+        Escapes,
+        /// <summary>実績 Value 件 (=全部) と、脱出 Value2 回の両方。</summary>
+        AchievementsAndEscapes,
+    }
+
     /// <summary>
-    /// キャラクター 1 体の定義 (Issue #323 の置き場所の最小版)。見た目は画像のキー (Unity 側が読む) だけ持つ。
-    /// 名前・説明・解放条件は Design の spec.md (#311)・#329 が決まるまで仮。
+    /// 解放条件のデータ。数えるのは #329 (入手の仕組み)。ここは「何をいくつ」の定義だけで、プロフィールは読まない。
+    /// </summary>
+    public sealed class LineUnlock
+    {
+        public LineUnlockKind Kind;
+        public int Value;
+        public int Value2;
+        /// <summary>表示用の 1 行 (例「実績を4件解放」)。</summary>
+        public string Text;
+    }
+
+    /// <summary>
+    /// キャラクター 1 体の定義 (Issue #323)。見た目は画像のキー (Unity 側が読む) だけ持つ。
+    /// 名前・解放条件は spec.md (#311・2026-12-18 決定) のとおり。能力の中身は #350 / #332 側。
     /// </summary>
     public sealed class LineCharacterDef
     {
         public string Id;
-        /// <summary>表示名 (仮。#311 で決まる)。</summary>
         public string Name;
         /// <summary>能力の説明 (1 行)。</summary>
         public string Description;
         public LineAbility Ability;
-        /// <summary>見た目の参照キー (画像の名前。Unity 側が Resources から読む。仮)。</summary>
+        /// <summary>見た目の参照キー (画像の名前。Unity 側が Resources から読む。画像の置き場は別 Issue)。</summary>
         public string Art;
+        /// <summary>解放条件。</summary>
+        public LineUnlock Unlock;
     }
 
     /// <summary>
-    /// キャラクターの一覧。#323 (定義の置き場所) の最小版を、#350 の 20 能力ぶん先に置いたもの。#323 が入ったらそちらの型へ寄せる。
-    /// 並びは能力の番号 (弱い順) = 表示順。解放条件は #329 で決める (ここには持たない)。
+    /// キャラクターの一覧。並びは能力の番号 (弱い順) = 表示順。
+    /// 件数は 20 に固定しない (テストも件数を決め打ちしない。#311 の結果で変わりうる)。Id は保存データに使うので変えない。
     /// </summary>
     public static class LineCharacters
     {
+        private static LineUnlock U(LineUnlockKind k, int v, string text, int v2 = 0) => new LineUnlock { Kind = k, Value = v, Value2 = v2, Text = text };
+
+        /// <summary>spec.md の一覧 (名前・解放条件)。要素 i = 能力 i+1。</summary>
+        private static readonly string[] Names =
+        {
+            "コロ", "ダイ", "スクラ", "ギャン", "ナリキン", "ナオシ", "ヒラリ", "ヒロ", "セイリ", "ペア",
+            "ゲマ", "ジェミ", "ダブ", "ハコ", "ショッパ", "カサ", "クレ", "デビ", "チョキン", "クロノ",
+        };
+
+        private static readonly LineUnlock[] Unlocks =
+        {
+            U(LineUnlockKind.Start, 0, "最初から持っている"),
+            U(LineUnlockKind.PlanetClear, 0, "プロメテウスをクリア"),
+            U(LineUnlockKind.PlanetClear, 1, "グレイシアをクリア"),
+            U(LineUnlockKind.PlanetClear, 2, "ヴォルカンをクリア"),
+            U(LineUnlockKind.PlanetClear, 3, "テンペストをクリア"),
+            U(LineUnlockKind.PlanetClear, 4, "エリュシオンをクリア（初めての脱出）"),
+            U(LineUnlockKind.Achievements, 4, "実績を4件解放"),
+            U(LineUnlockKind.Codex, 3, "図鑑を3枠うめる"),
+            U(LineUnlockKind.Achievements, 8, "実績を8件解放"),
+            U(LineUnlockKind.Escapes, 2, "脱出を2回"),
+            U(LineUnlockKind.Codex, 6, "図鑑を6枠うめる"),
+            U(LineUnlockKind.Achievements, 12, "実績を12件解放"),
+            U(LineUnlockKind.Escapes, 3, "脱出を3回"),
+            U(LineUnlockKind.Codex, 9, "図鑑を9枠うめる"),
+            U(LineUnlockKind.Achievements, 16, "実績を16件解放"),
+            U(LineUnlockKind.Escapes, 5, "脱出を5回"),
+            U(LineUnlockKind.Codex, 12, "図鑑を12枠すべてうめる"),
+            U(LineUnlockKind.Achievements, 20, "実績を20件解放"),
+            U(LineUnlockKind.Escapes, 8, "脱出を8回"),
+            U(LineUnlockKind.AchievementsAndEscapes, 24, "実績24件すべて＋脱出を10回", 10),
+        };
+
         public static readonly IReadOnlyList<LineCharacterDef> All = Build();
 
         private static List<LineCharacterDef> Build()
         {
             var list = new List<LineCharacterDef>();
-            for (int i = 1; i <= 20; i++)
+            for (int i = 1; i <= Names.Length; i++)
             {
                 var a = (LineAbility)i;
-                // 名前は仮 (キャラ 01〜20)。決まったら差し替える
-                list.Add(new LineCharacterDef { Id = "c" + i.ToString("00"), Name = "キャラ" + i.ToString("00") + " (仮)", Ability = a, Description = LineAbilities.Describe(a), Art = "character_" + i.ToString("00") });
+                list.Add(new LineCharacterDef
+                {
+                    Id = "c" + i.ToString("00"), Name = Names[i - 1], Ability = a, Description = LineAbilities.Describe(a),
+                    Art = "character_" + i.ToString("00"), Unlock = Unlocks[i - 1],
+                });
             }
             return list;
         }

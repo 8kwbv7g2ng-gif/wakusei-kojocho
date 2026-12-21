@@ -7,6 +7,11 @@ namespace WakuseiKojocho.Core.Line
     public enum LineSpecialPhase
     {
         None = 0,
+        /// <summary>
+        /// 前兆 (Issue #234。日食)。「来た」の知らせ (札・ポップアップ) より前の、静かな数秒。空に兆しが見えるだけで、工場も酸素も止めない。
+        /// 値は 4 (0〜3 は既存のセーブが使っているので変えない)。前兆を持たないイベントは通らない。
+        /// </summary>
+        Omen = 4,
         /// <summary>来た・前ぶれ。Offer のイベントはプレイヤーが「集めに行く」などを選ぶまで (窓の秒数で去る)。それ以外は数秒で Active へ。</summary>
         Notice = 1,
         /// <summary>効いている (時間つき)・クジラの泡・塔のエネルギー・停電など。</summary>
@@ -38,6 +43,8 @@ namespace WakuseiKojocho.Core.Line
         public int Issue;
         public bool Plus;
         public LineSpecialKind Kind;
+        /// <summary>前兆の秒数 (0 = 前兆なし。日食だけ 6 秒。Issue #234)。前兆 → 前ぶれ (Notice) → 効いている (Active) の順に進む。</summary>
+        public double Omen;
         /// <summary>前ぶれ (Timed / Instant)、または選ぶまで待つ秒数 (Game / Shop / Tap)。</summary>
         public double Notice;
         /// <summary>効いている秒数 (Timed・Tap)。</summary>
@@ -71,7 +78,7 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>
     /// 特殊イベント (Issue #94〜#117。プラス 14・マイナス 10)。1度に1つだけ。来る時刻は酸素の残りで決める (惑星・やり直し・回数で決まる)。
     /// 数値はモック (Tools/design-mock-*) の仮置きのまま。Cr の量は船の目標の割合にして、どの惑星でも同じくらいの重さにした。
-    /// 段階: Notice (来た・前ぶれ) → Active (効いている) / Open (店・ミニゲーム。画面が工場と酸素を止める) → 終わり。
+    /// 段階: (Omen 前兆。日食だけ。Issue #234) → Notice (来た・前ぶれ) → Active (効いている) / Open (店・ミニゲーム。画面が工場と酸素を止める) → 終わり。
     /// しばらく効く品 (商船団など) の残り時間は s.Boosts (遊んだ秒数で減る) に入れる。
     /// </summary>
     public static class LineSpecial
@@ -92,6 +99,8 @@ namespace WakuseiKojocho.Core.Line
         public const double MinusShare = 0.35;
 
         // ---- 効き目 (仮) ----
+        /// <summary>日食の前兆の秒数 (Issue #234。モック Tools/design-mock-eclipse-fx の仮置き。決めるのはマックス)。</summary>
+        public const double EclipseOmen = 6;
         public const double MeteorMergeBonus = 1, CometSpeed = 1.5, EclipseSale = 1.5, GravitySpeed = 0.7;
         public const double AuroraPerStack = 0.3, AuroraPerStackAfter = 0.35, WarpSeconds = 60, WarpPerLevel = 15;
         public const double SignalSeconds = 8, SignalPerLevel = 2, CrystalNetPerLevel = 0.2, EclipseSalePerLevel = 0.25;
@@ -119,7 +128,7 @@ namespace WakuseiKojocho.Core.Line
             D("signal", "信号受信", 96, true, LineSpecialKind.Game, 18, 0, "解読すると、次のスキルショップのカードが 2 枚ふえる"),
             D("whale", "宇宙クジラ", 97, true, LineSpecialKind.Tap, 3, 15, "クジラが出す光の泡をタップすると Cr がもらえる"),
             D("aurora", "オーロラ", 98, true, LineSpecialKind.Instant, 0, 0, "このランが終わるまで、レア設備が出やすい (+30%)", 0.6),
-            D("eclipse", "日食", 99, true, LineSpecialKind.Timed, 5, 40, "皆既のあいだ 40 秒、出荷の売値 ×1.5"),
+            D("eclipse", "日食", 99, true, LineSpecialKind.Timed, 5, 40, "皆既のあいだ 40 秒、出荷の売値 ×1.5", 1, EclipseOmen),
             D("warp", "時空のゆがみ", 100, true, LineSpecialKind.Instant, 3, 0, "生産が 60 秒ぶん、一瞬で進む (酸素は減らない)"),
             D("pirate", "海賊の落とし物", 101, true, LineSpecialKind.Tap, 12, 0, "海賊船が宝箱を落としていった。タップで開けよう"),
             D("gamble", "宇宙人の賭博師", 102, true, LineSpecialKind.Game, 20, 0, "コインを投げて、賭けた Cr が 2 倍か 0。1 回だけ勝負できる", 0.7),
@@ -141,8 +150,8 @@ namespace WakuseiKojocho.Core.Line
             D("blackmarket", "闇市", 117, false, LineSpecialKind.Shop, 24, 0, "困りもの (デメリット付き) の設備。そろえると逆手でプラスに"),
         };
 
-        private static LineSpecialDef D(string id, string name, int issue, bool plus, LineSpecialKind kind, double notice, double active, string summary, double weight = 1)
-            => new LineSpecialDef { Id = id, Name = name, Issue = issue, Plus = plus, Kind = kind, Notice = notice, Active = active, Summary = summary, Weight = weight };
+        private static LineSpecialDef D(string id, string name, int issue, bool plus, LineSpecialKind kind, double notice, double active, string summary, double weight = 1, double omen = 0)
+            => new LineSpecialDef { Id = id, Name = name, Issue = issue, Plus = plus, Kind = kind, Notice = notice, Active = active, Summary = summary, Weight = weight, Omen = omen };
 
         public static LineSpecialDef Find(string id)
         {
@@ -154,6 +163,8 @@ namespace WakuseiKojocho.Core.Line
         public static LineSpecialDef Current(LineState s) => s == null || s.SpecialPhase == LineSpecialPhase.None ? null : Find(s.SpecialId);
         public static bool IsActive(LineState s, string id) => s != null && s.SpecialId == id && s.SpecialPhase == LineSpecialPhase.Active;
         public static bool IsOpen(LineState s) => s != null && s.SpecialPhase == LineSpecialPhase.Open;
+        /// <summary>前兆の最中か (Issue #234)。まだ「来た」前なので、札は出さず、効き目も無い。</summary>
+        public static bool IsOmen(LineState s) => s != null && s.SpecialPhase == LineSpecialPhase.Omen;
 
         // ================= 予定 =================
 
@@ -351,6 +362,11 @@ namespace WakuseiKojocho.Core.Line
             if (IsActive(s, "tower")) TowerTick(s);
             s.SpecialLeft -= dt;
             if (s.SpecialLeft > 1e-9) return false;
+            if (s.SpecialPhase == LineSpecialPhase.Omen)
+            {
+                BeginNotice(s, def); // 前兆が終わったら「来た」(前ぶれ) へ。工場も酸素も、前兆のあいだ止めていない
+                return true;
+            }
             if (s.SpecialPhase == LineSpecialPhase.Notice)
             {
                 switch (def.Kind)
@@ -379,6 +395,13 @@ namespace WakuseiKojocho.Core.Line
             s.SpecialId = d.Id;
             s.LastResult = null;
             s.SpecialScore = 0;
+            if (d.Omen > 0) { s.SpecialPhase = LineSpecialPhase.Omen; s.SpecialLeft = d.Omen; } // 前兆 (日食。Issue #234) → 前ぶれ → 効いている
+            else BeginNotice(s, d);
+        }
+
+        /// <summary>前ぶれ (来た) を始める。前ぶれの秒数が無いものは、そのまま効かせる・結果を出して終える。</summary>
+        private static void BeginNotice(LineState s, LineSpecialDef d)
+        {
             if (d.Notice > 0) { s.SpecialPhase = LineSpecialPhase.Notice; s.SpecialLeft = d.Notice; }
             else if (d.Kind == LineSpecialKind.Instant) { ApplyInstant(s, d); End(s); }
             else Activate(s, d);
