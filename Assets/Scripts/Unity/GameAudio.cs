@@ -633,7 +633,7 @@ namespace WakuseiKojocho.UnitySide
     ///   スライダーの値は耳の感じ方に合わせて2乗して掛ける (50% で聞こえ方がおおよそ半分)。0% は無音
     /// - 演出の ON/OFF (wk_fx_enabled) とは連動しない
     /// </summary>
-    public sealed class GameAudio : MonoBehaviour
+    public sealed partial class GameAudio : MonoBehaviour
     {
         public const string BgmVolumeKey = "wk_bgm_volume";
         public const string SeVolumeKey = "wk_se_volume";
@@ -1546,6 +1546,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateBlackholeSound();
             UpdateGravitySound();
             PumpWarp();
+            UpdateUfoBgm(); // 交易UFOの専用曲 (GameAudio.TradeUfo.cs。Issue #268)
             if (_previewId != null)
             {
                 if (_previewPlaying && _previewSource != null) _previewSource.volume = Gain(BgmVolume) * MusicLevel;
@@ -1557,7 +1558,7 @@ namespace WakuseiKojocho.UnitySide
                 SetScene(BgmScene.Game);
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _gravDuckCur; // 重力異常の曲のあいだは小さく (変更前: * _gravDuckCur なし)
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _gravDuckCur * _ufoDuck; // _gravDuckCur: 重力異常の曲のあいだは小さく / _ufoDuck: 交易UFOの曲が鳴っている間は、ふだんの曲を下げる (GameAudio.TradeUfo.cs)
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
