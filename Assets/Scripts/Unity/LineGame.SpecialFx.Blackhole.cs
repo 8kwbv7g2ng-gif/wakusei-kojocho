@@ -29,7 +29,6 @@ namespace WakuseiKojocho.UnitySide
         public const float SagPerGrow = 1.5f;         // 工場が核の方向へ沈む (px。核の大きさに比例)
         public const float ToneFrom = 0.05f, ToneTo = 0.11f; // 暗い覆い (黒の濃さ)
         public const float EntranceWaveSeconds = 1.1f, EntranceWaveFrom = 40f, EntranceWaveTo = 760f;
-        public const float EntranceBracketSeconds = 1.1f, EntranceScanSeconds = 0.8f;
 
         // ---- ② 札 (「設備を守る」待ち) ----
         public const float GrowPlate = 1.0f, PlateGrowSeconds = 0.6f;
@@ -327,45 +326,7 @@ namespace WakuseiKojocho.UnitySide
         private void BlackholeEntranceFx()
         {
             _bhNoticeAt = Time.unscaledTime;
-            var half = FxHalf;
-            Color red = S.SlowRed;
-
-            // 画面の四隅の角ブラケット (1.1 秒)
-            var frame = S.Rect(_spFxRoot, "BhEntranceBracket");
-            S.Stretch(frame);
-            var bk = new BhBracket();
-            for (int i = 0; i < bk.Bars.Length; i++)
-            {
-                bk.Bars[i] = S.Image(frame, "Bar", null, Color.clear, false);
-                bk.Bars[i].raycastTarget = false;
-                var rt = bk.Bars[i].rectTransform;
-                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            }
-            AddFx(frame, BlackholeFxDefs.EntranceBracketSeconds, u =>
-            {
-                float a = 0.9f * (u < 0.2f ? u / 0.2f : 1 - (u - 0.2f) / 0.8f);
-                bk.Set(Vector2.zero, half * 2f - new Vector2(36, 36), 120 + 60 * (1 - u), 4, Alpha(red, a));
-            });
-
-            // 上から下へ走る走査線 (0.8 秒)
-            var scan = S.Rect(_spFxRoot, "BhEntranceScan");
-            scan.anchorMin = scan.anchorMax = scan.pivot = new Vector2(0.5f, 0.5f);
-            scan.sizeDelta = new Vector2(half.x * 2f, 62);
-            var glow = S.Image(scan, "Glow", S.VerticalGradient(Alpha(red, 0f), Alpha(red, 1f)), Color.white, false);
-            S.Stretch(glow.rectTransform, 0, 0, 0, 2);
-            glow.raycastTarget = false;
-            var line = S.Image(scan, "Line", null, red, false);
-            line.rectTransform.anchorMin = new Vector2(0, 0);
-            line.rectTransform.anchorMax = new Vector2(1, 0);
-            line.rectTransform.pivot = new Vector2(0.5f, 0);
-            line.rectTransform.sizeDelta = new Vector2(0, 2);
-            line.raycastTarget = false;
-            AddFx(scan, BlackholeFxDefs.EntranceScanSeconds, u =>
-            {
-                scan.anchoredPosition = new Vector2(0, half.y - u * half.y * 2f + 30f);
-                glow.color = new Color(1, 1, 1, 0.35f * (1 - u));
-                line.color = Alpha(red, 0.6f * (1 - u));
-            });
+            // 角ブラケットと走査線は共通の入場 (LineGame.SpecialFx.Common.cs。SpecialEntranceFx が出す。Issue #384 の2)
 
             // 核から広がる白い輪 (1.1 秒)
             BhWave(S.Text, BlackholeFxDefs.EntranceWaveSeconds, BlackholeFxDefs.EntranceWaveFrom, BlackholeFxDefs.EntranceWaveTo, 0f);

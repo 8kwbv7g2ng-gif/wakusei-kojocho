@@ -73,8 +73,8 @@ namespace WakuseiKojocho.UnitySide
             // 色の閃光 (悪いものは赤、よいものはティール。縁を濃く中央を薄くして、盤とひとことが読めるように。変更前: 全面ひと色 0.22。Issue #235・#384)
             if (!reduced && flash > 0f) CommonFlashFx(def.Id == "warp" ? Color.white : tone, flash);
             if (def.Id == "blackhole") BhSound(BlackholeSound.Notice); // 前ぶれのはじまり (音は動きを減らす設定と関係なく鳴る。Issue #272)
-            // 共通の角ブラケットと走査線 (専用の角・走査線が無いイベントだけ。動きを減らすときは角だけ静止で出す。LineGame.SpecialFx.Common.cs)
-            if (!HasOwnEntranceFrame(def.Id)) CommonEntranceFrameFx(def, reduced);
+            // 共通の角ブラケットと走査線 (全イベント共通。動きを減らすときは角だけ静止で出す。LineGame.SpecialFx.Common.cs。Issue #384)
+            if (!SkipsCommonEntranceFrame(def.Id)) CommonEntranceFrameFx(def, reduced);
             if (reduced) return;
             switch (def.Id)
             {

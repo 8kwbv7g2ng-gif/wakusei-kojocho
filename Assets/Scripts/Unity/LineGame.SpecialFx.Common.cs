@@ -27,14 +27,15 @@ namespace WakuseiKojocho.UnitySide
 
     /// <summary>
     /// 特殊イベントが来たときの共通演出 (色の閃光・角ブラケット・走査線。Issue #235・#384)。
-    /// ブラックホール・賭博師・惑星の歌・重力異常・闇市・日食は、それぞれ専用の角と走査線を持つ (後で共通の部品に置き換える)。
-    /// ここでは、専用の無いイベントにだけ出す (二重に出さない)。
+    /// 全イベントで同じ部品を出す (日食だけ除く)。専用の演出 (ブラックホール・賭博師など) は、角と走査線を持たず、この部品に任せる。
     /// </summary>
     public sealed partial class LineGame
     {
-        /// <summary>専用の角・走査線を持つイベント (共通の角・走査線を出さない)。</summary>
-        private static bool HasOwnEntranceFrame(string id)
-            => id == "blackhole" || id == "gamble" || id == "song" || id == "gravity" || id == "blackmarket" || id == "eclipse";
+        /// <summary>
+        /// 共通の角・走査線を出さないイベント。日食は Design の案が「金の薄い閃光」だけなので出さない (Issue #234)。
+        /// ブラックホール・賭博師・惑星の歌・重力異常・闇市は、専用の角・走査線をやめて共通の部品にした (Issue #384 の2)。
+        /// </summary>
+        private static bool SkipsCommonEntranceFrame(string id) => id == "eclipse";
 
         /// <summary>
         /// 色の閃光。全面に中央の薄い色を敷き、縁 4 辺に濃いぶんを足す。閃光の瞬間に盤とひとことが読めなくなるのを防ぐ。
@@ -78,7 +79,7 @@ namespace WakuseiKojocho.UnitySide
         }
 
         /// <summary>
-        /// 共通の入場の角ブラケットと走査線 (専用の無いイベントだけ。SpecialEntranceFx から)。
+        /// 共通の入場の角ブラケットと走査線 (SpecialEntranceFx から)。
         /// 動きを減らすときは、角ブラケットだけ動かさずに出す (走査線は出さない)。
         /// </summary>
         private void CommonEntranceFrameFx(LineSpecialDef def, bool reduced)

@@ -460,34 +460,7 @@ namespace WakuseiKojocho.UnitySide
         private void BlackmarketEntranceFx()
         {
             var half = FxHalf;
-            var red = BmCol(BlackmarketFxDefs.Red, 1f);
-            var frame = S.Rect(_spFxRoot, "BmEntranceBracket");
-            S.Stretch(frame);
-            var bk = new BhBracket();
-            for (int i = 0; i < bk.Bars.Length; i++)
-            {
-                bk.Bars[i] = S.Image(frame, "Bar", null, Color.clear, false);
-                bk.Bars[i].raycastTarget = false;
-                var rt = bk.Bars[i].rectTransform;
-                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            }
-            AddFx(frame, BlackmarketFxDefs.EntranceBracketSeconds, u =>
-            {
-                float a = 0.9f * (u < 0.2f ? u / 0.2f : 1 - (u - 0.2f) / 0.8f);
-                bk.Set(Vector2.zero, half * 2f - new Vector2(36, 36), 120 + 60 * (1 - u), 4, Alpha(red, a));
-            });
-
-            var scan = S.Rect(_spFxRoot, "BmEntranceScan");
-            scan.anchorMin = scan.anchorMax = scan.pivot = new Vector2(0.5f, 0.5f);
-            scan.sizeDelta = new Vector2(half.x * 2f, 62);
-            var glow = S.Image(scan, "Glow", S.VerticalGradient(Alpha(red, 0f), Alpha(red, 1f)), Color.white, false);
-            S.Stretch(glow.rectTransform, 0, 0, 0, 2);
-            glow.raycastTarget = false;
-            AddFx(scan, BlackmarketFxDefs.EntranceScanSeconds, u =>
-            {
-                scan.anchoredPosition = new Vector2(0, half.y - u * half.y * 2f + 30f);
-                glow.color = new Color(1, 1, 1, 0.35f * (1 - u));
-            });
+            // 角ブラケットと走査線は共通の入場 (LineGame.SpecialFx.Common.cs。SpecialEntranceFx が出す。Issue #384 の2)
 
             // 砂嵐の筋 (細い横線が左右へ走る)
             for (int i = 0; i < 10; i++)
