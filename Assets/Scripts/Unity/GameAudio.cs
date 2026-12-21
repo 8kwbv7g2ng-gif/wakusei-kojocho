@@ -1578,6 +1578,7 @@ namespace WakuseiKojocho.UnitySide
             PumpRender();
             UpdateBlackholeSound();
             UpdateEventBgm();
+            UpdateConvoyBgm(); // 商船団の曲 (Issue #266)
             UpdateGravitySound();
             PumpWarp();
             UpdateUfoBgm(); // 交易UFOの専用曲 (GameAudio.TradeUfo.cs。Issue #268)
@@ -1593,7 +1594,7 @@ namespace WakuseiKojocho.UnitySide
             if (_held) { _fade = 0f; _bgmSource.volume = 0f; if (_warpSource != null) _warpSource.volume = 0f; return; }
             if (_fade < 1f) _fade = Math.Min(1f, _fade + Time.unscaledDeltaTime / BgmFadeInSeconds);
             UpdateBlackmarketBgm(Time.unscaledDeltaTime); // 闇市の曲との入れ替え (GameAudio.Blackmarket.cs)
-            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _gravDuckCur * _ufoDuck; // 闇市・惑星の歌・重力異常・交易UFOの曲が鳴っている間は、ふだんの曲を下げる
+            float baseVol = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _cvDuckCur * _gravDuckCur * _ufoDuck; // 闇市・惑星の歌・重力異常・交易UFOの曲が鳴っている間は、ふだんの曲を下げる
             _bgmSource.volume = baseVol;
             if (_warpActive) ApplyWarp(baseVol);
         }
@@ -1630,7 +1631,7 @@ namespace WakuseiKojocho.UnitySide
             BgmVolume = ClampVolume(v, DefaultBgmVolume);
             PlayerPrefs.SetFloat(BgmVolumeKey, BgmVolume);
             MarkVolumeChanged();
-            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _gravDuckCur * _ufoDuck;
+            if (_bgmSource != null && _bgmStarted) _bgmSource.volume = Gain(BgmVolume) * MusicLevel * _fade * _bmDuck * _evDuckCur * _cvDuckCur * _gravDuckCur * _ufoDuck;
             if (_previewSource != null && _previewPlaying) _previewSource.volume = Gain(BgmVolume) * MusicLevel; // 試聴中もすぐ効く
         }
 

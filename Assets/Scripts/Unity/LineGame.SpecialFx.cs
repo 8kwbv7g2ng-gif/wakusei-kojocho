@@ -33,6 +33,7 @@ namespace WakuseiKojocho.UnitySide
             _spFxTone.raycastTarget = false;
             BuildBlackmarketFx(); // 闇市の専用演出 (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
             BuildPlanetSongFx(); // 惑星の歌の専用演出 (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
+            BuildConvoyFx(); // 商船団の専用演出 (LineGame.SpecialFx.Convoy.cs。Issue #266)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             BuildGravityFx(); // 重力異常の専用演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236)
             BuildEclipseFx(); // 日食の専用演出と前兆 (LineGame.SpecialFx.Eclipse.cs。Issue #234)

@@ -79,6 +79,7 @@ namespace WakuseiKojocho.UnitySide
                                           + _bhChainOffset // ブラックホールの沈み込みとゆれ (LineGame.SpecialFx.Blackhole.cs。Issue #272)
                                           + _gvChainOffset // 重力異常の沈み (LineGame.SpecialFx.Gravity.cs。Issue #236)
                                           + _tuChainOffset // 交易UFOが止まった瞬間のゆれ (LineGame.Ufo.Fx.cs。Issue #268)
+                                          + _cvChainOffset // 商船団のゆれ (LineGame.SpecialFx.Convoy.cs。Issue #266)
                                           + _ecChainOffset; // 日食の皆既のふるえ (LineGame.SpecialFx.Eclipse.cs。Issue #234)
             }
             if (_fxQueue.Count > 0 && !ShopOpen && (_treePanel == null || !_treePanel.activeSelf))

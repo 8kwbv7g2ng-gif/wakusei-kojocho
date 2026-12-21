@@ -134,7 +134,7 @@ namespace WakuseiKojocho.Core.Line
             D("warp", "時空のゆがみ", 100, true, LineSpecialKind.Instant, 3, 0, "生産が 60 秒ぶん、一瞬で進む (酸素は減らない)", omen: CommonOmen),
             D("pirate", "海賊の落とし物", 101, true, LineSpecialKind.Tap, 12, 0, "海賊船が宝箱を落としていった。タップで開けよう"),
             D("gamble", "宇宙人の賭博師", 102, true, LineSpecialKind.Game, 20, 0, "コインを投げて、賭けた Cr が 2 倍か 0。1 回だけ勝負できる", 0.7),
-            D("convoy", "商船団", 103, true, LineSpecialKind.Shop, 30, 0, "効果アイテム (すぐ効く・時間つき) を売っている"),
+            D("convoy", "商船団", 103, true, LineSpecialKind.Shop, 30, 0, "効果アイテム (すぐ効く・時間つき) を売っている", omen: ConvoyOmenSeconds),
             D("rareshop", "レア設備ショップ", 104, true, LineSpecialKind.Shop, 30, 0, "レア設備だけを並べた専門店。選んで買える", 0.7),
             D("crystal", "結晶の雨", 105, true, LineSpecialKind.Game, 20, 0, "受け皿を動かして結晶を集めると Cr になる (10 秒)"),
             D("tower", "古代の信号塔", 106, true, LineSpecialKind.Timed, 0, 60, "出荷するたびに塔にエネルギーがたまる。60 秒で開拓データ +1〜3", 0.6),
@@ -154,6 +154,8 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>闇市の前兆 (秒。Issue #271 の決定 11。前ぶれ 24 秒の前に 6 秒。ブラックホールの前ぶれ 5 秒 (#275) と同じく、画面の演出の頭出しに使う)。</summary>
         public const double BlackmarketOmen = 6;
+        /// <summary>商船団の前兆 (秒。Issue #266)。専用演出の長さに合わせる。変更前 0 (前兆なしで、すぐ「来た」ポップアップが出た)。前兆の段階は日食・闇市と同じ仕組み (<c>Omen</c>)。</summary>
+        public const double ConvoyOmenSeconds = 6;
 
         private static LineSpecialDef D(string id, string name, int issue, bool plus, LineSpecialKind kind, double notice, double active, string summary, double weight = 1, double omen = 0)
             => new LineSpecialDef { Id = id, Name = name, Issue = issue, Plus = plus, Kind = kind, Notice = notice, Active = active, Summary = summary, Weight = weight, Omen = omen };
@@ -170,6 +172,8 @@ namespace WakuseiKojocho.Core.Line
         public static bool IsOpen(LineState s) => s != null && s.SpecialPhase == LineSpecialPhase.Open;
         /// <summary>前兆の最中か (Issue #234)。まだ「来た」前なので、札は出さず、効き目も無い。</summary>
         public static bool IsOmen(LineState s) => s != null && s.SpecialPhase == LineSpecialPhase.Omen;
+        /// <summary>指定の種類の前兆の最中か (商船団など。Issue #266)。</summary>
+        public static bool IsOmen(LineState s, string id) => s != null && s.SpecialId == id && s.SpecialPhase == LineSpecialPhase.Omen;
 
         // ================= 予定 =================
 
