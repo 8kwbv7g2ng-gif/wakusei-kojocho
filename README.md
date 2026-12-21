@@ -1,6 +1,6 @@
-# 惑星工場長 (wakusei-kojocho)
+# MERGELINE: Planet Factory (wakusei-kojocho)
 
-惑星に不時着したパイロットが、帰る船を作るために工場を築くインクリメンタルゲーム。
+プラネットフロンティアーズの一員として惑星に計画的に着陸し、生産ラインを回して船を打ち上げ、次の惑星へ向かうゲーム（新核＝マージ＋ボトルネック最適化。現行方針は `docs/shared-decisions.md`）。
 携帯アプリ（iOS/Android）と Steam 向けに Unity で開発する。
 
 ## 企画
@@ -45,4 +45,4 @@ dotnet test Tests/WakuseiKojocho.Core.Tests          # xUnit
 
 - 実装は Muse が直接コードを書き、PR を出す（2026-12-07 決定の方式B）
 - ビルド確認は Unity Editor で行う
-- オープニングムービー（墜落シーン）は Unity 版の要件に含む。映像ファイルは別途制作し、VideoPlayer で再生する想定
+- オープニングムービー（旧設定の墜落シーン。作り直し予定）は Unity 版の要件に含む。映像ファイルは別途制作し、VideoPlayer で再生する想定

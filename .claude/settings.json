@@ -9,5 +9,28 @@
   },
   "enabledPlugins": {
     "unity@unity-agent-plugin": true
+  },
+  "permissions": {
+    "deny": [
+      "Read(./Library/**)",
+      "Read(./Tools/*.zip)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"" }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/core-test.sh\"", "timeout": 300 }
+        ]
+      }
+    ]
   }
 }

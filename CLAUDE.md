@@ -17,16 +17,7 @@
 
 ## ゲーム開発プラグイン（優先で使う）
 
-- Claude Code にはゲーム開発プラグイン集「HermeticOrmus/claude-code-game-development」を入れている（2026-12-17）。関係する作業では、該当するプラグインのエージェント・コマンド・スキルを優先で使うこと
-- unity-development：Unity 6 のアーキテクチャ（MonoBehaviour / DOTS、URP / HDRP、Addressables、Input System、ScriptableObjects）
-- input-systems：タッチ操作・入力バッファ・リバインド（長押し選択など）
-- save-systems：セーブの版管理と移行
-- ui-game-design：HUD・メニュー・インベントリ
-- playtesting：テレメトリ・ファネル・A/B テスト（バランス見直し）
-- audio-systems：動的 BGM・空間オーディオ
-- procedural-generation：シード付きランダムと解ける配置の確認
-- performance-optimization：描画・負荷の最適化
-- libre-gamedev-hooks：秘密情報・署名キーに触る前と rm -rf・強制 push の前に確認を出す
+- ゲーム開発プラグイン集「HermeticOrmus/claude-code-game-development」を入れている。関係する作業では該当プラグインを優先で使う。使い分けは skill `game-plugins`
 - プラグインのマニュアルとこのファイル・`docs/shared-decisions.md` が食い違うときは、このファイルと `docs/shared-decisions.md` を優先すること。Unity 公式プラグインと重なる指示は公式を優先すること
 
 ## フォルダ構成
@@ -34,7 +25,7 @@
 - `Assets/Scripts/Core/`：ゲームのルール。UnityEngine を使わない純粋な C#（`WakuseiKojocho.Core`）。`Line/`＝新核（マージ＋ボトルネック最適化）、`Bgm/`＝BGM の定義
 - `Assets/Scripts/Unity/`：MonoBehaviour・画面・音（`WakuseiKojocho.UnitySide`）、`Assets/Resources/`：背景・アイコン・フォント・効果音など（`Resources.Load` で読む）、`Assets/Editor/`：ビルド用スクリプト（BuildWebGL.cs）
 - `Core/`：Core ビルド用 csproj（`Assets/Scripts/Core/*.cs` をリンク参照するだけ）、`Tests/`：xUnit テスト、`Tools/`：数値の試算（balance_sim.py・line_sim.py）、UI プローブ、デザインのモック、`docs/`：仕様と決定事項
-- **旧核**（Core 直下の `FactorySim`・`Board`・`TapSystem` など、グリッドとベルトの遊び）は凍結中。頼まれない限り直さない。新しい機能は `Core/Line/` と `Unity/LineGame.*.cs` に作る
+- **旧核**（Core 直下の `FactorySim`・`Board`・`TapSystem` など、グリッドとベルトの遊び）は凍結中。頼まれない限り直さない。新しい機能は `Core/Line/` と `Unity/LineGame.*.cs` に作る。旧核・新核・共用の見分け方は `docs/core-map.md`
 - 新核は URL に `?core=2` を付けたときだけ動く。旧核のセーブ・実績・プロフィールには触らない
 
 ## 最重要ルール
@@ -55,22 +46,11 @@
 
 ## C# の書き方
 
-- クラス・構造体・enum・public メンバー、定数・`static readonly`：PascalCase（`LineSim`、`FacilityCost()`、`MaxStackSize`、`AccentTeal`）
-- インスペクターに出すフィールド：`[SerializeField] private` + camelCase（`_` なし）。例：`[SerializeField] private bool useIcons = true;`
-- それ以外の private フィールド：`_camelCase`（`_fxLayer`）。ローカル変数・引数：camelCase（`itemCount`）
-- 中かっこは改行して書く（Allman スタイル）。中身が1行の `if` / `foreach` は `{}` を省いてよい
-- 継承しないクラスは `sealed`、状態を持たないものは `static class` にする。大きいクラスは `partial` でファイルを分ける（`GameUI.Title.cs`、`LineGame.Shop.cs` のように「クラス名.機能.cs」）。`var` は使ってよい
-- コメントと `/// <summary>` は日本語で書き、「何をしているか」より「なぜそうしたか」を書く。数値や色を変えたときは `(変更前 0.80)` のように前の値を残す
-- 数値の調整値は定数か `*Defs` 系の定義（例：`LineDefs`・`ResourceCatalog`）にまとめ、処理の途中に直接書かない
-- コルーチンや async は今は使っていない。時間の進行は `Update` から Core のシミュレーションを進める形に合わせる
+- 詳細は skill `csharp-style`（.cs を書く前に読む）。要点：Allman スタイル、private は `_camelCase`、継承しないクラスは `sealed`、コメントは日本語で「なぜ」、調整値は定数か `*Defs` に置く
 
 ## 画面と文字
 
-- デザイン言語は「航法コンソール」。色は `UiSkin` のものを使い、新しい色を直接書かない（オレンジ＝押すもの・ゴール、ティール＝情報・選択中、ゴールド＝★・実績・レア、赤＝削除・警告だけ）
-- フォントは PixelMplus12（`Resources/Fonts/PixelMplus12-Regular.ttf`・`-Bold.ttf`。DotGothic16 は使わない）。文字の大きさは 12 の倍数（12・24・36…）にそろえ、`ConsoleSkin.PixelSize` を通す。読む文字は 24 以上（18 未満の指定は `ConsoleSkin.Readable` で引き上げる。12 は飾りの小さな印だけ）。ボタンは主要／通常／小の3段階
-- UI の記号は JIS X 0208 にある文字だけを使う（`！ ≫ ↑ ★ ◆ ← → ＋` など）。`⚠ ⚡ ✨ ⬆` のような絵文字系は豆腐になるので使わない
-- 画面の作りは Claude Design のモック（`Tools/design-mock-*`）に合わせる。モックが無い画面は「仮」と書いて作り、勝手に本番の見た目を決めない
-- スマホの縦横比（16:9・21:9）と PC（1280x800）で崩れないこと。CI の UI プローブ（`Tools/ui-probe`）が確かめる
+- 詳細は skill `ui-rules`（`Assets/Scripts/Unity/` の画面を触る前に読む）。要点：色は `UiSkin` のみ、フォントは PixelMplus12、文字サイズは 12 の倍数で `ConsoleSkin.PixelSize` を通す、記号は JIS X 0208 のみ、モック（`Tools/design-mock-*`）に合わせる
 
 ## 作業の進め方
 
@@ -85,3 +65,11 @@
 - Design への質問・依頼は「Code → Design」欄に書く。マックスへの質問・相談事項は今まで通り PR 本文に書く
 - Design からの納品・注意は「Design → Code」欄を見る。成果物は `Tools/design-mock-*/` に置かれる
 - 決まったことはボードではなく `docs/shared-decisions.md` に書く（決めるのはユーザーだけ）
+
+## 読み方のコツ（トークン節約）
+
+- `docs/core2-slice.md`・`docs/design.md`・`docs/shared-decisions.md` は大きい。全文を読まず、`Grep` で見出しや語を探して該当の章だけ読む
+- 60KB を超える .cs（`GameUI.cs`・`LineFrontier.cs` など）も同様に、`Grep` と範囲指定の `Read` を使う
+- 照合データ（`Fixtures/*.json`）の中身は読まない。変化は `git diff --stat` で見る
+- `Tools/design-mock-*` は画面ごとに65個ある。作る画面のモックだけを名前で指定して読む
+- 自動化：`.claude/hooks/`（Core のルール違反を止める・終了時にテスト）、`/sync-parity`、`/pr-check`、`ui-rules-reviewer`、skill `csharp-style`・`ui-rules`・`game-plugins`
