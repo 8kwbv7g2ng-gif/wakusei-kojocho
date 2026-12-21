@@ -17,16 +17,7 @@
 
 ## ゲーム開発プラグイン（優先で使う）
 
-- Claude Code にはゲーム開発プラグイン集「HermeticOrmus/claude-code-game-development」を入れている（2026-12-17）。関係する作業では、該当するプラグインのエージェント・コマンド・スキルを優先で使うこと
-- unity-development：Unity 6 のアーキテクチャ（MonoBehaviour / DOTS、URP / HDRP、Addressables、Input System、ScriptableObjects）
-- input-systems：タッチ操作・入力バッファ・リバインド（長押し選択など）
-- save-systems：セーブの版管理と移行
-- ui-game-design：HUD・メニュー・インベントリ
-- playtesting：テレメトリ・ファネル・A/B テスト（バランス見直し）
-- audio-systems：動的 BGM・空間オーディオ
-- procedural-generation：シード付きランダムと解ける配置の確認
-- performance-optimization：描画・負荷の最適化
-- libre-gamedev-hooks：秘密情報・署名キーに触る前と rm -rf・強制 push の前に確認を出す
+- ゲーム開発プラグイン集「HermeticOrmus/claude-code-game-development」を入れている。関係する作業では該当プラグインを優先で使う。使い分けは skill `game-plugins`
 - プラグインのマニュアルとこのファイル・`docs/shared-decisions.md` が食い違うときは、このファイルと `docs/shared-decisions.md` を優先すること。Unity 公式プラグインと重なる指示は公式を優先すること
 
 ## フォルダ構成
@@ -81,4 +72,4 @@
 - 60KB を超える .cs（`GameUI.cs`・`LineFrontier.cs` など）も同様に、`Grep` と範囲指定の `Read` を使う
 - 照合データ（`Fixtures/*.json`）の中身は読まない。変化は `git diff --stat` で見る
 - `Tools/design-mock-*` は画面ごとに65個ある。作る画面のモックだけを名前で指定して読む
-- 自動化：`.claude/hooks/`（Core のルール違反を止める・終了時にテスト）、`/sync-parity`、`/pr-check`、`ui-rules-reviewer`、skill `csharp-style`・`ui-rules`
+- 自動化：`.claude/hooks/`（Core のルール違反を止める・終了時にテスト）、`/sync-parity`、`/pr-check`、`ui-rules-reviewer`、skill `csharp-style`・`ui-rules`・`game-plugins`
