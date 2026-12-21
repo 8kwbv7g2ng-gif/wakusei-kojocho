@@ -32,6 +32,8 @@ namespace WakuseiKojocho.UnitySide
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            BuildGravityFx(); // 重力異常の専用演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236)
+            BuildEclipseFx(); // 日食の専用演出と前兆 (LineGame.SpecialFx.Eclipse.cs。Issue #234)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
@@ -106,6 +108,9 @@ namespace WakuseiKojocho.UnitySide
                         }, i * 0.25f);
                     }
                     break;
+                case "gravity":
+                    GravityEntranceFx(); // 共通の角・走査線と ∨ の筋 (LineGame.SpecialFx.Gravity.Active.cs。閃光は上で出した。Issue #236)
+                    break;
                 case "warp":
                     for (int i = 0; i < 18; i++)
                     {
@@ -155,7 +160,7 @@ namespace WakuseiKojocho.UnitySide
                     if (!reduced && flash > 0f) dim -= 0.10f * flash * Mathf.Clamp01(Mathf.Sin(now * 23f) * Mathf.Sin(now * 7.3f) + 0.3f); // ちらつき
                     target = new Color(0.01f, 0.02f, 0.05f, dim);
                     break;
-                case "gravity": target = new Color(0.35f, 0.05f, 0.1f, 0.10f + (reduced ? 0f : 0.04f * Mathf.Sin(now * 2f))); break;
+                // 重力異常の覆い・砂ぼこりは専用の演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236) が描く (変更前: ここで覆い 0.10±0.04 と縦線)
             }
             _spFxTone.color = Color.Lerp(_spFxTone.color, target, Mathf.Clamp01(Time.unscaledDeltaTime * 6f));
 
@@ -175,11 +180,6 @@ namespace WakuseiKojocho.UnitySide
                     _spFxNextAt = now + 0.18f; // 速さの線 (全工程が速い)
                     float y = Random.Range(-half.y, half.y);
                     FxStreak(new Vector2(-half.x - 200, y), new Vector2(half.x + 200, y), 260, 3, new Color(0.7f, 0.95f, 1f, 0.45f), 0.55f);
-                    break;
-                case "gravity":
-                    _spFxNextAt = now + 0.3f; // 砂ぼこりが下へ落ちる (重い)
-                    float x = Random.Range(-half.x, half.x);
-                    FxStreak(new Vector2(x, half.y + 40), new Vector2(x, -half.y - 40), 70, 3, new Color(0.9f, 0.6f, 0.55f, 0.35f), 2.4f);
                     break;
                 case "freeze":
                     _spFxNextAt = now + 0.5f; // 氷のきらめき

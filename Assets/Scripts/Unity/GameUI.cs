@@ -666,7 +666,7 @@ namespace WakuseiKojocho.UnitySide
             // タップの数字・マスの光の層 (フィールドと同じ範囲。パネルより奥なので、隠れたマスの演出はパネルの下に出る)
             BuildFxLayer(root, viewport);
 
-            // ヘッダーバー (全幅1本): 左に惑星アイコン + 「惑星工場長」 + 区切り + 惑星名、右にクレジット・星のかけら・開拓データ。
+            // ヘッダーバー (全幅1本): 左に惑星アイコン + ゲーム名 (GameBrand.Name) + 区切り + 惑星名、右にクレジット・星のかけら・開拓データ。
             // 実装にある情報だけ (日目・一時停止は置かない)。以前は右カラムの上端の2行だった
             var header = MakePanel(root, PanelColor);
             SetAnchors((RectTransform)header.transform, new Vector2(0, 1), new Vector2(1, 1),
@@ -684,7 +684,7 @@ namespace WakuseiKojocho.UnitySide
             var pile = planetIcon.gameObject.AddComponent<LayoutElement>();
             pile.minWidth = pile.preferredWidth = 52;
             pile.minHeight = pile.preferredHeight = 52;
-            var logo = MakeText(header.transform, "惑星工場長", 34);
+            var logo = MakeText(header.transform, GameBrand.Name, 34);
             logo.fontStyle = FontStyles.Bold;
             logo.color = UiSkin.Orange;
             logo.characterSpacing = 4;
@@ -1659,7 +1659,7 @@ namespace WakuseiKojocho.UnitySide
         {
             var s = State;
             if (s == null) return;
-            // ヘッダー: 「惑星工場長」(固定) の右に惑星名、右端にクレジット・星のかけら・開拓データ (文言は従来の右カラムと同じ)
+            // ヘッダー: ゲーム名 (GameBrand.Name。固定) の右に惑星名、右端にクレジット・星のかけら・開拓データ (文言は従来の右カラムと同じ)
             SetTextIfChanged(_planetText, PlanetSetup.DisplayName(s)); // 付けた名前があればそれ (タップで名前を付ける。GameUI.PlanetName.cs)
             RefreshBackdrop(s.PlanetIndex);
             SetTextIfChanged(_creditsText, $"{NumFormat.Jp(s.Credits)} Cr");
