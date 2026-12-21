@@ -13,7 +13,7 @@
 
 ## 流れ
 
-1. **選ぶ**：統括（`orchestrate`）が `docs/issue-order.md` から、待ちの無い Code 担当の Issue を選ぶ
+1. **選ぶ**：ユーザーが進めたい Issue に、ラベル `実行待ち` を付ける（GitHub の画面・スマホアプリでよい）。統括（`orchestrate`）は、そのラベルの Issue だけを、`docs/issue-order.md` の波の順で着手する。待ちが残るもの・上限に達したものは `実行待ち` のまま残る
 2. **取る**：ラベル `作業中` ＋ `統括:A` か `統括:B` を付ける（2アカウントの取り合い防止。下記）
 3. **作る**：子セッションが `start-issue` → 実装 → `finish-issue`（PR）。質問は PR の「聞きたいこと」に提案式で書く
 4. **Design が要るとき**：`design-request` で `docs/design-inbox.md` に依頼 → Design が `Tools/design-mock-*/` に置く → `/mock-shots` で確認 → 「【Codeへ】」の Issue
