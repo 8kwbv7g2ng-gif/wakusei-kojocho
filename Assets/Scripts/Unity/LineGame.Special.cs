@@ -440,7 +440,7 @@ namespace WakuseiKojocho.UnitySide
             if (wantShop) _spShopOx.text = $"<size=80%><color=#46D6C8>酸素</color></size>  {LineOxygen.Text(_s.OxygenLeft)}  <size=70%><color=#46D6C8>停止中</color></size>";
 
             bool modal = wantGame || wantShop || SpecialIntroOpen || ShopOpen || UfoTradeOpen || ProtocolOpen || CodexOpen || FrontierOpen || BoostOpen;
-            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice && def.Id != "song"; // 惑星の歌の前兆の札はヒントバーの右端 (Issue #358)
+            bool banner = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Notice && def.Id != "song" && (def.Id != "convoy" || ConvoyBannerReady()); // 惑星の歌の前兆の札はヒントバーの右端 (Issue #358)
             bool band = !blocked && !modal && def != null && _s.SpecialPhase == LineSpecialPhase.Active;
             if (_spBanner.gameObject.activeSelf != banner || (banner && _spBannerId != def.Id))
             {
@@ -477,6 +477,7 @@ namespace WakuseiKojocho.UnitySide
             UpdateSpecialFx(def, !blocked && !modal && def != null && _s.SpecialPhase != LineSpecialPhase.None && (_s.SpecialPhase == LineSpecialPhase.Active || def.Id == "comet" || def.Id == "gravity" || def.Id == "gamble"));
             UpdateBlackmarketFx(!blocked, playing); // 闇市の前兆・前ぶれ・据え付け (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
             UpdatePlanetSongFx(!blocked && !modal); // 惑星の歌の前兆・来たとき・効いている間・終わり (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
+            UpdateConvoyFx(!blocked && !modal); // 商船団の前兆・船・取引・出発 (LineGame.SpecialFx.Convoy.cs。Issue #266)
             UpdateCommonOmenFx(!blocked && !modal); // 共通の前兆 (オーロラ・時空のゆがみ・地震・凍結。LineGame.SpecialFx.Omen.cs。Issue #384 の3)
             UpdateBlackholeFx(!blocked && !modal); // ブラックホールの前ぶれ・結果の演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
             UpdateGravityFx(!blocked && !modal); // 重力異常の前兆・本編の演出 (LineGame.SpecialFx.Gravity.cs。Issue #236)
@@ -535,6 +536,7 @@ namespace WakuseiKojocho.UnitySide
             var def = LineSpecial.Find(id ?? was);
             if (def == null) return;
             Color tone = def.Plus ? S.Teal : S.SlowRed;
+            if (def.Id == "convoy" && ConvoyNoticeChange(def, id, phase, wasPhase)) return; // 商船団の前兆・来た・出発 (Issue #266)
             if (def.Id == "song" && id == null && wasPhase == LineSpecialPhase.Notice && _s.SongNext)
             {
                 // 惑星の歌の前兆が終わって効いた (Issue #358): 「来た」ポップアップ → 閉じたら ① 来たときの演出と本編の曲
@@ -767,6 +769,7 @@ namespace WakuseiKojocho.UnitySide
             var d = LineSpecial.Current(_s);
             if (d == null) return;
             Sound(Sfx.Click);
+            ConvoyOnLater();
             LineSpecial.Dismiss(_s);
             _s.LastResult = null;
             Save();
@@ -796,6 +799,7 @@ namespace WakuseiKojocho.UnitySide
             if (_spHeldOpen) { _spHeldOpen = false; return; }
             var d = LineSpecial.Current(_s);
             if (d != null && d.Id == "blackmarket") BmStartInstall(); // 買った品を置いた工程へ飛ばす (Issue #271)
+            ConvoyOnShopClose(); // 買った品があるか覚える (出発の動きが取引成立かどうか。Issue #266)
             LineSpecial.Dismiss(_s);
             if (d != null) Say($"{d.Name}は去っていった");
             _spSeenId = null;
@@ -923,6 +927,7 @@ namespace WakuseiKojocho.UnitySide
             if (LineSpecial.Buy(_s, v.Id))
             {
                 Sound(Sfx.Purchase);
+                ConvoyOnBought(good?.Name);
                 Say($"{good?.Name ?? v.Id} を買った");
                 Save();
                 Refresh();

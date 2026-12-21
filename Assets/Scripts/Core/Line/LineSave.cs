@@ -642,7 +642,7 @@ namespace WakuseiKojocho.Core.Line
                 // 持たないイベントに 4 が書いてあったら (壊れたデータ) 知らせの状態へ。前兆の残りが 0 なら前兆の秒数に戻す (Notice と同じ扱い)
                 if (s.SpecialPhase == LineSpecialPhase.Omen && def.Omen <= 0) s.SpecialPhase = LineSpecialPhase.Notice;
                 s.SpecialLeft = Math.Max(0, Math.Min(600, Finite(d.specialLeft)));
-                if (s.SpecialPhase == LineSpecialPhase.Omen && s.SpecialLeft <= 0) s.SpecialLeft = def.Omen;
+                if (s.SpecialPhase == LineSpecialPhase.Omen && (s.SpecialLeft <= 0 || s.SpecialLeft > def.Omen)) s.SpecialLeft = def.Omen; // 長すぎる残りも前兆の秒数へ (壊れたデータ。Issue #266)
                 if (s.SpecialPhase == LineSpecialPhase.Notice && s.SpecialLeft <= 0 && def.Id != "blackhole") s.SpecialLeft = Math.Max(5, def.Notice);
             }
             else { s.SpecialId = null; s.SpecialPhase = LineSpecialPhase.None; s.SpecialLeft = 0; }

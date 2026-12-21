@@ -407,7 +407,7 @@ namespace WakuseiKojocho.Core.Tests
             // 日食・闇市の専用の前兆 (6 秒) と、共通の前兆 (#384 の3。2026-12-21 ユーザーが対象を #238〜#241 の4つと決定)
             foreach (var d in LineSpecial.All)
             {
-                bool has = d.Id == "eclipse" || d.Id == "blackmarket" || System.Array.IndexOf(CommonOmenIds, d.Id) >= 0;
+                bool has = d.Id == "eclipse" || d.Id == "blackmarket" || d.Id == "convoy" || System.Array.IndexOf(CommonOmenIds, d.Id) >= 0;
                 Assert.Equal(has ? 6 : 0, d.Omen, 6);
             }
             Assert.Equal(6, LineSpecial.CommonOmen, 6);
@@ -1072,7 +1072,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(6, LineSpecial.BlackmarketOmen);
             Assert.Equal(6, LineSpecial.Find("blackmarket").Omen);
             Assert.Equal(24, LineSpecial.Find("blackmarket").Notice); // 前ぶれ 24 秒は今までどおり
-            Assert.Equal(new[] { "aurora", "blackmarket", "eclipse", "freeze", "quake", "warp" }, LineSpecial.All.Where(d => d.Omen > 0).Select(d => d.Id).OrderBy(x => x)); // 共通の前兆 (#384 の3) の4つが加わった
+            Assert.Equal(new[] { "aurora", "blackmarket", "convoy", "eclipse", "freeze", "quake", "warp" }, LineSpecial.All.Where(d => d.Omen > 0).Select(d => d.Id).OrderBy(x => x)); // 共通の前兆 (#384 の3) の4つが加わった
         }
 
         [Fact]
