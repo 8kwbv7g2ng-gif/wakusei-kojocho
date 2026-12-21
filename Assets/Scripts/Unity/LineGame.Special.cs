@@ -113,7 +113,8 @@ namespace WakuseiKojocho.UnitySide
         private void BuildSpecialLayers()
         {
             // ---- 日食の暗がり (工程の上・画面の下) ----
-            _spTint = S.Image(_fxLayer, "EclipseTint", null, new Color(0.02f, 0f, 0.06f, 0.42f), false);
+            // 暗い茶 #281400 の最大 0.16 (変更前 0.42 の紫黒 rgb(5,0,15))。そのぶんの暗さは日食の「UI に落ちる影」が受け持つ。色と濃さは日食の演出が毎フレーム入れる (LineGame.SpecialFx.Eclipse.cs。Issue #234)
+            _spTint = S.Image(_fxLayer, "EclipseTint", null, EclipseFxDefs.ToneColor, false);
             S.Stretch(_spTint.rectTransform);
             _spTint.raycastTarget = false;
             _spTint.rectTransform.SetAsFirstSibling();
@@ -454,8 +455,7 @@ namespace WakuseiKojocho.UnitySide
             if (band) RefreshSpecialBand(def);
             UpdateWhaleBubbles(def != null && LineSpecial.IsActive(_s, "whale") && !modal && !blocked);
 
-            bool tint = LineSpecial.IsActive(_s, "eclipse") && !blocked;
-            if (_spTint.gameObject.activeSelf != tint) _spTint.gameObject.SetActive(tint);
+            UpdateEclipseFx(def, !blocked); // 日食の前兆・来た・効いている・終わりの絵と、全画面の茶の覆い (LineGame.SpecialFx.Eclipse.cs。Issue #234)
 
             int held = 0;
             foreach (var g in LineSpecial.ShadyGoods) held += LineSpecial.ShadyCount(_s, g.Id);
@@ -616,6 +616,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_audio != null) _audio.PrepareBgmWarp(); // ゆがみ版の BGM を先に作っておく (Issue #253)
             }
             _spBody.text = body;
+            SetupEclipseBanner(d); // 日食は札に小さな絵 (LineGame.SpecialFx.Eclipse.cs)
             string go = d.Id switch
             {
                 "signal" => "解読する",
