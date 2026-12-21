@@ -85,3 +85,11 @@
 - Design への質問・依頼は「Code → Design」欄に書く。マックスへの質問・相談事項は今まで通り PR 本文に書く
 - Design からの納品・注意は「Design → Code」欄を見る。成果物は `Tools/design-mock-*/` に置かれる
 - 決まったことはボードではなく `docs/shared-decisions.md` に書く（決めるのはユーザーだけ）
+
+## 読み方のコツ（トークン節約）
+
+- `docs/core2-slice.md`・`docs/design.md`・`docs/shared-decisions.md` は大きい。全文を読まず、`Grep` で見出しや語を探して該当の章だけ読む
+- 60KB を超える .cs（`GameUI.cs`・`LineFrontier.cs` など）も同様に、`Grep` と範囲指定の `Read` を使う
+- 照合データ（`Fixtures/*.json`）の中身は読まない。変化は `git diff --stat` で見る
+- `Tools/design-mock-*` は画面ごとに65個ある。作る画面のモックだけを名前で指定して読む
+- 自動化：`.claude/hooks/`（Core のルール違反を止める・終了時にテスト）、`/sync-parity`、`/pr-check`、`ui-rules-reviewer`
