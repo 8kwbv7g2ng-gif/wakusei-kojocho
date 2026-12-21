@@ -1,7 +1,6 @@
 ---
 name: start-issue
 description: Issue 番号を受け取り、必要な所だけ読んでブランチを切り、作業計画を出す。Issue の作業を始めるときに使う
-disable-model-invocation: true
 ---
 
 引数：Issue 番号。読み込みを最小にするのが目的。全文読みはしない。
