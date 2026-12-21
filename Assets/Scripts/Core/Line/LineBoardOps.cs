@@ -27,7 +27,7 @@ namespace WakuseiKojocho.Core.Line
         /// (変更前: 工程ごとの台数の上限 +1。惑星が進むごとの +1 は盤を広げず無くした。2026-12-16 ユーザー決定)
         /// </summary>
         public static int ExpansionCount(LineState s)
-            => s == null ? 0 : LineProtocols.BoardExpansion(s) + LineTree.BoardExpansion(s) + LineFrontier.BoardExpansion(s);
+            => s == null ? 0 : LineProtocols.BoardExpansion(s) + LineTree.BoardExpansion(s) + LineFrontier.BoardExpansion(s) + LineAbilities.BoardExpansion(s); // キャラクターの能力 17: 一行一列
 
         /// <summary>拡張 units 回ぶんの盤の大きさ。奇数回目は列、偶数回目は行を足す (6×7 → 7×7 → 7×8 → …)。上限は LineDefs.BoardMax*。</summary>
         public static (int Cols, int Rows) SizeFor(int units)
@@ -116,7 +116,10 @@ namespace WakuseiKojocho.Core.Line
         // ---- 買えるか (置ける場所がある or 手持ちに空きがある) ----
 
         /// <summary>手持ちに空きがあるか。</summary>
-        public static bool HandHasRoom(LineState s) => s != null && s.Hand.Count < LineDefs.HandCap;
+        public static bool HandHasRoom(LineState s) => s != null && s.Hand.Count < HandCapOf(s);
+
+        /// <summary>手持ちの上限 (<see cref="LineDefs.HandCap"/> + キャラクターの能力 14)。</summary>
+        public static int HandCapOf(LineState s) => LineDefs.HandCap + LineAbilities.HandBonus(s);
 
         /// <summary>この形の設備が盤に置ける場所があるか (SlotCap・HasFreeSlot の代わり)。</summary>
         public static bool CanPlaceAnywhere(LineState s, LineShape shape)
@@ -248,7 +251,7 @@ namespace WakuseiKojocho.Core.Line
 
         public static bool TryRotate(LineState s, int pieceId, int steps = 1)
         {
-            if (s == null) return false;
+            if (s == null || !LineAbilities.CanRotate(s)) return false; // キャラクターの能力 4: 回せない
             Reconcile(s);
             return s.Board.Rotate(pieceId, steps);
         }
@@ -258,6 +261,8 @@ namespace WakuseiKojocho.Core.Line
         {
             if (s == null) return false;
             Reconcile(s);
+            var cur = s.Board.Find(pieceId);
+            if (cur != null && !LineAbilities.CanRotate(s)) rotation = cur.Rotation; // キャラクターの能力 4: 向きは変えられない (動かすだけ)
             return s.Board.Reposition(pieceId, x, y, rotation);
         }
 
@@ -393,7 +398,7 @@ namespace WakuseiKojocho.Core.Line
             string stage = StageIdOf(s, eq.Kind);
             var def = stage == null ? null : s.Layout.Get(stage);
             if (def == null) return 0;
-            double v = def.BasePrice * LineStore.UnitsOf(Math.Min(eq.Tier, LineDefs.MergeMaxTier)) * LineUnit.RareMultiplier(eq.Rarity) * LineDefs.SellRate;
+            double v = def.BasePrice * LineStore.UnitsOf(Math.Min(eq.Tier, LineDefs.MergeMaxTier)) * LineUnit.RareMultiplier(eq.Rarity) * LineDefs.SellRate * LineAbilities.SellMultiplier(s); // キャラクターの能力 3
             return Math.Max(1, Math.Round(v));
         }
 
@@ -529,6 +534,26 @@ namespace WakuseiKojocho.Core.Line
             SyncDebris(s);
         }
 
+        /// <summary>
+        /// 同じ工程の設備どうしで、辺で接している組 (番号の小さい方が a)。どちらも稼働しているものだけ (Issue #343。盤の絵で、辺をまたぐ配管の橋をかける所)。
+        /// 工程をまたぐ組は <see cref="LineAdjacencyMap.Links"/> にある。
+        /// </summary>
+        public static List<(int a, int b)> SameStageLinks(LineState s)
+        {
+            var list = new List<(int a, int b)>();
+            if (s == null) return list;
+            var pieces = s.Board.Pieces;
+            for (int i = 0; i < pieces.Count; i++)
+                for (int j = i + 1; j < pieces.Count; j++)
+                {
+                    var p = pieces[i];
+                    var q = pieces[j];
+                    if (p.Equipment.Kind != q.Equipment.Kind || !LineAdjacency.IsActive(s, p) || !LineAdjacency.IsActive(s, q)) continue;
+                    if (LineAdjacency.Touches(p, q)) list.Add(p.Id < q.Id ? (p.Id, q.Id) : (q.Id, p.Id));
+                }
+            return list;
+        }
+
         /// <summary>宇宙ゴミの数だけ、空きのマスを使えなくする (盤の後ろ → 前の順。ゴミが減ればその逆に戻す)。空きが足りなければあるだけ。</summary>
         public static void SyncDebris(LineState s)
         {
@@ -546,6 +571,108 @@ namespace WakuseiKojocho.Core.Line
                 for (int i = cells.Count - 1; i >= 0 && have > want; i--)
                     if (board.Unblock(cells[i].X, cells[i].Y)) have--;
             }
+        }
+    }
+
+    /// <summary>機械の絵のマスの役目 (Issue #343)。本体 = 形の中心に一番近い 1 マス / 端 = となりの設備マスが 1 つ / つなぎ = 2 つ以上。</summary>
+    public enum LineMachinePart { Hero, End, Link }
+
+    /// <summary>機械の絵の配管 1 本: 形の中で辺を接している 2 マス。From が本体から遠い側 (材料が From → To の向きに流れる)。</summary>
+    public readonly struct LineMachineConduit
+    {
+        public readonly LineCell From, To;
+        public LineMachineConduit(LineCell from, LineCell to) { From = from; To = to; }
+    }
+
+    /// <summary>
+    /// 設備の見た目の配置 (Issue #343。デザインのモック Tools/design-mock-puzzle-board の「形に合わせて広げる」原則):
+    /// 1 台の機械を「本体＋部品＋配管」に分けて、占めるマスに並べる。どの形・どの工程でも同じ決まりで 40 通りが描ける。
+    /// Unity 側 (LineGame.BoardView.cs) はこの結果のとおりに絵を置くだけで、どのマスに何を置くかの判断は Core に持つ (テストできるように)。
+    /// 本体のマスは、盤の絵が Lv の札・工程の絵を置くマスと同じ決め方 (重心に一番近いマス。同点なら上・左) なので、札の位置は回しても変わらない。
+    /// </summary>
+    public sealed class LineMachineLayout
+    {
+        /// <summary>占めるマスの並び (y, x の順)。</summary>
+        public IReadOnlyList<LineCell> Cells { get; }
+        /// <summary>本体のマス。</summary>
+        public LineCell Hero { get; }
+        /// <summary>となり合うマスの組 (形の中の接する辺ぜんぶ)。</summary>
+        public IReadOnlyList<LineMachineConduit> Conduits { get; }
+        private readonly Dictionary<LineCell, LineMachinePart> _parts = new Dictionary<LineCell, LineMachinePart>();
+
+        private LineMachineLayout(IReadOnlyList<LineCell> cells, LineCell hero, IReadOnlyList<LineMachineConduit> conduits)
+        {
+            Cells = cells;
+            Hero = hero;
+            Conduits = conduits;
+        }
+
+        public LineMachinePart PartAt(LineCell c) => _parts.TryGetValue(c, out var p) ? p : LineMachinePart.End;
+
+        /// <summary>形のマス (盤の座標でも形の座標でもよい。つながった 1 つの形) から配置を決める。マスが無いときは null。</summary>
+        public static LineMachineLayout Build(IEnumerable<LineCell> cells)
+        {
+            var list = new List<LineCell>(cells);
+            if (list.Count == 0) return null;
+            list.Sort();
+            double cx = 0, cy = 0;
+            foreach (var c in list) { cx += c.X; cy += c.Y; }
+            cx /= list.Count; cy /= list.Count;
+            LineCell hero = list[0];
+            double best = double.MaxValue;
+            foreach (var c in list)
+            {
+                double d = (c.X - cx) * (c.X - cx) + (c.Y - cy) * (c.Y - cy);
+                if (d < best - 1e-4) { best = d; hero = c; } // 同点は先に見た (上・左) マスのまま
+            }
+            var set = new HashSet<LineCell>(list);
+            // 本体からの歩数 (材料は遠い方から近い方へ流れる)
+            var dist = new Dictionary<LineCell, int> { { hero, 0 } };
+            var queue = new Queue<LineCell>();
+            queue.Enqueue(hero);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                foreach (var n in Neighbors(c))
+                    if (set.Contains(n) && !dist.ContainsKey(n)) { dist[n] = dist[c] + 1; queue.Enqueue(n); }
+            }
+            var conduits = new List<LineMachineConduit>();
+            foreach (var c in list)
+            {
+                foreach (var n in new[] { new LineCell(c.X + 1, c.Y), new LineCell(c.X, c.Y + 1) }) // 右と下だけ (辺を 1 回ずつ)
+                {
+                    if (!set.Contains(n)) continue;
+                    int dc = dist.TryGetValue(c, out var a) ? a : 0, dn = dist.TryGetValue(n, out var b) ? b : 0;
+                    conduits.Add(dc >= dn ? new LineMachineConduit(c, n) : new LineMachineConduit(n, c));
+                }
+            }
+            var layout = new LineMachineLayout(list, hero, conduits);
+            foreach (var c in list)
+            {
+                int deg = 0;
+                foreach (var n in Neighbors(c)) if (set.Contains(n)) deg++;
+                layout._parts[c] = c.Equals(hero) ? LineMachinePart.Hero : deg >= 2 ? LineMachinePart.Link : LineMachinePart.End;
+            }
+            return layout;
+        }
+
+        /// <summary>2台の接している辺のマスの組 (最初に見つかった 1 辺。a が第 1 引数側)。接していなければ false。辺をまたぐ橋の位置と向きに使う。</summary>
+        public static bool EdgeBetween(IEnumerable<LineCell> first, IEnumerable<LineCell> second, out LineCell a, out LineCell b)
+        {
+            var other = new List<LineCell>(second);
+            foreach (var ca in first)
+                foreach (var cb in other)
+                    if (Math.Abs(ca.X - cb.X) + Math.Abs(ca.Y - cb.Y) == 1) { a = ca; b = cb; return true; }
+            a = b = default;
+            return false;
+        }
+
+        private static IEnumerable<LineCell> Neighbors(LineCell c)
+        {
+            yield return new LineCell(c.X + 1, c.Y);
+            yield return new LineCell(c.X - 1, c.Y);
+            yield return new LineCell(c.X, c.Y + 1);
+            yield return new LineCell(c.X, c.Y - 1);
         }
     }
 }

@@ -82,7 +82,7 @@ namespace WakuseiKojocho.Core.Line
         public const double ItemMarkup = 1.25;
 
         /// <summary>このショップで並べるカードの枚数 (6 + 着陸プロトコルの増減)。</summary>
-        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s) + LineFrontier.CardBonus(s) + LineSpecial.CardBonus(s))); // 信号の解読・借りた酸素・封印 (特殊イベント)
+        public static int CardCount(LineState s) => Math.Max(MinCards, Math.Min(MaxCards, Cards + LineProtocols.CardBonus(s) + LineFrontier.CardBonus(s) + LineSpecial.CardBonus(s) + LineAbilities.ShopCardBonus(s))); // 信号の解読・借りた酸素・封印 (特殊イベント)
 
         /// <summary>この設備のカードを買ったときの段位 (生まれつき Lv3 (プロトコル) で Lv3 から)。</summary>
         public static int TierOnBuy(LineState s, LineOffer o) => o == null ? 1 : Math.Max(o.Tier, LineProtocols.MinShopTier(s));
@@ -178,7 +178,8 @@ namespace WakuseiKojocho.Core.Line
         {
             if (o == null) return 0;
             if (!o.Sold && s != null && LineFrontier.FreeCard(s) && !s.Offers.Exists(x => x.Sold)) return 0;
-            return o.Price;
+            if (o.IsItem && o.Item == LineAbilities.ExchangeId) return 0; // 酸素で払う (キャラクターの能力 18)
+            return Math.Round(o.Price * LineAbilities.ShopPriceMultiplier(s)); // キャラクターの能力 19: ショップの金額が増える
         }
 
         public static bool CanReroll(LineState s) => IsOpen(s) && s.Credits >= RerollCost(s) - 1e-9 && s.Offers.Exists(o => !o.Sold);
@@ -207,6 +208,8 @@ namespace WakuseiKojocho.Core.Line
             if (o.IsItem)
             {
                 if (!IsShopItem(o.Item)) return LineOfferState.Locked;
+                if (o.Item == LineAbilities.ExchangeId) return LineAbilities.CanExchange(s) ? LineOfferState.CanBuy : LineOfferState.Poor; // 酸素が足りない (能力 18)
+                if (!IsEffectItem(o.Item) && !LineItems.HasRoom(s)) return LineOfferState.NoRoom; // アイテムスロットが満杯 (キャラクターの能力 13・14)
             }
             else if (o.IsSkill)
             {
@@ -223,6 +226,7 @@ namespace WakuseiKojocho.Core.Line
             if (!IsOpen(s) || index < 0 || index >= s.Offers.Count) return false;
             var o = s.Offers[index];
             if (StateOf(s, o) != LineOfferState.CanBuy) return false;
+            if (o.IsItem && o.Item == LineAbilities.ExchangeId) { if (!LineAbilities.TryExchange(s)) return false; o.Sold = true; return true; } // 酸素 → Cr (能力 18)
             s.Credits -= PriceFor(s, o);
             if (o.IsItem) GiveItem(s, o.Item);
             else if (o.IsSkill) { s.Tree[o.Node] = LineTree.Level(s, o.Node) + 1; LineBoardOps.SyncSize(s); } // 「増設」は盤を広げる (Issue #291)
@@ -316,7 +320,7 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         public static (int Rarity, double Weight)[] RareWeightsFor(LineState s)
         {
-            double pm = LineProtocols.RareMultiplier(s) * LineSpecial.RareMultiplier(s); // オーロラ (特殊イベント #98)
+            double pm = LineProtocols.RareMultiplier(s) * LineSpecial.RareMultiplier(s) * LineAbilities.RareMultiplier(s); // オーロラ (特殊イベント #98)・キャラクターの能力 5
             var w = new (int, double)[RareWeights.Length];
             for (int i = 0; i < RareWeights.Length; i++)
             {
@@ -413,7 +417,8 @@ namespace WakuseiKojocho.Core.Line
         /// </summary>
         private static void DealItem(LineState s)
         {
-            if (ItemCards <= 0 || s.Offers.Exists(o => o.IsItem)) return;
+            DealExchange(s); // キャラクターの能力 18: 酸素 → Cr のカード (ふつうの品物のカードとは別)
+            if (ItemCards <= 0 || s.Offers.Exists(o => o.IsItem && o.Item != LineAbilities.ExchangeId)) return;
             var rng = new Random(unchecked(Seed(s) * 31 + 7919));
             string id;
             if (rng.NextDouble() < ItemEffectChance)
@@ -423,8 +428,18 @@ namespace WakuseiKojocho.Core.Line
             s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = id, Price = ItemPrice(s, id) });
         }
 
+        private static void DealExchange(LineState s)
+        {
+            if (!LineAbilities.HasExchange(s) || s.Offers.Exists(o => o.IsItem && o.Item == LineAbilities.ExchangeId)) return;
+            s.Offers.Add(new LineOffer { Kind = LineOfferKind.Item, Item = LineAbilities.ExchangeId, Price = 0 });
+        }
+
         /// <summary>ショップで売る品か (消費アイテムか、商船団の効果アイテム)。</summary>
-        public static bool IsShopItem(string id) => LineItems.Find(id) != null || LineSpecial.FindConvoyGood(id) != null;
+        public static bool IsShopItem(string id) => LineItems.Find(id) != null || LineSpecial.FindConvoyGood(id) != null || id == LineAbilities.ExchangeId;
+
+        /// <summary>品物のカードの名前 (消費アイテム・効果アイテム・酸素の交換)。分からなければ Id。</summary>
+        public static string ItemName(string id)
+            => id == LineAbilities.ExchangeId ? "酸素を Cr に換える" : LineSpecial.FindConvoyGood(id)?.Name ?? LineItems.Find(id)?.Name ?? id;
 
         /// <summary>効果アイテム (買うとすぐ効く) か。false なら消費アイテム (アイテム枠に入る)。</summary>
         public static bool IsEffectItem(string id) => LineSpecial.FindConvoyGood(id) != null;

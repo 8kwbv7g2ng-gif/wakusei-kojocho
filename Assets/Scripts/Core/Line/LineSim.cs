@@ -61,7 +61,8 @@ namespace WakuseiKojocho.Core.Line
                    * LineEvents.WeatherMultiplier(s, stage) * LineEvents.FaultMultiplier(s, stage) // 天気と障害 (Issue #82 / #83)
                    * LineRank.FullLineMultiplier(s) * LineProtocols.MomentaryMultiplier(s) // フルライン (Issue #129)・始動ブーストなど
                    * LineFrontier.ChainMultiplier(s, stage) // 連鎖の勢い (開拓ツリー)
-                   * LineSpecial.SpeedMultiplier(s, stage); // 彗星・重力異常・停電・商船団など (特殊イベント #94〜#117)
+                   * LineSpecial.SpeedMultiplier(s, stage) // 彗星・重力異常・停電・商船団など (特殊イベント #94〜#117)
+                   * LineAbilities.SpeedMultiplier(s); // キャラクターの能力 6〜11 (Issue #350。能力なしは 1)
         }
 
         /// <summary>律速の自動補正 (着陸プロトコル) でその工程に掛かる倍率 (掛からなければ 1)。</summary>
@@ -178,6 +179,7 @@ namespace WakuseiKojocho.Core.Line
             s.PlaySeconds += dt;
             LineItems.Tick(s, dt); // しばらく効く品の残り時間 (Issue #81)
             LineFacilityBoost.Tick(s, dt); // 施設ブーストの残り時間
+            LineAbilities.OnTick(s, dt); // キャラクターの能力: 1 分ごとの配当・巻き戻しの記録 (Issue #350)
 
             // 表示用の様子 (フレームごとの tick では平滑化してチラつきを抑える)
             double a = dt <= 1.0 ? Math.Min(1.0, dt * 2.0) : 1.0;

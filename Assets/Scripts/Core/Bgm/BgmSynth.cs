@@ -41,7 +41,7 @@ namespace WakuseiKojocho.Core.Bgm
     /// <summary>
     /// 1曲を作る途中の状態。Plan で小節ごとの作業を並べ、Step で決まった数ずつ進め、最後にこだま・フェード・音量をそろえる。
     /// </summary>
-    public sealed class BgmRender
+    public sealed partial class BgmRender
     {
         private const int SR = BgmSynth.Rate;
         private static readonly double Sqrt2 = Math.Sqrt(2.0);
@@ -128,6 +128,8 @@ namespace WakuseiKojocho.Core.Bgm
                 case "08": JazzWork(); break;
                 case "09": SpaceAmbient(); break;
                 case "10": EscapeClear(); break;
+                case "13": BlackmarketApproach(); break; // 闇市 (Issue #271。BgmSynth.Blackmarket.cs)
+                case "14": BlackmarketShop(); break;
                 default: throw new ArgumentException("知らない曲: " + _track.Id);
             }
         }
@@ -404,6 +406,7 @@ namespace WakuseiKojocho.Core.Bgm
         /// <summary>仕上げの作業 (チリチリ・こだま3回・フェード・音量そろえ・書き出し) を、それぞれ1つの作業として積む。</summary>
         private void AddFinishWork()
         {
+            if (_track.Use == BgmUse.Event) { AddBlackmarketFinish(); return; } // 闇市の 2 曲は試作 (make_bgm_blackmarket.py) の finish と同じ仕上げ
             if (_crackle) _work.Add(AddCrackle);
             if (_echo > 0)
             {

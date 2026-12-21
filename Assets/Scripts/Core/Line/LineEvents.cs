@@ -145,7 +145,7 @@ namespace WakuseiKojocho.Core.Line
             var w = Weather(s);
             if (w == LineWeather.Clear) return 1.0;
             var def = s.Layout?.Get(stage);
-            return def == null ? 1.0 : WeatherMultiplier(w, LineScreen.Machine(def));
+            return def == null ? 1.0 : LineAbilities.WeatherMultiplier(s, WeatherMultiplier(w, LineScreen.Machine(def))); // キャラクターの能力 16: 天候不調がプラスになる
         }
 
         /// <summary>天気がこの工程を遅くしているか。</summary>
@@ -189,13 +189,13 @@ namespace WakuseiKojocho.Core.Line
 
         /// <summary>障害が直ってから次の障害までの秒数 (ガラスの大砲 (プロトコル) で 1/3、障害の頻度 (開拓ツリー) で長く)。</summary>
         private static double FaultGap(LineState s, Random rng)
-            => (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)) / LineProtocols.FaultRate(s) / LineFrontier.FaultRateMultiplier(s); // ガラスの大砲で間が 1/3 (Issue #132)
+            => (FaultGapMin + rng.NextDouble() * (FaultGapMax - FaultGapMin)) / LineProtocols.FaultRate(s) / LineFrontier.FaultRateMultiplier(s) / LineAbilities.FaultRateMultiplier(s); // ガラスの大砲で間が 1/3 (Issue #132)
 
         /// <summary>この惑星の最初の障害が起きる酸素の残り (Plan と同じ引き。鉄壁がどちらを防ぐかを決める)。</summary>
         public static double FirstFaultLeft(LineState s)
         {
             var rng = new Random(Seed(s, 7907, -1));
-            double first = Calm(s) ? TutorialCalm + 60 : (120 + rng.NextDouble() * 80) / LineFrontier.FaultRateMultiplier(s);
+            double first = Calm(s) ? TutorialCalm + 60 : (120 + rng.NextDouble() * 80) / LineFrontier.FaultRateMultiplier(s) / LineAbilities.FaultRateMultiplier(s);
             return Math.Round(LineOxygen.Full - first);
         }
 

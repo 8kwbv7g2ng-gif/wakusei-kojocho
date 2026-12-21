@@ -237,6 +237,7 @@ namespace WakuseiKojocho.Core.Line
         public static bool Finish(LineState s, bool cleared)
         {
             if (s == null || s.BoostPickStage == null) return false;
+            LineAbilities.OnMinigame(s, cleared); // キャラクターの能力 11
             string stage = s.BoostPickStage;
             int id = s.BoostPickPieceId;
             s.BoostPickStage = null;

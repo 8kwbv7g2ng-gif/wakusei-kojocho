@@ -21,6 +21,10 @@ namespace WakuseiKojocho.Core.Line
         public double Total;
         /// <summary>困る効果 (赤で出す)。</summary>
         public bool Bad;
+        /// <summary>残りの秒数の代わりに出す文字 (「惑星中」など。null なら Left を秒読みで出す)。Issue #271。</summary>
+        public string LeftText;
+        /// <summary>時間で切れない効果 (惑星の歌: 次のスキルショップが開くまで。Issue #358)。時間も棒も出さない。</summary>
+        public bool Timeless;
     }
 
     /// <summary>
@@ -54,6 +58,17 @@ namespace WakuseiKojocho.Core.Line
                 var row = SpecialRow(s, d);
                 if (row != null) rows.Add(row);
             }
+
+            // ---- 闇市の困りもの・逆手 (この惑星のあいだ。時間では切れない。Issue #271) ----
+            var black = BlackmarketRow(s);
+            if (black != null) rows.Add(black);
+            // ---- 惑星の歌 (時間を持たない。次のスキルショップが開くまで効いている) ----
+            if (s.SongNext)
+                rows.Add(new LineEffectRow
+                {
+                    Key = "song", Name = "惑星の歌", Icon = "event", Timeless = true,
+                    Detail = LineSpecial.SongMinRarity(s) >= 2 ? "次のショップが全部エピック以上" : "次のショップが全部レア",
+                });
 
             // ---- フルライン・着陸プロトコル ----
             if (LineRank.FullActive(s))
@@ -130,6 +145,39 @@ namespace WakuseiKojocho.Core.Line
                 case "sf_fuel": rows.Add(R(k, "盗品の燃料", "酸素が減らない・全工程 停止", "", "clock", left, 20, false)); break;
             }
         }
+
+        /// <summary>
+        /// 闇市の品を持っているときの 1 行 (Issue #271 の決定 2)。逆手がなければ赤の「闇市の困りもの／惑星中」、
+        /// 同じ困りごとが 2 つ・3 つそろえば青緑の「逆手 I／II」。品・値段・効き目は変えず、見せるだけ。
+        /// </summary>
+        private static LineEffectRow BlackmarketRow(LineState s)
+        {
+            if (s.Black.Count == 0) return null;
+            int level = LineSpecial.ReversalLevel(s);
+            string where = s.BlackStage == null ? "律速の工程" : StageName(s, s.BlackStage);
+            var row = new LineEffectRow { Key = "bm", Icon = "event", Left = PlanetLeft, Total = PlanetLeft, LeftText = "惑星中" };
+            if (level == 0)
+            {
+                row.Name = "闇市の困りもの";
+                row.Detail = $"{where}に置いた品 ×{s.Black.Count}";
+                row.Badge = $"×{s.Black.Count}";
+                row.Bad = true;
+                return row;
+            }
+            // いちばん多くそろった困りごとの逆手の説明を出す
+            string bestTag = null;
+            int best = 0;
+            foreach (var id in s.Black)
+                foreach (var g in LineSpecial.BlackGoods)
+                    if (g.Id == id && LineSpecial.TagCount(s, g.Tag) > best) { best = LineSpecial.TagCount(s, g.Tag); bestTag = g.Tag; }
+            row.Name = level >= 2 ? "逆手 II" : "逆手 I";
+            row.Detail = $"「{bestTag}」{LineSpecial.ReversalText(bestTag, level >= 2 ? 3 : 2)}";
+            row.Badge = level >= 2 ? "II" : "I";
+            return row;
+        }
+
+        /// <summary>「この惑星のあいだ」の行の棒の長さ (秒。時間では切れないので棒はいつも満タン)。</summary>
+        private const double PlanetLeft = 86400;
 
         private static LineEffectRow SpecialRow(LineState s, LineSpecialDef d)
         {

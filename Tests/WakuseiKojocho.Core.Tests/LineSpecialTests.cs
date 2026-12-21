@@ -15,11 +15,17 @@ namespace WakuseiKojocho.Core.Tests
             return s;
         }
 
+        /// <summary>前兆 (日食・闇市・共通の前兆 #384) を済ませて、前兆の前と同じ流れへ。</summary>
+        private static void SkipOmen(LineState s)
+        {
+            while (s.SpecialPhase == LineSpecialPhase.Omen) LineSpecial.Advance(s, 1);
+        }
+
         private static LineState Running(string id, int planet = 1)
         {
             var s = Mid(planet);
             LineSpecial.Start(s, id);
-            while (s.SpecialPhase == LineSpecialPhase.Notice && LineSpecial.Current(s).Kind is LineSpecialKind.Timed or LineSpecialKind.Tap)
+            while ((s.SpecialPhase == LineSpecialPhase.Notice || s.SpecialPhase == LineSpecialPhase.Omen) && LineSpecial.Current(s).Kind is LineSpecialKind.Timed or LineSpecialKind.Tap)
                 LineSpecial.Advance(s, 1);
             return s;
         }
@@ -28,6 +34,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Mid(planet);
             LineSpecial.Start(s, id);
+            while (s.SpecialPhase == LineSpecialPhase.Omen) LineSpecial.Advance(s, 1); // 前兆 (日食・闇市) を済ませて前ぶれへ
             Assert.True(LineSpecial.Accept(s));
             Assert.Equal(LineSpecialPhase.Open, s.SpecialPhase);
             return s;
@@ -192,6 +199,7 @@ namespace WakuseiKojocho.Core.Tests
             var f = Mid(2);
             f.FrontierTree["gd_freeze"] = 2;
             LineSpecial.Start(f, "freeze");
+            SkipOmen(f);
             Assert.True(LineSpecial.IsActive(f, "freeze"));
             Assert.Equal(18, f.SpecialLeft, 6);
         }
@@ -237,6 +245,7 @@ namespace WakuseiKojocho.Core.Tests
             Assert.Equal(2, LineSpecial.MergeBonus(m), 6);
             var au = Mid(2); au.Protocols[LineProtocols.EventAmp] = 1;
             LineSpecial.Start(au, "aurora");
+            SkipOmen(au);
             Assert.Equal(2, au.Aurora);
             // 賭けの当たりは 3 倍 (+賭け金 ×2)
             for (int seed = 1; seed < 50; seed++)
@@ -280,8 +289,8 @@ namespace WakuseiKojocho.Core.Tests
             var a = Mid(2); var b = Mid(2);
             b.FrontierTree["ev_warp"] = 2;
             double ca = a.Shipped, cb = b.Shipped;
-            LineSpecial.Start(a, "warp"); LineSpecial.Advance(a, 10);
-            LineSpecial.Start(b, "warp"); LineSpecial.Advance(b, 10);
+            LineSpecial.Start(a, "warp"); SkipOmen(a); LineSpecial.Advance(a, 10);
+            LineSpecial.Start(b, "warp"); SkipOmen(b); LineSpecial.Advance(b, 10);
             while (a.SpecialPhase != LineSpecialPhase.None) LineSpecial.Advance(a, 1);
             while (b.SpecialPhase != LineSpecialPhase.None) LineSpecial.Advance(b, 1);
             Assert.True(b.Shipped - cb > a.Shipped - ca, $"{a.Shipped - ca} vs {b.Shipped - cb}");
@@ -345,8 +354,180 @@ namespace WakuseiKojocho.Core.Tests
             var s = Mid();
             double p = LineSim.SalePrice(s);
             LineSpecial.Start(s, "eclipse");
-            for (int i = 0; i < 5; i++) LineSpecial.Advance(s, 1);
+            for (int i = 0; i < 10; i++) LineSpecial.Advance(s, 1); // 前兆 6 秒 + 前ぶれ 4 秒 (Issue #234): まだ効かない
+            Assert.Equal(p, LineSim.SalePrice(s), 6);
+            LineSpecial.Advance(s, 1);
             Assert.Equal(p * 1.5, LineSim.SalePrice(s), 6);
+        }
+
+        // ---- 日食の前兆 (Issue #234) ----
+
+        [Fact]
+        public void Eclipse_OmenSixSeconds_ThenNoticeFive_ThenActiveForty_NumbersUnchanged()
+        {
+            var d = LineSpecial.Find("eclipse");
+            Assert.Equal(6, d.Omen, 6);
+            Assert.Equal(5, d.Notice, 6);
+            Assert.Equal(40, d.Active, 6);
+            Assert.Equal(1.5, LineSpecial.EclipseSale, 6); // 効き目の数値は変えていない
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.IsOmen(s));
+            Assert.Equal(6, s.SpecialLeft, 6);
+            for (int i = 0; i < 5; i++) Assert.False(LineSpecial.Advance(s, 1)); // 前兆のあいだは段階が変わらない
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.Advance(s, 1)); // 6 秒目で前ぶれへ
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Equal(5, s.SpecialLeft, 6);
+            for (int i = 0; i < 4; i++) Assert.False(LineSpecial.Advance(s, 1));
+            Assert.True(LineSpecial.Advance(s, 1));
+            Assert.Equal(LineSpecialPhase.Active, s.SpecialPhase);
+            Assert.Equal(40, s.SpecialLeft, 6);
+        }
+
+        [Fact]
+        public void Eclipse_Omen_HasNoEffect_AndDoesNotStopTheFactory()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            Assert.Equal(1.0, LineSpecial.SaleMultiplier(s), 6); // 前兆・前ぶれのあいだは売値が上がらない
+            double credits = s.Credits;
+            for (int i = 0; i < 6; i++) { LineSim.Tick(s, 1.0); LineSpecial.Advance(s, 1); }
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.True(s.Credits >= credits); // 前兆のあいだも工場は動いている (止めるのは店・ミニゲームだけ)
+            Assert.False(LineSpecial.IsOpen(s)); // 前兆は画面を開かない
+        }
+
+        private static readonly string[] CommonOmenIds = { "aurora", "warp", "quake", "freeze" };
+
+        [Fact]
+        public void OnlyTheseHaveAnOmen_OthersGoStraightToTheNotice()
+        {
+            // 日食・闇市の専用の前兆 (6 秒) と、共通の前兆 (#384 の3。2026-12-21 ユーザーが対象を #238〜#241 の4つと決定)
+            foreach (var d in LineSpecial.All)
+            {
+                bool has = d.Id == "eclipse" || d.Id == "blackmarket" || System.Array.IndexOf(CommonOmenIds, d.Id) >= 0;
+                Assert.Equal(has ? 6 : 0, d.Omen, 6);
+            }
+            Assert.Equal(6, LineSpecial.CommonOmen, 6);
+            var s = Mid();
+            LineSpecial.Start(s, "comet");
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase); // 彗星 #232 の前兆は、彗星の実装を入れるときに Omen を足す
+            Assert.False(LineSpecial.IsOmen(s));
+        }
+
+        [Theory]
+        [InlineData("aurora")]
+        [InlineData("warp")]
+        [InlineData("quake")]
+        [InlineData("freeze")]
+        public void CommonOmen_SixSeconds_ThenTheOldFlowFollows_NumbersUnchanged(string id)
+        {
+            var d = LineSpecial.Find(id);
+            double notice = d.Notice, active = d.Active;
+            var s = Mid();
+            LineSpecial.Start(s, id);
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.IsOmen(s));
+            Assert.Equal(6, s.SpecialLeft, 6);
+            Assert.Equal(1.0, LineSpecial.SaleMultiplier(s), 6);
+            for (int i = 0; i < 5; i++) Assert.False(LineSpecial.Advance(s, 1)); // 前兆のあいだは段階が変わらず、効き目も出ない
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.Advance(s, 1)); // 6 秒目で、前兆の前と同じ流れへ
+            if (notice > 0)
+            {
+                Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+                Assert.Equal(notice, s.SpecialLeft, 6);
+            }
+            else if (d.Kind == LineSpecialKind.Instant) Assert.Equal(LineSpecialPhase.None, s.SpecialPhase); // オーロラ: 前兆のあとすぐ効いて終わる
+            else
+            {
+                Assert.Equal(LineSpecialPhase.Active, s.SpecialPhase);
+                Assert.Equal(active, s.SpecialLeft, 6);
+            }
+        }
+
+        [Theory]
+        [InlineData("aurora")]
+        [InlineData("warp")]
+        [InlineData("quake")]
+        [InlineData("freeze")]
+        public void CommonOmen_DoesNotStopTheFactory_AndHasNoEffect(string id)
+        {
+            var s = Mid();
+            LineSpecial.Start(s, id);
+            double credits = s.Credits;
+            for (int i = 0; i < 5; i++) { LineSim.Tick(s, 1.0); LineSpecial.Advance(s, 1); }
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(s.Credits >= credits); // 前兆のあいだも工場は動いている
+            Assert.False(LineSpecial.IsOpen(s)); // 前兆は画面を開かない
+        }
+
+        [Fact]
+        public void Omen_CannotBeAccepted_ButCanBeDismissed()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            Assert.False(LineSpecial.Accept(s)); // 日食は選ぶものではない (前兆のあいだはなおさら)
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            LineSpecial.Dismiss(s);
+            Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
+        }
+
+        [Fact]
+        public void EventAmpProtocol_DoesNotStretchTheOmen()
+        {
+            // 着陸プロトコル P25 (イベント増幅) は効き目だけ。前兆は 6 秒のまま
+            var s = Mid();
+            s.Protocols[LineProtocols.EventAmp] = 1;
+            LineSpecial.Start(s, "eclipse");
+            Assert.Equal(6, s.SpecialLeft, 6);
+        }
+
+        [Fact]
+        public void Omen_SurvivesSaveAndLoad_WithTheRemainingSeconds()
+        {
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            for (int i = 0; i < 2; i++) LineSpecial.Advance(s, 1);
+            var d = LineSave.ToData(s);
+            Assert.Equal((int)LineSpecialPhase.Omen, d.specialPhase);
+            Assert.Equal(LineSave.CurrentVersion, d.version); // 版は上げない (形は変わらない。理由は LineSave.CurrentVersion のコメント)
+            var back = LineSave.FromData(d);
+            Assert.Equal(LineSpecialPhase.Omen, back.SpecialPhase);
+            Assert.Equal("eclipse", back.SpecialId);
+            Assert.Equal(4, back.SpecialLeft, 6);
+            for (int i = 0; i < 4; i++) LineSpecial.Advance(back, 1);
+            Assert.Equal(LineSpecialPhase.Notice, back.SpecialPhase);
+        }
+
+        [Fact]
+        public void Save_OlderPhases_AndBrokenOmen_StillLoad()
+        {
+            // 前兆より前の版10のセーブ (前ぶれ・効いている) は今までどおり
+            var s = Mid();
+            LineSpecial.Start(s, "eclipse");
+            for (int i = 0; i < 6; i++) LineSpecial.Advance(s, 1);
+            Assert.Equal(LineSpecialPhase.Notice, LineSave.FromData(LineSave.ToData(s)).SpecialPhase);
+            for (int i = 0; i < 5; i++) LineSpecial.Advance(s, 1);
+            Assert.Equal(LineSpecialPhase.Active, LineSave.FromData(LineSave.ToData(s)).SpecialPhase);
+            // 前兆を持たないイベントに 4 が書いてあったら前ぶれへ。範囲外 (5 以上) は「なし」
+            var c = Mid();
+            LineSpecial.Start(c, "comet");
+            var d = LineSave.ToData(c);
+            d.specialPhase = 4;
+            Assert.Equal(LineSpecialPhase.Notice, LineSave.FromData(d).SpecialPhase);
+            d.specialPhase = 5;
+            Assert.Equal(LineSpecialPhase.None, LineSave.FromData(d).SpecialPhase);
+            // 前兆の残りが 0 以下なら前兆の秒数に戻す
+            var e = Mid();
+            LineSpecial.Start(e, "eclipse");
+            var de = LineSave.ToData(e);
+            de.specialLeft = 0;
+            var r = LineSave.FromData(de);
+            Assert.Equal(LineSpecialPhase.Omen, r.SpecialPhase);
+            Assert.Equal(6, r.SpecialLeft, 6);
         }
 
         [Fact]
@@ -357,6 +538,7 @@ namespace WakuseiKojocho.Core.Tests
             s.Units[st] = new List<int> { 1, 1 };
             Assert.True(LineShop.CanMerge(s, st));
             LineSpecial.Start(s, "freeze");
+            SkipOmen(s);
             Assert.False(LineShop.CanMerge(s, st));
             Assert.Equal(0, LineShop.TryMerge(s, st));
             LineSpecial.End(s);
@@ -437,7 +619,9 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = Mid();
             LineSpecial.Start(s, "aurora");
+            SkipOmen(s);
             LineSpecial.Start(s, "aurora");
+            SkipOmen(s);
             Assert.Equal(2, s.Aurora);
             Assert.Equal(1.6, LineSpecial.RareMultiplier(s), 6);
             var n = LineState.NewGame(2);
@@ -454,6 +638,7 @@ namespace WakuseiKojocho.Core.Tests
             var s = Mid();
             double play = s.PlaySeconds, o2 = s.OxygenLeft, shipped = s.Shipped;
             LineSpecial.Start(s, "warp");
+            SkipOmen(s);
             for (int i = 0; i < 3; i++) LineSpecial.Advance(s, 1);
             Assert.Equal(LineSpecialPhase.None, s.SpecialPhase);
             Assert.Equal(play, s.PlaySeconds);
@@ -477,7 +662,15 @@ namespace WakuseiKojocho.Core.Tests
 
             var t = Mid();
             LineSpecial.Start(t, "song");
+            // 前兆 6 秒のあとで効く (Issue #358。変更前は Start ですぐ SongNext が立った)
+            Assert.Equal(LineSpecialPhase.Notice, t.SpecialPhase);
+            Assert.Equal(LineSpecial.SongNoticeSeconds, t.SpecialLeft, 6);
+            Assert.False(t.SongNext);
+            LineSpecial.Advance(t, 5.9);
+            Assert.False(t.SongNext);
+            LineSpecial.Advance(t, 0.2);
             Assert.True(t.SongNext);
+            Assert.Equal(LineSpecialPhase.None, t.SpecialPhase);
             LineStore.Open(t);
             Assert.False(t.SongNext);
             Assert.All(t.Offers.Where(o => o.Kind == LineOfferKind.Unit), o => Assert.True(o.Rarity >= 1));
@@ -869,6 +1062,145 @@ namespace WakuseiKojocho.Core.Tests
             if (p == null) return;
             s.Protocols[p.Id] = 1;
             for (int k = 0; k < 40; k++) { s.SpecialCount = k; Assert.True(LineSpecial.Pick(s).Plus); }
+        }
+
+        // ---- 闇市の専用演出 (Issue #271): 前兆・逆手の段・止まる残り秒 ----
+
+        [Fact]
+        public void BlackMarket_OmenIsSixSeconds_AndTheOtherOmensAreTheKnownOnes()
+        {
+            Assert.Equal(6, LineSpecial.BlackmarketOmen);
+            Assert.Equal(6, LineSpecial.Find("blackmarket").Omen);
+            Assert.Equal(24, LineSpecial.Find("blackmarket").Notice); // 前ぶれ 24 秒は今までどおり
+            Assert.Equal(new[] { "aurora", "blackmarket", "eclipse", "freeze", "quake", "warp" }, LineSpecial.All.Where(d => d.Omen > 0).Select(d => d.Id).OrderBy(x => x)); // 共通の前兆 (#384 の3) の4つが加わった
+        }
+
+        [Fact]
+        public void BlackMarket_Omen_IsAPhase_ThenStartsTheNoticeWithTheFullTime()
+        {
+            // 前兆は日食と同じ段階 (SpecialPhase.Omen)。Start が前兆から始め、終わったら前ぶれ (24 秒) へ
+            var s = Mid(1);
+            LineSpecial.Start(s, "blackmarket");
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.True(LineSpecial.IsOmen(s));
+            Assert.Equal("blackmarket", s.SpecialId);
+            Assert.Equal(6, s.SpecialLeft, 6);
+            Assert.False(LineSpecial.Advance(s, 4));
+            Assert.Equal(LineSpecialPhase.Omen, s.SpecialPhase);
+            Assert.Equal(2, s.SpecialLeft, 6);
+            Assert.True(LineSpecial.Advance(s, 2)); // 前兆が終わった = 前ぶれが始まった
+            Assert.Equal(LineSpecialPhase.Notice, s.SpecialPhase);
+            Assert.Equal("blackmarket", s.SpecialId);
+            Assert.Equal(24, s.SpecialLeft, 6);
+            Assert.False(LineSpecial.IsOmen(s));
+        }
+
+        [Fact]
+        public void BlackMarket_Omen_IsSaved_AsTheOmenPhase()
+        {
+            var s = Mid(1);
+            LineSpecial.Start(s, "blackmarket");
+            s.SpecialLeft = 3;
+            var d = LineSave.ToData(s);
+            Assert.Equal((int)LineSpecialPhase.Omen, d.specialPhase);
+            var r = LineSave.FromData(d);
+            Assert.Equal(LineSpecialPhase.Omen, r.SpecialPhase);
+            Assert.Equal("blackmarket", r.SpecialId);
+            Assert.Equal(3, r.SpecialLeft, 6);
+        }
+
+        [Fact]
+        public void BlackMarket_ReversalLevel_IsOneForTwoOfTheSameTag_TwoForThree()
+        {
+            Assert.Equal(0, LineSpecial.ReversalLevel(new string[0]));
+            Assert.Equal(0, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_fan", "bm_press" })); // 違う困りごと
+            Assert.Equal(1, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_crane" }));
+            Assert.Equal(1, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_fan", "bm_crane" }));
+            Assert.Equal(2, LineSpecial.ReversalLevel(new[] { "bm_crane", "bm_crane", "bm_crane" }));
+            // 先頭から count 個だけ数える (据え付けの演出で、1 つずつ当たるたびに段が上がる)
+            var all = new[] { "bm_crane", "bm_crane", "bm_crane" };
+            Assert.Equal(0, LineSpecial.ReversalLevel(all, 1));
+            Assert.Equal(1, LineSpecial.ReversalLevel(all, 2));
+            Assert.Equal(2, LineSpecial.ReversalLevel(all, 3));
+            var s = Mid(1);
+            s.Black.AddRange(all);
+            Assert.Equal(2, LineSpecial.ReversalLevel(s));
+            Assert.True(LineSpecial.HasReversal(s, "故障", 3)); // 効き目の側と同じ数え方
+        }
+
+        private static LineState DrillOn(out long stoppedSlot, out long runSlot)
+        {
+            var s = Mid(1);
+            s.Black.Add("bm_drill");
+            s.BlackStage = s.Layout.Stages[1].Id;
+            stoppedSlot = -1; runSlot = -1;
+            // 止まる 10 秒枠を探す (止まる確率 20%。枠ごとに決まった乱数)
+            for (long k = 1; k < 400 && (stoppedSlot < 0 || runSlot < 0); k++)
+            {
+                s.PlaySeconds = k * 10 + 1;
+                if (LineSpecial.BlackStopLeft(s) > 0) { if (stoppedSlot < 0) stoppedSlot = k; }
+                else if (runSlot < 0) runSlot = k;
+            }
+            return s;
+        }
+
+        [Fact]
+        public void BlackMarket_StopLeft_CountsDownTheStoppedTenSecondSlot()
+        {
+            var s = DrillOn(out long stopped, out long run);
+            Assert.True(stopped > 0 && run > 0);
+            s.PlaySeconds = stopped * 10 + 1;
+            Assert.Equal(9, LineSpecial.BlackStopLeft(s), 6);
+            s.PlaySeconds = stopped * 10 + 7.5;
+            Assert.Equal(2.5, LineSpecial.BlackStopLeft(s), 6);
+            // 速さの側 (SpeedMultiplier) と同じ答え: 止まっている間は置いた工程が 0
+            Assert.Equal(0, LineSpecial.SpeedMultiplier(s, s.BlackStage), 6);
+            s.PlaySeconds = run * 10 + 1;
+            Assert.Equal(0, LineSpecial.BlackStopLeft(s), 6);
+            Assert.True(LineSpecial.SpeedMultiplier(s, s.BlackStage) > 0);
+        }
+
+        [Fact]
+        public void BlackMarket_StopLeft_IsZeroWithoutAStoppingGood_OrWithTheGamblingReversal()
+        {
+            var s = Mid(1);
+            s.BlackStage = s.Layout.Stages[1].Id;
+            s.Black.Add("bm_crane");
+            for (int k = 1; k < 60; k++) { s.PlaySeconds = k * 10 + 1; Assert.Equal(0, LineSpecial.BlackStopLeft(s), 6); }
+            Assert.Equal(0, LineSpecial.BlackStopLeft(null), 6);
+            // くじ引き炉 3 つ = 博打の逆手で、止まる確率が 0 に
+            var t = Mid(1);
+            t.BlackStage = t.Layout.Stages[1].Id;
+            t.Black.AddRange(new[] { "bm_lottery", "bm_lottery", "bm_lottery" });
+            for (int k = 1; k < 60; k++) { t.PlaySeconds = k * 10 + 1; Assert.Equal(0, LineSpecial.BlackStopLeft(t), 6); }
+        }
+
+        [Fact]
+        public void BlackMarket_BoostLeft_IsTheRestOfTheEightSecondsAfterAStop_OnlyWithTheStopReversal()
+        {
+            var s = Mid(1);
+            s.BlackStage = s.Layout.Stages[1].Id;
+            s.Black.AddRange(new[] { "bm_drill", "bm_drill" }); // 停止 2 つ = 逆手 I
+            long after = -1;
+            for (long k = 2; k < 400 && after < 0; k++)
+            {
+                s.PlaySeconds = (k - 1) * 10 + 1;
+                bool prevStopped = LineSpecial.BlackStopLeft(s) > 0;
+                s.PlaySeconds = k * 10 + 1;
+                if (prevStopped && LineSpecial.BlackStopLeft(s) <= 0) after = k;
+            }
+            Assert.True(after > 0);
+            s.PlaySeconds = after * 10 + 1;
+            Assert.Equal(7, LineSpecial.BlackBoostLeft(s), 6);
+            double boosted = LineSpecial.SpeedMultiplier(s, s.BlackStage);
+            s.PlaySeconds = after * 10 + 8.5;
+            Assert.Equal(3, boosted / LineSpecial.SpeedMultiplier(s, s.BlackStage), 6); // 画面の「×3」と速さの側が同じ
+            s.PlaySeconds = after * 10 + 8.5;
+            Assert.Equal(0, LineSpecial.BlackBoostLeft(s), 6); // 8 秒を過ぎたら終わり
+            // 逆手がなければ出ない
+            s.Black.RemoveAt(1);
+            s.PlaySeconds = after * 10 + 1;
+            Assert.Equal(0, LineSpecial.BlackBoostLeft(s), 6);
         }
     }
 }

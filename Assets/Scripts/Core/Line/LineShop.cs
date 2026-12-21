@@ -46,7 +46,7 @@ namespace WakuseiKojocho.Core.Line
         /// 買う形 (<see cref="LineBoardOps.NextBuyShape"/>) の係数 (<see cref="LineDefs.ShapePriceFactor"/>) を掛ける (Issue #287。ドミノなら変わらない)。
         /// </summary>
         public static double DirectPrice(LineState s, string stage)
-            => Math.Round(Price(s, stage) * LineDefs.ShapePriceFactor(LineBoardOps.NextBuyShape(s, stage)) * DirectPremium);
+            => Math.Round(Price(s, stage) * LineDefs.ShapePriceFactor(LineBoardOps.NextBuyShape(s, stage)) * DirectPremium * LineAbilities.ShopPriceMultiplier(s)); // キャラクターの能力 19: ショップの金額が増える
 
         public static bool CanBuyDirect(LineState s, string stage)
             => s != null && s.Layout.HasStage(stage) && LineBoardOps.CanStore(s, LineBoardOps.NextBuyShape(s, stage)) && s.Credits >= DirectPrice(s, stage) - 1e-9;

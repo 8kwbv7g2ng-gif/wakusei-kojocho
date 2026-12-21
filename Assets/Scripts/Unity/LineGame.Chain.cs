@@ -100,6 +100,9 @@ namespace WakuseiKojocho.UnitySide
             public readonly List<TileView> Tiles = new List<TileView>();
             public GameObject FaultTag; // 障害の札 (LineGame.Events.cs)
             public TextMeshProUGUI FaultText;
+            public GameObject BmTag; // 闇市の札 (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
+            public TextMeshProUGUI BmText;
+            public Image BmEdge;
             public TextMeshProUGUI Calm; // 「待ちなし」(フルライン。LineGame.Rank.cs)
             public float RateFlashUntil; // マージ・スキルのあと、見出しの速さを水色にしておく (LineGame.Fx.cs)
         }
@@ -381,6 +384,7 @@ namespace WakuseiKojocho.UnitySide
             brt.offsetMax = new Vector2(-12, 8 + pillH);
 
             BuildFaultTag(v, pillH); // 障害の札 (Issue #83。LineGame.Events.cs)
+            BuildBlackTag(v); // 闇市の札 (Issue #271。LineGame.SpecialFx.Blackmarket.cs)
             BuildCalmTag(v, pillH); // 「待ちなし」(Issue #129。LineGame.Rank.cs)
             _blocks[def.Id] = v;
         }
@@ -682,6 +686,8 @@ namespace WakuseiKojocho.UnitySide
             BuildFullChip(rt); // LineGame.Rank.cs
             BuildProtocolStrip(rt); // LineGame.Protocol.cs
             BuildBoostChip(rt); // 施設ブースト (LineGame.Boost.cs)
+            BuildCommonOmenTag(rt); // 共通の前兆の札 (右端。LineGame.SpecialFx.Omen.cs。Issue #384 の3)
+            BuildPlanetSongTag(rt); // 惑星の歌の前兆の札 (右端。LineGame.SpecialFx.PlanetSong.cs。Issue #358)
         }
 
         private void BuildMergePanel()
@@ -772,7 +778,10 @@ namespace WakuseiKojocho.UnitySide
             if (acting) RefreshAction();
             string broken = LineAdjacency.FirstBreak(_s);
             _hintText.text = Time.unscaledTime < _messageUntil ? _message
+                : _tuHint != null ? _tuHint // 交易UFOのひとこと (前兆・来た・去る前。LineGame.Ufo.Fx.cs。Issue #268)
                 : !MotionPrefs.Hints ? "" // 設定「ヒントの表示: 出さない」(知らせのひとことは出す)
+                : PlanetSongHintText() != null ? PlanetSongHintText() // 惑星の歌の前兆〜終わり (Issue #358)
+                : CommonOmenHintText() != null ? CommonOmenHintText() // 共通の前兆 (オーロラ・時空のゆがみ・地震・凍結。Issue #384 の3)
                 : broken != null ? $"<color=#FF8F84>！ 「{StageName(broken)}」が前の工程につながっていない</color>。工程どうしを盤で<color=#46D6C8>隣り合わせ</color>に置くと動く"
                 : _jam ? "設備をタップして選び、置きたい場所をタップ。<color=#46D6C8>同じ形・同じ種類の2台</color>でマージ。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
                 : "設備をタップして選び、置きたい場所をタップ (回す: ボタン・R・ホイール)。同じ工程どうしが接すると <color=#46D6C8>+10%</color> (最大 +30%)。同じ形・同じ種類の2台でマージ";

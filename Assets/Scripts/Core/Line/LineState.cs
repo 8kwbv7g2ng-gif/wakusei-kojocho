@@ -227,6 +227,16 @@ namespace WakuseiKojocho.Core.Line
         public string BlackStage;
         public double BlackPaid;
 
+        // ---- キャラクターの能力 (Issue #350。LineAbilities。選び方・セーブは別 Issue (#329 など) なのでセーブしない) ----
+        /// <summary>選んでいるキャラクターの Id (LineCharacters。null なら能力なし)。</summary>
+        [NonSerialized] public string Character;
+        /// <summary>この惑星で使った能力の回数 (2: 形を変える・20: 巻き戻し)。</summary>
+        [NonSerialized] public int AbilityUsed;
+        /// <summary>ミニゲームを失敗せずに成功した連続の数 (11)。</summary>
+        [NonSerialized] public int MiniStreak;
+        /// <summary>巻き戻し用の記録 (20。古い順。Clone には入れない)。</summary>
+        [NonSerialized] public List<LineState> Snapshots = new List<LineState>();
+
         /// <summary>読み込んだセーブの保存時刻 (Unix 秒、無ければ 0)。セーブの一覧の日時に使う (留守中の進行は Issue #91 で無くした)。</summary>
         [NonSerialized] public long SavedUnix;
 
@@ -317,6 +327,7 @@ namespace WakuseiKojocho.Core.Line
                 c.Status[kv.Key] = new LineStageStatus { Flow = kv.Value.Flow, Starved = kv.Value.Starved, Blocked = kv.Value.Blocked, EtaFlow = kv.Value.EtaFlow };
             c.ShapeOverride = ShapeOverride;
             c.TutorialShape = TutorialShape;
+            c.Character = Character; c.AbilityUsed = AbilityUsed; c.MiniStreak = MiniStreak;
             c.AssumeConnected = AssumeConnected;
             c.Board = Board.Clone();
             c.Hand.AddRange(Hand);

@@ -432,7 +432,7 @@ namespace WakuseiKojocho.UnitySide
                 if (_s.RunSeed == 0) _s.RunSeed = 1;
                 LineProtocols.Deal(_s);
             }
-            else if (a == "pick" && p.Length > 2 && int.TryParse(p[2], out int i)) OnPickProtocol(i);
+            else if (a == "pick" && p.Length > 2 && int.TryParse(p[2], out int i)) PickProtocol(i); // 確認用の操作は、代償つきの確認ダイアログを飛ばして直接選ぶ (出るカードが変わっても、確認用の画面が止まらないように)
             else if (a == "add" && p.Length > 2)
             {
                 var d = LineProtocols.Find(p[2]);

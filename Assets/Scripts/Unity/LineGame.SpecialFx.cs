@@ -31,7 +31,12 @@ namespace WakuseiKojocho.UnitySide
             _spFxTone = S.Image(_spFxRoot, "Tone", null, new Color(0, 0, 0, 0), false);
             S.Stretch(_spFxTone.rectTransform);
             _spFxTone.raycastTarget = false;
+            BuildBlackmarketFx(); // 闇市の専用演出 (LineGame.SpecialFx.Blackmarket.cs。Issue #271)
+            BuildPlanetSongFx(); // 惑星の歌の専用演出 (LineGame.SpecialFx.PlanetSong.cs。Issue #358)
             BuildBlackholeFx(); // ブラックホールの専用演出 (LineGame.SpecialFx.Blackhole.cs。Issue #272)
+            BuildGravityFx(); // 重力異常の専用演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236)
+            BuildEclipseFx(); // 日食の専用演出と前兆 (LineGame.SpecialFx.Eclipse.cs。Issue #234)
+            BuildCommonOmenFx(); // 共通の前兆の絵 (LineGame.SpecialFx.Omen.cs。Issue #384 の3)
         }
 
         private static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
@@ -66,17 +71,11 @@ namespace WakuseiKojocho.UnitySide
             float flash = MotionPrefs.FlashScale;
             Color tone = def.Plus ? S.Teal : S.SlowRed;
             var half = FxHalf;
-            if (!reduced && flash > 0f)
-            {
-                // 画面ぜんたいの色の閃光 (悪いものは赤、よいものはティール。うるさくならないよう短く弱く)
-                var rt = S.Rect(_spFxRoot, "Flash");
-                S.Stretch(rt);
-                var img = rt.gameObject.AddComponent<Image>();
-                img.raycastTarget = false;
-                float peak = 0.22f * flash;
-                AddFx(rt, 0.7f, u => img.color = Alpha(def.Id == "warp" ? Color.white : tone, peak * (1 - u) * (1 - u)));
-            }
+            // 色の閃光 (悪いものは赤、よいものはティール。縁を濃く中央を薄くして、盤とひとことが読めるように。変更前: 全面ひと色 0.22。Issue #235・#384)
+            if (!reduced && flash > 0f) CommonFlashFx(def.Id == "warp" ? Color.white : tone, flash);
             if (def.Id == "blackhole") BhSound(BlackholeSound.Notice); // 前ぶれのはじまり (音は動きを減らす設定と関係なく鳴る。Issue #272)
+            // 共通の角ブラケットと走査線 (全イベント共通。動きを減らすときは角だけ静止で出す。LineGame.SpecialFx.Common.cs。Issue #384)
+            if (!SkipsCommonEntranceFrame(def.Id)) CommonEntranceFrameFx(def, reduced);
             if (reduced) return;
             switch (def.Id)
             {
@@ -106,6 +105,9 @@ namespace WakuseiKojocho.UnitySide
                         }, i * 0.25f);
                     }
                     break;
+                case "gravity":
+                    GravityEntranceFx(); // 共通の角・走査線と ∨ の筋 (LineGame.SpecialFx.Gravity.Active.cs。閃光は上で出した。Issue #236)
+                    break;
                 case "warp":
                     for (int i = 0; i < 18; i++)
                     {
@@ -119,6 +121,12 @@ namespace WakuseiKojocho.UnitySide
                     break;
                 case "blackhole":
                     BlackholeEntranceFx(); // 共通の角・走査線と、核から広がる輪 (核そのものは UpdateBlackholeFx。Issue #272)
+                    break;
+                case "blackmarket":
+                    BlackmarketEntranceFx(); // 角・走査線・砂嵐の筋 (近づく商人は UpdateBlackmarketFx。Issue #271)
+                    break;
+                case "song":
+                    PlanetSongEntranceFx(); // 共通のティールの角・走査線 (金の波・音符・粒は UpdatePlanetSongFx。Issue #358)
                     break;
                 case "gamble":
                     GambleEntranceFx(); // 共通の角・走査線と、カードを配る扇 (卓の線とチップは UpdateGambleFx。Issue #259)
@@ -155,7 +163,7 @@ namespace WakuseiKojocho.UnitySide
                     if (!reduced && flash > 0f) dim -= 0.10f * flash * Mathf.Clamp01(Mathf.Sin(now * 23f) * Mathf.Sin(now * 7.3f) + 0.3f); // ちらつき
                     target = new Color(0.01f, 0.02f, 0.05f, dim);
                     break;
-                case "gravity": target = new Color(0.35f, 0.05f, 0.1f, 0.10f + (reduced ? 0f : 0.04f * Mathf.Sin(now * 2f))); break;
+                // 重力異常の覆い・砂ぼこりは専用の演出 (LineGame.SpecialFx.Gravity*.cs。Issue #236) が描く (変更前: ここで覆い 0.10±0.04 と縦線)
             }
             _spFxTone.color = Color.Lerp(_spFxTone.color, target, Mathf.Clamp01(Time.unscaledDeltaTime * 6f));
 
@@ -175,11 +183,6 @@ namespace WakuseiKojocho.UnitySide
                     _spFxNextAt = now + 0.18f; // 速さの線 (全工程が速い)
                     float y = Random.Range(-half.y, half.y);
                     FxStreak(new Vector2(-half.x - 200, y), new Vector2(half.x + 200, y), 260, 3, new Color(0.7f, 0.95f, 1f, 0.45f), 0.55f);
-                    break;
-                case "gravity":
-                    _spFxNextAt = now + 0.3f; // 砂ぼこりが下へ落ちる (重い)
-                    float x = Random.Range(-half.x, half.x);
-                    FxStreak(new Vector2(x, half.y + 40), new Vector2(x, -half.y - 40), 70, 3, new Color(0.9f, 0.6f, 0.55f, 0.35f), 2.4f);
                     break;
                 case "freeze":
                     _spFxNextAt = now + 0.5f; // 氷のきらめき
