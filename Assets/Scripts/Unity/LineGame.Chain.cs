@@ -686,6 +686,7 @@ namespace WakuseiKojocho.UnitySide
             BuildFullChip(rt); // LineGame.Rank.cs
             BuildProtocolStrip(rt); // LineGame.Protocol.cs
             BuildBoostChip(rt); // 施設ブースト (LineGame.Boost.cs)
+            BuildCommonOmenTag(rt); // 共通の前兆の札 (右端。LineGame.SpecialFx.Omen.cs。Issue #384 の3)
             BuildPlanetSongTag(rt); // 惑星の歌の前兆の札 (右端。LineGame.SpecialFx.PlanetSong.cs。Issue #358)
         }
 
@@ -780,6 +781,7 @@ namespace WakuseiKojocho.UnitySide
                 : _tuHint != null ? _tuHint // 交易UFOのひとこと (前兆・来た・去る前。LineGame.Ufo.Fx.cs。Issue #268)
                 : !MotionPrefs.Hints ? "" // 設定「ヒントの表示: 出さない」(知らせのひとことは出す)
                 : PlanetSongHintText() != null ? PlanetSongHintText() // 惑星の歌の前兆〜終わり (Issue #358)
+                : CommonOmenHintText() != null ? CommonOmenHintText() // 共通の前兆 (オーロラ・時空のゆがみ・地震・凍結。Issue #384 の3)
                 : broken != null ? $"<color=#FF8F84>！ 「{StageName(broken)}」が前の工程につながっていない</color>。工程どうしを盤で<color=#46D6C8>隣り合わせ</color>に置くと動く"
                 : _jam ? "設備をタップして選び、置きたい場所をタップ。<color=#46D6C8>同じ形・同じ種類の2台</color>でマージ。オレンジの<color=#FF8A3D>律速</color>を直すと全体が速くなる"
                 : "設備をタップして選び、置きたい場所をタップ (回す: ボタン・R・ホイール)。同じ工程どうしが接すると <color=#46D6C8>+10%</color> (最大 +30%)。同じ形・同じ種類の2台でマージ";

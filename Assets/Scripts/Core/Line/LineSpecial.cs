@@ -78,7 +78,7 @@ namespace WakuseiKojocho.Core.Line
     /// <summary>
     /// 特殊イベント (Issue #94〜#117。プラス 14・マイナス 10)。1度に1つだけ。来る時刻は酸素の残りで決める (惑星・やり直し・回数で決まる)。
     /// 数値はモック (Tools/design-mock-*) の仮置きのまま。Cr の量は船の目標の割合にして、どの惑星でも同じくらいの重さにした。
-    /// 段階: (Omen 前兆。日食だけ。Issue #234) → Notice (来た・前ぶれ) → Active (効いている) / Open (店・ミニゲーム。画面が工場と酸素を止める) → 終わり。
+    /// 段階: (Omen 前兆。日食・闇市と、共通の前兆の4つ。Issue #234・#384) → Notice (来た・前ぶれ) → Active (効いている) / Open (店・ミニゲーム。画面が工場と酸素を止める) → 終わり。
     /// しばらく効く品 (商船団など) の残り時間は s.Boosts (遊んだ秒数で減る) に入れる。
     /// </summary>
     public static class LineSpecial
@@ -101,6 +101,8 @@ namespace WakuseiKojocho.Core.Line
         // ---- 効き目 (仮) ----
         /// <summary>日食の前兆の秒数 (Issue #234。モック Tools/design-mock-eclipse-fx の仮置き。決めるのはマックス)。</summary>
         public const double EclipseOmen = 6;
+        /// <summary>共通の前兆の秒数 (Issue #384 の3。オーロラ・時空のゆがみ・地震・凍結。モック Tools/design-mock-event-fx/spec.md の案 6 秒。2026-12-21 ユーザーが対象を #238〜#241 の4つと決定。秒数は仮)。</summary>
+        public const double CommonOmen = 6;
         public const double MeteorMergeBonus = 1, CometSpeed = 1.5, EclipseSale = 1.5, GravitySpeed = 0.7;
         public const double AuroraPerStack = 0.3, AuroraPerStackAfter = 0.35, WarpSeconds = 60, WarpPerLevel = 15;
         public const double SignalSeconds = 8, SignalPerLevel = 2, CrystalNetPerLevel = 0.2, EclipseSalePerLevel = 0.25;
@@ -127,9 +129,9 @@ namespace WakuseiKojocho.Core.Line
             D("comet", "彗星接近", 95, true, LineSpecialKind.Timed, 5, 30, "まもなく 30 秒のあいだ 全工程の速さ +50%"),
             D("signal", "信号受信", 96, true, LineSpecialKind.Game, 18, 0, "解読すると、次のスキルショップのカードが 2 枚ふえる"),
             D("whale", "宇宙クジラ", 97, true, LineSpecialKind.Tap, 3, 15, "クジラが出す光の泡をタップすると Cr がもらえる"),
-            D("aurora", "オーロラ", 98, true, LineSpecialKind.Instant, 0, 0, "このランが終わるまで、レア設備が出やすい (+30%)", 0.6),
+            D("aurora", "オーロラ", 98, true, LineSpecialKind.Instant, 0, 0, "このランが終わるまで、レア設備が出やすい (+30%)", 0.6, omen: CommonOmen),
             D("eclipse", "日食", 99, true, LineSpecialKind.Timed, 5, 40, "皆既のあいだ 40 秒、出荷の売値 ×1.5", 1, EclipseOmen),
-            D("warp", "時空のゆがみ", 100, true, LineSpecialKind.Instant, 3, 0, "生産が 60 秒ぶん、一瞬で進む (酸素は減らない)"),
+            D("warp", "時空のゆがみ", 100, true, LineSpecialKind.Instant, 3, 0, "生産が 60 秒ぶん、一瞬で進む (酸素は減らない)", omen: CommonOmen),
             D("pirate", "海賊の落とし物", 101, true, LineSpecialKind.Tap, 12, 0, "海賊船が宝箱を落としていった。タップで開けよう"),
             D("gamble", "宇宙人の賭博師", 102, true, LineSpecialKind.Game, 20, 0, "コインを投げて、賭けた Cr が 2 倍か 0。1 回だけ勝負できる", 0.7),
             D("convoy", "商船団", 103, true, LineSpecialKind.Shop, 30, 0, "効果アイテム (すぐ効く・時間つき) を売っている"),
@@ -141,9 +143,9 @@ namespace WakuseiKojocho.Core.Line
             D("gravity", "重力異常", 108, false, LineSpecialKind.Timed, 5, 30, "まもなく 30 秒のあいだ、全工程の速さ −30%"),
             D("raid", "宇宙海賊団襲来", 109, false, LineSpecialKind.Game, 8, 0, "ミニゲームで迎え撃つ。破られると持っている Cr の 25% を持っていかれる"),
             D("blackout", "停電", 110, false, LineSpecialKind.Tap, 0, 20, "全工程が止まった。予備電源をつなげば早く復旧できる"),
-            D("quake", "地震", 111, false, LineSpecialKind.Timed, 0, 60, "揺れのあと 60 秒、設備が故障しやすい"),
+            D("quake", "地震", 111, false, LineSpecialKind.Timed, 0, 60, "揺れのあと 60 秒、設備が故障しやすい", omen: CommonOmen),
             D("blackhole", "ブラックホール", 112, false, LineSpecialKind.Game, 5, 0, "設備が引き寄せられている。守れなかったら吸い込まれる"),
-            D("freeze", "凍結", 113, false, LineSpecialKind.Timed, 0, 30, "設備が凍った。30 秒のあいだマージできない (生産はそのまま)"),
+            D("freeze", "凍結", 113, false, LineSpecialKind.Timed, 0, 30, "設備が凍った。30 秒のあいだマージできない (生産はそのまま)", omen: CommonOmen),
             D("debris", "宇宙ゴミ", 114, false, LineSpecialKind.Timed, 0, 30, "盤のマスがゴミで使えなくなる。片付けると Cr になる (残りは 30 秒で流れていく)"),
             D("shady", "怪しい宇宙人", 115, false, LineSpecialKind.Shop, 25, 0, "強いけど副作用のある消費アイテムを売っている"),
             D("shadyfleet", "怪しい商船団", 116, false, LineSpecialKind.Shop, 30, 0, "よく効く効果アイテム。ただし副作用つき"),
