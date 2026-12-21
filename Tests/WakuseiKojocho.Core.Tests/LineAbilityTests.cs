@@ -108,7 +108,7 @@ namespace WakuseiKojocho.Core.Tests
         {
             var s = With(12);
             LineSpecial.Start(s, "eclipse");
-            while (s.SpecialPhase == LineSpecialPhase.Notice) LineSpecial.Advance(s, 1);
+            while (s.SpecialPhase == LineSpecialPhase.Omen || s.SpecialPhase == LineSpecialPhase.Notice) LineSpecial.Advance(s, 1); // 前兆 (Issue #234) → 前ぶれ → 効いている
             Assert.Equal(LineSpecialPhase.Active, s.SpecialPhase);
             Assert.Equal(80, s.SpecialLeft); // 日食 40 秒 ×2
         }
