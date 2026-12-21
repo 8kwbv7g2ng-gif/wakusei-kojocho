@@ -1352,7 +1352,13 @@ async function core2SpecialCheck(browser, view, out) {
     const cr0 = await page.evaluate(() => (window.__wkProbe && window.__wkProbe.credits) || 0);
     await sp('sp:charge;sp:charge', 3, 'core2-sp-debris');
     res.debrisCr = +((await page.evaluate(() => (window.__wkProbe && window.__wkProbe.credits) || 0)) - cr0).toFixed(0);
-    await sp('sp:end;sp:start:convoy;sp:accept', 4, 'core2-sp-convoy');
+    // 商船団 (Issue #266): 前兆 (6 秒の途中) → 来た (前兆の直後) → 札のあと船団が渡る → 取引の窓 → 出発間際
+    await sp('sp:end;sp:start:convoy;sp:tick:3.5', 3, 'core2-sp-convoy-omen');
+    await sp('sp:tick:2.6', 3, 'core2-sp-convoy-arrive');
+    await sp('sp:tick:3', 3, 'core2-sp-convoy-banner');
+    await sp('sp:accept', 4, 'core2-sp-convoy');
+    await sp('sp:tick:6', 3, 'core2-sp-convoy-pass');
+    await sp('sp:tick:14', 3, 'core2-sp-convoy-late');
     await sp('sp:close;sp:start:blackmarket;sp:accept', 4, 'core2-sp-blackmarket');
     await sp('sp:close;sp:start:shady;sp:accept', 3);
     await sp('sp:buy:sh_oil;sp:buy:sh_o2', 3, 'core2-sp-shady');
