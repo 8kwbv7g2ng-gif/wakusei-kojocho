@@ -1,5 +1,5 @@
 """
-惑星工場長のアイコン / 背景を SVG で生成する (外部素材は使わない。すべてこのスクリプトで描く)。
+MERGELINE: Planet Factory のアイコン / 背景を SVG で生成する (外部素材は使わない。すべてこのスクリプトで描く)。
 
   python3 Tools/icons/make_icons.py          # SVG を Tools/icons/build/ に書き出す
   node Tools/icons/render.js                 # SVG -> 透過 PNG (Chromium でラスタライズ)

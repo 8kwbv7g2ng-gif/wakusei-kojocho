@@ -29,6 +29,7 @@ URL：`https://raw.githubusercontent.com/8kwbv7g2ng-gif/wakusei-kojocho/main/doc
 - 2026-12-14 同上：②ミニゲーム・店のイベント（信号受信・賭博師・ブラックホール・停電・商船団など）に個別の演出を足したい。たたき台は `Tools/design-mock-event-minigame/`（PR #223）。納品は `Tools/design-mock-*/`
 
 - 2026-12-15 ブラックホール専用演出（Issue #272・PR #274・#275）：札のボタンを「設備を守る」にした（マックス指示。spec.md・モックは「踏ん張る」）。文言をそろえてほしい。前ぶれ 5 秒のあと札は押すまで待つ（PR #275）
+- 2026-12-25 モックに残る旧名・旧設定（Issue #318）：直すかは Design の判断で（Code は書き換えない）。旧名「惑星工場長」＝`Tools/design-mock-skilltree/index.html`・`design-mock-ornament/index.html`（各 3・146 行目）。旧設定「不時着」＝`design-mock-title/index.html`（213）・`design-mock-title-pixel/` の index.html と template.html（各 7・79）・`design-mock-opening/index.html`（138・154・156）。「不時着」の絵と場面は依頼済みの #315・#316、副題は #313 と関係する
 
 ## Code → マックス / Design → マックス（質問・報告）
 
