@@ -431,6 +431,8 @@ namespace WakuseiKojocho.EditorTools
             ("Assets/Resources/Title", 2048, false, true),
             // 設定・実績・ドアのドット絵 (144x144): ロゴと同じく圧縮しない・Point
             ("Assets/Resources/UiIcons", 256, false, true),
+            // キャラクター (仮 128x128。サイズとドット絵にするかは未決定 → docs/character-art.md): ほかのドット絵と同じ扱い
+            ("Assets/Resources/Characters", 256, false, true),
         };
 
         private static void ApplyTextureImportSettings()
