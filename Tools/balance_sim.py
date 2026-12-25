@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-惑星工場長 バランスシミュレーション (ヘッドレス検証用)
+MERGELINE: Planet Factory バランスシミュレーション (ヘッドレス検証用)
 
 Assets/Scripts/Core の数値・ロジックを Python に写したミラー。
 「プレイヤーモデル」を入れて最初の脱出までの時間を測る。
